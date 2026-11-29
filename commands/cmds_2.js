@@ -983,7 +983,7 @@ module.exports = [
     category: 'economy',
     description: '🏦 Vault kings - Top 10 bank holders, the untouchables',
     usage: '!richest',
-    hint: 'The vault alone, top ten. `!wealthcard` and the net worth board count the whole picture instead.',
+    hint: 'The vault alone, top ten. `!leaderboard` counts wallet + vault instead.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'richest', async () => {
@@ -992,8 +992,7 @@ module.exports = [
         await reply('📖 The city grid is down right now — vault records are sealed.', event.messageID);
         return;
       }
-      // uid is selected explicitly: the canvas card needs it to fetch the real
-      // Facebook photo, and the old select() omitted it.
+      // Sort by bank only (vault), get top 10
       const top = await User.find({ bank: { $gt: 0 } }).sort({ bank: -1 }).limit(10).select('uid name bank coins level').lean();
       if (!top.length) {
         await reply('🏦 Nobody has deposited yet. The vault is empty and slightly embarrassed.', event.messageID);
@@ -1001,43 +1000,41 @@ module.exports = [
       }
       const total = top.reduce((s, u) => s + (u.bank || 0), 0);
 
-      // Same reason as !leaderboard: a stored "Facebook User" is not a name, and
-      // this fallback is the path every machine without the canvas binary takes.
-      const names = await Promise.all(top.map((u) => cards.realName(u, api)));
+      // Resolve real names via Facebook
+      const profile = require('../bot/profile');
+      const names = await Promise.all(top.map((u) => profile.fetchRealName(u.uid, api).catch(() => null)));
 
+      // Build rows for canvas card with real names and bank balance
       const rows = top.map((u, i) => ({
         rank: i + 1,
+        uid: u.uid,
         name: names[i] || u.name || 'Unknown',
-        bal: kc(u.bank),
-        pic: null,
-        emoji: i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1),
-        medal: i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1),
+        balance: u.bank,
+        level: u.level || 1,
       }));
-      const card = await cards.richestCard({ rows: rows.slice(0, 3), limit: 3, api });
+
+      // Generate canvas card (1000x1200 with all 10 ranks)
+      const card = await cards.richestCard({ rows, api });
+
+      // Build text body with all 10 + total locked
+      const lines = rows.map((u, i) => {
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+        return `${medal} ${u.name} — ${u.balance.toLocaleString()} K-Cash`;
+      });
+
+      const body =
+        `🏦 **VAULT KINGS**\n\n` +
+        lines.join('\n') +
+        `\n\n🔐 **${total.toLocaleString()} K-Cash locked**`;
+
       if (card) {
-        // Build text body with 4-10
-        const restLines = top.slice(3, 10).map((u, i) => 
-          `${i + 4}. ${names[i + 3]} — ${kc(u.bank)} (Lv ${u.level || 1})`
-        );
         await reply({
-          body: `🏦 **VAULT KINGS**\n🔐 ${kc(total)} locked away.\n\n` + 
-            (restLines.length > 0 ? `**4-10:**\n${restLines.join('\n')}` : ''),
+          body,
           attachment: { type: 'image', data: { url: card } },
         }, event.messageID);
-        return;
+      } else {
+        await reply(body + `\n\n📖 ${require('../bot/helpers').story()}`, event.messageID);
       }
-
-      const medals = ['🥇', '🥈', '🥉'];
-      const lines = top.map((u, i) => `${medals[i] || `${i + 1}.`} ${names[i]} — ${kc(u.bank)} (Lv ${u.level || 1})`);
-      await reply(
-        `🏦 **VAULT KINGS**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `🔐 Total locked away: ${kc(total)}\n`
-        + `🛡️ Robbers read this list and change careers.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
     }),
   },
 

@@ -1997,72 +1997,270 @@ async function profileCard(opts) {
 
 
 /**
- * Richest users card. 900x600, royal gold aesthetic.
+ * Vault Kings card. 1000x1200, Messenger safe with 60px margins.
+ * Top 3 with real Facebook pictures, ranks 4-10 as list rows.
+ * Shows VAULT/BANK only (not wallet), sorted by bank DESC.
+ * Uses global.access_token for Facebook avatar URLs.
  */
 async function richestCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 900, H = 600;
+  const W = 1000, H = 1200;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
-    const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#0a0800'); bg.addColorStop(0.5,'#1a1400'); bg.addColorStop(1,'#2a1f00');
-    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    // bokeh gold
-    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=40+(i%5)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(255,215,0,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms = ['$', '#', 'K', '$', '$', '*'];
-    ctx.font='26px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<30;i++){ctx.globalAlpha=0.45+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*109)%880+10,(i*73)%580+10);}ctx.globalAlpha=1;
-    // falling coins
-    ctx.font='18px serif';
-    for(let i=0;i<12;i++){ctx.globalAlpha=0.6;ctx.fillText('$',(i*73)%880+10,(i*41+ (i*7))%580+10);}ctx.globalAlpha=1;
-    // header
-    ctx.textAlign='center'; ctx.shadowColor='#ffd700'; ctx.shadowBlur=20;
-    ctx.font='bold 42px sans-serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText('K TOP RICHEST KINGS K', W/2, 56);
-    ctx.shadowBlur=0;
-    ctx.font='22px serif'; ctx.fillStyle='#fff';
-    ctx.fillText('$', W/2-260, 52); ctx.fillText('#', W/2+260, 52); ctx.fillText('K', W/2, 22);
-    const dg=ctx.createLinearGradient(140,92,760,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ffd700');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ffd700');dg.addColorStop(1,'transparent');
-    ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(760,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ffd700'; ctx.fillText('• ── $ ── •', W/2, 104);
-    const rows = (o.rows && o.rows.length) ? o.rows : [
-      {rank:1,name:'Alex',bal:'1,250,000',emoji:'1'},
-      {rank:2,name:'Emma',bal:'980,000',emoji:'2'},
-      {rank:3,name:'John',bal:'750,000',emoji:'3'},
-      {rank:4,name:'Sarah',bal:'620,000',emoji:'4'},
-      {rank:5,name:'Mike',bal:'510,000',emoji:'5'},
-    ];
-    // podium top 3
-    const podiumY=230;
-    const positions=[{x:W/2-260,y:podiumY+30,r:70,ring:'#c0c0c0'},{x:W/2,y:podiumY,r:95,ring:'#ffd700'},{x:W/2+260,y:podiumY+30,r:70,ring:'#cd7f32'}];
-    for (const idx of [1,0,2]) {
-      const p=positions[idx]; const u=rows[idx];
-      if(!u) return;
-      ctx.save(); ctx.shadowColor=p.ring; ctx.shadowBlur=28;
-      ctx.beginPath(); ctx.arc(p.x,p.y,p.r+6,0,Math.PI*2); ctx.lineWidth=7; ctx.strokeStyle=p.ring; ctx.stroke(); ctx.restore();
-      ctx.save(); ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.clip();
-      const buf = u.pic ? await thumbBuffer(u.pic) : null;
-      if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(p.r*2/img.width,p.r*2/img.height);ctx.drawImage(img,p.x-img.width*sc/2,p.y-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#2a2a1a';ctx.fillRect(p.x-p.r,p.y-p.r,p.r*2,p.r*2);}}
-      else {ctx.fillStyle='#2a2a1a';ctx.fillRect(p.x-p.r,p.y-p.r,p.r*2,p.r*2);}
-      ctx.restore();
-      if(idx===1){ctx.font='40px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('K',p.x,p.y-p.r-24);}
-      ctx.font='bold 16px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=4;
-      ctx.fillText(u.emoji+' '+u.name, p.x, p.y+p.r+24);
-      ctx.font='bold 14px sans-serif'; ctx.fillStyle=p.ring;
-      ctx.fillText(u.bal+' coins', p.x, p.y+p.r+44);
-      ctx.shadowBlur=0;
+
+    // Gradient background - dark vault theme
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0a0a0a');
+    bg.addColorStop(0.5, '#1a1020');
+    bg.addColorStop(1, '#2a1030');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 40 gold particle dots
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 237) % W;
+      const y = (i * 149) % H;
+      const r = 2 + (i % 4);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
+      g.addColorStop(0, 'rgba(255,215,0,0.35)');
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 6, 0, Math.PI * 2);
+      ctx.fill();
     }
-    // footer - only show top 3 on canvas
-    const fy=H-40;
-    const fdg=ctx.createLinearGradient(120,fy-16,780,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ffd700');fdg.addColorStop(1,'transparent');
-    ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(780,fy-16);ctx.stroke();
-    ctx.font='italic 15px serif'; ctx.fillStyle='#ffd700'; ctx.textAlign='center';
-    ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('• ── $ Made with K by iKON BOT • Top 3 Only # ── •', W/2, fy); ctx.shadowBlur=0;
+
+    // Helper to load and draw avatar from exact FB URL with global.access_token
+    // NO fallback letters - only real FB pictures or empty
+    async function drawAvatar(uid, x, y, radius, ringColor, ringWidth, glowBlur) {
+      const accessToken = global.access_token;
+      if (!accessToken) return;
+      const url = `https://graph.facebook.com/${uid}/picture?width=512&height=512&access_token=${accessToken}`;
+      
+      let img = null;
+      try {
+        const axios = require('axios');
+        const res = await axios.get(url, {
+          responseType: 'arraybuffer',
+          timeout: 10000,
+          maxRedirects: 5,
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+        });
+        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
+        if (buf.length >= 512) {
+          const { loadImage } = require('./canvas');
+          img = await loadImage(buf);
+        }
+      } catch (err) {
+        return;
+      }
+
+      // Ring glow
+      ctx.save();
+      ctx.shadowColor = ringColor;
+      ctx.shadowBlur = glowBlur;
+      ctx.beginPath();
+      ctx.arc(x, y, radius + ringWidth + 2, 0, Math.PI * 2);
+      ctx.lineWidth = ringWidth;
+      ctx.strokeStyle = ringColor;
+      ctx.stroke();
+      ctx.restore();
+
+      // Clip circle
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.clip();
+
+      if (img) {
+        const scale = Math.max((radius * 2) / img.width, (radius * 2) / img.height);
+        ctx.drawImage(img, x - img.width * scale / 2, y - img.height * scale / 2, img.width * scale, img.height * scale);
+      } else {
+        ctx.fillStyle = '#1a1020';
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+      ctx.restore();
+
+      // Ring border
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.lineWidth = ringWidth;
+      ctx.strokeStyle = ringColor;
+      ctx.stroke();
+    }
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#ffd700';
+    ctx.shadowBlur = 15;
+    ctx.font = 'bold 48px sans-serif';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('VAULT KINGS', W / 2, 65);
+    ctx.shadowBlur = 0;
+    ctx.font = '18px serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText('iKON VAULT LEADERBOARD', W / 2, 95);
+
+    // Decorative line
+    const dg = ctx.createLinearGradient(200, 110, 800, 110);
+    dg.addColorStop(0, 'transparent');
+    dg.addColorStop(0.5, '#ffd700');
+    dg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = dg;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(200, 110);
+    ctx.lineTo(800, 110);
+    ctx.stroke();
+
+    // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
+    const top3 = o.rows.slice(0, 3);
+    const podiumPositions = [
+      { x: 500, y: 210, radius: 85, ring: '#ffd700', ringWidth: 6, glow: 25, label: '1st', podiumY: 400, podiumH: 45, podiumColor: '#ffd700' },
+      { x: 230, y: 240, radius: 70, ring: '#c0c0c0', ringWidth: 5, glow: 20, label: '2nd', podiumY: 430, podiumH: 45, podiumColor: '#c0c0c0' },
+      { x: 770, y: 240, radius: 70, ring: '#cd7f32', ringWidth: 5, glow: 20, label: '3rd', podiumY: 430, podiumH: 45, podiumColor: '#cd7f32' },
+    ];
+
+    for (let i = 0; i < 3; i++) {
+      const user = top3[i];
+      if (!user) continue;
+      const pos = podiumPositions[i];
+
+      // Draw avatar with real FB pic
+      await drawAvatar(user.uid, pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow);
+
+      // Crown for 1st place
+      if (i === 0) {
+        ctx.font = '40px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffd700';
+        ctx.fillText('K', pos.x, pos.y - pos.radius - 24);
+      }
+
+      // Name below avatar
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(user.name, pos.x, pos.y + pos.radius + 30);
+      ctx.shadowBlur = 0;
+
+      // Balance (vault only)
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(`${user.balance.toLocaleString()} K-Cash`, pos.x, pos.y + pos.radius + 55);
+
+      // Podium base
+      ctx.fillStyle = pos.podiumColor;
+      const podiumW = 180;
+      const podiumX = pos.x - podiumW / 2;
+      ctx.fillRect(podiumX, pos.podiumY, podiumW, pos.podiumH);
+      // Podium label
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pos.label, pos.x, pos.podiumY + pos.podiumH / 2);
+    }
+
+    // ========== RANKS 4-10 - LIST ROWS ==========
+    const ranks4to10 = o.rows.slice(3, 10);
+    let rowY = 480;
+    const rowHeight = 80;
+    const rowGap = 15;
+
+    for (let i = 0; i < ranks4to10.length; i++) {
+      const user = ranks4to10[i];
+      const y = rowY + i * (rowHeight + rowGap);
+
+      // Round rect background
+      const rx = 60, rw = 880, rh = rowHeight, rr = 16;
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.moveTo(rx + rr, y);
+      ctx.lineTo(rx + rw - rr, y);
+      ctx.quadraticCurveTo(rx + rw, y, rx + rw, y + rr);
+      ctx.lineTo(rx + rw, y + rh - rr);
+      ctx.quadraticCurveTo(rx + rw, y + rh, rx + rw - rr, y + rh);
+      ctx.lineTo(rx + rr, y + rh);
+      ctx.quadraticCurveTo(rx, y + rh, rx, y + rh - rr);
+      ctx.lineTo(rx, y + rr);
+      ctx.quadraticCurveTo(rx, y, rx + rr, y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Stroke
+      ctx.strokeStyle = 'rgba(255,215,0,0.4)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Rank box (gold rounded rect)
+      const rankBoxX = 95, rankBoxY = y + 18, rankBoxW = 50, rankBoxH = 44;
+      ctx.fillStyle = '#ffd700';
+      ctx.beginPath();
+      ctx.moveTo(rankBoxX + 6, rankBoxY);
+      ctx.lineTo(rankBoxX + rankBoxW - 6, rankBoxY);
+      ctx.quadraticCurveTo(rankBoxX + rankBoxW, rankBoxY, rankBoxX + rankBoxW, rankBoxY + 6);
+      ctx.lineTo(rankBoxX + rankBoxW, rankBoxY + rankBoxH - 6);
+      ctx.quadraticCurveTo(rankBoxX + rankBoxW, rankBoxY + rankBoxH, rankBoxX + rankBoxW - 6, rankBoxY + rankBoxH);
+      ctx.lineTo(rankBoxX + 6, rankBoxY + rankBoxH);
+      ctx.quadraticCurveTo(rankBoxX, rankBoxY + rankBoxH, rankBoxX, rankBoxY + rankBoxH - 6);
+      ctx.lineTo(rankBoxX, rankBoxY + 6);
+      ctx.quadraticCurveTo(rankBoxX, rankBoxY, rankBoxX + 6, rankBoxY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rank number (black)
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(user.rank), rankBoxX + rankBoxW / 2, rankBoxY + rankBoxH / 2 + 1);
+
+      // Small avatar (real FB pic)
+      const avatarX = 190, avatarY = y + rowHeight / 2, avatarR = 24;
+      await drawAvatar(user.uid, avatarX, avatarY, avatarR, '#ffd700', 2, 0);
+
+      // Name
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 3;
+      ctx.fillText(user.name, 225, avatarY);
+      ctx.shadowBlur = 0;
+
+      // Balance (vault only) - font 17px to prevent cut-off
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${user.balance.toLocaleString()} K-Cash`, 910, avatarY);
+    }
+
+    // ========== FOOTER ==========
+    const fy = H - 60;
+    const fdg = ctx.createLinearGradient(200, fy - 16, 800, fy - 16);
+    fdg.addColorStop(0, 'transparent');
+    fdg.addColorStop(0.5, '#ffd700');
+    fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(200, fy - 16);
+    ctx.lineTo(800, fy - 16);
+    ctx.stroke();
+
+    ctx.font = '16px serif';
+    ctx.fillStyle = '#aaa';
+    ctx.textAlign = 'center';
+    ctx.fillText('Made with love by iKON BOT', W / 2, fy);
+
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
