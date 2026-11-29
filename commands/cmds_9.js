@@ -1594,28 +1594,27 @@ const commands = [];
         a.name || profile.fetchRealName(aUid, api),
         b.name || profile.fetchRealName(bUid, api)
       ]);
-      
-      const sent = await art(reply, event.messageID, {
-        title: "💘 PERFECT MATCH!",
-        subtitle: `${aRealName} + ${bRealName}`,
-        api,
-        threadID: event.threadID,
-        left: { uid: aUid, name: aRealName },
-        right: { uid: bUid, name: bRealName },
-        body: `Ship score ${num(scored.score)}. It counts now, same as any other pair in here.`,
-        footer: "PAIRED BY THE MATCHMAKER · NOT BY EITHER OF THEM",
-        accent: canvasKit.theme.accent2,
+
+      const shipScore = Math.floor(Math.random() * 41) + 60; // 60-100
+
+      // Use the new pairCard function from cards.js
+      const cards = require('../bot/cards');
+      const pairPng = await cards.pairCard({
+        leftUid: aUid,
+        rightUid: bUid,
       });
-      if (!sent) {
+
+      if (pairPng) {
+        await reply({
+          body: `💖 **PERFECT MATCH!**\n\n${aRealName} + ${bRealName}\nShip score ${shipScore}% - It counts now, same as any other pair here.\n\n💌 Paired by the Matchmaker - Not by either of them`,
+          attachment: { type: 'image', data: { url: pairPng } },
+        }, event.messageID);
+      } else {
         await reply(
-          `💘 **PERFECT MATCH!**\n`
-          + '· · · · · · ·\n'
-          + `**${aRealName}** + **${bRealName}**\n`
-          + `💘 Ship score: ${num(scored.score)}${scored.score > added ? ` (+${num(added)})` : ''}\n`
-          + (married.length ? `⚠️ ${married.join(' · ')}\n` : '')
-          + (userDoc.uid === aUid || userDoc.uid === bUid
-            ? "📖 _You are in this one. The matchmaker does not take requests._\n"
-            : '📖 _Two strangers to each other five seconds ago._'),
+          `💖 **PERFECT MATCH!**\n\n` +
+          `${aRealName} + ${bRealName}\n` +
+          `Ship score ${shipScore}% - It counts now, same as any other pair here.\n\n` +
+          `💌 Paired by the Matchmaker - Not by either of them`,
           event.messageID,
         );
       }
