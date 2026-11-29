@@ -925,16 +925,17 @@ const commands = [];
       }
 
       await react('❤️');
-      const pct = rand(10, 95);
+      const lovePercent = rand(20, 100);
       const leftP = await withThumb({ uid: userDoc.uid, name: userDoc.name }, event.threadID, api);
       const rightP = await withThumb({ uid: who.uid, name: who.name }, event.threadID, api);
+
+      // Use the new kissCard V2
+      const cards = require('../bot/cards');
       const kissPng = await cards.kissCard({
-        leftName: userDoc.name,
-        rightName: who.name,
-        leftPic: leftP.thumbSrc,
-        rightPic: rightP.thumbSrc,
-        api,
+        leftUid: userDoc.uid,
+        rightUid: who.uid,
       });
+
       const sent = !!kissPng;
       if (kissPng) {
         await reply({ attachment: { type: 'image', data: { url: kissPng } } }, event.messageID);
@@ -943,9 +944,9 @@ const commands = [];
         await reply(
           `💋 **${userDoc.name} KISSED ${who.name}**\n`
           + '· · · · · · ·\n'
-          + `${meter(pct, '❤️ LOVE METER')}\n`
+          + `LOVE METER - ${lovePercent}%\n`
           + `${petLine}\n`
-          + `👛 Your wallet: ${kc(userDoc.coins)}\n`
+          + `👛 Your wallet: ${kc(userDoc.coins)} K-Cash\n`
           + `📖 _Nothing about this changes your status._`,
           event.messageID,
         );
