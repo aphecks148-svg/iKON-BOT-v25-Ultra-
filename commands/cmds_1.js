@@ -1661,9 +1661,17 @@ module.exports = [
         error(`[SPY] getUserInfo(${uid}) failed: ${err.message}`);
       }
 
+      // If getUserInfo returns an array (multiple users), take the first one
+      if (Array.isArray(profileData)) {
+        profileData = profileData[0];
+      }
+
       if (!profileData) {
         // Fallback to cached info
         profileData = await cache.getUserInfoCached(uid, api);
+        if (Array.isArray(profileData)) {
+          profileData = profileData[0];
+        }
       }
 
       if (!profileData) {
