@@ -2167,6 +2167,7 @@ async function leaderboardCard(opts) {
 /**
  * LB Leaderboard card. 1000x1200, Messenger safe with 60px margins.
  * Top 3 with real Facebook pictures, ranks 4-10 as list rows.
+ * Uses global.access_token for Facebook avatar URLs.
  */
 async function lbCard(opts) {
   if (!canvasKit.available()) return null;
@@ -2175,15 +2176,6 @@ async function lbCard(opts) {
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
-
-    // Helper for text width
-    const textWidth = (txt, font) => {
-      const prev = ctx.font;
-      ctx.font = font;
-      const w = ctx.measureText(txt).width;
-      ctx.font = prev;
-      return w;
-    };
 
     // Gradient background - black to dark gold
     const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -2207,27 +2199,31 @@ async function lbCard(opts) {
       ctx.fill();
     }
 
-    // Helper to load and draw avatar with fallback
-    async function drawAvatar(uid, x, y, radius, ringColor, ringWidth, glowBlur, fallbackName) {
-      const url = await profile.fetchPictureUrl(uid, o.api);
+    // Helper to load and draw avatar from exact FB URL with global.access_token
+    // NO fallback letters - only real FB pictures or empty
+    async function drawAvatar(uid, x, y, radius, ringColor, ringWidth, glowBlur) {
+      // Use EXACT FB URL with global.access_token like slap.js does
+      const accessToken = global.access_token;
+      if (!accessToken) return; // No token, skip avatar
+      const url = `https://graph.facebook.com/${uid}/picture?width=512&height=512&access_token=${accessToken}`;
+      
       let img = null;
-      if (url) {
-        try {
-          const axios = require('axios');
-          const res = await axios.get(url, {
-            responseType: 'arraybuffer',
-            timeout: 10000,
-            maxRedirects: 5,
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-          });
-          const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-          if (buf.length >= 512) {
-            const { loadImage } = require('./canvas');
-            img = await loadImage(buf);
-          }
-        } catch (err) {
-          // fallback will be used
+      try {
+        const axios = require('axios');
+        const res = await axios.get(url, {
+          responseType: 'arraybuffer',
+          timeout: 10000,
+          maxRedirects: 5,
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+        });
+        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
+        if (buf.length >= 512) {
+          const { loadImage } = require('./canvas');
+          img = await loadImage(buf);
         }
+      } catch (err) {
+        // Silent fail - no avatar drawn if FB fails
+        return;
       }
 
       // Ring glow
@@ -2251,15 +2247,9 @@ async function lbCard(opts) {
         const scale = Math.max((radius * 2) / img.width, (radius * 2) / img.height);
         ctx.drawImage(img, x - img.width * scale / 2, y - img.height * scale / 2, img.width * scale, img.height * scale);
       } else {
-        // Fallback: circle with first letter
-        ctx.fillStyle = '#2a2a0a';
+        // NO letter fallback - leave empty if no FB pic
+        ctx.fillStyle = '#1a1a0a';
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-        ctx.font = `bold ${Math.round(radius * 0.9)}px sans-serif`;
-        ctx.fillStyle = '#fff';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const letter = (fallbackName || '?').charAt(0).toUpperCase();
-        ctx.fillText(letter, x, y + 2);
       }
       ctx.restore();
 
@@ -2308,8 +2298,8 @@ async function lbCard(opts) {
       if (!user) continue;
       const pos = podiumPositions[i];
 
-      // Draw avatar
-      await drawAvatar(user.uid, pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow, user.name);
+      // Draw avatar with real FB pic
+      await drawAvatar(user.uid, pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow);
 
       // Crown for 1st place
       if (i === 0) {
@@ -2379,7 +2369,7 @@ async function lbCard(opts) {
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Rank box
+      // Rank box (gold rounded rect)
       const rankBoxX = 95, rankBoxY = y + 18, rankBoxW = 50, rankBoxH = 44;
       ctx.fillStyle = '#ffd700';
       ctx.beginPath();
@@ -2395,16 +2385,16 @@ async function lbCard(opts) {
       ctx.closePath();
       ctx.fill();
 
-      // Rank number
+      // Rank number (black)
       ctx.font = 'bold 20px sans-serif';
       ctx.fillStyle = '#000';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(user.rank), rankBoxX + rankBoxW / 2, rankBoxY + rankBoxH / 2 + 1);
 
-      // Small avatar
+      // Small avatar (real FB pic)
       const avatarX = 190, avatarY = y + rowHeight / 2, avatarR = 24;
-      await drawAvatar(user.uid, avatarX, avatarY, avatarR, '#ffd700', 2, 0, user.name);
+      await drawAvatar(user.uid, avatarX, avatarY, avatarR, '#ffd700', 2, 0);
 
       // Name
       ctx.font = 'bold 19px sans-serif';
@@ -2416,15 +2406,15 @@ async function lbCard(opts) {
       ctx.fillText(user.name, 225, avatarY);
       ctx.shadowBlur = 0;
 
-      // Balance
-      ctx.font = 'bold 18px sans-serif';
+      // Balance - font 17px to prevent cut-off at x=910
+      ctx.font = 'bold 17px sans-serif';
       ctx.fillStyle = '#ffd700';
       ctx.textAlign = 'right';
       ctx.fillText(`${user.balance.toLocaleString()} K-Cash`, 910, avatarY);
     }
 
     // ========== FOOTER ==========
-    const fy = H - 60;
+    const fy = H - 60; // 60px margin
     const fdg = ctx.createLinearGradient(200, fy - 16, 800, fy - 16);
     fdg.addColorStop(0, 'transparent');
     fdg.addColorStop(0.5, '#ffd700');
