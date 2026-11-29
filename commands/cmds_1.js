@@ -1634,12 +1634,13 @@ module.exports = [
       // Resolve target user from mention, name, or UID
       let result = null;
       if (event.mentions && Object.keys(event.mentions).length > 0) {
-        // Use the first mention
+        // Use the first mention — the uid key of event.mentions
         const mentionUid = Object.keys(event.mentions)[0];
         result = await userTarget.byId(mentionUid, event, api);
       } else if (args.length > 0) {
-        // Try to resolve from args (name or UID)
-        result = await userTarget.resolve(event, args, api);
+        // A name may contain spaces, so resolveArgs is the right helper here.
+        const resolved = await userTarget.resolveArgs(args, event, api, { doc: true });
+        result = resolved.target;
       } else {
         // Default to the sender
         result = await userTarget.byId(event.senderID, event, api);
