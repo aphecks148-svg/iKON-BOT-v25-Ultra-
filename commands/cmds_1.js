@@ -1633,26 +1633,33 @@ module.exports = [
 
       // Resolve target user from mention, name, or UID
       let result = null;
+      let uid = null;
+
       if (event.mentions && Object.keys(event.mentions).length > 0) {
         // Use the first mention — the uid key of event.mentions
         const mentionUid = Object.keys(event.mentions)[0];
-        result = await userTarget.byId(mentionUid, event, api);
+        const result = await userTarget.byId(mentionUid, event, api);
+        if (result && result.uid) {
+          uid = result.uid;
+        }
       } else if (args.length > 0) {
         // A name may contain spaces, so resolveArgs is the right helper here.
         const resolved = await userTarget.resolveArgs(args, event, api, { doc: true });
-        result = resolved.target;
+        if (resolved && resolved.target && resolved.target.uid) {
+          uid = resolved.target.uid;
+        }
       } else {
         // Default to the sender
-        result = await userTarget.byId(event.senderID, event, api);
+        const result = await userTarget.byId(event.senderID, event, api);
+        if (result && result.uid) {
+          uid = result.uid;
+        }
       }
 
-      if (!result || !result.uid) {
+      if (!uid) {
         await reply('❌ Could not resolve that user. Tag someone or provide a name/UID.', event.messageID);
         return;
       }
-
-      const uid = result.uid;
-      const chatName = result.name || 'Unknown';
 
       // Fetch detailed profile using getUserInfo with usePayload=false for full data
       let profileData = null;
@@ -1680,7 +1687,8 @@ module.exports = [
         return;
       }
 
-      const profileName = profileData.name || chatName;
+      const profileName = profileData.name || uid;
+      const chatName = profileName; // fallback to profile name
 
       // Also get chat nickname from thread info if available
       let chatNickname = null;
@@ -1699,8 +1707,8 @@ module.exports = [
       lines.push('· · · · · · ·');
       lines.push(`🆔 UID: \`${uid}\``);
       lines.push(`👤 Profile Name: ${profileName}`);
-      if (chatName !== profileName) lines.push(`💬 Chat Name: ${chatName}`);
-      if (chatNickname && chatNickname !== chatName && chatNickname !== profileName) lines.push(`🏷️ Chat Nickname: ${chatNickname}`);
+      if (chatName && chatName !== profileName) lines.push(`💬 Chat Name: ${chatName}`);
+      if (chatNickname && (!chatName || chatNickname !== chatName) && chatNickname !== profileName) lines.push(`🏷️ Chat Nickname: ${chatNickname}`);
       if (profileData.firstName) lines.push(`📛 First Name: ${profileData.firstName}`);
       if (profileData.lastName) lines.push(`📛 Last Name: ${profileData.lastName}`);
       if (profileData.vanity) lines.push(`🔗 Vanity URL: https://facebook.com/${profileData.vanity}`);
