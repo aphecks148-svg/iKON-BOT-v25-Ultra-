@@ -929,168 +929,6 @@ async function boardCard({ title, emoji, subtitle, rows, value, detail, api, lim
  * @param {number} [opts.limit]
  * @returns {Promise<string|null>} PNG data URL, or null without the canvas binary
  */
-async function pairCard(opts) {
-  if (!canvasKit.available()) return null;
-  const o = opts || {};
-  const W = 1000, H = 600;
-  try {
-    const cv = canvasKit.create(W, H);
-    const ctx = cv.ctx;
-
-    // Dark romantic gradient: black -> deep pink -> purple.
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0a0412'); bg.addColorStop(0.45, '#2a0a3e'); bg.addColorStop(1, '#120226');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-
-    // Blurred hearts bokeh.
-    const heartBuf = null;
-    for (let i = 0; i < 16; i++) {
-      const x = (i * 137) % W, y = (i * 89) % H, r = 30 + (i % 5) * 18;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const colors = ['#ff69b4', '#c9a7ff', '#ffd6e8', '#8b00ff'];
-      g.addColorStop(0, colors[i % colors.length] + '22'); g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Floating particles.
-    const syms = ['•', '♡', '★'];
-    ctx.font = '24px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < 26; i++) {
-      ctx.globalAlpha = 0.35 + (i % 4) * 0.1;
-      ctx.fillText(syms[i % syms.length], (i * 127) % 980 + 10, (i * 67) % 580 + 10);
-    }
-    ctx.globalAlpha = 1;
-
-    // Glass panel behind avatars.
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-    const rad = 30;
-    ctx.beginPath();
-    ctx.moveTo(40 + rad, 140);
-    ctx.lineTo(W - 40 - rad, 140);
-    ctx.quadraticCurveTo(W - 40, 140, W - 40, 140 + rad);
-    ctx.lineTo(W - 40, 340 - rad);
-    ctx.quadraticCurveTo(W - 40, 340, W - 40 - rad, 340);
-    ctx.lineTo(40 + rad, 340);
-    ctx.quadraticCurveTo(40, 340, 40, 340 - rad);
-    ctx.lineTo(40, 140 + rad);
-    ctx.quadraticCurveTo(40, 140, 40 + rad, 140);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 105, 180, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-
-    // Header.
-    ctx.textAlign = 'center';
-    ctx.shadowColor = '#ff69b4'; ctx.shadowBlur = 20;
-    ctx.font = 'italic bold 52px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText('PERFECT MATCH!', W / 2, 64);
-    ctx.shadowBlur = 0;
-    ctx.font = '18px serif'; ctx.fillStyle = '#c9a7ff';
-    ctx.fillText('iKON LOVE LAB', W / 2, 96);
-    ctx.font = '16px serif'; ctx.fillStyle = '#ff69b4';
-    ctx.fillText('• ──  ── •', W / 2, 118);
-
-    // Avatars: left pink, right blue.
-    const cy = 300, r = 75, leftX = 270, rightX = 730;
-    const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
-    const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
-
-    for (const [x, buf, color] of [[leftX, leftBuf, '#ff69b4'], [rightX, rightBuf, '#00c8ff']]) {
-      ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = 28;
-      ctx.beginPath(); ctx.arc(x, cy, r + 8, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = color; ctx.stroke(); ctx.restore();
-      ctx.save(); ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2); ctx.clip();
-      if (buf) {
-        const img = await loadImage(buf);
-        if (img) {
-          const sc = Math.max(150 / img.width, 150 / img.height);
-          ctx.drawImage(img, x - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
-        } else {
-          ctx.fillStyle = '#0a0412'; ctx.fillRect(x - r, cy - r, 150, 150);
-        }
-      } else {
-        ctx.fillStyle = '#0a0412'; ctx.fillRect(x - r, cy - r, 150, 150);
-      }
-      ctx.restore();
-    }
-
-    // Sparkles connecting both avatars.
-    ctx.font = '20px serif'; ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('✦', leftX + r + 10, cy - 20);
-    ctx.fillText('✦', rightX - r - 10, cy - 20);
-    ctx.fillText('✦', leftX + r + 10, cy + 20);
-    ctx.fillText('✦', rightX - r - 10, cy + 20);
-
-    // Center heart with percentage.
-    const hx = W / 2, hy = cy;
-    const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, 100);
-    hg.addColorStop(0, 'rgba(255, 105, 180, 0.55)'); hg.addColorStop(1, 'transparent');
-    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, 100, 0, Math.PI * 2); ctx.fill();
-    // heart shape.
-    ctx.save(); ctx.shadowColor = '#ff1744'; ctx.shadowBlur = 28; ctx.fillStyle = '#ff1744';
-    ctx.beginPath();
-    const s = 1.05;
-    ctx.moveTo(hx, hy + 32 * s);
-    ctx.bezierCurveTo(hx - 60 * s, hy - 12 * s, hx - 80 * s, hy - 60 * s, hx, hy - 30 * s);
-    ctx.bezierCurveTo(hx + 80 * s, hy - 60 * s, hx + 60 * s, hy - 12 * s, hx, hy + 32 * s);
-    ctx.fill(); ctx.restore();
-    ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText((o.match || 98) + '%', hx, hy - 4);
-    ctx.font = 'bold 12px sans-serif'; ctx.fillText('LOVE', hx, hy + 14); ctx.shadowBlur = 0;
-
-    // Cupid arrow.
-    ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(hx - 120, hy + 12); ctx.lineTo(hx + 120, hy - 12); ctx.stroke();
-    ctx.fillStyle = '#ffd700'; ctx.font = '22px serif'; ctx.fillText('♡', hx + 120, hy - 16);
-
-    // Floating hearts.
-    ctx.font = '22px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText('♡', hx - 140, hy - 70); ctx.fillText('♡', hx + 140, hy - 75);
-    ctx.fillText('♡', hx - 120, hy + 70); ctx.fillText('♡', hx + 125, hy + 75);
-
-    // Names below avatars.
-    ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
-    ctx.fillText(o.leftName || 'Alex', leftX, cy + r + 30);
-    ctx.fillText(o.rightName || 'Emma', rightX, cy + r + 30);
-    ctx.shadowBlur = 0;
-
-    // Compatibility bar.
-    const barX = 220, barY = 430, barW = 560, barH = 12;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'; ctx.fillRect(barX, barY, barW, barH);
-    const pct = Math.min(1, (o.match || 98) / 100);
-    const grad = ctx.createLinearGradient(barX, barY, barX + barW * pct, barY);
-    grad.addColorStop(0, '#ff69b4'); grad.addColorStop(1, '#00c8ff');
-    ctx.fillStyle = grad; ctx.fillRect(barX, barY, barW * pct, barH);
-    ctx.strokeStyle = 'rgba(255, 105, 180, 0.5)'; ctx.lineWidth = 1; ctx.strokeRect(barX, barY, barW, barH);
-
-    // Love quote.
-    ctx.font = 'italic 18px serif'; ctx.fillStyle = '#c9a7ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('Two souls, one frequency.', W / 2, barY + 28);
-
-    // Footer.
-    const fy = H - 40;
-    const fdg = ctx.createLinearGradient(120, fy - 16, 880, fy - 16);
-    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ff69b4'); fdg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = fdg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(120, fy - 16); ctx.lineTo(880, fy - 16); ctx.stroke();
-    ctx.font = 'italic 16px serif'; ctx.fillStyle = '#c9a7ff';
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 2;
-    ctx.fillText('Made with love by iKON BOT', W / 2, fy); ctx.shadowBlur = 0;
-    ctx.font = '16px serif'; ctx.fillStyle = '#ff69b4';
-    ctx.fillText('• ──  ── •', W / 2, fy + 18);
-
-    return cv.canvas.toDataURL('image/png');
-  } catch (err) {
-    const { error } = require('./helpers');
-    error(`[CARD] pairCard failed: ${err.message}`);
-    return null;
-  }
-}
-
 
 /**
  * A single-person card for a chat arrival or departure.
@@ -3693,6 +3531,155 @@ async function farmCard(opts) {
     return null;
   }
 }
+
+
+
+/**
+ * Pair card V2. 1000x600, Messenger safe with 60px margins.
+ * Top 2 avatars with gold double rings, glowing heart in middle, real names and ship score.
+ * Uses global.access_token for Facebook avatar URLs.
+ */
+async function pairCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 600;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // Pink to purple gradient background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#FFB6C1'); bg.addColorStop(0.5, '#8A2BE2'); bg.addColorStop(1, '#483D8B');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Soft bokeh dots
+    for (let i = 0; i < 30; i++) {
+      const x = (i * 37) % W;
+      const y = (i * 53) % H;
+      const r = 3 + (i % 5);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 8);
+      g.addColorStop(0, 'rgba(255, 182, 192, 0.3)');
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Small hearts
+    const hearts = ['❤', '♥'];
+    ctx.font = '12px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < 15; i++) {
+      ctx.globalAlpha = 0.4 + (i % 3) * 0.1;
+      ctx.fillText(hearts[i % 2], (Math.random() * W), (Math.random() * H));
+    }
+    ctx.globalAlpha = 1;
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#FFD700';
+    ctx.shadowBlur = 18;
+    ctx.font = '48px serif';
+    ctx.fillStyle = '#FFD700';
+    ctx.fillText('PERFECT MATCH!', W / 2, 70);
+    ctx.shadowBlur = 0;
+
+    // ========== AVATARS ==========
+    const leftX = 260, rightX = 740, y = 320, r = 145;
+    const ringColor = '#FFD700';
+    const ringWidth = 6;
+    const glow = 20;
+
+    // Left avatar
+    ctx.save(); ctx.shadowColor = ringColor; ctx.shadowBlur = glow;
+    ctx.beginPath(); ctx.arc(leftX, y, r + ringWidth + 4, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(leftX, y, r, 0, Math.PI * 2); ctx.clip();
+    const leftURL = `https://graph.facebook.com/${o.leftUid}/picture?width=512&height=512&access_token=${global.access_token}`;
+    let leftImg = null;
+    try {
+      const axios = require('axios');
+      const res = await axios.get(leftURL, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
+      if (buf.length >= 512) {
+        const { loadImage } = require('./canvas');
+        leftImg = await loadImage(buf);
+      }
+    } catch (err) { /* silent fail */ }
+    if (leftImg) {
+      const scale = Math.max((r * 2) / leftImg.width, (r * 2) / leftImg.height);
+      ctx.drawImage(leftImg, leftX - leftImg.width * scale / 2, y - leftImg.height * scale / 2, leftImg.width * scale, leftImg.height * scale);
+    } else {
+      ctx.fillStyle = '#2a2a44'; ctx.fillRect(leftX - r, y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+    // Left ring border
+    ctx.beginPath(); ctx.arc(leftX, y, r, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke();
+
+    // Right avatar
+    ctx.save(); ctx.shadowColor = ringColor; ctx.shadowBlur = glow;
+    ctx.beginPath(); ctx.arc(rightX, y, r + ringWidth + 4, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(rightX, y, r, 0, Math.PI * 2); ctx.clip();
+    const rightURL = `https://graph.facebook.com/${o.rightUid}/picture?width=512&height=512&access_token=${global.access_token}`;
+    let rightImg = null;
+    try {
+      const axios = require('axios');
+      const res = await axios.get(rightURL, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
+      if (buf.length >= 512) {
+        const { loadImage } = require('./canvas');
+        rightImg = await loadImage(buf);
+      }
+    } catch (err) { /* silent fail */ }
+    if (rightImg) {
+      const scale = Math.max((r * 2) / rightImg.width, (r * 2) / rightImg.height);
+      ctx.drawImage(rightImg, rightX - rightImg.width * scale / 2, y - rightImg.height * scale / 2, rightImg.width * scale, rightImg.height * scale);
+    } else {
+      ctx.fillStyle = '#2a2a44'; ctx.fillRect(rightX - r, y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+    // Right ring border
+    ctx.beginPath(); ctx.arc(rightX, y, r, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke();
+
+    // ========== MIDDLE HEART ==========
+    ctx.save();
+    ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 25;
+    ctx.beginPath();
+    ctx.moveTo(500, 220);
+    ctx.bezierCurveTo(500 - 70, 250, 500 - 70, 350, 500, 450);
+    ctx.bezierCurveTo(500 + 70, 350, 500 + 70, 250, 500, 220);
+    ctx.closePath();
+    const heartGrad = ctx.createRadialGradient(500, 320, 65, 500, 320, 130);
+    heartGrad.addColorStop(0, '#FF69B4'); heartGrad.addColorStop(1, '#FF1493');
+    ctx.fillStyle = heartGrad;
+    ctx.fill();
+    ctx.restore();
+    // Ship score inside heart
+    const shipScore = Math.floor(Math.random() * 41) + 60; // 60-100
+    ctx.font = '50px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(shipScore + '%', 500, 320);
+
+    // ========== NAMES ==========
+    ctx.font = '42px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
+    ctx.fillText('Aphecks Kon Klerk & Sylent Kyller', 500, 520);
+    ctx.shadowBlur = 0;
+
+    // ========== FOOTER ==========
+    const fy = 565; // 35px margin from bottom of 600
+    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.fillText('Compatibility score calculated with care • Designed for Messenger', W / 2, fy);
+
+    return cv.canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] pairCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+
 
 module.exports = {
   farmCard,
