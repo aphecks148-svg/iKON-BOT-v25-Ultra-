@@ -1519,65 +1519,114 @@ async function slapCard(opts) {
 /**
  * Welcome card for !welcome command. 800x500, dreamy anime aesthetic.
  */
+/**
+ * Welcome card for !welcome command. 1000x600, celebratory golden hour aesthetic.
+ * Real Facebook avatar in center with glowing ring, sparkles and confetti.
+ * Uses the passed `pic` (thumbSrc / graph.facebook.com picture URL) as the real photo.
+ */
 async function welcomeCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 800, H = 500;
+  const W = 1000, H = 600;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
-    const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#a8d8ff'); bg.addColorStop(0.5,'#c9b8ff'); bg.addColorStop(1,'#ffc4e0');
-    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    // bokeh
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=40+(i%4)*20;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#fff','#ffd6a5','#b5e8ff','#ffc4e0'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms = ['@', '<3', '*', 'o', '.', '+', 'K'];
-    ctx.font='26px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<32;i++){ctx.globalAlpha=0.5+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;
-    // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff69b4'; ctx.shadowBlur=16;
-    ctx.font='bold 38px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('!!! WELCOME TO THE FAMILY !!!', W/2, 52);
-    if (o.groupName){ ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.fillText('('+o.groupName+')', W/2, 84); }
-    ctx.shadowBlur=0;
-    ctx.font='20px serif'; ctx.fillStyle='#fff';
-    ctx.fillText('+', W/2-230, 50); ctx.fillText('*', W/2+230, 50); ctx.fillText('K', W/2, 20);
-    const dg=ctx.createLinearGradient(140,108,660,108);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ffd700');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ffd700');dg.addColorStop(1,'transparent');
-    ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,108);ctx.lineTo(660,108);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff69b4'; ctx.fillText('• ── @ ── •', W/2, 120);
-    // avatar center
-    const cx=W/2, cy=270, r=95;
-    // rays
-    ctx.save(); ctx.translate(cx,cy);
-    for(let i=0;i<12;i++){const a=i*Math.PI/6;ctx.rotate(a);ctx.fillStyle='rgba(255,255,255,0.18)';ctx.fillRect(-4,-160,8,120);ctx.rotate(-a);}ctx.restore();
-    // golden ring
-    ctx.save(); ctx.shadowColor='#ffd700'; ctx.shadowBlur=30;
-    ctx.beginPath(); ctx.arc(cx,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ffd700'; ctx.stroke(); ctx.restore();
-    // crown (draw K instead of crown emoji)
-    ctx.font='46px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('K', cx, cy-r-30);
-    ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
+
+    // Warm celebratory gradient: sunrise gold -> peach -> soft pink
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#FFF3E0'); bg.addColorStop(0.3, '#FFCC80'); bg.addColorStop(0.7, '#FFB74D'); bg.addColorStop(1, '#FFAB91');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Bokeh confetti orbs
+    const confetti = ['🎉', '✨', '🎊', '🌟', '💫'];
+    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 97) % W, y = (i * 61) % H;
+      ctx.globalAlpha = 0.18 + (i % 4) * 0.12;
+      ctx.fillStyle = ['#FFD700', '#FFB74D', '#FF8A65', '#FFAB91', '#FFD700'][i % 5];
+      ctx.fillText(confetti[i % confetti.length], x, y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Soft glow orbs behind the avatar
+    for (let i = 0; i < 5; i++) {
+      const ox = (i * 173) % W, oy = (i * 131) % H, or = 110 + (i % 3) * 55;
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
+      g.addColorStop(0, 'rgba(255, 183, 77, 0.16)'); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#FF6F00'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 64px Georgia';
+    ctx.fillStyle = '#FFF8DC';
+    ctx.fillText('🎉 WELCOME! 🎉', W / 2, 78);
+    ctx.shadowBlur = 0;
+
+    if (o.groupName) {
+      ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#FFF3E0';
+      ctx.fillText('┊ ' + o.groupName + ' ┊', W / 2, 116);
+    }
+
+    // Decorative gold line under header
+    const hg = ctx.createLinearGradient(200, 142, 800, 142);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 144); ctx.lineTo(800, 144); ctx.stroke();
+
+    // ========== AVATAR: real Facebook picture ==========
+    const cx = W / 2, cy = 320, ar = 116;
     const buf = o.pic ? await thumbBuffer(o.pic) : null;
-    if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(190/img.width,190/img.height);ctx.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#2a2a44';ctx.fillRect(cx-r,cy-r,190,190);}}
-    else {ctx.fillStyle='#2a2a44';ctx.fillRect(cx-r,cy-r,190,190);}
+
+    // Outer glowing gold ring
+    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(cx, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    // Inner pink ring accent
+    ctx.save(); ctx.shadowColor = '#FFB74D'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(cx, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FF8A65'; ctx.stroke(); ctx.restore();
+
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, ar, 0, Math.PI * 2); ctx.clip();
+    if (buf) {
+      try {
+        const img = await loadImage(buf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, cx - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(cx - ar, cy - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(cx - ar, cy - ar, ar * 2, ar * 2); }
+    } else {
+      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(cx - ar, cy - ar, ar * 2, ar * 2);
+    }
     ctx.restore();
-    ctx.font='20px serif'; ctx.fillStyle='#fff'; ctx.fillText('New Member!', cx, cy+r+20);
-    // names
-    ctx.font='bold 28px sans-serif'; ctx.fillStyle='#fff'; ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
-    ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText('Welcome, '+(o.name||'Alex')+'! <3', cx, cy+r+52);
-    ctx.font='18px sans-serif'; ctx.shadowBlur=0;
-    ctx.fillText('You are our '+(o.memberCount||'1,250')+'th member !', cx, cy+r+80);
-    // footer
-    const fy=H-50;
-    const fdg=ctx.createLinearGradient(120,fy-20,680,fy-20);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ffd700');fdg.addColorStop(1,'transparent');
-    ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
-    ctx.font='italic 15px serif'; ctx.fillStyle='#7c3aed';
-    ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('• ── <3 Made with @ by iKON BOT • Enjoy Your Stay! @ ── •', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#ff69b4';
-    ctx.fillText('Welcome to '+(o.groupName||'[Group Name]')+' @', W/2, fy+20);
+    ctx.beginPath(); ctx.arc(cx, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+
+    // Celebration crown above avatar
+    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD700';
+    ctx.shadowColor = '#FF6F00'; ctx.shadowBlur = 14;
+    ctx.fillText('👑', cx, cy - ar - 34);
+    ctx.shadowBlur = 0;
+
+    // ========== NAME + MEMBER INFO ==========
+    const name = o.name || 'New Member';
+    ctx.font = 'bold 40px sans-serif'; ctx.fillStyle = '#FFF3E0';
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Welcome, ' + name + '! 💖', cx, cy + ar + 50);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '22px sans-serif'; ctx.fillStyle = '#FFE0B2';
+    ctx.fillText('You are our ' + (o.memberCount || '1,250') + 'th member! ✨', cx, cy + ar + 86);
+
+    // ========== FOOTER ==========
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(`💌 Welcome to ${o.groupName || '[Group Name]'} • Made with ❤️ by iKON BOT`, W / 2, fy + 14);
+
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -1587,65 +1636,113 @@ async function welcomeCard(opts) {
 }
 
 /**
- * Goodbye/leave card. 800x500, emotional aesthetic.
+ * Goodbye/leave card. 1000x600, emotional twilight aesthetic.
+ * Deliberately different from welcomeCard: cool midnight->indigo->rose gradient,
+ * silver/white rings (vs welcome's gold rings), 🍂 falling leaves & 💧 teardrops,
+ * 💔 broken heart motif. Real Facebook avatar via thumbBuffer(o.pic).
  */
 async function goodbyeCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 800, H = 500;
+  const W = 1000, H = 600;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
-    const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#1e2a4a'); bg.addColorStop(0.5,'#3a2f5c'); bg.addColorStop(1,'#5a4a6a');
-    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    // bokeh dim
-    for(let i=0;i<14;i++){const x=(i*149)%W,y=(i*97)%H,r=35+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(200,200,255,0.18)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    // rain drops
-    ctx.strokeStyle='rgba(200,220,255,0.35)'; ctx.lineWidth=1.5;
-    for(let i=0;i<40;i++){const x=(i*47)%W,y=(i*31)%H;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y+12);ctx.stroke();}
-    const syms = [':(', '<3', '@', 'o', 'v', '+'];
-    ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<26;i++){ctx.globalAlpha=0.45+(i%4)*0.1;ctx.fillText(syms[i%syms.length],(i*103)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
-    // sunset glow behind avatar
-    const sg=ctx.createRadialGradient(W/2,260,0,W/2,260,200);sg.addColorStop(0,'rgba(255,150,120,0.35)');sg.addColorStop(1,'transparent');ctx.fillStyle=sg;ctx.beginPath();ctx.arc(W/2,260,200,0,Math.PI*2);ctx.fill();
-    // header
-    ctx.textAlign='center'; ctx.shadowColor='rgba(255,255,255,0.5)'; ctx.shadowBlur=12;
-    ctx.font='bold 34px sans-serif'; ctx.fillStyle='#f0f0ff';
-    ctx.fillText(':,( GOODBYE, WE WILL MISS YOU! :,', W/2, 52);
-    ctx.shadowBlur=0;
-    ctx.font='20px serif'; ctx.fillStyle='#f0f0ff';
-    ctx.fillText('<3', W/2-210, 50); ctx.fillText('o', W/2+210, 50);
-    const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#a0a0c0');dg.addColorStop(0.5,'#d0d0e8');dg.addColorStop(0.7,'#a0a0c0');dg.addColorStop(1,'transparent');
-    ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#c8c8e8'; ctx.fillText('• ── v ── •', W/2, 100);
-    // avatar
-    const cx=W/2, cy=270, r=90;
-    ctx.save(); ctx.shadowColor='#a0a0c0'; ctx.shadowBlur=24;
-    ctx.beginPath(); ctx.arc(cx,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='rgba(180,180,220,0.6)'; ctx.stroke(); ctx.restore();
-    // angel wings (use v for wings)
-    ctx.font='44px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText('v', cx-r-30, cy); ctx.fillText('v', cx+r+30, cy);
-    ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
+
+    // Emotional twilight gradient: deep midnight -> indigo -> dark rose -> charcoal
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0F172A'); bg.addColorStop(0.3, '#1E1B4B'); bg.addColorStop(0.65, '#4B2C4A'); bg.addColorStop(1, '#1A1A2E');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Falling leaves & teardrops drifting down
+    const fallSyms = ['🍂', '🍃', '💧', '🌙', '✨'];
+    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 97) % W, y = (i * 61) % H;
+      ctx.globalAlpha = 0.18 + (i % 4) * 0.12;
+      ctx.fillStyle = ['#CBD5E1', '#94A3B8', '#FCA5A5', '#C4B5FD', '#A78BFA'][i % 5];
+      ctx.fillText(fallSyms[i % fallSyms.length], x, y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Soft moon glow behind avatar
+    const mg = ctx.createRadialGradient(W / 2, 320, 0, W / 2, 320, 220);
+    mg.addColorStop(0, 'rgba(165, 180, 255, 0.18)'); mg.addColorStop(1, 'transparent');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(W / 2, 320, 220, 0, Math.PI * 2); ctx.fill();
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#C4B5FD'; ctx.shadowBlur = 24;
+    ctx.font = 'bold 58px Georgia';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('💔 GOODBYE 💔', W / 2, 76);
+    ctx.shadowBlur = 0;
+
+    if (o.groupName) {
+      ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('┊ ' + o.groupName + ' ┊', W / 2, 114);
+    }
+
+    // Decorative silver line under header
+    const hg = ctx.createLinearGradient(200, 140, 800, 140);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#CBD5E1'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 142); ctx.lineTo(800, 142); ctx.stroke();
+
+    // ========== AVATAR: real Facebook picture ==========
+    const cx = W / 2, cy = 320, ar = 110;
     const buf = o.pic ? await thumbBuffer(o.pic) : null;
-    if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(180/img.width,180/img.height);ctx.globalAlpha=0.85;ctx.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);ctx.globalAlpha=1;}else{ctx.fillStyle='#2a2a44';ctx.fillRect(cx-r,cy-r,180,180);}}
-    else {ctx.fillStyle='#2a2a44';ctx.fillRect(cx-r,cy-r,180,180);}
+
+    // Outer glowing silver ring
+    ctx.save(); ctx.shadowColor = '#CBD5E1'; ctx.shadowBlur = 30;
+    ctx.beginPath(); ctx.arc(cx, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#E2E8F0'; ctx.stroke(); ctx.restore();
+    // Inner lavender ring accent
+    ctx.save(); ctx.shadowColor = '#C4B5FD'; ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.arc(cx, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#A78BFA'; ctx.stroke(); ctx.restore();
+
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, ar, 0, Math.PI * 2); ctx.clip();
+    if (buf) {
+      try {
+        const img = await loadImage(buf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.globalAlpha = 0.92;
+          ctx.drawImage(img, cx - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+          ctx.globalAlpha = 1;
+        } else { ctx.fillStyle = '#1A1A2E'; ctx.fillRect(cx - ar, cy - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#1A1A2E'; ctx.fillRect(cx - ar, cy - ar, ar * 2, ar * 2); }
+    } else {
+      ctx.fillStyle = '#1A1A2E'; ctx.fillRect(cx - ar, cy - ar, ar * 2, ar * 2);
+    }
     ctx.restore();
-    // names
-    ctx.font='bold 26px sans-serif'; ctx.fillStyle='#f0f0ff'; ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
-    ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText('Goodbye, '+(o.name||'Alex')+' <3', cx, cy+r+36);
-    ctx.font='18px sans-serif'; ctx.shadowBlur=0;
-    ctx.fillText('Hope to see you again soon! +', cx, cy+r+64);
-    // footer
-    const fy=H-50;
-    const fdg=ctx.createLinearGradient(120,fy-20,680,fy-20);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#a0a0c0');fdg.addColorStop(1,'transparent');
-    ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
-    ctx.font='italic 15px serif'; ctx.fillStyle='#d0d0e8';
-    ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('• ── @ Made with <3 by iKON BOT • Good Luck! v ── •', W/2, fy); ctx.shadowBlur=0;
+    ctx.beginPath(); ctx.arc(cx, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#CBD5E1'; ctx.stroke();
+
+    // Angel wings flanking the avatar (silver)
+    ctx.font = '44px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#CBD5E1';
+    ctx.shadowColor = '#64748B'; ctx.shadowBlur = 10;
+    ctx.fillText('🕊️', cx - ar - 42, cy); ctx.fillText('🕊️', cx + ar + 42, cy);
+    ctx.shadowBlur = 0;
+
+    // ========== NAME + GOODBYE MESSAGE ==========
+    const name = o.name || 'Friend';
+    ctx.font = 'bold 38px sans-serif'; ctx.fillStyle = '#F8FAFC';
+    ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Goodbye, ' + name + ' 🕊️', cx, cy + ar + 46);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '22px sans-serif'; ctx.fillStyle = '#CBD5E1';
+    ctx.fillText('You will be missed. Come back soon! ✨', cx, cy + ar + 80);
+
+    // ========== FOOTER ==========
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#CBD5E1'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(`💌 Farewell to ${o.groupName || '[Group Name]'} • Made with 💔 by iKON BOT`, W / 2, fy + 14);
+
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
