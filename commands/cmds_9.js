@@ -929,11 +929,14 @@ const commands = [];
       const leftP = await withThumb({ uid: userDoc.uid, name: userDoc.name }, event.threadID, api);
       const rightP = await withThumb({ uid: who.uid, name: who.name }, event.threadID, api);
 
-      // Use the new kissCard V2
+      // Use the new kissCard V2 — real Facebook photos drawn on a beautiful card
       const cards = require('../bot/cards');
       const kissPng = await cards.kissCard({
         leftUid: userDoc.uid,
         rightUid: who.uid,
+        leftName: userDoc.name,
+        rightName: who.name,
+        api,
       });
 
       const sent = !!kissPng;
@@ -1598,11 +1601,14 @@ const commands = [];
 
       const shipScore = Math.floor(Math.random() * 41) + 60; // 60-100
 
-      // Use the new pairCard function from cards.js
+      // Use the new pairCard function from cards.js — real Facebook photos
       const cards = require('../bot/cards');
       const pairPng = await cards.pairCard({
         leftUid: aUid,
         rightUid: bUid,
+        leftName: aRealName,
+        rightName: bRealName,
+        api,
       });
 
       if (pairPng) {

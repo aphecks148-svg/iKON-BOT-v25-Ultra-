@@ -2402,149 +2402,152 @@ async function kissCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Soft pink to red gradient
+    // Soft romantic gradient background: blush -> hot pink -> deep magenta
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFB6C1'); bg.addColorStop(0.5, '#FF69B4'); bg.addColorStop(1, '#E94A5A');
+    bg.addColorStop(0, '#FFF0F5'); bg.addColorStop(0.3, '#FF69B4'); bg.addColorStop(0.65, '#C71585'); bg.addColorStop(1, '#8B008B');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Bokeh hearts
-    for (let i = 0; i < 30; i++) {
-      const x = (i * 37) % W;
-      const y = (i * 53) % H;
-      const r = 3 + (i % 5);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 8);
-      g.addColorStop(0, 'rgba(255, 182, 192, 0.3)');
-      g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, r * 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Small hearts
-    ctx.font = '12px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < 15; i++) {
-      ctx.globalAlpha = 0.4 + (i % 3) * 0.1;
-      ctx.fillText('❤', (Math.random() * W), (Math.random() * H));
+    // Bokeh hearts across the card
+    const heartSyms = ['❤', '💕', '💖', '💗', '💓', '💘'];
+    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 97) % W, y = (i * 61) % H;
+      ctx.globalAlpha = 0.2 + (i % 4) * 0.12;
+      ctx.fillStyle = ['#FFB6C1', '#FF69B4', '#FF1493', '#C71585'][i % 4];
+      ctx.fillText(heartSyms[i % heartSyms.length], x, y);
     }
     ctx.globalAlpha = 1;
 
+    // Soft glow orbs
+    for (let i = 0; i < 6; i++) {
+      const ox = (i * 173) % W, oy = (i * 131) % H, or = 90 + (i % 3) * 60;
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
+      g.addColorStop(0, 'rgba(255, 105, 180, 0.16)'); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
+    }
+
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FFF8DC';
-    ctx.shadowBlur = 20;
-    ctx.font = '60px Georgia';
+    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 70px Georgia';
     ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('KISSED!', W / 2, 85);
+    ctx.fillText('💋 KISSED!', W / 2, 80);
     ctx.shadowBlur = 0;
 
-    // ========== AVATARS ==========
-    const leftX = 240, rightX = 760, y = 320, r = 135;
-    const ringColor = '#FFD700';
-    const ringWidth = 6;
-    const glow = 20;
+    // Decorative gold line under header
+    const hg = ctx.createLinearGradient(200, 114, 800, 114);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 116); ctx.lineTo(800, 116); ctx.stroke();
 
-    // ========== LEFT AVATAR ==========
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.arc(240, 320, 135 + 6 + 4, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.beginPath(); ctx.arc(240, 320, 135, 0, Math.PI * 2); ctx.clip();
-    const leftURL = `https://graph.facebook.com/${o.leftUid}/picture?width=512&height=512&access_token=${global.access_token}`;
-    let leftImg = null;
-    try {
-      const axios = require('axios');
-      const res = await axios.get(`https://graph.facebook.com/${o.leftUid}/picture?width=512&height=512&access_token=${global.access_token}`, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-      if (buf.length >= 512) {
-        const { loadImage } = require('./canvas');
-        leftImg = await loadImage(buf);
-      }
-    } catch (err) { /* silent fail */ }
-    if (leftImg) {
-      const scale = Math.max((135 * 2) / leftImg.width, (135 * 2) / leftImg.height);
-      ctx.drawImage(leftImg, 240 - leftImg.width * scale / 2, 320 - leftImg.height * scale / 2, leftImg.width * scale, leftImg.height * scale);
+    // Fetch real Facebook photos through the logged-in api (global.access_token is
+    // never set, so the old graph-URL path never drew anything).
+    const leftBuf = o.leftUid && o.api ? await profile.picture(o.leftUid, o.api) : null;
+    const rightBuf = o.rightUid && o.api ? await profile.picture(o.rightUid, o.api) : null;
+
+    const leftX = 240, rightX = 760, ay = 320, ar = 118;
+
+    // Left avatar with glowing pink-gold ring
+    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 30;
+    ctx.beginPath(); ctx.arc(leftX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
+    if (leftBuf) {
+      try {
+        const img = await loadImage(leftBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, leftX - img.width * sc / 2, ay - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#1a102e'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#1a102e'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2); }
     } else {
-      ctx.fillStyle = '#2a2a44'; ctx.fillRect(105, 185, 270, 270);
+      ctx.fillStyle = '#1a102e'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    // Left ring border
-    ctx.beginPath(); ctx.arc(240, 320, 135, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
 
-    // ========== RIGHT AVATAR ==========
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.arc(760, 320, 135 + 6 + 4, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.beginPath(); ctx.arc(760, 320, 135, 0, Math.PI * 2); ctx.clip();
-    const rightURL = `https://graph.facebook.com/${o.rightUid}/picture?width=512&height=512&access_token=${global.access_token}`;
-    let rightImg = null;
-    try {
-      const axios = require('axios');
-      const res = await axios.get(`https://graph.facebook.com/${o.rightUid}/picture?width=512&height=512&access_token=${global.access_token}`, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-      if (buf.length >= 512) {
-        const { loadImage } = require('./canvas');
-        rightImg = await loadImage(buf);
-      }
-    } catch (err) { /* silent fail */ }
-    if (rightImg) {
-      const scale = Math.max((135 * 2) / rightImg.width, (135 * 2) / rightImg.height);
-      ctx.drawImage(rightImg, 760 - rightImg.width * scale / 2, 320 - rightImg.height * scale / 2, rightImg.width * scale, rightImg.height * scale);
+    // Right avatar with glowing pink-gold ring
+    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 30;
+    ctx.beginPath(); ctx.arc(rightX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
+    if (rightBuf) {
+      try {
+        const img = await loadImage(rightBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, rightX - img.width * sc / 2, ay - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#1a102e'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#1a102e'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2); }
     } else {
-      ctx.fillStyle = '#2a2a44'; ctx.fillRect(625, 185, 270, 270);
+      ctx.fillStyle = '#1a102e'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    // Right ring border
-    ctx.beginPath(); ctx.arc(760, 320, 135, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
 
-    // ========== BIG GLOSSY RED LIPS ==========
+    // ========== CENTER: GLOSSY LIPS + HEART ==========
+    const cx = W / 2, cy = ay;
+    // small floating heart between heads
+    ctx.font = '44px serif'; ctx.fillStyle = '#FF1493';
+    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 14;
+    ctx.fillText('💘', cx, cy - 95);
+    ctx.shadowBlur = 0;
+
+    // Big glossy lips
     ctx.save();
-    ctx.shadowColor = '#FF1744'; ctx.shadowBlur = 30;
+    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 34;
     ctx.beginPath();
-    // Upper lip
-    ctx.ellipse(500, 320, 75, 45, 0, Math.PI, 2 * Math.PI);
-    ctx.ellipse(500, 320, 75, 45, 0, 0, Math.PI);
-    // Lower lip
-    ctx.ellipse(500, 345, 85, 35, 0, 0, Math.PI);
-    ctx.ellipse(500, 345, 85, 35, Math.PI, 2 * Math.PI);
+    ctx.ellipse(cx, cy - 8, 82, 52, 0, Math.PI, 2 * Math.PI);
+    ctx.ellipse(cx, cy - 8, 82, 52, 0, 0, Math.PI);
+    ctx.ellipse(cx, cy + 14, 94, 42, 0, 0, Math.PI);
+    ctx.ellipse(cx, cy + 14, 94, 42, Math.PI, 2 * Math.PI);
     ctx.closePath();
-    const lipsGrad = ctx.createRadialGradient(500, 330, 20, 500, 330, 150);
-    lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.5, '#E91E63'); lipsGrad.addColorStop(1, '#B71C1C');
-    ctx.fillStyle = lipsGrad;
-    ctx.fill();
+    const lipsGrad = ctx.createRadialGradient(cx, cy + 6, 18, cx, cy + 6, 150);
+    lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.5, '#E91E63'); lipsGrad.addColorStop(1, '#8B0000');
+    ctx.fillStyle = lipsGrad; ctx.fill();
     ctx.restore();
-    // Small gold heart on top right of lips
-    ctx.font = '30px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('♥', 560, 250);
+
+    // Kiss marks floating around
+    ctx.font = '22px serif'; ctx.fillStyle = '#FFB6C1';
+    for (let i = 0; i < 10; i++) {
+      const kx = cx + Math.cos(i * 0.63) * 150, ky = cy + Math.sin(i * 0.63) * 150;
+      ctx.fillText('💋', kx, ky);
+    }
 
     // ========== LOVE METER ==========
     const lovePercent = Math.floor(Math.random() * 81) + 20; // 20-100
-    const barX = 310, barY = 455, barW = 380, barH = 36;
-    // Gold border
-    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 3;
-    ctx.strokeRect(310, 455, 380, 36);
-    // Pink background
-    ctx.fillStyle = '#FF69B4';
-    ctx.fillRect(310, 455, 380, 36);
-    // Red fill
-    const fillW = Math.max(0, (lovePercent / 100) * 380);
-    const fillGrad = ctx.createLinearGradient(310, 455, 310 + 380, 455);
-    fillGrad.addColorStop(0, '#FF1744'); fillGrad.addColorStop(1, '#FF69B4');
+    const barX = 250, barY = 455, barW = 500, barH = 40;
+    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 4;
+    ctx.strokeRect(barX, barY, barW, barH);
+    ctx.fillStyle = 'rgba(255, 105, 180, 0.35)';
+    ctx.fillRect(barX, barY, barW, barH);
+    const fillW = Math.max(0, (lovePercent / 100) * barW);
+    const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+    fillGrad.addColorStop(0, '#FF1493'); fillGrad.addColorStop(1, '#FF69B4');
     ctx.fillStyle = fillGrad;
-    ctx.fillRect(310, 455, fillW, 36);
-    // Text inside bar
-    ctx.font = 'bold 16px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`LOVE METER - ${lovePercent}%`, 500, 455 + 18);
+    ctx.fillRect(barX, barY, fillW, barH);
+    ctx.font = 'bold 18px serif'; ctx.fillStyle = '#FFF8DC'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`LOVE METER  ${lovePercent}%`, W / 2, barY + barH / 2);
 
     // ========== NAMES ==========
-    ctx.font = '42px Georgia'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText('Aphecks Kon Klerk & Aphecks Urano', 500, 540);
+    const leftName = o.leftName || 'Someone';
+    const rightName = o.rightName || 'Someone';
+    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 6;
+    ctx.textAlign = 'center';
+    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 44);
+    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 44);
     ctx.shadowBlur = 0;
 
+    ctx.font = 'italic 20px serif'; ctx.fillStyle = '#FFF0F5';
+    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 84);
+
     // ========== FOOTER ==========
-    const fy = 575; // 35px margin from bottom of 600
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`Messenger Love Sync • ${lovePercent}% Match • Today • Made with love`, W / 2, 575);
+    ctx.fillText(`💌 Messenger Love Sync • ${lovePercent}% Match • Made with ❤️`, W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -3515,129 +3518,139 @@ async function pairCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Pink to purple gradient background
+    // Luxury gradient background: rose gold -> deep purple -> midnight indigo
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFB6C1'); bg.addColorStop(0.5, '#8A2BE2'); bg.addColorStop(1, '#483D8B');
+    bg.addColorStop(0, '#FFE4E1'); bg.addColorStop(0.25, '#D291BC'); bg.addColorStop(0.6, '#6A3093'); bg.addColorStop(1, '#2A1B4D');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Soft bokeh dots
-    for (let i = 0; i < 30; i++) {
-      const x = (i * 37) % W;
-      const y = (i * 53) % H;
-      const r = 3 + (i % 5);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 8);
-      g.addColorStop(0, 'rgba(255, 182, 192, 0.3)');
-      g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, r * 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Small hearts
-    const hearts = ['❤', '♥'];
-    ctx.font = '12px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < 15; i++) {
-      ctx.globalAlpha = 0.4 + (i % 3) * 0.1;
-      ctx.fillText(hearts[i % 2], (Math.random() * W), (Math.random() * H));
+    // Bokeh love orbs
+    const orbSyms = ['✨', '💫', '⭐', '🌟'];
+    ctx.font = '24px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 22; i++) {
+      const x = (i * 97) % W, y = (i * 61) % H;
+      ctx.globalAlpha = 0.18 + (i % 4) * 0.11;
+      ctx.fillStyle = ['#FFD700', '#FF69B4', '#C71585', '#8A2BE2'][i % 4];
+      ctx.fillText(orbSyms[i % orbSyms.length], x, y);
     }
     ctx.globalAlpha = 1;
 
+    // Soft glow orbs behind the pair
+    for (let i = 0; i < 5; i++) {
+      const ox = (i * 173) % W, oy = (i * 131) % H, or = 100 + (i % 3) * 55;
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
+      g.addColorStop(0, 'rgba(255, 105, 180, 0.15)'); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
+    }
+
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FFD700';
-    ctx.shadowBlur = 18;
-    ctx.font = '48px serif';
-    ctx.fillStyle = '#FFD700';
-    ctx.fillText('PERFECT MATCH!', W / 2, 70);
+    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 24;
+    ctx.font = 'bold 62px Georgia';
+    ctx.fillStyle = '#FFF8DC';
+    ctx.fillText('✨ PERFECT MATCH ✨', W / 2, 78);
     ctx.shadowBlur = 0;
 
-    // ========== AVATARS ==========
-    const leftX = 260, rightX = 740, y = 320, r = 145;
+    // Decorative gold line under header
+    const hg = ctx.createLinearGradient(200, 114, 800, 114);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 116); ctx.lineTo(800, 116); ctx.stroke();
+
+    // ========== AVATARS: real Facebook pictures ==========
+    // Fetch real Facebook photos through the logged-in api (global.access_token is
+    // never set, so the old graph-URL path never drew anything).
+    const leftBuf = o.leftUid && o.api ? await profile.picture(o.leftUid, o.api) : null;
+    const rightBuf = o.rightUid && o.api ? await profile.picture(o.rightUid, o.api) : null;
+
+    const leftX = 260, rightX = 740, ay = 300, ar = 122;
     const ringColor = '#FFD700';
-    const ringWidth = 6;
-    const glow = 20;
 
-    // Left avatar
-    ctx.save(); ctx.shadowColor = ringColor; ctx.shadowBlur = glow;
-    ctx.beginPath(); ctx.arc(leftX, y, r + ringWidth + 4, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.beginPath(); ctx.arc(leftX, y, r, 0, Math.PI * 2); ctx.clip();
-    const leftURL = `https://graph.facebook.com/${o.leftUid}/picture?width=512&height=512&access_token=${global.access_token}`;
-    let leftImg = null;
-    try {
-      const axios = require('axios');
-      const res = await axios.get(leftURL, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-      if (buf.length >= 512) {
-        const { loadImage } = require('./canvas');
-        leftImg = await loadImage(buf);
-      }
-    } catch (err) { /* silent fail */ }
-    if (leftImg) {
-      const scale = Math.max((r * 2) / leftImg.width, (r * 2) / leftImg.height);
-      ctx.drawImage(leftImg, leftX - leftImg.width * scale / 2, y - leftImg.height * scale / 2, leftImg.width * scale, leftImg.height * scale);
+    // Left avatar with glowing gold ring
+    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 28;
+    ctx.beginPath(); ctx.arc(leftX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
+    if (leftBuf) {
+      try {
+        const img = await loadImage(leftBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, leftX - img.width * sc / 2, ay - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2); }
     } else {
-      ctx.fillStyle = '#2a2a44'; ctx.fillRect(leftX - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    // Left ring border
-    ctx.beginPath(); ctx.arc(leftX, y, r, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#8A2BE2'; ctx.stroke();
 
-    // Right avatar
-    ctx.save(); ctx.shadowColor = ringColor; ctx.shadowBlur = glow;
-    ctx.beginPath(); ctx.arc(rightX, y, r + ringWidth + 4, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.beginPath(); ctx.arc(rightX, y, r, 0, Math.PI * 2); ctx.clip();
-    const rightURL = `https://graph.facebook.com/${o.rightUid}/picture?width=512&height=512&access_token=${global.access_token}`;
-    let rightImg = null;
-    try {
-      const axios = require('axios');
-      const res = await axios.get(rightURL, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-      if (buf.length >= 512) {
-        const { loadImage } = require('./canvas');
-        rightImg = await loadImage(buf);
-      }
-    } catch (err) { /* silent fail */ }
-    if (rightImg) {
-      const scale = Math.max((r * 2) / rightImg.width, (r * 2) / rightImg.height);
-      ctx.drawImage(rightImg, rightX - rightImg.width * scale / 2, y - rightImg.height * scale / 2, rightImg.width * scale, rightImg.height * scale);
+    // Right avatar with glowing gold ring
+    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 28;
+    ctx.beginPath(); ctx.arc(rightX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
+    if (rightBuf) {
+      try {
+        const img = await loadImage(rightBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, rightX - img.width * sc / 2, ay - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2); }
     } else {
-      ctx.fillStyle = '#2a2a44'; ctx.fillRect(rightX - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    // Right ring border
-    ctx.beginPath(); ctx.arc(rightX, y, r, 0, Math.PI * 2); ctx.lineWidth = ringWidth; ctx.strokeStyle = ringColor; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#8A2BE2'; ctx.stroke();
 
     // ========== MIDDLE HEART ==========
+    const cx = W / 2, cy = ay;
     ctx.save();
-    ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 25;
+    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 28;
     ctx.beginPath();
-    ctx.moveTo(500, 220);
-    ctx.bezierCurveTo(500 - 70, 250, 500 - 70, 350, 500, 450);
-    ctx.bezierCurveTo(500 + 70, 350, 500 + 70, 250, 500, 220);
+    ctx.moveTo(cx, cy - 90);
+    ctx.bezierCurveTo(cx - 80, cy - 60, cx - 90, cy + 20, cx, cy + 70);
+    ctx.bezierCurveTo(cx + 90, cy + 20, cx + 80, cy - 60, cx, cy - 90);
     ctx.closePath();
-    const heartGrad = ctx.createRadialGradient(500, 320, 65, 500, 320, 130);
-    heartGrad.addColorStop(0, '#FF69B4'); heartGrad.addColorStop(1, '#FF1493');
+    const heartGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 130);
+    heartGrad.addColorStop(0, '#FF69B4'); heartGrad.addColorStop(0.5, '#FF1493'); heartGrad.addColorStop(1, '#8B008B');
     ctx.fillStyle = heartGrad;
     ctx.fill();
     ctx.restore();
+
+    // Sparkles around heart
+    ctx.font = '22px serif'; ctx.fillStyle = '#FFD700';
+    for (let i = 0; i < 8; i++) {
+      const sx = cx + Math.cos(i * 0.79) * 150, sy = cy + Math.sin(i * 0.79) * 150;
+      ctx.fillText('✨', sx, sy);
+    }
+
     // Ship score inside heart
     const shipScore = Math.floor(Math.random() * 41) + 60; // 60-100
-    ctx.font = '50px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(shipScore + '%', 500, 320);
-
-    // ========== NAMES ==========
-    ctx.font = '42px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText('Aphecks Kon Klerk & Sylent Kyller', 500, 520);
+    ctx.font = 'bold 56px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 10;
+    ctx.fillText(shipScore + '%', cx, cy - 10);
     ctx.shadowBlur = 0;
 
+    // ========== NAMES ==========
+    const leftName = o.leftName || 'Someone';
+    const rightName = o.rightName || 'Someone';
+    ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+    ctx.textAlign = 'center';
+    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 46);
+    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 46);
+    ctx.shadowBlur = 0;
+
+    ctx.font = 'italic 21px serif'; ctx.fillStyle = '#FFF0F5';
+    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 86);
+
     // ========== FOOTER ==========
-    const fy = 565; // 35px margin from bottom of 600
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText('Compatibility score calculated with care • Designed for Messenger', W / 2, fy);
+    ctx.fillText(`💌 Compatibility ${shipScore}% • Messenger Love Sync • Made with ❤️`, W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
