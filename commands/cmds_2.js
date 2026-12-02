@@ -1946,8 +1946,8 @@ module.exports = [
     aliases: ['lotto'],
     category: 'economy',
     description: '🎫 iKON Lottery — one draw an hour, winner takes the whole pot',
-    usage: '!lottery [buy <count>]',
-    hint: 'Tickets are 500 each and every ticket is one chance. The board also closes when it fills.',
+    usage: '!lottery [buy <count> | check]',
+    hint: 'Tickets are 500 each and every ticket is one chance. Buy tickets, then check the board for the pot, draw timer, and your rewards.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config }) => guard(reply, event.messageID, 'lottery', async () => {
@@ -1963,6 +1963,12 @@ module.exports = [
       }
 
       const sub = (args[0] || '').toLowerCase();
+
+      // Defensive initialization: ensure lottery object exists
+      // (handles edge case where Group was created before lottery field was added)
+      if (!group.lottery) {
+        group.lottery = { pot: 0, tickets: [], endsAt: null, lastDrawAt: null, lastWinner: { uid: '', name: '', amount: 0 } };
+      }
 
       // ── buy tickets ──────────────────────────────────
       if (sub === 'buy') {
@@ -1987,11 +1993,6 @@ module.exports = [
 
         await debit(userDoc, cost, 'lottery_buy', { count, cost });
 
-        // Defensive initialization: ensure lottery object exists
-        // (handles edge case where Group was created before lottery field was added)
-        if (!group.lottery) {
-          group.lottery = { pot: 0, tickets: [], endsAt: null, lastDrawAt: null, lastWinner: { uid: '', name: '', amount: 0 } };
-        }
         const lot = group.lottery;
         lot.pot = clamp(lot.pot) + cost;
         let mine = (lot.tickets || []).find((t) => String(t.uid) === String(userDoc.uid));
@@ -2019,34 +2020,54 @@ module.exports = [
         return;
       }
 
-      // ── the board ────────────────────────────────────
-      const settled = await settleLottery(group);
-      if (settled) {
-        await reply(
-          `🎫 **LOTTERY DRAW**\n`
-          + '· · · · · · ·\n'
-          + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}.\n`,
-          event.messageID,
+      // ── check tickets / board ────────────────────────
+      if (sub === 'check' || sub === '') {
+        // Settle an old draw before showing the board,
+        // so a just-finished draw is reflected immediately.
+        const settled = await settleLottery(group);
+        if (settled) {
+          await reply(
+            `🎫 **LOTTERY DRAW**\n`
+            + '· · · · · · ·\n'
+            + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}.\n`,
+            event.messageID,
+          );
+        }
+
+        const lot = group.lottery;
+        const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
+        const mine = (lot.tickets || []).find((t) => String(t.uid) === String(userDoc.uid));
+        const left = lot.endsAt ? Math.max(0, new Date(lot.endsAt).getTime() - Date.now()) : 0;
+
+        const lines = [
+          `🎫 **iKON LOTTERY**`,
+          '· · · · · · ·',
+          `💰 Pot: ${kc(lot.pot || 0)}`,
+          `🎫 Tickets sold: ${total}${total >= LOTTERY_MAX_TICKETS ? ' — board full' : ''}`,
+          `⏱️ Draw in: ${left > 0 ? fmt.dur(Math.ceil(left / 1000)) : 'settling…'}`,
+          `🎟️ Your tickets: ${mine ? mine.count : 0}`,
+        ];
+        if (lot.lastWinner && lot.lastWinner.uid) {
+          const won = String(lot.lastWinner.uid) === String(userDoc.uid);
+          lines.push(
+            won
+              ? `🏆 You won the last draw: ${kc(lot.lastWinner.amount)}!`
+              : `🏆 Last draw: ${lot.lastWinner.name} won ${kc(lot.lastWinner.amount)}`,
+          );
+        }
+        lines.push(
+          `🛒 \`${config.PREFIX}lottery buy <count>\` — ${kc(LOTTERY_PRICE)} a ticket, max ${LOTTERY_MAX_BUY}`,
+          `📖 ${story()}`,
         );
+        await reply(lines.join('\n'), event.messageID);
+        return;
       }
 
-      const lot = group.lottery;
-      const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
-      const mine = (lot.tickets || []).find((t) => String(t.uid) === String(userDoc.uid));
-      const left = lot.endsAt ? Math.max(0, new Date(lot.endsAt).getTime() - Date.now()) : 0;
-
+      // ── unknown subcommand ───────────────────────────
       await reply(
-        `🎫 **iKON LOTTERY**\n`
-        + '· · · · · · ·\n'
-        + `💰 Pot: ${kc(lot.pot || 0)}\n`
-        + `🎫 Tickets sold: ${total}${total >= LOTTERY_MAX_TICKETS ? ' — board full' : ''}\n`
-        + `⏱️ Draw in: ${left > 0 ? fmt.dur(Math.ceil(left / 1000)) : 'settling…'}\n`
-        + `🎟️ Your tickets: ${mine ? mine.count : 0}\n`
-        + (lot.lastWinner && lot.lastWinner.uid
-          ? `🏆 Last draw: ${lot.lastWinner.name} won ${kc(lot.lastWinner.amount)}\n`
-          : '')
-        + `🛒 \`${config.PREFIX}lottery buy <count>\` — ${kc(LOTTERY_PRICE)} a ticket, max ${LOTTERY_MAX_BUY}\n`
-        + `📖 ${story()}`,
+        `❌ Unknown lottery command \`${sub}\`.\n`
+        + `🛒 \`${config.PREFIX}lottery buy <count>\` — buy tickets (${kc(LOTTERY_PRICE)} each, max ${LOTTERY_MAX_BUY})\n`
+        + `🔍 \`${config.PREFIX}lottery check\` — view your tickets and recent rewards`,
         event.messageID,
       );
     }),
