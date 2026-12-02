@@ -1657,7 +1657,7 @@ const commands = [];
       const verdict = scorePct > 80 ? 'CERTIFIED RIZZ' : scorePct > 55 ? 'HAS SOME RIZZ' : scorePct > 30 ? 'TRYING' : 'NO RIZZ DETECTED';
 
       await react('!');
-      const pic = who.thumbSrc || null;
+      const pic = (await withThumb({ uid: who.uid, name: who.name }, event.threadID, api)).thumbSrc || null;
       const rizzPng = await cards.rizzCard({
         name: who.name,
         pic,
@@ -2445,8 +2445,8 @@ commands.push({
           nameFor(spouseUid)
         ]);
         const [myPic, spousePic] = await Promise.all([
-          profile.picture(userDoc.uid, api),
-          profile.picture(spouseUid, api)
+          profile.fetchPictureUrl(userDoc.uid, api),
+          profile.fetchPictureUrl(spouseUid, api)
         ]);
         card = await cards.duoCard({
           title: '💍 YOUR MARRIAGE',
@@ -2454,8 +2454,8 @@ commands.push({
           body: `Married for ${userDoc.marriedAt ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000)) : 0} day(s)`,
           footer: 'MADE OFFICIAL BY THE MATCHMAKER',
           api,
-          left: { uid: userDoc.uid, name: myName, thumbSrc: myPic ? 'local' : '' },
-          right: { uid: spouseUid, name: spouseName, thumbSrc: spousePic ? 'local' : '' },
+          left: { uid: userDoc.uid, name: myName, thumbSrc: myPic || '' },
+          right: { uid: spouseUid, name: spouseName, thumbSrc: spousePic || '' },
           design: { bg1: '#0a160a', bg2: '#0f2a0f', accent: '#00e676', accent2: '#69f0ae', border: '#00e676' },
         });
       } else if (rows.length > 0) {
@@ -2463,8 +2463,8 @@ commands.push({
         const first = rows[0];
         const [an, bn] = await Promise.all([nameFor(first.a), nameFor(first.b)]);
         const [aPic, bPic] = await Promise.all([
-          profile.picture(first.a, api),
-          profile.picture(first.b, api)
+          profile.fetchPictureUrl(first.a, api),
+          profile.fetchPictureUrl(first.b, api)
         ]);
         card = await cards.duoCard({
           title: first.married ? '💍 MARRIED COUPLE' : '💘 SHIPPED PAIR',
@@ -2474,8 +2474,8 @@ commands.push({
             : `Ship score: ${num(first.score)}`,
           footer: first.married ? 'OFFICIALLY MARRIED' : 'SHIPPED BY THE MATCHMAKER',
           api,
-          left: { uid: first.a, name: an, thumbSrc: aPic ? 'local' : '' },
-          right: { uid: first.b, name: bn, thumbSrc: bPic ? 'local' : '' },
+          left: { uid: first.a, name: an, thumbSrc: aPic || '' },
+          right: { uid: first.b, name: bn, thumbSrc: bPic || '' },
           design: { bg1: '#0a160a', bg2: '#0f2a0f', accent: '#00e676', accent2: '#69f0ae', border: '#00e676' },
         });
       }

@@ -57,6 +57,7 @@ const media = require('../bot/media');
 const pokemon = require('../bot/pokemon');
 const { isGroupThread } = require('../bot/helpers');
 const userTarget = require('../bot/target');
+const profile = require('../bot/profile');
 const { k, ...rarity } = require('../bot/content');
 
 /**
@@ -926,7 +927,7 @@ commands.push({
 
     // Build farmCard with all the data we need
     const card = await farmCard({
-      pic: userDoc.thumbSrc || null,
+      pic: await profile.fetchPictureUrl(userDoc.uid, api) || null,
       coins: userDoc.coins || 0,
       seeds: Object.values(fm.seeds).reduce((a, b) => a + clamp(b), 0),
       level: fm.level || 1,
