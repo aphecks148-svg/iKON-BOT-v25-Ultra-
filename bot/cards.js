@@ -1691,21 +1691,14 @@ async function profileCard(opts) {
     ctx.save(); ctx.shadowColor='#ffd700'; ctx.shadowBlur=18;
     ctx.beginPath(); ctx.arc(ax,ay,r+2,0,Math.PI*2); ctx.lineWidth=4; ctx.strokeStyle='#ffd700'; ctx.stroke(); ctx.restore();
     
-    // Clip circle and draw FB avatar
+    // Clip circle and draw FB avatar. Uses the real Facebook picture bytes the
+    // caller already fetched (o.pic), falling back to a fresh lookup through the
+    // logged-in api so a real photo shows on Messenger instead of a blank box.
     ctx.save(); ctx.beginPath(); ctx.arc(ax,ay,r,0,Math.PI*2); ctx.clip();
-    const accessToken = global.access_token;
+    const pic = o.pic || (o.api ? await profile.picture(o.uid, o.api) : null);
     let img = null;
-    if (accessToken) {
-      const url = `https://graph.facebook.com/${o.uid}/picture?width=512&height=512&access_token=${accessToken}`;
-      try {
-        const axios = require('axios');
-        const res = await axios.get(url, { responseType:'arraybuffer', timeout:10000, maxRedirects:5, headers:{'User-Agent':'Mozilla/5.0'} });
-        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-        if (buf.length >= 512) {
-          const { loadImage } = require('./canvas');
-          img = await loadImage(buf);
-        }
-      } catch (err) { /* silent fail */ }
+    if (pic) {
+      try { img = await loadImage(pic); } catch (err) { /* silent fail */ }
     }
     if (img) {
       const scale = Math.max((r*2)/img.width, (r*2)/img.height);
@@ -1807,28 +1800,14 @@ async function richestCard(opts) {
       ctx.fill();
     }
 
-    // Helper to load and draw avatar from exact FB URL with global.access_token
-    // NO fallback letters - only real FB pictures or empty
-    async function drawAvatar(uid, x, y, radius, ringColor, ringWidth, glowBlur) {
-      const accessToken = global.access_token;
-      if (!accessToken) return;
-      const url = `https://graph.facebook.com/${uid}/picture?width=512&height=512&access_token=${accessToken}`;
-      
+    // Helper to load and draw a real Facebook avatar from pre-fetched picture bytes.
+    // Fetches through the logged-in api so real photos show on Messenger.
+    // NO fallback letters - only real FB pictures or empty.
+    async function drawAvatar(buf, x, y, radius, ringColor, ringWidth, glowBlur) {
       let img = null;
-      try {
-        const axios = require('axios');
-        const res = await axios.get(url, {
-          responseType: 'arraybuffer',
-          timeout: 10000,
-          maxRedirects: 5,
-          headers: { 'User-Agent': 'Mozilla/5.0' },
-        });
-        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-        if (buf.length >= 512) {
-          const { loadImage } = require('./canvas');
-          img = await loadImage(buf);
-        }
-      } catch (err) {
+      if (buf) {
+        try { img = await loadImage(buf); } catch (err) { return; }
+      } else {
         return;
       }
 
@@ -1890,6 +1869,12 @@ async function richestCard(opts) {
     ctx.lineTo(800, 110);
     ctx.stroke();
 
+    // Fetch real Facebook pictures for every row through the logged-in api,
+    // concurrently, so each avatar is a real photo on Messenger instead of a
+    // blank box. global.access_token is never set, so the old graph-URL path
+    // never drew anything.
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
     const podiumPositions = [
@@ -1904,7 +1889,7 @@ async function richestCard(opts) {
       const pos = podiumPositions[i];
 
       // Draw avatar with real FB pic
-      await drawAvatar(user.uid, pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow);
+      await drawAvatar(pics[i], pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow);
 
       // Crown for 1st place
       if (i === 0) {
@@ -1999,7 +1984,7 @@ async function richestCard(opts) {
 
       // Small avatar (real FB pic)
       const avatarX = 190, avatarY = y + rowHeight / 2, avatarR = 24;
-      await drawAvatar(user.uid, avatarX, avatarY, avatarR, '#ffd700', 2, 0);
+      await drawAvatar(pics[3 + i], avatarX, avatarY, avatarR, '#ffd700', 2, 0);
 
       // Name
       ctx.font = 'bold 19px sans-serif';
@@ -2172,30 +2157,14 @@ async function lbCard(opts) {
       ctx.fill();
     }
 
-    // Helper to load and draw avatar from exact FB URL with global.access_token
-    // NO fallback letters - only real FB pictures or empty
-    async function drawAvatar(uid, x, y, radius, ringColor, ringWidth, glowBlur) {
-      // Use EXACT FB URL with global.access_token like slap.js does
-      const accessToken = global.access_token;
-      if (!accessToken) return; // No token, skip avatar
-      const url = `https://graph.facebook.com/${uid}/picture?width=512&height=512&access_token=${accessToken}`;
-      
+    // Helper to load and draw a real Facebook avatar from pre-fetched picture bytes.
+    // Fetches through the logged-in api so real photos show on Messenger.
+    // NO fallback letters - only real FB pictures or empty.
+    async function drawAvatar(buf, x, y, radius, ringColor, ringWidth, glowBlur) {
       let img = null;
-      try {
-        const axios = require('axios');
-        const res = await axios.get(url, {
-          responseType: 'arraybuffer',
-          timeout: 10000,
-          maxRedirects: 5,
-          headers: { 'User-Agent': 'Mozilla/5.0' },
-        });
-        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-        if (buf.length >= 512) {
-          const { loadImage } = require('./canvas');
-          img = await loadImage(buf);
-        }
-      } catch (err) {
-        // Silent fail - no avatar drawn if FB fails
+      if (buf) {
+        try { img = await loadImage(buf); } catch (err) { return; }
+      } else {
         return;
       }
 
@@ -2258,6 +2227,12 @@ async function lbCard(opts) {
     ctx.lineTo(800, 110);
     ctx.stroke();
 
+    // Fetch real Facebook pictures for every row through the logged-in api,
+    // concurrently, so each avatar is a real photo on Messenger instead of a
+    // blank box. global.access_token is never set, so the old graph-URL path
+    // never drew anything.
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
     const podiumPositions = [
@@ -2272,7 +2247,7 @@ async function lbCard(opts) {
       const pos = podiumPositions[i];
 
       // Draw avatar with real FB pic
-      await drawAvatar(user.uid, pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow);
+      await drawAvatar(pics[i], pos.x, pos.y, pos.radius, pos.ring, pos.ringWidth, pos.glow);
 
       // Crown for 1st place
       if (i === 0) {
@@ -2367,7 +2342,7 @@ async function lbCard(opts) {
 
       // Small avatar (real FB pic)
       const avatarX = 190, avatarY = y + rowHeight / 2, avatarR = 24;
-      await drawAvatar(user.uid, avatarX, avatarY, avatarR, '#ffd700', 2, 0);
+      await drawAvatar(pics[3 + i], avatarX, avatarY, avatarR, '#ffd700', 2, 0);
 
       // Name
       ctx.font = 'bold 19px sans-serif';
@@ -3287,21 +3262,14 @@ async function bankCard(opts) {
     ctx.save(); ctx.shadowColor = '#fff3b0'; ctx.shadowBlur = 18;
     ctx.beginPath(); ctx.arc(ax, ay, r + 2, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.strokeStyle = '#fff3b0'; ctx.stroke(); ctx.restore();
 
-    // Clip circle and draw FB avatar
+    // Clip circle and draw FB avatar. Uses the real Facebook picture bytes the
+    // caller already fetched (o.pic), falling back to a fresh lookup through the
+    // logged-in api so a real photo shows on Messenger instead of a blank box.
     ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, r, 0, Math.PI * 2); ctx.clip();
-    const accessToken = global.access_token;
+    const pic = o.pic || (o.api ? await profile.picture(o.uid, o.api) : null);
     let img = null;
-    if (accessToken) {
-      const url = `https://graph.facebook.com/${o.uid}/picture?width=512&height=512&access_token=${accessToken}`;
-      try {
-        const axios = require('axios');
-        const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 10000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' } });
-        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
-        if (buf.length >= 512) {
-          const { loadImage } = require('./canvas');
-          img = await loadImage(buf);
-        }
-      } catch (err) { /* silent fail */ }
+    if (pic) {
+      try { img = await loadImage(pic); } catch (err) { /* silent fail */ }
     }
     if (img) {
       const scale = Math.max((r * 2) / img.width, (r * 2) / img.height);
