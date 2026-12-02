@@ -2981,73 +2981,134 @@ async function shipCard(opts) {
 /**
  * Wedding marry card. 800x500, luxury wedding style. No emoji in fillText.
  */
+/**
+ * Marry card. 1000x600, wedding celebration aesthetic.
+ * Soft white/gold/rose gradient, 💍 wedding rings, 💐 bouquet, 👰🤵 emojis.
+ * Left/right real Facebook avatars from thumbBuffer(o.leftPic / o.rightPic).
+ */
 async function marryCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 800, H = 500;
+  const W = 1000, H = 600;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
-    const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#fffaf0'); bg.addColorStop(0.5,'#ffe4d6'); bg.addColorStop(1,'#ffd6e8');
-    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#fff','#ffd700','#ffc4e0','#ffe4d6'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms=['•','♡','★'];
-    ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<28;i++){ctx.globalAlpha=0.4+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;
-    // header
-    ctx.textAlign='center'; ctx.shadowColor='#ffd700'; ctx.shadowBlur=20;
-    ctx.font='italic bold 46px serif'; ctx.fillStyle='#b8860b';
-    ctx.fillText('JUST MARRIED!', W/2, 56);
-    ctx.shadowBlur=0;
-    const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ffd700');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ffd700');dg.addColorStop(1,'transparent');
-    ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#b8860b'; ctx.fillText('• ──  ── •', W/2, 100);
-    // avatars
-    const cy=260, r=85, leftX=210, rightX=590;
+
+    // Soft wedding gradient: ivory -> blush -> rose gold
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#FFFDF5'); bg.addColorStop(0.35, '#FFE4E1'); bg.addColorStop(0.7, '#FFD1DC'); bg.addColorStop(1, '#E6E6FA');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Bokeh love orbs
+    const loveSyms = ['💍', '💐', '✨', '🌹', '💕'];
+    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 97) % W, y = (i * 61) % H;
+      ctx.globalAlpha = 0.18 + (i % 4) * 0.12;
+      ctx.fillStyle = ['#FFD700', '#FF69B4', '#FFB6C1', '#C71585', '#FFD700'][i % 5];
+      ctx.fillText(loveSyms[i % loveSyms.length], x, y);
+    }
+    ctx.globalAlpha = 1;
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#C71585'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 56px Georgia';
+    ctx.fillStyle = '#FFF8DC';
+    ctx.fillText('💒 JUST MARRIED! 💒', W / 2, 74);
+    ctx.shadowBlur = 0;
+
+    if (o.date) {
+      ctx.font = '22px sans-serif'; ctx.fillStyle = '#C71585';
+      ctx.fillText(o.date, W / 2, 110);
+    }
+
+    // Decorative gold line under header
+    const hg = ctx.createLinearGradient(200, 136, 800, 136);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
+
+    // ========== AVATARS: real Facebook pictures ==========
+    const cy = 320, ar = 110;
+    const leftX = 280, rightX = 720;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
-    for(const [x,buf] of [[leftX,leftBuf],[rightX,rightBuf]]){
-      ctx.save(); ctx.shadowColor='#ffd700'; ctx.shadowBlur=28;
-      ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ffd700'; ctx.stroke(); ctx.restore();
-      ctx.save(); ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.clip();
-      if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,x-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#f0e6d2';ctx.fillRect(x-r,cy-r,170,170);}}
-      else {ctx.fillStyle='#f0e6d2';ctx.fillRect(x-r,cy-r,170,170);}
-      ctx.restore();
+
+    // Left avatar with glowing gold ring
+    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    // Inner rose ring accent
+    ctx.save(); ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FFB6C1'; ctx.stroke(); ctx.restore();
+
+    ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
+    if (leftBuf) {
+      try {
+        const img = await loadImage(leftBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, leftX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2); }
+    } else {
+      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
     }
-    // center ring + I DO
-    const hx=W/2, hy=cy;
-    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,90); hg.addColorStop(0,'rgba(255,215,0,0.5)'); hg.addColorStop(1,'transparent');
-    ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,90,0,Math.PI*2); ctx.fill();
-    ctx.font='bold 46px serif'; ctx.fillStyle='#b8860b'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='#ffd700'; ctx.shadowBlur=18;
-    ctx.fillText('I DO!', hx, hy);
-    ctx.shadowBlur=0;
-    ctx.font='36px serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText('O', hx-40, hy-50); ctx.fillText('O', hx+40, hy-50);
-    // floating hearts
-    ctx.font='22px serif'; ctx.fillStyle='#ff69b4';
-    ctx.fillText('♡', hx-120, hy-60); ctx.fillText('♡', hx+120, hy-65); ctx.fillText('♡', hx-100, hy+60); ctx.fillText('♡', hx+105, hy+65);
-    // names
-    ctx.font='bold 24px sans-serif'; ctx.fillStyle='#b8860b'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='rgba(0,0,0,0.3)'; ctx.shadowBlur=4;
-    ctx.fillText((o.leftName||'Alex')+'  '+(o.rightName||'Emma'), W/2, cy+r+34);
-    ctx.shadowBlur=0;
-    ctx.font='bold 18px sans-serif'; ctx.fillStyle='#b8860b';
-    ctx.fillText((o.leftName||'Alex')+'  '+(o.rightName||'Emma')+' - Just Married!', W/2, cy+r+58);
-    ctx.font='14px sans-serif'; ctx.fillStyle='#7c3aed';
-    ctx.fillText(o.date||new Date().toLocaleDateString(), W/2, cy+r+78);
-    // footer
-    const fy=H-45;
-    const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ffd700');fdg.addColorStop(1,'transparent');
-    ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
-    ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#b8860b';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+
+    // Right avatar with glowing gold ring
+    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FFB6C1'; ctx.stroke(); ctx.restore();
+
+    ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
+    if (rightBuf) {
+      try {
+        const img = await loadImage(rightBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.drawImage(img, rightX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2); }
+    } else {
+      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+
+    // Wedding rings between avatars
+    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD700';
+    ctx.shadowColor = '#C71585'; ctx.shadowBlur = 14;
+    ctx.fillText('💍', W / 2, cy + 10);
+    ctx.shadowBlur = 0;
+
+    // Bouquet above center
+    ctx.font = '44px serif'; ctx.fillStyle = '#FF69B4';
+    ctx.fillText('💐', W / 2, cy - ar - 36);
+
+    // ========== NAMES ==========
+    const leftName = o.leftName || 'Bride';
+    const rightName = o.rightName || 'Groom';
+    ctx.font = 'bold 38px sans-serif'; ctx.fillStyle = '#FFF8DC';
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(leftName + ' 💖 ' + rightName, W / 2, cy + ar + 52);
+    ctx.shadowBlur = 0;
+
+    ctx.font = 'italic 24px serif'; ctx.fillStyle = '#FFB6C1';
+    ctx.fillText(leftName + ' & ' + rightName + ' — Just Married!', W / 2, cy + ar + 88);
+
+    // ========== FOOTER ==========
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(`💌 iKON BOT Wedding • Made with 💍 by iKON BOT`, W / 2, fy + 14);
+
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -3057,92 +3118,164 @@ async function marryCard(opts) {
 }
 
 /**
- * Funny sad divorce card. 800x500, breakup style. No emoji in fillText.
+ * Divorce card. 1000x600, emotional breakup aesthetic.
+ * Dark indigo/gray/teal gradient, 💔 broken heart, 😢 tears, 📜 divorce papers, 🕊️ dove.
+ * Left/right real Facebook avatars from thumbBuffer(o.leftPic / o.rightPic), drifting apart.
  */
 async function divorceCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 800, H = 500;
+  const W = 1000, H = 600;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
-    const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#4a4a6a'); bg.addColorStop(0.5,'#2a2a4a'); bg.addColorStop(1,'#1a1a3a');
-    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    // rain
-    ctx.strokeStyle='rgba(200,220,255,0.3)'; ctx.lineWidth=1.5;
-    for(let i=0;i<40;i++){const x=(i*47)%W,y=(i*31)%H;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y+12);ctx.stroke();}
-    // bokeh dim
-    for(let i=0;i<12;i++){const x=(i*149)%W,y=(i*97)%H,r=35+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(150,150,200,0.18)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms=['•',' '];
-    ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<24;i++){ctx.globalAlpha=0.35+(i%4)*0.1;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
-    // header
-    ctx.textAlign='center'; ctx.shadowColor='rgba(255,255,255,0.5)'; ctx.shadowBlur=14;
-    ctx.font='bold 46px sans-serif'; ctx.fillStyle='#e0e0ff';
-    ctx.fillText('DIVORCED!', W/2, 56);
-    ctx.shadowBlur=0;
-    const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#a0a0c0');dg.addColorStop(0.5,'#d0d0e8');dg.addColorStop(0.7,'#a0a0c0');dg.addColorStop(1,'transparent');
-    ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#c8c8e8'; ctx.fillText('• ──  ── •', W/2, 100);
-    // avatars moving apart
-    const cy=270, r=80, leftX=200, rightX=600;
+
+    // Dark breakup gradient: deep indigo -> slate -> charcoal -> midnight
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0F172A'); bg.addColorStop(0.3, '#1E293B'); bg.addColorStop(0.7, '#334155'); bg.addColorStop(1, '#020617');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Falling rain drops
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 47) % W, y = (i * 31) % H;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 12); ctx.stroke();
+    }
+
+    // Dim glow orbs
+    for (let i = 0; i < 12; i++) {
+      const x = (i * 149) % W, y = (i * 97) % H, r = 35 + (i % 4) * 18;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(148, 163, 184, 0.14)');
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#CBD5E1'; ctx.shadowBlur = 18;
+    ctx.font = 'bold 52px Georgia';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('💔 IT\'S OVER 💔', W / 2, 72);
+    ctx.shadowBlur = 0;
+
+    // Decorative silver line under header
+    const hg = ctx.createLinearGradient(200, 108, 800, 108);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#CBD5E1'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 110); ctx.lineTo(800, 110); ctx.stroke();
+
+    // ========== AVATARS: real Facebook pictures, drifting apart ==========
+    const cy = 320, ar = 100;
+    const leftX = 260, rightX = 740;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
-    for(const [x,buf] of [[leftX,leftBuf],[rightX,rightBuf]]){
-      ctx.save(); ctx.shadowColor='rgba(180,180,220,0.5)'; ctx.shadowBlur=20;
-      ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='rgba(180,180,220,0.6)'; ctx.stroke(); ctx.restore();
-      ctx.save(); ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.clip();
-      if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(160/img.width,160/img.height);ctx.globalAlpha=0.85;ctx.drawImage(img,x-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);ctx.globalAlpha=1;}else{ctx.fillStyle='#2a2a44';ctx.fillRect(x-r,cy-r,160,160);}}
-      else {ctx.fillStyle='#2a2a44';ctx.fillRect(x-r,cy-r,160,160);}
-      ctx.restore();
+
+    // Left avatar with dim silver ring
+    ctx.save(); ctx.shadowColor = '#94A3B8'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#CBD5E1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
+    if (leftBuf) {
+      try {
+        const img = await loadImage(leftBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.globalAlpha = 0.88;
+          ctx.drawImage(img, leftX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+          ctx.globalAlpha = 1;
+        } else { ctx.fillStyle = '#1E293B'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#1E293B'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2); }
+    } else {
+      ctx.fillStyle = '#1E293B'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
     }
-    // center broken heart + IT'S OVER
-    const hx=W/2, hy=cy;
-    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,90); hg.addColorStop(0,'rgba(100,100,150,0.4)'); hg.addColorStop(1,'transparent');
-    ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,90,0,Math.PI*2); ctx.fill();
-    // broken heart (two halves)
-    ctx.save(); ctx.fillStyle='#8888aa'; ctx.globalAlpha=0.9;
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#94A3B8'; ctx.stroke();
+
+    // Right avatar with dim silver ring
+    ctx.save(); ctx.shadowColor = '#94A3B8'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#CBD5E1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
+    if (rightBuf) {
+      try {
+        const img = await loadImage(rightBuf);
+        if (img) {
+          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          ctx.globalAlpha = 0.88;
+          ctx.drawImage(img, rightX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+          ctx.globalAlpha = 1;
+        } else { ctx.fillStyle = '#1E293B'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2); }
+      } catch { ctx.fillStyle = '#1E293B'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2); }
+    } else {
+      ctx.fillStyle = '#1E293B'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#94A3B8'; ctx.stroke();
+
+    // Broken heart between avatars (two halves, separated)
+    ctx.save();
+    ctx.fillStyle = '#EF4444'; ctx.globalAlpha = 0.95;
+    // left half
     ctx.beginPath();
-    ctx.moveTo(hx-5, hy+28); ctx.bezierCurveTo(hx-55, hy-10, hx-70, hy-50, hx-5, hy-22);
-    ctx.lineTo(hx-5, hy+28); ctx.fill();
+    ctx.moveTo(W / 2 - 6, cy + 24);
+    ctx.bezierCurveTo(W / 2 - 58, cy - 10, W / 2 - 76, cy - 52, W / 2 - 6, cy - 24);
+    ctx.lineTo(W / 2 - 6, cy + 24);
+    ctx.fill();
+    // right half
     ctx.beginPath();
-    ctx.moveTo(hx+5, hy+28); ctx.bezierCurveTo(hx+55, hy-10, hx+70, hy-50, hx+5, hy-22);
-    ctx.lineTo(hx+5, hy+28); ctx.fill();
-    ctx.globalAlpha=1; ctx.restore();
-    ctx.font='bold 30px sans-serif'; ctx.fillStyle='#e0e0ff'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
-    ctx.fillText("IT'S OVER!", hx, hy+5);
-    ctx.shadowBlur=0;
-    // papers
-    ctx.fillStyle='rgba(255,255,255,0.15)';
-    ctx.fillRect(hx-60, hy+50, 40, 28); ctx.fillRect(hx+20, hy+45, 40, 28);
-    ctx.font='12px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('decree', hx-40, hy+64); ctx.fillText('papers', hx+40, hy+59);
-    // tears
-    ctx.fillStyle='rgba(150,180,255,0.6)';
-    for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(leftX+(i*20), cy+r+5+i*3, 3,0,Math.PI*2);ctx.fill();}
-    for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(rightX-(i*20), cy+r+5+i*3, 3,0,Math.PI*2);ctx.fill();}
-    // names
-    ctx.font='bold 22px sans-serif'; ctx.fillStyle='#e0e0ff'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
-    ctx.fillText((o.leftName||'Alex')+'  '+(o.rightName||'Emma'), W/2, cy+r+34);
-    ctx.shadowBlur=0;
-    ctx.font='bold 18px sans-serif'; ctx.fillStyle='#e0e0ff';
-    ctx.fillText((o.leftName||'Alex')+'  '+(o.rightName||'Emma')+' - It is Over!', W/2, cy+r+58);
-    ctx.font='14px sans-serif'; ctx.fillStyle='#c8c8e8';
-    if(o.reason) ctx.fillText(o.reason, W/2, cy+r+78);
-    // footer
-    const fy=H-45;
-    const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#a0a0c0');fdg.addColorStop(1,'transparent');
-    ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#d0d0e8';
-    ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#c8c8e8';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.moveTo(W / 2 + 6, cy + 24);
+    ctx.bezierCurveTo(W / 2 + 58, cy - 10, W / 2 + 76, cy - 52, W / 2 + 6, cy - 24);
+    ctx.lineTo(W / 2 + 6, cy + 24);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // Dove between avatars
+    ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#F1F5F9';
+    ctx.shadowColor = '#64748B'; ctx.shadowBlur = 10;
+    ctx.fillText('𕕀', W / 2, cy - ar - 28);
+    ctx.shadowBlur = 0;
+
+    // Tears falling below each avatar
+    ctx.fillStyle = '#BFDBFE';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.arc(leftX + (i * 16), cy + ar + 6 + i * 4, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.arc(rightX - (i * 16), cy + ar + 6 + i * 4, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Divorce papers
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - 70, cy + 40, 140, 26, 8); ctx.fill();
+    ctx.font = '14px sans-serif'; ctx.fillStyle = '#CBD5E1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('divorce decree', W / 2, cy + 53);
+
+    // ========== NAMES ==========
+    const leftName = o.leftName || 'Ex';
+    const rightName = o.rightName || 'Ex';
+    ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#F8FAFC';
+    ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(leftName + '  ❌  ' + rightName, W / 2, cy + ar + 56);
+    ctx.shadowBlur = 0;
+
+    ctx.font = 'italic 22px serif'; ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(leftName + ' & ' + rightName + ' — It is Over', W / 2, cy + ar + 90);
+
+    if (o.reason) {
+      ctx.font = '16px sans-serif'; ctx.fillStyle = '#94A3B8';
+      ctx.fillText(o.reason, W / 2, cy + ar + 116);
+    }
+
+    // ========== FOOTER ==========
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#94A3B8'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(`💌 iKON BOT Divorce • Made with 💔 by iKON BOT`, W / 2, fy + 14);
+
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
