@@ -1444,29 +1444,6 @@ kingdomCommands.push({
       return;
     }
 
-    // The card first: a board is a picture, and the text below is
-    // the fallback for a platform without the canvas binding. The
-    // monarch comes from leaderName — the schema has no `monarch`
-    // field, so a card that asked for one printed "—" for every
-    // kingdom, including the one whose monarch founded it.
-    const board = top.map((k, i) => ({
-      uid: String(i + 1),
-      name: k.name,
-      level: levelOf(k),
-      xp: k.treasury || 0,
-      monarch: k.leaderName || '—',
-    }));
-    const card = await cards.boardCard({
-      emoji: '🏆', title: 'KINGDOM BOARD', subtitle: `${top.length} kingdoms`, rows: board,
-      value: (b) => kc(b.xp || 0),
-      detail: (b) => `monarch: ${b.monarch || '—'}`,
-      design: { bg1: '#1a0a2e', bg2: '#2d0f3a', accent: '#b14bff', accent2: '#e6ccff', border: '#b14bff' },
-    });
-    if (card) {
-      await reply({ body: `🏆 **KINGDOM BOARD** — ${top.length} kingdoms\n· · · · · · ·\nRanked by treasury`, attachment: { type: 'image', data: { url: card } } }, event.messageID);
-      return;
-    }
-
     const rows = top
       .map((k, i) => `${num(i + 1)}. ${k.emoji || '🏰'} **${k.name}** — ${kc(k.treasury)} · level ${levelOf(k)} · ${num((k.members || []).length)} members`)
       .join('\n');
@@ -1634,12 +1611,12 @@ module.exports = [
       await react('👑');
       const level = userDoc.level || 1;
       if (level < 10) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '👑 PRESTIGE BLOCKED', emoji: '👑',
-          body: `Reach **Level 10** first.\n📊 You are Level ${level} — ${num(xpToNext(level, userDoc.xp))} XP short.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff9900',
-        });
+        await reply(
+          `👑 PRESTIGE BLOCKED\n`
+          + '· · · · · · ·\n'
+          + `Reach **Level 10** first.\n📊 You are Level ${level} — ${num(xpToNext(level, userDoc.xp))} XP short.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1651,12 +1628,12 @@ module.exports = [
       await credit(userDoc, bonus, 'game:prestige_bonus', { oldLevel, newPrestige: userDoc.prestige });
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `👑 PRESTIGE ${userDoc.prestige}`, emoji: '👑',
-        body: `📉 Reset Level ${oldLevel} → 1\n💰 Rebirth bonus: ${kc(bonus)}\n📈 Permanent income bonus: +${Math.round((prestigeBonus(userDoc) - 1) * 100)}%\n👛 Wallet: ${kc(userDoc.coins)}\n🏷️ Titles and gear survive the rebirth.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ffd700',
-      });
+      await reply(
+        `👑 PRESTIGE ${userDoc.prestige}\n`
+        + '· · · · · · ·\n'
+        + `📉 Reset Level ${oldLevel} → 1\n💰 Rebirth bonus: ${kc(bonus)}\n📈 Permanent income bonus: +${Math.round((prestigeBonus(userDoc) - 1) * 100)}%\n👛 Wallet: ${kc(userDoc.coins)}\n🏷️ Titles and gear survive the rebirth.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -1676,12 +1653,12 @@ module.exports = [
       await react('📜');
       const data = rpg(userDoc);
       if (data.stamina < 1) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '⚡ OUT OF STAMINA', emoji: '⚡',
-          body: `It refills 1 per 10 minutes.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `⚡ OUT OF STAMINA\n`
+          + '· · · · · · ·\n'
+          + `It refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1704,12 +1681,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '📜 QUEST COMPLETE', emoji: '📜',
-        body: `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#7c3aed',
-      });
+      await reply(
+        `📜 QUEST COMPLETE\n`
+        + '· · · · · · ·\n'
+        + `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -1731,21 +1708,21 @@ module.exports = [
 
       const left = claimLeft(userDoc, 'quest', 86400000);
       if (left > 0) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '🗓️ DAILY ALREADY CLAIMED', emoji: '🗓️',
-          body: `A new one posts in ${fmt.dur(Math.ceil(left / 1000))}.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `🗓️ DAILY ALREADY CLAIMED\n`
+          + '· · · · · · ·\n'
+          + `A new one posts in ${fmt.dur(Math.ceil(left / 1000))}.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       if (data.stamina < 1) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '⚡ NO STAMINA', emoji: '⚡',
-          body: `It refills 1 per 10 minutes.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `⚡ NO STAMINA\n`
+          + '· · · · · · ·\n'
+          + `It refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1768,12 +1745,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '🗓️ DAILY MISSION', emoji: '🗓️',
-        body: `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n📆 Come back tomorrow for a new posting.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `🗓️ DAILY MISSION\n`
+        + '· · · · · · ·\n'
+        + `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n📆 Come back tomorrow for a new posting.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -1794,12 +1771,12 @@ module.exports = [
       const data = rpg(userDoc);
       refreshStamina(userDoc);
       if (data.stamina < 1) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '⚡ TOO TIRED', emoji: '🗺️',
-          body: `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1818,12 +1795,12 @@ module.exports = [
         const injury = lossPenalty(userDoc, rand(200, 600));
         userDoc.coins = clamp((userDoc.coins || 0) - injury);
         await save(userDoc);
-        await sendCard(reply, event, api, userDoc, {
-          title: '🩹 INJURY BILL', emoji: '🩹',
-          body: `You set out toward ${place}.\nSomething found you first.\n💸 -${kc(injury)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `🩹 INJURY BILL\n`
+          + '· · · · · · ·\n'
+          + `You set out toward ${place}.\nSomething found you first.\n💸 -${kc(injury)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1841,12 +1818,12 @@ module.exports = [
         'A shortcut through a door somebody left unlocked.',
       ]);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '🗺️ ADVENTURE FOUND', emoji: '🗺️',
-        body: `You set out toward ${place}.\n🔎 ${find}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ff9900',
-      });
+      await reply(
+        `🗺️ ADVENTURE FOUND\n`
+        + '· · · · · · ·\n'
+        + `You set out toward ${place}.\n🔎 ${find}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -1870,12 +1847,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '💪 TRAINING COMPLETE', emoji: '💪',
-        body: `Three hours of drills, two of stairs, one very sore arm.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ff4444',
-      });
+      await reply(
+        `💪 TRAINING COMPLETE\n`
+        + '· · · · · · ·\n'
+        + `Three hours of drills, two of stairs, one very sore arm.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -1911,12 +1888,12 @@ module.exports = [
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
-        await sendCard(reply, event, api, userDoc, {
-          title: '⚔️ VICTORY', emoji: '⚔️',
-          body: `${monster.emoji} ${monster.name} (Lv ${monster.level})\n📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#4dff4d',
-        });
+        await reply(
+          `⚔️ VICTORY\n`
+          + '· · · · · · ·\n'
+          + `${monster.emoji} ${monster.name} (Lv ${monster.level})\n📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1928,12 +1905,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '🩸 DEFEAT', emoji: '🩸',
-        body: `${monster.emoji} ${monster.name} (Lv ${monster.level})\n📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n💸 -${kc(loss)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n🛡️ Try \`!equip\` a sword or \`!train\` for a better roll.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ff4444',
-      });
+      await reply(
+        `🩸 DEFEAT\n`
+        + '· · · · · · ·\n'
+        + `${monster.emoji} ${monster.name} (Lv ${monster.level})\n📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n💸 -${kc(loss)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n🛡️ Try \`!equip\` a sword or \`!train\` for a better roll.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -1962,12 +1939,12 @@ module.exports = [
         data.stats.battles += 1;
         data.stats.losses += 1;
         await save(userDoc);
-        await sendCard(reply, event, api, userDoc, {
-          title: '🗡️ MISSED', emoji: '🗡️',
-          body: `You swing at nothing. It was a very confident miss.\n📊 Hit chance ${Math.round(chance * 100)}% — missed.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `🗡️ MISSED\n`
+          + '· · · · · · ·\n'
+          + `You swing at nothing. It was a very confident miss.\n📊 Hit chance ${Math.round(chance * 100)}% — missed.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -1981,12 +1958,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: crit ? '💥 CRITICAL HIT!' : '✅ HIT', emoji: '🗡️',
-        body: `Your ${hasEquipped(userDoc, 'sword') ? 'iKON Sword' : 'fists'} land clean.\n📊 Hit chance ${Math.round(chance * 100)}%${crit ? ' · Critical 20%' : ''}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `${crit ? '💥 CRITICAL HIT!' : '✅ HIT'}\n`
+        + '· · · · · · ·\n'
+        + `Your ${hasEquipped(userDoc, 'sword') ? 'iKON Sword' : 'fists'} land clean.\n📊 Hit chance ${Math.round(chance * 100)}%${crit ? ' · Critical 20%' : ''}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2009,12 +1986,12 @@ module.exports = [
       await save(userDoc);
 
       const gear = hasEquipped(userDoc, 'shield') ? ' Your shield is already up.\n' : '';
-      await sendCard(reply, event, api, userDoc, {
-        title: '🛡️ DEFENSIVE STANCE', emoji: '🛡️',
-        body: `You drop into a defensive stance behind a rain barrel.${gear ? '' : '\n'}🛡️ **Next damage taken is halved.** Stance lasts 30 minutes.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `🛡️ DEFENSIVE STANCE\n`
+        + '· · · · · · ·\n'
+        + `You drop into a defensive stance behind a rain barrel.${gear ? '' : '\n'}🛡️ **Next damage taken is halved.** Stance lasts 30 minutes.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2040,13 +2017,13 @@ module.exports = [
 
       if (!used) {
         if ((userDoc.coins || 0) < cost) {
-          await sendCard(reply, event, api, userDoc, {
-            title: '❌ NO POTION, NO CASH', emoji: '💚',
-            body: `No potion in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-            footer: story(),
-            accent: '#ff4444',
-          });
-          return;
+          await reply(
+          `❌ NO POTION, NO CASH\n`
+          + '· · · · · · ·\n'
+          + `No potion in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
         }
         userDoc.coins = clamp((userDoc.coins || 0) - cost);
       }
@@ -2057,12 +2034,10 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '💚 HEALED', emoji: '💚',
-        body: `${source}\n🩹 Patched up and back on your feet.\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `${source}\n🩹 Patched up and back on your feet.\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2085,12 +2060,12 @@ module.exports = [
       const total = clamp(s.battles);
       const rate = total ? Math.round((s.wins / total) * 100) : 0;
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `📈 ${userDoc.name || 'Hunter'} — FIGHT RECORD`, emoji: '📈',
-        body: `⚔️ Battles: ${num(total)}\n🏆 Wins: ${num(s.wins)}\n🩸 Losses: ${num(s.losses)}\n📊 Win rate: ${rate}%\n📜 Quests: ${num(s.quests)}\n👹 Bosses: ${num(s.bosses)}\n👾 Slain: ${num(s.monstersSlain)}\n🤺 Duels won/lost: ${num(s.duelsWon)}/${num(s.duelsLost)}\n💚 Heals: ${num(s.heals)}\n💬 Messages: ${num(userDoc.stats ? userDoc.stats.messages : 0)}\n🎯 Commands: ${num(userDoc.stats ? userDoc.stats.commandsUsed : 0)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#c0a8d0',
-      });
+      await reply(
+        `📈 ${userDoc.name || 'Hunter'} — FIGHT RECORD\n`
+        + '· · · · · · ·\n'
+        + `⚔️ Battles: ${num(total)}\n🏆 Wins: ${num(s.wins)}\n🩸 Losses: ${num(s.losses)}\n📊 Win rate: ${rate}%\n📜 Quests: ${num(s.quests)}\n👹 Bosses: ${num(s.bosses)}\n👾 Slain: ${num(s.monstersSlain)}\n🤺 Duels won/lost: ${num(s.duelsWon)}/${num(s.duelsLost)}\n💚 Heals: ${num(s.heals)}\n💬 Messages: ${num(userDoc.stats ? userDoc.stats.messages : 0)}\n🎯 Commands: ${num(userDoc.stats ? userDoc.stats.commandsUsed : 0)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2113,12 +2088,12 @@ module.exports = [
         `${c.emoji} **${c.name}** — ${c.bonus}\n   \`!selectclass ${id}\``
       ));
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '🎭 HUNTER CLASSES', emoji: '🎭',
-        body: `${lines.join('\n')}\n${current ? `✅ Yours: ${current.emoji} ${current.name} (${current.bonus})` : '📋 You have not chosen. The registrar is waiting.'}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#a855f7',
-      });
+      await reply(
+        `🎭 HUNTER CLASSES\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n${current ? `✅ Yours: ${current.emoji} ${current.name} (${current.bonus})` : '📋 You have not chosen. The registrar is waiting.'}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2140,42 +2115,42 @@ module.exports = [
       const choice = String(args[0] || '').toLowerCase().trim();
       const cls = CLASSES[choice];
       if (!cls) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ INVALID CLASS', emoji: '🎭',
-          body: `Pick one of: ${Object.keys(CLASSES).map((k) => `\`${k}\``).join(', ')}\n🎭 Full breakdown: \`!class\`\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ INVALID CLASS\n`
+          + '· · · · · · ·\n'
+          + `Pick one of: ${Object.keys(CLASSES).map((k) => `\`${k}\``).join(', ')}\n🎭 Full breakdown: \`!class\`\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       if (data.className === choice) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '✅ CLASS ALREADY LOCKED', emoji: '🎭',
-          body: `You are already a ${cls.emoji} ${cls.name}.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#4dff4d',
-        });
+        await reply(
+          `✅ CLASS ALREADY LOCKED\n`
+          + '· · · · · · ·\n'
+          + `You are already a ${cls.emoji} ${cls.name}.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       if (data.className) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '🚪 REGISTRAR REFUSES', emoji: '🎭',
-          body: `You already chose ${CLASSES[data.className].name}.\n👑 Only prestige can change a hunter's class — reset your level with \`!prestige\`.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `🚪 REGISTRAR REFUSES\n`
+          + '· · · · · · ·\n'
+          + `You already chose ${CLASSES[data.className].name}.\n👑 Only prestige can change a hunter's class — reset your level with \`!prestige\`.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
       data.className = choice;
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `✅ CLASS LOCKED: ${cls.emoji} ${cls.name}`, emoji: '🎭',
-        body: `🎁 Bonus: ${cls.bonus}\n📖 "${cls.blurb}" — Instructor Klerk\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `✅ CLASS LOCKED: ${cls.emoji} ${cls.name}\n`
+        + '· · · · · · ·\n'
+        + `🎁 Bonus: ${cls.bonus}\n📖 "${cls.blurb}" — Instructor Klerk\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2201,12 +2176,12 @@ module.exports = [
         ? owned.map((id) => `${SKILLS[id].emoji} **${SKILLS[id].name}** — ${SKILLS[id].effect}`).join('\n')
         : 'None yet. The academy library is patient.';
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `🔮 ${userDoc.name || 'Hunter'}'S SKILLS`, emoji: '🔮',
-        body: `${learned}\n${cls ? `🎭 Class power (${cls.name}): ${cls.bonus}` : '🎭 No class chosen yet — \`!class\`'}\n📚 Learn more with \`!learn\`\n📖 ${story()}`,
-        footer: story(),
-        accent: '#7c3aed',
-      });
+      await reply(
+        `🔮 ${userDoc.name || 'Hunter'}'S SKILLS\n`
+        + '· · · · · · ·\n'
+        + `${learned}\n${cls ? `🎭 Class power (${cls.name}): ${cls.bonus}` : '🎭 No class chosen yet — \`!class\`'}\n📚 Learn more with \`!learn\`\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2228,31 +2203,31 @@ module.exports = [
       const id = String(args[0] || '').toLowerCase().trim();
       const skill = SKILLS[id];
       if (!skill) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ UNKNOWN SKILL', emoji: '📚',
-          body: `Pick a skill: ${Object.keys(SKILLS).map((k) => `\`${k}\``).join(', ')}\n📚 Current skills: \`!skill\`\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ UNKNOWN SKILL\n`
+          + '· · · · · · ·\n'
+          + `Pick a skill: ${Object.keys(SKILLS).map((k) => `\`${k}\``).join(', ')}\n📚 Current skills: \`!skill\`\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       if (data.skills.includes(id)) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '📚 ALREADY LEARNED', emoji: '📚',
-          body: `You already know ${skill.emoji} **${skill.name}**.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `📚 ALREADY LEARNED\n`
+          + '· · · · · · ·\n'
+          + `You already know ${skill.emoji} **${skill.name}**.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       const cost = coinReward(userDoc, 5000);
       if ((userDoc.coins || 0) < cost) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ NOT ENOUGH COINS', emoji: '📚',
-          body: `The library wants ${kc(cost)}.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ NOT ENOUGH COINS\n`
+          + '· · · · · · ·\n'
+          + `The library wants ${kc(cost)}.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2262,12 +2237,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `📚 Learned ${skill.emoji} ${skill.name}!`, emoji: '📚',
-        body: `🎁 Effect: ${skill.effect}\n💸 Cost: ${kc(cost)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `📚 Learned ${skill.emoji} ${skill.name}!\n`
+        + '· · · · · · ·\n'
+        + `🎁 Effect: ${skill.effect}\n💸 Cost: ${kc(cost)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2290,12 +2265,12 @@ module.exports = [
       const data = rpg(userDoc);
 
       if (!items.length) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '🎒 EMPTY PACK', emoji: '🎒',
-          body: `Your RPG pack is empty.\n🛒 Gear lives in the black market: \`!shop\` — potions heal, swords win fights.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `🎒 EMPTY PACK\n`
+          + '· · · · · · ·\n'
+          + `Your RPG pack is empty.\n🛒 Gear lives in the black market: \`!shop\` — potions heal, swords win fights.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2311,12 +2286,12 @@ module.exports = [
         return `${meta.emoji} **${meta.name}** x${i.qty}${on}`;
       });
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `🎒 ${userDoc.name || 'Hunter'}'S RPG PACK`, emoji: '🎒',
-        body: `${lines.join('\n')}\n⚔️ Equip with \`!equip <item>\`, take off with \`!unequip <item>\`\n🧪 \`!heal\` drinks a potion\n📖 ${story()}`,
-        footer: story(),
-        accent: '#a855f7',
-      });
+      await reply(
+        `🎒 ${userDoc.name || 'Hunter'}'S RPG PACK\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n⚔️ Equip with \`!equip <item>\`, take off with \`!unequip <item>\`\n🧪 \`!heal\` drinks a potion\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2337,24 +2312,24 @@ module.exports = [
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
       if (!['sword', 'shield'].includes(itemId)) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ INVALID ITEM', emoji: '⚔️',
-          body: `Usage: \`!equip <sword | shield>\` — potions are drunk, not equipped.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ INVALID ITEM\n`
+          + '· · · · · · ·\n'
+          + `Usage: \`!equip <sword | shield>\` — potions are drunk, not equipped.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
       const inv = await getInv(userDoc.uid);
       const stack = (inv.items || []).find((i) => i.itemId === itemId && i.qty > 0);
       if (!stack) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ DO NOT OWN', emoji: '⚔️',
-          body: `You do not own a ${itemId}. Buy one in \`!shop\`.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ DO NOT OWN\n`
+          + '· · · · · · ·\n'
+          + `You do not own a ${itemId}. Buy one in \`!shop\`.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2362,12 +2337,12 @@ module.exports = [
       await save(userDoc);
 
       const names = { sword: '⚔️ iKON Sword', shield: '🛡️ Vault Shield' };
-      await sendCard(reply, event, api, userDoc, {
-        title: `⚔️ Equipped ${names[itemId]}`, emoji: '⚔️',
-        body: `📊 Battle win chance is now ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `⚔️ Equipped ${names[itemId]}\n`
+        + '· · · · · · ·\n'
+        + `📊 Battle win chance is now ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2388,33 +2363,33 @@ module.exports = [
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
       if (!['sword', 'shield'].includes(itemId)) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ INVALID ITEM', emoji: '📦',
-          body: `Usage: \`!unequip <sword | shield>\`\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ INVALID ITEM\n`
+          + '· · · · · · ·\n'
+          + `Usage: \`!unequip <sword | shield>\`\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       if (!hasEquipped(userDoc, itemId)) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '📦 NOT EQUIPPED', emoji: '📦',
-          body: `You are not wearing the ${itemId} anyway.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `📦 NOT EQUIPPED\n`
+          + '· · · · · · ·\n'
+          + `You are not wearing the ${itemId} anyway.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
       data.equipped.set(itemId, false);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '📦 GEAR STOWED', emoji: '📦',
-        body: `Your ${itemId} is back in the bag.\n📊 Battle win chance back to ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#c0a8d0',
-      });
+      await reply(
+        `📦 GEAR STOWED\n`
+        + '· · · · · · ·\n'
+        + `Your ${itemId} is back in the bag.\n📊 Battle win chance back to ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2434,12 +2409,12 @@ module.exports = [
       await react('👹');
       const level = userDoc.level || 1;
       if (level < 5) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '👹 CHAMBER LOCKED', emoji: '👹',
-          body: `You need **Level 5+** and you are Level ${level}.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `👹 CHAMBER LOCKED\n`
+          + '· · · · · · ·\n'
+          + `You need **Level 5+** and you are Level ${level}.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2466,12 +2441,12 @@ module.exports = [
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
-        await sendCard(reply, event, api, userDoc, {
-          title: `👹 BOSS DOWN — ${boss.emoji} ${boss.name}`, emoji: '👹',
-          body: `Lv ${boss.lvl}\n📊 Win chance ${Math.round(chance * 100)}%\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 The chamber lights come back up. ${story()}`,
-          footer: story(),
-          accent: '#4dff4d',
-        });
+        await reply(
+          `👹 BOSS DOWN — ${boss.emoji} ${boss.name}\n`
+          + '· · · · · · ·\n'
+          + `Lv ${boss.lvl}\n📊 Win chance ${Math.round(chance * 100)}%\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 The chamber lights come back up. ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2481,12 +2456,12 @@ module.exports = [
       userDoc.coins = clamp((userDoc.coins || 0) - loss);
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `🩸 BOSS WINS — ${boss.emoji} ${boss.name}`, emoji: '👹',
-        body: `Lv ${boss.lvl}\n📊 Win chance ${Math.round(chance * 100)}% — it was not enough.\n💸 -${kc(loss)}\n👛 Wallet: ${kc(userDoc.coins)}\n🛡️ Equip gear, pick a stronger class, then go back in.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ff4444',
-      });
+      await reply(
+        `🩸 BOSS WINS — ${boss.emoji} ${boss.name}\n`
+        + '· · · · · · ·\n'
+        + `Lv ${boss.lvl}\n📊 Win chance ${Math.round(chance * 100)}% — it was not enough.\n💸 -${kc(loss)}\n👛 Wallet: ${kc(userDoc.coins)}\n🛡️ Equip gear, pick a stronger class, then go back in.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2677,12 +2652,12 @@ module.exports = [
         return `${m.emoji} **${m.name}** — Lv ${m.level} · ${kc(m.coin[0])}-${kc(m.coin[1])} · ${tag}`;
       });
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `👾 iKON BESTIARY (Level ${level})`, emoji: '👾',
-        body: `${lines.join('\n')}\n⚔️ Fight one with \`!battle\`.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#06b6d4',
-      });
+      await reply(
+        `👾 iKON BESTIARY (Level ${level})\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n⚔️ Fight one with \`!battle\`.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2771,12 +2746,12 @@ module.exports = [
       await react('💉');
       const left = claimLeft(userDoc, 'healme', 3600000);
       if (left > 0) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '💉 CLINIC BUSY', emoji: '💉',
-          body: `The academy medic already patched you up.\n⏳ Free healing again in ${fmt.dur(Math.ceil(left / 1000))}.\n🧪 Or carry potions: \`!shop\` → \`!buy potion\`.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
+        await reply(
+          `💉 CLINIC BUSY\n`
+          + '· · · · · · ·\n'
+          + `The academy medic already patched you up.\n⏳ Free healing again in ${fmt.dur(Math.ceil(left / 1000))}.\n🧪 Or carry potions: \`!shop\` → \`!buy potion\`.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2787,12 +2762,12 @@ module.exports = [
       data.defending = null;
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '💉 FREE HEAL', emoji: '💉',
-        body: `The academy medic did not charge you.\n🩹 Wounds closed, stance cleared.\n⏳ One free heal per hour.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#4dff4d',
-      });
+      await reply(
+        `💉 FREE HEAL\n`
+        + '· · · · · · ·\n'
+        + `The academy medic did not charge you.\n🩹 Wounds closed, stance cleared.\n⏳ One free heal per hour.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2818,12 +2793,12 @@ module.exports = [
       const last = data.lastStamina ? new Date(data.lastStamina).getTime() : Date.now();
       const untilNext = Math.max(0, last + 10 * 60 * 1000 - Date.now());
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `⚡ STAMINA ${data.stamina}/${cap}`, emoji: '⚡',
-        body: `${'▰'.repeat(data.stamina) + '▱'.repeat(Math.max(0, cap - data.stamina))}\n${data.stamina >= cap ? '✅ Fully rested. Go burn it on something.' : `⏳ +1 stamina in ${fmt.dur(Math.ceil(untilNext / 1000))}`}\n🥾 Spent by \`!adventure\` and \`!quest\`.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ff9900',
-      });
+      await reply(
+        `⚡ STAMINA ${data.stamina}/${cap}\n`
+        + '· · · · · · ·\n'
+        + `${'▰'.repeat(data.stamina) + '▱'.repeat(Math.max(0, cap - data.stamina))}\n${data.stamina >= cap ? '✅ Fully rested. Go burn it on something.' : `⏳ +1 stamina in ${fmt.dur(Math.ceil(untilNext / 1000))}`}\n🥾 Spent by \`!adventure\` and \`!quest\`.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 // ─────────────────────────────────────────────────────────
@@ -2842,33 +2817,33 @@ module.exports = [
       await react('📝');
       const text = args.join(' ').trim();
       if (!text) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ USAGE', emoji: '📝',
-          body: `!setbio <text> — 120 characters max.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ USAGE\n`
+          + '· · · · · · ·\n'
+          + `!setbio <text> — 120 characters max.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
       if (text.length > 120) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❌ TOO LONG', emoji: '📝',
-          body: `(${text.length}/120). Trim it.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❌ TOO LONG\n`
+          + '· · · · · · ·\n'
+          + `(${text.length}/120). Trim it.\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
       rpg(userDoc).bio = text;
       await save(userDoc);
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '📝 BIOGRAPHY UPDATED', emoji: '📝',
-        body: `"${text}"\n👀 Visible on your \`!profile\` ID card.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#7c3aed',
-      });
+      await reply(
+        `📝 BIOGRAPHY UPDATED\n`
+        + '· · · · · · ·\n'
+        + `"${text}"\n👀 Visible on your \`!profile\` ID card.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2893,12 +2868,12 @@ module.exports = [
         `${owned.includes(t.title) ? '✅' : level >= t.level ? '🟡' : '🔒'} **${t.title}** — Level ${t.level}`
       ));
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `🏷️ TITLES (Level ${level})`, emoji: '🏷️',
-        body: `${lines.join('\n')}\n🎖️ Earned: ${owned.length ? owned.join(', ') : 'none yet'}\n📖 Titles unlock automatically when you level up.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ffd700',
-      });
+      await reply(
+        `🏷️ TITLES (Level ${level})\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n🎖️ Earned: ${owned.length ? owned.join(', ') : 'none yet'}\n📖 Titles unlock automatically when you level up.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -2917,12 +2892,13 @@ module.exports = [
     execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'rpgstats', async () => {
       await react('🌐');
       if (!mongo.isReady()) {
-        await sendCard(reply, event, api, null, {
-          title: '💾 CENSUS UNAVAILABLE', emoji: '🌐',
-          body: 'The city grid is down right now.\n📖 ${story()}'.replace('${story()}', story()),
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `💾 CENSUS UNAVAILABLE\n`
+          + '· · · · · · ·\n'
+          + 'The city grid is down right now.\n'
+          + `📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -2949,12 +2925,12 @@ module.exports = [
       const avgXp = hunters ? Math.floor(clamp(row.xp) / hunters) : 0;
       const winRate = battles ? Math.round((clamp(row.wins) / battles) * 100) : 0;
 
-      await sendCard(reply, event, api, null, {
-        title: '🌐 iKON ACADEMY CENSUS', emoji: '🌐',
-        body: `👥 Hunters enrolled: ${num(hunters)}\n📊 Average level: ${num(avgLevel)}\n✨ Average XP: ${num(avgXp)}\n⚔️ Total battles: ${num(battles)}\n🏆 Total wins: ${num(row.wins)}\n📉 Academy win rate: ${winRate}%\n👹 Bosses slain: ${num(row.bosses)}\n🎭 Hunters with a class: ${num(row.classed)}\n👑 Total prestiges: ${num(row.prestige)}\n💰 K-Cash in the academy: ${kc(row.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#c0a8d0',
-      });
+      await reply(
+        `🌐 iKON ACADEMY CENSUS\n`
+        + '· · · · · · ·\n'
+        + `👥 Hunters enrolled: ${num(hunters)}\n📊 Average level: ${num(avgLevel)}\n✨ Average XP: ${num(avgXp)}\n⚔️ Total battles: ${num(battles)}\n🏆 Total wins: ${num(row.wins)}\n📉 Academy win rate: ${winRate}%\n👹 Bosses slain: ${num(row.bosses)}\n🎭 Hunters with a class: ${num(row.classed)}\n👑 Total prestiges: ${num(row.prestige)}\n💰 K-Cash in the academy: ${kc(row.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 // ─────────────────────────────────────────────────────────
@@ -3087,12 +3063,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const want = String(args[0] || '').toLowerCase().trim();
 
       if (want && !dex.TIER_BY_KEY.has(want)) {
-        await sendCard(reply, event, api, userDoc, {
-          title: '❓ NO SUCH RARITY', emoji: '📖',
-          body: `Try: ${dex.TIERS.map((t) => `\`${t.key}\``).join(', ')}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#ff4444',
-        });
+        await reply(
+          `❓ NO SUCH RARITY\n`
+          + '· · · · · · ·\n'
+          + `Try: ${dex.TIERS.map((t) => `\`${t.key}\``).join(', ')}\n📖 ${story()}`,
+          event.messageID,
+        );
         return;
       }
 
@@ -3111,12 +3087,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         ? `${tier.symbol} **${tier.label.toUpperCase()}** — ${rows.filter((p) => owned.includes(p.id)).length}/${rows.length}`
         : `📖 **YOUR POKEDEX — ${owned.length}/${total}**`;
 
-      await sendCard(reply, event, api, userDoc, {
-        title: header, emoji: '📖',
-        body: `${lines.join('\n')}\n· · · · · · ·\n🎯 ${num(userDoc.pokemonCaught || 0)} caught in total${owned.length < total ? ` · ${total - owned.length} still out there` : ' · **COMPLETE**'}\n📖 ${story()}`,
-        footer: story(),
-        accent: '#06b6d4',
-      });
+      await reply(
+        `${header}\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n· · · · · · ·\n🎯 ${num(userDoc.pokemonCaught || 0)} caught in total${owned.length < total ? ` · ${total - owned.length} still out there` : ' · **COMPLETE**'}\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 // ─────────────────────────────────────────────────────────
@@ -3157,12 +3133,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         await Boss.create(b);
         count += 1;
       }
-      await sendCard(reply, event, api, null, {
-        title: '🐉 BOSS TABLE SEEDED', emoji: '🐉',
-        body: `${count} boss${count === 1 ? '' : 'es'} in the roster\n📖 Try \`${config.PREFIX}bossboard\` to see them ranked.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#ff4444',
-      });
+      await reply(
+        `🐉 BOSS TABLE SEEDED\n`
+        + '· · · · · · ·\n'
+        + `${count} boss${count === 1 ? '' : 'es'} in the roster\n📖 Try \`${config.PREFIX}bossboard\` to see them ranked.\n📖 ${story()}`,
+        event.messageID,
+      );
     }),
   },
 
@@ -3203,12 +3179,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         .map((m) => `${m.emoji} ${m.name} (Lv ${m.level})`)
         .join(' · ');
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '🔮 BATTLE SIMULATION', emoji: '🔮',
-        body: `🎯 Win chance: ${Math.round(chance * 100)}%\n👾 You can face: ${facesLine}\n💰 Win: ${kc(low)} – ${kc(high)} and ${xpReward(userDoc, 100)} XP\n💸 Lose: -${kc(loss)} and ${xpReward(userDoc, 20)} XP\n${gains.length ? `🛠️ Still on the table:\n${gains.map((g) => `• ${g}`).join('\n')}` : '✅ You have everything that moves this number.'}\n📖 Nothing was rolled, nothing was spent, nothing was saved.`,
-        footer: story(),
-        accent: '#7c3aed',
-      });
+      await reply(
+        `🔮 BATTLE SIMULATION\n`
+        + '· · · · · · ·\n'
+        + `🎯 Win chance: ${Math.round(chance * 100)}%\n👾 You can face: ${facesLine}\n💰 Win: ${kc(low)} – ${kc(high)} and ${xpReward(userDoc, 100)} XP\n💸 Lose: -${kc(loss)} and ${xpReward(userDoc, 20)} XP\n${gains.length ? `🛠️ Still on the table:\n${gains.map((g) => `• ${g}`).join('\n')}` : '✅ You have everything that moves this number.'}\n📖 Nothing was rolled, nothing was spent, nothing was saved.`,
+        event.messageID,
+      );
     }),
   },
 
@@ -3262,12 +3238,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         ? tips.slice(0, 6).map((t) => `• ${t}`)
         : ['• Nothing pressing. You have claimed everything and equipped everything. Go and win a fight.'];
 
-      await sendCard(reply, event, api, userDoc, {
-        title: '🧙 THE MENTOR SAYS', emoji: '🧙',
-        body: `${lines.join('\n')}\n${tips.length > 6 ? `· · · · · · ·\n…and ${tips.length - 6} more. Come back tomorrow.\n` : ''}📖 The mentor never spends your money for you.`,
-        footer: story(),
-        accent: '#a855f7',
-      });
+      await reply(
+        `🧙 THE MENTOR SAYS\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n${tips.length > 6 ? `· · · · · · ·\n…and ${tips.length - 6} more. Come back tomorrow.\n` : ''}📖 The mentor never spends your money for you.`,
+        event.messageID,
+      );
     }),
   },
   ...kingdomCommands,
