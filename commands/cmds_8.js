@@ -2157,13 +2157,8 @@ const commands = [];
         messageID: event.messageID,
       });
       if (!answer) return;
-      await sendCard(reply, event, api, userDoc, {
-        title: '⚡ PRO MODE',
-        emoji: '⚡',
-        body: `${answer}\n💸 ${kc(FEES.ai)}`,
-        footer: 'Plans first, answers harder.',
-        accent: '#ffd700',
-      });
+      const body = `⚡ **PRO MODE**\n· · · · · · ·\n${answer}\n💸 ${kc(FEES.ai)}`;
+      await reply(body, event.messageID);
     }),
   });
 
@@ -2183,24 +2178,8 @@ const commands = [];
         await reply('Usage: `!ikon <prompt>`\nAsk anything — mention @ikon or reply to its messages to chat.', event.messageID);
         return;
       }
-      const answer = await aiPaid({
-        userDoc,
-        prompt: q,
-        style: 'Style: Be helpful, witty, concise, and natural. Sound like a person talking, not an assistant. No self-introduction, no branding, no "I am AI" talk — just answer.',
-        lang: userDoc.lang || 'en',
-        cost: FEES.ai,
-        action: 'downloader:ikon',
-        reply,
-        messageID: event.messageID,
-      });
-      if (!answer) return;
-      await sendCard(reply, event, api, userDoc, {
-        title: '🤖 iKON AI',
-        emoji: '🤖',
-        body: `${answer}`,
-        footer: 'Ask anything — mention @ikon to chat.',
-        accent: '#c0a8d0',
-      });
+      const answer = await askGroq(q, 'Style: Be helpful, witty, concise, and natural. Sound like a person talking, not an assistant. No self-introduction, no branding, no "I am an AI" talk — just answer.', userDoc.lang || 'en');
+      await reply(answer, event.messageID);
     }),
   });
 
@@ -2252,13 +2231,8 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
       });
       if (!out) return;
 
-      await sendCard(reply, event, api, userDoc, {
-        title: `🌐 ${lang.toUpperCase()}`,
-        emoji: '🌐',
-        body: `${out}\n💸 ${kc(FEES.translate)}`,
-        footer: 'Slang and tone stay intact.',
-        accent: '#06b6d4',
-      });
+      const body = `🌐 **${lang.toUpperCase()}**\n\n${out}\n💸 ${kc(FEES.translate)}`;
+      await reply(body, event.messageID);
     }),
   });
 // ───────────────────────────────────────────────────────────
@@ -2382,14 +2356,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
       });
       if (!eli5) return;
 
-      const wikiTitle = String((data && data.title) || topic).toUpperCase();
-      await sendCard(reply, event, api, userDoc, {
-        title: `📚 ${wikiTitle}`,
-        emoji: '📚',
-        body: `${extract ? `📄 ${extract.slice(0, 700)}\n\n` : ''}🧒 ${eli5}\n💸 ${kc(FEES.wiki)}`,
-        footer: 'Explained like you are five.',
-        accent: '#7c3aed',
-      });
+      await reply(
+        `📚 **${String((data && data.title) || topic).toUpperCase()}**\n`
+        + '· · · · · · ·\n'
+        + `${extract ? `📄 ${extract.slice(0, 700)}\n\n` : ''}`
+        + `🧒 ${eli5}\n💸 ${kc(FEES.wiki)}`,
+        event.messageID,
+      );
     }),
   });
 
@@ -2435,13 +2408,8 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         messageID: event.messageID,
       });
       if (!brief) return;
-      await sendCard(reply, event, api, userDoc, {
-        title: '📋 THE SHORT VERSION',
-        emoji: '📋',
-        body: `${brief}\n💸 ${kc(FEES.summarize)}`,
-        footer: 'The friend who tells you what actually happened.',
-        accent: '#a855f7',
-      });
+      const body = `📋 **THE SHORT VERSION**\n· · · · · · ·\n${brief}\n💸 ${kc(FEES.summarize)}`;
+      await reply(body, event.messageID);
     }),
   });
 
@@ -2521,13 +2489,11 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         messageID: event.messageID,
       });
       if (!review) return;
-      await sendCard(reply, event, api, userDoc, {
-        title: '🧑‍💻 CODE REVIEW',
-        emoji: '🧑‍💻',
-        body: `${review}\n💸 ${kc(FEES.codeai)}`,
-        footer: 'Senior engineer, kind about the code and blunt about the habits.',
-        accent: '#ff4444',
-      });
+
+      await reply(
+        `🧑‍💻️ **CODE REVIEW**\n· · · · · · ·\n${review}\n💸 ${kc(FEES.codeai)}`,
+        event.messageID,
+      );
     }),
   });
 
@@ -2563,18 +2529,10 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         messageID: event.messageID,
       });
       if (!song) return;
-      await sendCard(reply, event, api, userDoc, {
-        title: `🎵 ${topic.toUpperCase()}`,
-        emoji: '🎵',
-        body: `${song}\n💸 ${kc(FEES.songai)}`,
-        footer: 'Original words. No copyrighted melodies.',
-        accent: '#7c3aed',
-      });
+      const body = `🎵 **${topic.toUpperCase()}**\n· · · · · · ·\n${song}\n💸 ${kc(FEES.songai)}`;
+      await reply(body, event.messageID);
     }),
   });
-
-
-  
 
   // ───────────────────────────────────────────────────────────
   // BOT PERSONA — language
