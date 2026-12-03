@@ -25,6 +25,7 @@ const Inventory = require('../models/Inventory');
 const Group = require('../models/Group');
 const mongo = require('../bot/mongo');
 const cache = require('../bot/cache');
+const canvasKit = require('../bot/canvas');
 const { fmt, savage } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
@@ -114,6 +115,24 @@ async function guard(reply, messageID, label, fn) {
   } catch (err) {
     await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
   }
+}
+
+/** Send an attractive card with a text fallback. Uses textCard with per-command
+ *  accent colors so each economy action looks distinct in a busy chat. */
+async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = '', footer = '', accent = canvasKit.theme.gold }) {
+  try {
+    const card = await cards.textCard({
+      title, emoji, subtitle: '', body, footer,
+      user: userDoc, api, accent,
+    });
+    if (card) {
+      await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+      return;
+    }
+  } catch { /* fall through to text */ }
+  // Text fallback — keep the same info without the image.
+  const lines = [title, '', body, '', footer].filter(Boolean);
+  await reply(lines.join('\n'), event.messageID);
 }
 
 /** Inclusive random integer. */
@@ -299,9 +318,7 @@ async function settleLottery(group) {
   if (pot > 0 && winUid) {
     const userDoc = await User.findOne({ uid: winUid });
     if (userDoc) {
-      userDoc.coins = clamp((userDoc.coins || 0) + pot);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'lottery_win', pot, userDoc.coins, { pot });
+      await credit(userDoc, pot, 'lottery_win', { pot });
     }
   }
 
@@ -459,10 +476,17 @@ function accrueLoan(userDoc) {
   const now = Date.now();
   const due = new Date(l.dueAt).getTime();
   if (now >= due) return 0;
-  const days = Math.max(1, Math.floor((due - now) / 86400000));
-  const interest = Math.floor(l.owed * l.rate);
-  l.owed = clamp(l.owed + interest);
-  return interest;
+  const last = l.lastAccrued ? new Date(l.lastAccrued).getTime() : new Date(l.takenAt).getTime();
+  const daysPassed = Math.floor((now - last) / 86400000);
+  if (daysPassed < 1) return 0;
+  let totalInterest = 0;
+  for (let d = 0; d < daysPassed; d += 1) {
+    const interest = Math.floor(l.owed * l.rate);
+    l.owed = clamp(l.owed + interest);
+    totalInterest += interest;
+  }
+  l.lastAccrued = new Date();
+  return totalInterest;
 }
 
 module.exports = [
@@ -532,7 +556,7 @@ module.exports = [
     hint: 'Free, and it is the safest money you own. `all` moves the whole wallet — which is usually the right answer.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'deposit', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'deposit', async () => {
       await react('🏦');
       const wallet = userDoc.coins || 0;
       if (wallet <= 0) {
@@ -550,13 +574,12 @@ module.exports = [
       await debit(userDoc, moved, 'deposit');
       await ledger(userDoc.uid, 'deposit', 0, userDoc.coins, { toBank: moved, bank: userDoc.bank });
 
-      await reply(
-        `🏦 Vaulted ${kc(moved)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🔐 Vault: ${kc(userDoc.bank)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🏦 VAULTED',
+        body: `${kc(moved)} moved to vault.\n👛 Wallet: ${kc(userDoc.coins)}\n🔐 Vault: ${kc(userDoc.bank)}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -572,7 +595,7 @@ module.exports = [
     hint: 'Takes money back out of the vault. You need it in your pocket to gamble, buy and pay.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'withdraw', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'withdraw', async () => {
       await react('💵');
       const bank = userDoc.bank || 0;
       if (bank <= 0) {
@@ -589,14 +612,12 @@ module.exports = [
       userDoc.bank = clamp(userDoc.bank - moved);
       await credit(userDoc, moved, 'withdraw', { fromBank: moved });
 
-      await reply(
-        `💵 Withdrew ${kc(moved)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🔐 Vault: ${kc(userDoc.bank)}\n`
-        + `⚠️ Loose cash CAN be robbed. Spend wisely.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💵 WITHDRAWN',
+        body: `Withdrew ${kc(moved)}.\n👛 Wallet: ${kc(userDoc.coins)}\n🔐 Vault: ${kc(userDoc.bank)}\n⚠️ Loose cash CAN be robbed. Spend wisely.`,
+        footer: story(),
+        accent: '#ffd700',
+      });
     }),
   },
 
@@ -614,13 +635,13 @@ module.exports = [
     hint: 'One of four clocks. The daily is the big one; the hourly is the one you will actually remember.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'claim', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'claim', async () => {
       const sub = String(args[0] || '').toLowerCase();
       const tiers = {
-        daily: { amount: PAYOUT.daily, periodMs: 86400000, icon: '🎁', label: 'daily blessing' },
-        hourly: { amount: PAYOUT.hourly, periodMs: 3600000, icon: '⏰', label: 'hourly paycheck' },
-        weekly: { amount: PAYOUT.weekly, periodMs: 604800000, icon: '📅', label: 'weekly salary' },
-        monthly: { amount: PAYOUT.monthly, periodMs: 2592000000, icon: '🗓️', label: 'monthly empire reward' },
+        daily: { amount: PAYOUT.daily, periodMs: 86400000, icon: '🎁', label: 'daily blessing', accent: '#ffd700' },
+        hourly: { amount: PAYOUT.hourly, periodMs: 3600000, icon: '⏰', label: 'hourly paycheck', accent: '#4dff4d' },
+        weekly: { amount: PAYOUT.weekly, periodMs: 604800000, icon: '📅', label: 'weekly salary', accent: '#ff4d8c' },
+        monthly: { amount: PAYOUT.monthly, periodMs: 2592000000, icon: '🗓️', label: 'monthly empire reward', accent: '#ff9900' },
       };
       const t = tiers[sub];
       if (!t) {
@@ -656,16 +677,12 @@ module.exports = [
       userDoc.timers[sub] = new Date();
       await credit(userDoc, t.amount, sub);
 
-      await reply(
-        `${t.icon} **${sub.toUpperCase()} CLAIMED!** ${savage()}\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(t.amount)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🔐 Vault: ${kc(userDoc.bank)}\n`
-        + `💎 Total: ${kc((userDoc.coins || 0) + (userDoc.bank || 0))}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `${t.icon} ${sub.toUpperCase()} CLAIMED!`,
+        body: `💰 +${kc(t.amount)}\n👛 Wallet: ${kc(userDoc.coins)}\n🔐 Vault: ${kc(userDoc.bank)}\n💎 Total: ${kc((userDoc.coins || 0) + (userDoc.bank || 0))}`,
+        footer: `${t.label} · ${story()}`,
+        accent: t.accent,
+      });
     }),
   },
 
@@ -681,19 +698,18 @@ module.exports = [
     hint: 'The honest income. 500-1500 plus XP, and it never fails — unlike the casino. Show up, do the work, get paid. Revolutionary, I know.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'work', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'work', async () => {
       await react('💼');
       const pay = rand(PAYOUT.work[0], PAYOUT.work[1]);
       userDoc.xp = clamp((userDoc.xp || 0) + 50);
       await credit(userDoc, pay, 'work', { xp: 50 });
 
-      await reply(
-        `💼 You clocked in at the iKON factory. Boss Aphecks threw ${kc(pay)} at you like spare change. ${savage()}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `⭐ XP: +50 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💼 WORK COMPLETE',
+        body: `Boss Aphecks threw ${kc(pay)} at you like spare change.\n👛 Wallet: ${kc(userDoc.coins)}\n⭐ XP: +50 (total ${Number(userDoc.xp).toLocaleString('en-US')})`,
+        footer: 'The honest income never fails · ' + story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -709,16 +725,16 @@ module.exports = [
     hint: 'A 70% chance of 100-1,100, and a 30% chance of a face. Free money, occasionally.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'beg', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'beg', async () => {
       await react('🥺');
       const won = Math.random() < 0.7;
       if (!won) {
-        await reply(
-          `🥺 You held out your hat for an hour. A security guard walked past without looking. ${savage()}\n`
-          + `💸 0 ${CASH}. The city is cruel tonight.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🥺 BEGGED — NOTHING',
+          body: 'You held out your hat for an hour. A security guard walked past without looking.\n💸 0 K-Cash. The city is cruel tonight.',
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
       const amount = rand(PAYOUT.beg[0], PAYOUT.beg[1]);
@@ -730,13 +746,12 @@ module.exports = [
         'The Klerk office window slides open a crack.',
         'Someone in a hooded jacket says "get some food, hunter".',
       ]);
-      await reply(
-        `🥺 ${line}\n`
-        + `💰 +${kc(amount)}. Somebody actually pitied you. ${savage()}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🥺 BEGGED — PAID',
+        body: `${line}\n💰 +${kc(amount)}. Somebody actually pitied you.\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: story(),
+        accent: '#ccffcc',
+      });
     }),
   },
 
@@ -773,62 +788,14 @@ module.exports = [
       }
 
       await debit(userDoc, amount, 'pay', { to: target.uid });
-      target.coins = clamp((target.coins || 0) + amount);
-      if (!target.transient) {
-        try {
-          await target.save();
-          await ledger(target.uid, 'pay', amount, target.coins, { from: userDoc.uid });
-        } catch { /* sender's ledger entry still stands */ }
-      }
+      await credit(target, amount, 'pay_received', { from: userDoc.uid });
 
-      await reply(
-        `🤝 You handed ${kc(amount)} to ${target.name}.\n`
-        + `👛 Your wallet: ${kc(userDoc.coins)}\n`
-        + `💛 Crew looks loyal. ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 9
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'rob',
-    aliases: [],
-    category: 'economy',
-    description: '🔪 Risky robbery - 50% success to steal 500-5500, 50% you lose and get caught',
-    usage: '!rob',
-    hint: '50/50. Win and you take 500-5,500; lose and the fine is 500. Rob the wrong person and it costs you.',
-    cooldown: 600,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'rob', async () => {
-      await react('🔪');
-      if ((userDoc.coins || 0) < PAYOUT.robFine) {
-        await reply(`❌ You need at least ${kc(PAYOUT.robFine)} loose cash to even think about this.`, event.messageID);
-        return;
-      }
-
-      if (Math.random() < 0.5) {
-        const haul = rand(PAYOUT.rob[0], PAYOUT.rob[1]);
-        await credit(userDoc, haul, 'rob');
-        await reply(
-          `🔪 Clean get. You lifted ${kc(haul)} off an unmarked van.\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🏃 Run. Now run. ${story()}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      await debit(userDoc, PAYOUT.robFine, 'rob_fail', { caught: true });
-      await reply(
-        `🚨 CAUGHT! An iKON guard knew your face. Fine: ${kc(PAYOUT.robFine)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🏦 Robbers never carry money in the vault. Lesson learned.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🤝 PAYMENT SENT',
+        body: `You handed ${kc(amount)} to ${target.name}.\n👛 Your wallet: ${kc(userDoc.coins)}\n💛 Crew looks loyal.`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -844,7 +811,7 @@ module.exports = [
     hint: '48% win rate, so it loses more often than it wins. The house always wins eventually. You are not the exception.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gamble', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gamble', async () => {
       await react('🎰');
       const bet = amountArg(args, 100);
       if (bet > (userDoc.coins || 0)) {
@@ -859,23 +826,22 @@ module.exports = [
       if (Math.random() < 0.48) {
         const win = bet * 2;
         await credit(userDoc, win, 'gamble', { bet, win });
-        await reply(
-          `🎰 The wheel spun your way. Won ${kc(win)}!\n`
-          + `🎲 Bet: ${kc(bet)} · Payout: ${kc(win)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎰 GAMBLE WON',
+          body: `The wheel spun your way. Won ${kc(win)}!\n🎲 Bet: ${kc(bet)} · Payout: ${kc(win)}\n👛 Wallet: ${kc(userDoc.coins)}`,
+          footer: 'The dealer does not look up · ' + story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await debit(userDoc, bet, 'gamble', { bet, lost: true });
-      await reply(
-        `🎰 House takes ${kc(bet)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🎭 The dealer does not look up. ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎰 HOUSE WINS',
+        body: `House takes ${kc(bet)}.\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: 'The dealer does not look up · ' + story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -891,7 +857,7 @@ module.exports = [
     hint: 'Three in a row pays five times the bet. Everything else is a slower way to lose money.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'slots', async () => {
       await react('🍒');
       const bet = amountArg(args, 100);
       if (bet <= 0) {
@@ -908,41 +874,37 @@ module.exports = [
       const triple = reels[0] === reels[1] && reels[1] === reels[2];
       const pair = !triple && new Set(reels).size === 2;
 
-      // The coin is in the slot before the reels turn. A jackpot is
-      // paid on top of that stake, not on top of a returned one.
       await debit(userDoc, bet, 'slots', { bet, reels, stake: true });
 
       if (triple) {
         const win = bet * 5;
         await credit(userDoc, win, 'slots', { bet, reels, win });
-        await reply(
-          `🍒 ${reels.join(' ')} — TRIPLE!\n`
-          + `🎰 Jackpot: ${kc(win)} (5x on ${kc(bet)})\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 The whole bar stops to watch. ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🍒 SLOTS — TRIPLE JACKPOT!',
+          body: `${reels.join(' ')}\n🎰 Jackpot: ${kc(win)} (5x on ${kc(bet)})\n👛 Wallet: ${kc(userDoc.coins)}`,
+          footer: 'The whole bar stops to watch · ' + story(),
+          accent: '#ffd700',
+        });
         return;
       }
       if (pair) {
         const win = Math.floor(bet * 2);
         await credit(userDoc, win, 'slots', { bet, reels, win });
-        await reply(
-          `🍒 ${reels.join(' ')} — pair!\n`
-          + `🎰 Paid ${kc(win)} (stake ${kc(bet)} back with it)\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🍒 SLOTS — PAIR',
+          body: `${reels.join(' ')}\n🎰 Paid ${kc(win)} (stake ${kc(bet)} back with it)\n👛 Wallet: ${kc(userDoc.coins)}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
-      await reply(
-        `🍒 ${reels.join(' ')}\n`
-        + `💸 Lost ${kc(bet)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🍒 SLOTS — LOST',
+        body: `${reels.join(' ')}\n💸 Lost ${kc(bet)}\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: story(),
+        accent: '#c0a8d0',
+      });
     }),
   },
 
@@ -958,7 +920,7 @@ module.exports = [
     hint: 'Even money on a fair coin. The curse is in the name, not in the odds.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'coinflip', async () => {
       await react('🪙');
       const bet = amountArg(args, 100);
       if (bet <= 0) {
@@ -977,8 +939,6 @@ module.exports = [
         return;
       }
 
-      // The stake is down before the coin leaves the thumb, so a
-      // correct call pays winnings on top of a placed bet.
       await debit(userDoc, bet, 'coinflip', { bet, guess, stake: true });
 
       const landed = Math.random() < 0.5 ? 'heads' : 'tails';
@@ -986,23 +946,21 @@ module.exports = [
       if (landed === guess) {
         const win = bet * 2;
         await credit(userDoc, win, 'coinflip', { bet, guess, landed, win });
-        await reply(
-          `🪙 ${landed.toUpperCase()}! You called it.\n`
-          + `💰 Won ${kc(win)} (your ${kc(bet)} stake rides again)\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🪙 COINFLIP — WON',
+          body: `${landed.toUpperCase()}! You called it.\n💰 Won ${kc(win)} (your ${kc(bet)} stake rides again)\n👛 Wallet: ${kc(userDoc.coins)}`,
+          footer: 'The cursed coin whispers "nice call" · ' + story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
-      await reply(
-        `🪙 ${landed.toUpperCase()}. You called ${guess}. Wrong.\n`
-        + `💸 Lost ${kc(bet)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🪙 The cursed coin whispers "next time". ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🪙 COINFLIP — LOST',
+        body: `${landed.toUpperCase()}. You called ${guess}. Wrong.\n💸 Lost ${kc(bet)}\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: 'The cursed coin whispers "next time" · ' + story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1167,7 +1125,7 @@ module.exports = [
     hint: '24 items, level-gated. The endgame gear cannot be bought on day one, whatever your wallet says.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, config }) => guard(reply, event.messageID, 'buy', async () => {
+    execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'buy', async () => {
       await react('🛍️');
       const itemId = String(args[0] || '').toLowerCase();
       const item = SHOP_ITEMS[itemId];
@@ -1199,14 +1157,12 @@ module.exports = [
       const inv = await getInv(userDoc.uid);
       await addItem(inv, itemId, qty);
 
-      await reply(
-        `🛍️ Bought ${qty}x ${item.emoji} **${item.name}** for ${kc(cost)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🎒 Check it with \`!inventory\`\n`
-        + `⚔️ Gear matters when the RPG battles land in cmds_3.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🛍️ BOUGHT ${item.name}`,
+        body: `${item.emoji} ${item.name} x${qty} for ${kc(cost)}\n👛 Wallet: ${kc(userDoc.coins)}\n🎒 Check it with \`!inventory\``,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -1222,7 +1178,7 @@ module.exports = [
     hint: 'Half of what you paid. The market is greedy, and it is at least honest about it.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'sell', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'sell', async () => {
       await react('💰');
       const itemId = String(args[0] || '').toLowerCase();
       const item = SHOP_ITEMS[itemId];
@@ -1247,13 +1203,12 @@ module.exports = [
       await removeItem(inv, itemId, sold);
       await credit(userDoc, payout, 'sell', { itemId, sold, payout });
 
-      await reply(
-        `💰 Sold ${sold}x ${item.emoji} **${item.name}** for ${kc(payout)} (50% of ${kc(item.price * sold)}).\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🧾 "Come back tomorrow, prices go up."\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `💰 SOLD ${item.name}`,
+        body: `${item.emoji} ${item.name} x${sold} for ${kc(payout)} (50% of ${kc(item.price * sold)})\n👛 Wallet: ${kc(userDoc.coins)}\n🧾 "Come back tomorrow, prices go up."`,
+        footer: story(),
+        accent: '#ffd700',
+      });
     }),
   },
 
@@ -1269,17 +1224,18 @@ module.exports = [
     hint: 'Your backpack. Items are stacks — the count is what matters, not how many rows it takes.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'inventory', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'inventory', async () => {
       await react('🎒');
       const inv = await getInv(userDoc.uid);
       const items = (inv.items || []).filter((i) => i.qty > 0);
 
       if (!items.length) {
-        await reply(
-          `🎒 Your backpack is empty.\n`
-          + `🛒 Load up at the black market: \`!shop\``,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎒 BACKPACK — EMPTY',
+          body: 'Your backpack is empty.\n🛒 Load up at the black market: `!shop`',
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -1291,15 +1247,12 @@ module.exports = [
       });
       const total = invValue(inv);
 
-      await reply(
-        `🎒 **${userDoc.name || 'Hunter'}'s BACKPACK**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `💎 Gear value: ${kc(total)} (resale ${kc(Math.floor(total / 2))})\n`
-        + `⚔️ RPG battles in cmds_3 will read this list.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🎒 ${userDoc.name || 'Hunter'}'S BACKPACK`,
+        body: `${lines.join('\n')}\n\n💎 Gear value: ${kc(total)} (resale ${kc(Math.floor(total / 2))})\n⚔️ RPG battles in cmds_3 will read this list.`,
+        footer: story(),
+        accent: '#3aa0ff',
+      });
     }),
   },
 
@@ -1315,7 +1268,7 @@ module.exports = [
     hint: '60% of 500-4,500, and a 1,000 fine when it goes wrong. Better odds than robbery, smaller stakes.',
     cooldown: 600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'crime', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'crime', async () => {
       await react('🦹');
       if ((userDoc.coins || 0) < PAYOUT.crimeFine) {
         await reply(`❌ You need ${kc(PAYOUT.crimeFine)} in hand — fines are paid in cash.`, event.messageID);
@@ -1325,24 +1278,22 @@ module.exports = [
       if (Math.random() < 0.6) {
         const haul = rand(PAYOUT.crime[0], PAYOUT.crime[1]);
         await credit(userDoc, haul, 'crime');
-        await reply(
-          `🦹 Clean job. You picked a lock in the dark alley and made ${kc(haul)}.\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🔦 The streetlight above you is definitely broken.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🦹 CRIME — CLEAN JOB',
+          body: `You picked a lock in the dark alley and made ${kc(haul)}.\n👛 Wallet: ${kc(userDoc.coins)}\n🔦 The streetlight above you is definitely broken.`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await debit(userDoc, PAYOUT.crimeFine, 'crime_fine', { fined: true });
-      await reply(
-        `🚨 A patrol grabbed you by the collar. Fine: ${kc(PAYOUT.crimeFine)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📋 File opened under your name. Try again later.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🦹 CRIME — CAUGHT',
+        body: `A patrol grabbed you by the collar. Fine: ${kc(PAYOUT.crimeFine)}.\n👛 Wallet: ${kc(userDoc.coins)}\n📋 File opened under your name. Try again later.`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1358,7 +1309,7 @@ module.exports = [
     hint: 'The big one: 5,000-15,000 on a 40% win, 3,000 lost on the other 60%. Bring money you can afford to lose.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'heist', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'heist', async () => {
       await react('💣');
       if ((userDoc.coins || 0) < PAYOUT.heistLoss) {
         await reply(`❌ A failed heist costs ${kc(PAYOUT.heistLoss)}. Fund the crew first.`, event.messageID);
@@ -1370,25 +1321,22 @@ module.exports = [
       if (Math.random() < 0.4) {
         const haul = rand(PAYOUT.heist[0], PAYOUT.heist[1]);
         await credit(userDoc, haul, 'heist');
-        await reply(
-          `💣 **THE HEIST WORKED.**\n`
-          + `💰 Crew split: ${kc(haul)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🚗 Three getaway cars, one working radio.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '💣 THE HEIST WORKED',
+          body: `💰 Crew split: ${kc(haul)}\n👛 Wallet: ${kc(userDoc.coins)}\n🚗 Three getaway cars, one working radio.`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await debit(userDoc, PAYOUT.heistLoss, 'heist_loss', { crewBusted: true });
-      await reply(
-        `💥 The crew got rolled up. Loss: ${kc(PAYOUT.heistLoss)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🚔 Owner Aphecks posted your bail. He was not amused.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💥 THE HEIST FAILED',
+        body: `The crew got rolled up. Loss: ${kc(PAYOUT.heistLoss)}.\n👛 Wallet: ${kc(userDoc.coins)}\n🚔 Owner Aphecks posted your bail. He was not amused.`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1404,7 +1352,7 @@ module.exports = [
     hint: 'The calm one. Same money as hunting, none of the energy cost.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fish', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'fish', async () => {
       await react('🎣');
       const haul = rand(PAYOUT.fish[0], PAYOUT.fish[1]);
       const catchLine = pick([
@@ -1415,14 +1363,12 @@ module.exports = [
       ]);
       await credit(userDoc, haul, 'fish');
 
-      await reply(
-        `🎣 ${catchLine}\n`
-        + `🐟 Haul: ${kc(haul)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🧘 No sirens on the lake. Almost peaceful.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎣 FISH — CATCH',
+        body: `${catchLine}\n🐟 Haul: ${kc(haul)}\n👛 Wallet: ${kc(userDoc.coins)}\n🧘 No sirens on the lake. Almost peaceful.`,
+        footer: story(),
+        accent: '#3aa0ff',
+      });
     }),
   },
 
@@ -1438,7 +1384,7 @@ module.exports = [
     hint: '300-1,300 bounty per kill, but it costs energy. Farming earns that energy back.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunt', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'hunt', async () => {
       await react('🏹');
       const bounty = rand(PAYOUT.hunt[0], PAYOUT.hunt[1]);
       const beast = pick([
@@ -1454,15 +1400,12 @@ module.exports = [
       userDoc.xp = clamp((userDoc.xp || 0) + 25);
       await credit(userDoc, bounty, 'hunt', { xp: 25, beast });
 
-      await reply(
-        `🏹 You tracked ${beast} past the water towers.\n`
-        + `${killLine}\n`
-        + `💰 Bounty: ${kc(bounty)}\n`
-        + `⭐ XP: +25 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🏹 HUNT — ${beast}`,
+        body: `${killLine}\n💰 Bounty: ${kc(bounty)}\n⭐ XP: +25 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: story(),
+        accent: '#c0392b',
+      });
     }),
   },
 
@@ -1478,7 +1421,7 @@ module.exports = [
     hint: '200-1,100 per ore. The variance is wide, so mine several times before judging it.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mine', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mine', async () => {
       await react('⛏️');
       const ore = rand(PAYOUT.mine[0], PAYOUT.mine[1]);
       const rock = pick(['K-Crystal', 'Neon Ore', 'Vault Slag', 'Glowstone', 'Klerk Iron']);
@@ -1491,14 +1434,12 @@ module.exports = [
       userDoc.xp = clamp((userDoc.xp || 0) + 20);
       await credit(userDoc, ore, 'mine', { xp: 20, rock });
 
-      await reply(
-        `⛏️ ${caveLine}\n`
-        + `💎 Struck ${rock} worth ${kc(ore)}.\n`
-        + `⭐ XP: +20 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `⛏️ MINE — ${rock}`,
+        body: `${caveLine}\n💎 Struck ${rock} worth ${kc(ore)}.\n⭐ XP: +20 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: story(),
+        accent: '#ccffcc',
+      });
     }),
   },
 
@@ -1566,7 +1507,7 @@ module.exports = [
     hint: 'Red or black, 50/50, and the house is not the one with the money.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'roulette', async () => {
       await react('🎡');
       const bet = amountArg(args, 100);
       if (bet <= 0) {
@@ -1595,26 +1536,23 @@ module.exports = [
       if (choice === landed) {
         const win = bet * 2;
         await credit(userDoc, win, 'roulette', { bet, choice, landed, win });
-        await reply(
-          `🎡 Wheel stops on **${landed.toUpperCase()}**. You called ${choice}.\n`
-          + `💰 Paid ${kc(win)} (your ${kc(bet)} stake rides again)\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎡 ROULETTE — WON',
+          body: `Wheel stops on **${landed.toUpperCase()}**. You called ${choice}.\n💰 Paid ${kc(win)} (your ${kc(bet)} stake rides again)\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       // The stake was already taken before the wheel spun,
       // so a loss only needs the report.
-      await reply(
-        `🎡 Wheel stops on **${landed.toUpperCase()}**. You called ${choice}.\n`
-        + `💸 Lost ${kc(bet)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🎡 The table goes quiet for exactly one second.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎡 ROULETTE — LOST',
+        body: `Wheel stops on **${landed.toUpperCase()}**. You called ${choice}.\n💸 Lost ${kc(bet)}\n👛 Wallet: ${kc(userDoc.coins)}\n🎡 The table goes quiet for exactly one second.`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1630,7 +1568,7 @@ module.exports = [
     hint: 'Two dice, and nine or more wins. The oldest game in the city and the least predictable.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'dice', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dice', async () => {
       await react('🎲');
       const bet = amountArg(args, 100);
       if (bet <= 0) {
@@ -1654,26 +1592,23 @@ module.exports = [
       if (sum >= 9) {
         const win = bet * 2;
         await credit(userDoc, win, 'dice', { bet, d1, d2, sum, win });
-        await reply(
-          `🎲 ${faces[d1 - 1]} ${faces[d2 - 1]} — ${d1} + ${d2} = **${sum}**\n`
-          + `✅ Nine or more. You win ${kc(win)} (stake ${kc(bet)} back with it).\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 The old bones knock twice for luck. ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: `🎲 DICE — ${faces[d1 - 1]} ${faces[d2 - 1]}`,
+          body: `${d1} + ${d2} = **${sum}**\n✅ Nine or more. You win ${kc(win)} (stake ${kc(bet)} back with it).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 The old bones knock twice for luck.`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       // The stake was already called before the bones
       // landed, so a loss only needs the report.
-      await reply(
-        `🎲 ${faces[d1 - 1]} ${faces[d2 - 1]} — ${d1} + ${d2} = **${sum}**\n`
-        + `❌ Short of nine. Lost ${kc(bet)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 The bones are old and they remember grudges.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🎲 DICE — ${faces[d1 - 1]} ${faces[d2 - 1]}`,
+        body: `${d1} + ${d2} = **${sum}**\n❌ Short of nine. Lost ${kc(bet)}.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 The bones are old and they remember grudges.`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1709,25 +1644,15 @@ module.exports = [
         return;
       }
 
-      userDoc.bank = clamp(userDoc.bank - amount);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'transfer_out', -amount, userDoc.bank, { to: target.uid, amount, from: 'bank' });
+      await debit(userDoc, amount, 'transfer_out', { to: target.uid, from: 'bank' });
+      await credit(target, amount, 'transfer_in', { from: userDoc.uid, to: 'bank' });
 
-      target.bank = clamp((target.bank || 0) + amount);
-      if (!target.transient) {
-        try {
-          await target.save();
-          await ledger(target.uid, 'transfer_in', amount, target.bank, { from: userDoc.uid, amount, to: 'bank' });
-        } catch { /* sender's ledger entry still stands */ }
-      }
-
-      await reply(
-        `🏦 Wire sent: ${kc(amount)} to ${target.name}'s vault.\n`
-        + `🔐 Your vault: ${kc(userDoc.bank)}\n`
-        + `🛡️ Bank-to-bank, robbers can't skim it.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🏦 BANK WIRE SENT',
+        body: `💸 ${kc(amount)} wired to ${target.name}'s vault.\n🔐 Your vault: ${kc(userDoc.bank)}\n🛡️ Bank-to-bank, robbers can't skim it.`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -1876,7 +1801,7 @@ module.exports = [
     hint: 'Every K-Cash in circulation, counted from the ledger. It is a city that gets richer as you play.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'economy', async () => {
+    execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'economy', async () => {
       await react('🌐');
       if (!mongo.isReady()) {
         await reply('📖 The city grid is down right now — the city census cannot be taken.', event.messageID);
@@ -1899,18 +1824,100 @@ module.exports = [
       const circulating = (row.coins || 0) + (row.bank || 0);
       const avg = row.hunters ? Math.floor(circulating / row.hunters) : 0;
 
-      await reply(
-        `🌐 **iKON CITY GDP**\n`
-        + '· · · · · · ·\n'
-        + `💵 Loose K-Cash: ${kc(row.coins)}\n`
-        + `🏦 Vaulted: ${kc(row.bank)}\n`
-        + `💠 Total in circulation: ${kc(circulating)}\n`
-        + `👥 Hunters: ${Number(row.hunters).toLocaleString('en-US')}\n`
-        + `📊 Average net worth: ${kc(avg)}\n`
-        + `👑 Tycoons (100k+): ${Number(row.rich).toLocaleString('en-US')}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, {}, {
+        title: '🌐 iKON CITY GDP',
+        body: `💵 Loose K-Cash: ${kc(row.coins)}\n🏦 Vaulted: ${kc(row.bank)}\n💠 Total in circulation: ${kc(circulating)}\n👥 Hunters: ${Number(row.hunters).toLocaleString('en-US')}\n📊 Average net worth: ${kc(avg)}\n👑 Tycoons (100k+): ${Number(row.rich).toLocaleString('en-US')}`,
+        footer: story(),
+        accent: '#3aa0ff',
+      });
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // PAYDAY — claim all ready rewards at once
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'payday',
+    aliases: ['claimall'],
+    category: 'economy',
+    description: '💵 Claim every ready reward — daily, hourly, weekly, monthly',
+    usage: '!payday',
+    hint: 'Checks all four claim clocks and pays whatever is ready. One cooldown for the whole payday.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'payday', async () => {
+      await react('💵');
+      if (!userDoc.timers) userDoc.timers = {};
+
+      const tiers = [
+        { sub: 'daily', amount: PAYOUT.daily, periodMs: 86400000, icon: '🎁', label: 'daily blessing', accent: '#ffd700' },
+        { sub: 'hourly', amount: PAYOUT.hourly, periodMs: 3600000, icon: '⏰', label: 'hourly paycheck', accent: '#4dff4d' },
+        { sub: 'weekly', amount: PAYOUT.weekly, periodMs: 604800000, icon: '📅', label: 'weekly salary', accent: '#ff4d8c' },
+        { sub: 'monthly', amount: PAYOUT.monthly, periodMs: 2592000000, icon: '🗓️', label: 'monthly empire reward', accent: '#ff9900' },
+      ];
+
+      let total = 0;
+      const claimed = [];
+      for (const t of tiers) {
+        const left = claimLeft(userDoc, t.sub, t.periodMs);
+        if (left <= 0) {
+          userDoc.timers[t.sub] = new Date();
+          await credit(userDoc, t.amount, t.sub);
+          total += t.amount;
+          claimed.push(`${t.icon} ${t.label}: +${kc(t.amount)}`);
+        } else {
+          claimed.push(`${t.icon} ${t.label}: in ${fmt.dur(Math.ceil(left / 1000))}`);
+        }
+      }
+
+      await save(userDoc);
+
+      await sendCard(reply, event, api, userDoc, {
+        title: claimed.length > 0 ? '💵 PAYDAY' : '⏳ NOTHING READY',
+        body: claimed.join('\n') + `\n\n💰 Total claimed: ${kc(total)}\n👛 Wallet: ${kc(userDoc.coins)}\n🔐 Vault: ${kc(userDoc.bank)}`,
+        footer: total > 0 ? 'Spend it or vault it · ' + story() : 'Come back when the clocks tick · ' + story(),
+        accent: total > 0 ? '#4dff4d' : '#c0a8d0',
+      });
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // NETWORTH — full wealth breakdown
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'networth',
+    aliases: ['worth', 'wealth'],
+    category: 'economy',
+    description: '💎 Full wealth breakdown — wallet, vault, gear, businesses, properties',
+    usage: '!networth',
+    hint: 'Adds up everything you own: coins, vault, inventory resale value, business income, property income.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'networth', async () => {
+      await react('💎');
+
+      const wallet = clamp(userDoc.coins || 0);
+      const vault = clamp(userDoc.bank || 0);
+      const inv = await getInv(userDoc.uid);
+      const gearValue = invValue(inv);
+
+      let bizIncome = 0;
+      let propIncome = 0;
+      await collectBiz(userDoc);
+      await collectProp(userDoc);
+
+      const tier = wallet + vault >= 1000000 ? 'LEGEND'
+        : wallet + vault >= 250000 ? 'TYCOON'
+          : wallet + vault >= 50000 ? 'ELITE' : 'STREET';
+
+      const total = wallet + vault + gearValue;
+
+      await sendCard(reply, event, api, userDoc, {
+        title: '💎 NET WORTH',
+        body: `👛 Wallet: ${kc(wallet)}\n🔐 Vault: ${kc(vault)}\n🎒 Gear (resale): ${kc(gearValue)}\n🏢 Biz income: ${kc(bizIncome)}/cycle\n🏠 Prop income: ${kc(propIncome)}/day\n\nTier: ${tier} · Level ${Number(userDoc.level || 1)}\n💠 Total: ${kc(total)}`,
+        footer: story(),
+        accent: tier === 'LEGEND' ? '#ffd700' : tier === 'TYCOON' ? '#4dff4d' : tier === 'ELITE' ? '#3aa0ff' : '#c0a8d0',
+      });
     }),
   },
 
@@ -1926,7 +1933,7 @@ module.exports = [
     hint: 'Tickets are 500 each and every ticket is one chance. Buy tickets and the draw happens instantly — no waiting. `!lottery check` shows your tickets and recent rewards.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, config }) => guard(reply, event.messageID, 'lottery', async () => {
+    execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'lottery', async () => {
       await react('🎫');
       if (!mongo.isReady()) {
         await reply('📖 The city grid is down right now — the lottery board is unavailable.', event.messageID);
@@ -1986,27 +1993,19 @@ module.exports = [
         const won = result && String(result.winUid) === String(userDoc.uid);
 
         if (result) {
-          await reply(
-            `🎫 **LOTTERY DRAW — INSTANT RESULT**\n`
-            + '· · · · · · ·\n'
-            + `🎟️ Your tickets: ${mineCount}\n`
-            + `💰 Pot: ${kc(result.pot)}\n`
-            + (won
-              ? `🏆 YOU WON ${kc(result.pot)}!`
-              : `🏆 ${result.winName} won the ${kc(result.pot)} pot.`)
-            + '\n· · · · · · ·\n'
-            + `📖 ${story()}`,
-            event.messageID,
-          );
+          await sendCard(reply, event, api, userDoc, {
+            title: '🎫 LOTTERY DRAW — INSTANT RESULT',
+            body: `🎟️ Your tickets: ${mineCount}\n💰 Pot: ${kc(result.pot)}\n${won ? '🏆 YOU WON ' + kc(result.pot) : '🏆 ' + result.winName + ' won the ' + kc(result.pot) + ' pot.'}`,
+            footer: story(),
+            accent: won ? '#4dff4d' : '#c0a8d0',
+          });
         } else {
-          await reply(
-            `🎫 Bought ${count} ticket${count === 1 ? '' : 's'} for ${kc(cost)}.\n`
-            + '· · · · · · ·\n'
-            + `💰 Pot: ${kc(lot.pot)}\n`
-            + `🎟️ Your tickets: ${mineCount}\n`
-            + `📖 ${story()}`,
-            event.messageID,
-          );
+          await sendCard(reply, event, api, userDoc, {
+            title: '🎫 LOTTERY TICKETS BOUGHT',
+            body: `Bought ${count} ticket${count === 1 ? '' : 's'} for ${kc(cost)}.\n💰 Pot: ${kc(lot.pot)}\n🎟️ Your tickets: ${mineCount}`,
+            footer: story(),
+            accent: '#3aa0ff',
+          });
         }
         return;
       }
@@ -2074,7 +2073,7 @@ module.exports = [
     hint: 'Every crate opens straight into your inventory. Rarer crates reach rarer shelves.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, config }) => guard(reply, event.messageID, 'crate', async () => {
+    execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'crate', async () => {
       await react('🎁');
       const sub = (args[0] || '').toLowerCase();
 
@@ -2108,16 +2107,12 @@ module.exports = [
         const inv = await getInv(userDoc.uid);
         await addItem(inv, itemId, 1);
 
-        await reply(
-          `🎁 **${crate.name} OPENED**\n`
-          + '· · · · · · ·\n'
-          + `🎉 You pulled ${item.emoji} **${item.name}** — ${rarity.label(item.rarity)}\n`
-          + `🗒️ ${item.desc}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🎒 Check it with \`${config.PREFIX}inventory\`\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: `🎁 ${crate.name} OPENED`,
+          body: `🎉 You pulled ${item.emoji} **${item.name}** — ${rarity.label(item.rarity)}\n🗒️ ${item.desc}\n👛 Wallet: ${kc(userDoc.coins)}\n🎒 Check it with \`${config.PREFIX}inventory\``,
+          footer: story(),
+          accent: rolled === 'common' ? '#c0a8d0' : rolled === 'uncommon' ? '#4dff4d' : rolled === 'rare' ? '#3aa0ff' : '#ffd700',
+        });
         return;
       }
 
@@ -2206,28 +2201,17 @@ module.exports = [
 
       const lines = [];
       for (const p of people) {
-        p.coins = clamp((p.coins || 0) + share);
-        if (!p.transient) {
-          try {
-            // eslint-disable-next-line no-await-in-loop
-            await p.save();
-            // eslint-disable-next-line no-await-in-loop
-            await ledger(p.uid, 'split', share, p.coins, { from: userDoc.uid });
-          } catch { /* the payer's ledger entry still stands */ }
-        }
+        await credit(p, share, 'split_received', { from: userDoc.uid });
         lines.push(`• ${p.name}: ${kc(share)}`);
       }
 
       const rounding = amount - share * sharers;
-      await reply(
-        `🍕 **Split ${kc(amount)} between ${sharers}**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `• You: ${kc(share)}${rounding ? ` — and you covered the ${kc(rounding)} rounding` : ''}\n`
-        + `👛 Your wallet: ${kc(userDoc.coins)}\n`
-        + `💸 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🍕 BILL SPLIT',
+        body: `${lines.join('\n')}\n• You: ${kc(share)}${rounding ? ` — and you covered the ${kc(rounding)} rounding` : ''}\n👛 Your wallet: ${kc(userDoc.coins)}`,
+        footer: story(),
+        accent: '#ffd700',
+      });
     }),
   },
 
@@ -2243,7 +2227,7 @@ module.exports = [
     hint: 'Money in the vault is safe AND earns. Loose cash in your wallet earns nothing at all.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'interest', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'interest', async () => {
       await react('🏦');
       const vault = clamp(userDoc.bank);
       if (vault <= 0) {
@@ -2280,14 +2264,12 @@ module.exports = [
       await save(userDoc);
       await ledger(userDoc.uid, 'interest', earned, userDoc.bank, { rate: 0.02 });
 
-      await reply(
-        `🏦 **The vault paid out**\n`
-        + '· · · · · · ·\n'
-        + `📈 Earned: ${kc(earned)} (2%)\n`
-        + `🔐 Vault: ${kc(vault)} → ${kc(userDoc.bank)}\n`
-        + '📖 Back tomorrow for another 2%.',
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🏦 VAULT PAID OUT',
+        body: `📈 Earned: ${kc(earned)} (2%)\n🔐 Vault: ${kc(vault)} → ${kc(userDoc.bank)}\n📖 Back tomorrow for another 2%.`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -2336,13 +2318,8 @@ module.exports = [
           return;
         }
 
-        victim.coins = clamp((victim.coins || 0) - take);
-        await save(victim);
-        await ledger(victim.uid, 'rob:lost', -take, victim.coins, { by: userDoc.uid });
-
-        userDoc.coins = clamp((userDoc.coins || 0) + take);
-        await save(userDoc);
-        await ledger(userDoc.uid, 'rob:won', take, userDoc.coins, { from: victim.uid });
+        await debit(victim, take, 'rob:lost', { by: userDoc.uid });
+        await credit(userDoc, take, 'rob:won', { from: victim.uid });
 
         await reply(
           `🔪 **Clean getaway.**\n`
@@ -2701,7 +2678,7 @@ module.exports = [
     hint: 'Borrow up to 100,000 K-Cash. 5% daily interest. Must be repaid within 7 days.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react }) => guard(reply, event.messageID, 'loan', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'loan', async () => {
       await react('🏦');
       accrueLoan(userDoc);
       const amount = amountArg(args, 0);
@@ -2718,23 +2695,23 @@ module.exports = [
         await reply(`❌ You already have an active loan of ${kc(l.amount)} owed: ${kc(l.owed)}. Pay it back first with !loanpay.`, event.messageID);
         return;
       }
-      const owed = Math.floor(amount * 1.35); // 35% total interest over 7 days
+      const owed = amount;
       userDoc.coins = clamp((userDoc.coins || 0) + amount);
       userDoc.loan = {
         amount, owed, rate: 0.05,
         takenAt: new Date(),
+        lastAccrued: new Date(),
         dueAt: new Date(Date.now() + 7 * 86400000),
       };
       await save(userDoc);
       await ledger(userDoc.uid, 'loan_taken', amount, userDoc.coins, { amount, owed, rate: 0.05 });
-      await reply(
-        `🏦 **Loan approved: ${kc(amount)}**\n` + '· · · · · · ·\n'
-        + `💸 You owe: ${kc(owed)} (includes 35% interest)\n`
-        + `📅 Due in 7 days\n`
-        + `⚠️ 5% daily interest accrues until paid\n`
-        + `📖 Pay back with !loanpay <amount>`,
-        event.messageID,
-      );
+
+      await sendCard(reply, event, api, userDoc, {
+        title: '🏦 LOAN APPROVED',
+        body: `${kc(amount)} borrowed.\n💸 You owe: ${kc(owed)} plus 5% daily interest\n📅 Due in 7 days\n⚠️ 5% daily interest accrues until paid`,
+        footer: 'Pay back with !loanpay <amount> · ' + story(),
+        accent: '#ffd700',
+      });
     }),
   },
   {
@@ -2746,7 +2723,7 @@ module.exports = [
     hint: 'Pay back part or all of your outstanding loan. Reduces the interest that accrues.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react }) => guard(reply, event.messageID, 'loanpay', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'loanpay', async () => {
       await react('🏦');
       accrueLoan(userDoc);
       const l = userDoc.loan;
@@ -2771,25 +2748,24 @@ module.exports = [
         l.owed = 0;
         await save(userDoc);
         await ledger(userDoc.uid, 'loan_paid', -payable, userDoc.coins, { paidOff: true });
-        await reply(
-          `🏦 **Loan paid off!**\n` + '· · · · · · ·\n'
-          + `💸 Paid: ${kc(payable)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + '✅ You are debt-free.',
-          event.messageID,
-        );
+
+        await sendCard(reply, event, api, userDoc, {
+          title: '🏦 LOAN PAID OFF',
+          body: `💸 Paid: ${kc(payable)}\n👛 Wallet: ${kc(userDoc.coins)}\n✅ You are debt-free.`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
       await save(userDoc);
       await ledger(userDoc.uid, 'loan_paid', -payable, userDoc.coins, { paidOff: false });
-      await reply(
-        `🏦 **Loan payment accepted**\n` + '· · · · · · ·\n'
-        + `💸 Paid: ${kc(payable)}\n`
-        + `💰 Still owed: ${kc(l.owed)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 Keep paying to reduce daily interest.`,
-        event.messageID,
-      );
+
+      await sendCard(reply, event, api, userDoc, {
+        title: '🏦 LOAN PAYMENT ACCEPTED',
+        body: `💸 Paid: ${kc(payable)}\n💰 Still owed: ${kc(l.owed)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 Keep paying to reduce daily interest.`,
+        footer: story(),
+        accent: '#ffd700',
+      });
     }),
   },
 ];
