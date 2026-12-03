@@ -261,45 +261,28 @@ const LOTTERY_MAX_TICKETS = 200;
 const LOTTERY_MAX_BUY = 10;
 
 /**
- * Settle a finished lottery draw.
+ * Settle a lottery draw immediately.
  *
- * A bot cannot promise a background timer will survive a
- * restart, so the lottery has no clock of its own. The
- * draw is settled the next time anybody buys a ticket or
- * asks for the board, which is also what keeps the pot
- * from sitting unclaimed forever.
- *
- * The winner is drawn weighted by ticket count — more
- * tickets, more chances — and takes the whole pot.
+ * Every buy or check triggers an instant draw — no waiting for an hour.
+ * The winner is drawn weighted by ticket count — more tickets, more chances —
+ * and takes the whole pot. The board is then reset for the next round.
  *
  * @returns {Promise<{pot:number, winUid:string, winName:string, full:boolean}|null>}
  */
 async function settleLottery(group) {
   const lot = group.lottery;
-  if (!lot || !lot.endsAt) return null;
+  if (!lot) return null;
 
-  const now = Date.now();
-  const due = new Date(lot.endsAt).getTime() <= now;
-  // The tickets are captured before the board is cleared,
-  // because the draw reads them and clearing first would
-  // leave the winner undefined and the pot unpaid.
   const tickets = lot.tickets || [];
   const total = tickets.reduce((s, t) => s + (t.count || 0), 0);
   const full = total >= LOTTERY_MAX_TICKETS;
-  if (!due && !full) return null;
+  if (!total) return null;
 
   const pot = clamp(lot.pot);
   group.lottery.tickets = [];
   group.lottery.pot = 0;
   group.lottery.lastDrawAt = new Date();
-  group.lottery.endsAt = new Date(now + LOTTERY_PERIOD_MS);
-
-  // Nothing was sold: roll the board forward and pay nobody.
-  if (!total) {
-    group.lottery.lastWinner = { uid: '', name: '', amount: 0 };
-    await save(group);
-    return null;
-  }
+  group.lottery.endsAt = new Date(Date.now() + LOTTERY_PERIOD_MS);
 
   // Weighted draw: every ticket is one entry.
   let roll = rand(1, total);
@@ -1811,9 +1794,9 @@ module.exports = [
     name: 'lottery',
     aliases: ['lotto'],
     category: 'economy',
-    description: '🎫 iKON Lottery — one draw an hour, winner takes the whole pot',
+    description: '🎫 iKON Lottery — instant draw, winner takes the whole pot',
     usage: '!lottery [buy <count> | check]',
-    hint: 'Tickets are 500 each and every ticket is one chance. Buy tickets, then check the board for the pot, draw timer, and your rewards.',
+    hint: 'Tickets are 500 each and every ticket is one chance. Buy tickets and the draw happens instantly — no waiting. `!lottery check` shows your tickets and recent rewards.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config }) => guard(reply, event.messageID, 'lottery', async () => {
@@ -1838,14 +1821,14 @@ module.exports = [
 
       // ── buy tickets ──────────────────────────────────
       if (sub === 'buy') {
-        // Settle an old draw before selling into a new one,
-        // so the pot a hunter just joined is the live one.
+        // Settle any previous draw first so the pot a hunter just
+        // joined is the live one, and every buy is an instant draw.
         const settled = await settleLottery(group);
         if (settled) {
           await reply(
-            `🎫 **LOTTERY DRAW**\n`
+            `🎫 **PREVIOUS DRAW**\n`
             + '· · · · · · ·\n'
-            + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}.\n`,
+            + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}!\n`,
             event.messageID,
           );
         }
@@ -1868,49 +1851,62 @@ module.exports = [
           lot.tickets.push(mine);
         }
         mine.count = clamp(mine.count) + count;
-        if (!lot.endsAt) lot.endsAt = new Date(Date.now() + LOTTERY_PERIOD_MS);
+        const mineCount = mine.count;
         await save(group);
 
-        const total = lot.tickets.reduce((s, t) => s + (t.count || 0), 0);
-        const left = lot.endsAt ? Math.max(0, new Date(lot.endsAt).getTime() - Date.now()) : 0;
-        await reply(
-          `🎫 Bought ${count} ticket${count === 1 ? '' : 's'} for ${kc(cost)}.\n`
-          + '· · · · · · ·\n'
-          + `💰 Pot: ${kc(lot.pot)}\n`
-          + `🎟️ Your tickets: ${mine.count} of ${total}\n`
-          + `⏱️ Draw in: ${left > 0 ? fmt.dur(Math.ceil(left / 1000)) : 'settling…'}\n`
-          + `🏆 Every ticket is one chance. ${kc(LOTTERY_PRICE)} each.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        // INSTANT DRAW — no waiting for the hour.
+        const result = await settleLottery(group);
+        const won = result && String(result.winUid) === String(userDoc.uid);
+
+        if (result) {
+          await reply(
+            `🎫 **LOTTERY DRAW — INSTANT RESULT**\n`
+            + '· · · · · · ·\n'
+            + `🎟️ Your tickets: ${mineCount}\n`
+            + `💰 Pot: ${kc(result.pot)}\n`
+            + (won
+              ? `🏆 YOU WON ${kc(result.pot)}!`
+              : `🏆 ${result.winName} won the ${kc(result.pot)} pot.`)
+            + '\n· · · · · · ·\n'
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+        } else {
+          await reply(
+            `🎫 Bought ${count} ticket${count === 1 ? '' : 's'} for ${kc(cost)}.\n`
+            + '· · · · · · ·\n'
+            + `💰 Pot: ${kc(lot.pot)}\n`
+            + `🎟️ Your tickets: ${mineCount}\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+        }
         return;
       }
 
       // ── check tickets / board ────────────────────────
       if (sub === 'check' || sub === '') {
-        // Settle an old draw before showing the board,
-        // so a just-finished draw is reflected immediately.
+        // Settle any pending draw instantly so results are always current.
         const settled = await settleLottery(group);
         if (settled) {
           await reply(
             `🎫 **LOTTERY DRAW**\n`
             + '· · · · · · ·\n'
-            + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}.\n`,
+            + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}!\n`,
             event.messageID,
           );
+          return;
         }
 
         const lot = group.lottery;
         const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
         const mine = (lot.tickets || []).find((t) => String(t.uid) === String(userDoc.uid));
-        const left = lot.endsAt ? Math.max(0, new Date(lot.endsAt).getTime() - Date.now()) : 0;
 
         const lines = [
           `🎫 **iKON LOTTERY**`,
           '· · · · · · ·',
           `💰 Pot: ${kc(lot.pot || 0)}`,
           `🎫 Tickets sold: ${total}${total >= LOTTERY_MAX_TICKETS ? ' — board full' : ''}`,
-          `⏱️ Draw in: ${left > 0 ? fmt.dur(Math.ceil(left / 1000)) : 'settling…'}`,
           `🎟️ Your tickets: ${mine ? mine.count : 0}`,
         ];
         if (lot.lastWinner && lot.lastWinner.uid) {
