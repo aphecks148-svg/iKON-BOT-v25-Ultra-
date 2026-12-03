@@ -3934,8 +3934,327 @@ async function pairCard(opts) {
 }
 
 
+/**
+ * Tic-tac-toe board card. 800x900, neon board-game theme.
+ * Two player avatars flank a 3x3 grid; X/O marks render as large emoji per cell.
+ * Shows pot, whose turn it is, and win/draw status.
+ *
+ * @param {object} o - { challenger, acceptor, board, bet, turn, status, winner, pic1, pic2 }
+ * @returns {Promise<string|null>} PNG data URL or null
+ */
+async function tttCard(o) {
+  if (!canvasKit.available()) return null;
+  const W = 800, H = 900;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // ── Dark neon board-game background ──
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0f0c29'); bg.addColorStop(0.5, '#302b63'); bg.addColorStop(1, '#24243e');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Neon grid backdrop
+    ctx.strokeStyle = 'rgba(255,77,140,0.12)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // ── Header ──
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 20;
+    ctx.font = 'bold 52px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('⭕ ❌  TIC-TAC-TOE  ❌ ⭕', W / 2, 72);
+    ctx.shadowBlur = 0;
+
+    // ── Pot band ──
+    const potW = 520, potH = 70, potX = (W - potW) / 2, potY = 114;
+    const potGrad = ctx.createLinearGradient(potX, potY, potX + potW, potY);
+    potGrad.addColorStop(0, 'rgba(255,153,0,0.18)'); potGrad.addColorStop(0.5, 'rgba(255,153,0,0.35)'); potGrad.addColorStop(1, 'rgba(255,153,0,0.18)');
+    ctx.fillStyle = potGrad;
+    ctx.beginPath(); ctx.roundRect(potX, potY, potW, potH, 16); ctx.fill();
+    ctx.strokeStyle = '#ff9900'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText(`💵 Pot: ${kcFormat(o.bet)}`, W / 2, potY + potH / 2);
+
+    // ── Player panels ──
+    const panelW = 340, panelH = 130, gap = 40;
+    const p1X = (W - panelW * 2 - gap) / 2;
+    const p2X = p1X + panelW + gap;
+    const pY = 210;
+
+    const playerPanel = async (x, name, mark, pic, labelColor) => {
+      const grad = ctx.createLinearGradient(x, pY, x + panelW, pY + panelH);
+      grad.addColorStop(0, 'rgba(255,255,255,0.06)'); grad.addColorStop(1, 'rgba(255,255,255,0.02)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.roundRect(x, pY, panelW, panelH, 18); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      // Mark chip
+      ctx.fillStyle = labelColor;
+      ctx.shadowColor = labelColor; ctx.shadowBlur = 12;
+      ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(mark, x + 56, pY + panelH / 2 + 6);
+      ctx.shadowBlur = 0;
+
+      // Avatar circle
+      const ax = x + 150, ay = pY + panelH / 2, ar = 44;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill(); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
+      const buf = pic ? await thumbBuffer(pic) : null;
+      if (buf) {
+        try {
+          const img = await loadImage(buf);
+          if (img) {
+            const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+            ctx.drawImage(img, ax - img.width * sc / 2, ay - img.height * sc / 2, img.width * sc, img.height * sc);
+          } else { ctx.fillStyle = '#2a2a4a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2); }
+        } catch { ctx.fillStyle = '#2a2a4a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2); }
+      } else {
+        ctx.fillStyle = '#2a2a4a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+        ctx.fillStyle = '#ff4d8c'; ctx.font = `bold ${Math.round(ar * 0.5)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(name || '?').charAt(0).toUpperCase(), ax, ay + 2);
+      }
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = labelColor; ctx.stroke();
+
+      // Name
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 4;
+      ctx.fillText(String(name || 'Player').slice(0, 18), ax, pY + panelH - 26);
+      ctx.shadowBlur = 0;
+    };
+
+    await playerPanel(p1X, o.challenger, '❌', o.pic1, '#ff4d8c');
+    await playerPanel(p2X, o.acceptor, '⭕', o.pic2, '#4dff4d');
+
+    // ── 3x3 board ──
+    const boardW = 540, boardH = 540, boardX = (W - boardW) / 2, boardY = 390;
+    const cell = boardW / 3;
+
+    ctx.fillStyle = 'rgba(15,12,41,0.85)';
+    ctx.beginPath(); ctx.roundRect(boardX, boardY, boardW, boardH, 24); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,77,140,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 3;
+    for (let i = 1; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(boardX + i * cell, boardY); ctx.lineTo(boardX + i * cell, boardY + boardH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(boardX, boardY + i * cell); ctx.lineTo(boardX + boardW, boardY + i * cell); ctx.stroke();
+    }
+
+    const board = o.board || [];
+    for (let i = 0; i < 9; i++) {
+      const cx = boardX + (i % 3) * cell + cell / 2;
+      const cy = boardY + Math.floor(i / 3) * cell + cell / 2;
+      const mark = board[i];
+      if (mark === '❌') {
+        ctx.fillStyle = '#ff4d8c'; ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 16;
+        ctx.font = 'bold 92px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('❌', cx, cy);
+        ctx.shadowBlur = 0;
+      } else if (mark === '⭕') {
+        ctx.fillStyle = '#4dff4d'; ctx.shadowColor = '#4dff4d'; ctx.shadowBlur = 16;
+        ctx.font = 'bold 92px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⭕', cx, cy);
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.10)';
+        ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), cx, cy);
+      }
+    }
+
+    // ── Turn / status banner ──
+    const by = boardY + boardH + 30;
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.beginPath(); ctx.roundRect(60, by, W - 120, 62, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,77,140,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 20px sans-serif';
+    let statusText = '';
+    if (o.status === 'won') statusText = `🏆 ${o.winner || 'Someone'} wins the line!`;
+    else if (o.status === 'draw') statusText = '🤝 Draw — stakes returned.';
+    else if (o.turn) statusText = `⏳ ${o.turn}'s turn`;
+    else statusText = 'Board open — pick a square';
+    ctx.fillStyle = o.status === 'won' ? '#ffd700' : o.status === 'draw' ? '#c0a8d0' : '#fff';
+    ctx.fillText(statusText, W / 2, by + 31);
+
+    // ── Footer ──
+    const fy = H - 34;
+    const fg = ctx.createLinearGradient(200, fy - 18, 600, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#ff4d8c'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(600, fy); ctx.stroke();
+    ctx.font = '14px serif'; ctx.fillStyle = '#c0a8d0'; ctx.textAlign = 'center';
+    ctx.fillText(`🎮 iKON BOT Tic-Tac-Toe • ${kcFormat(o.bet)} pot • Made with ❌ ⭕`, W / 2, fy + 14);
+
+    return cv.canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] tttCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Hangman card. 800x750, dark gallows theme.
+ * Shows the gallows with rope progression, word blanks, lives as hearts,
+ * guessed letters, and the pot.
+ *
+ * @param {object} o - { word, guessed, lives, bet, solved, pic }
+ * @returns {Promise<string|null>} PNG data URL or null
+ */
+async function hangmanCard(o) {
+  if (!canvasKit.available()) return null;
+  const W = 800, H = 750;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // ── Dark mysterious gallows background ──
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#1a1a2e'); bg.addColorStop(0.5, '#16213e'); bg.addColorStop(1, '#0f3460');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Star field
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 137) % W, y = (i * 89) % H;
+      ctx.fillStyle = `rgba(255,255,255,${0.1 + (i % 5) * 0.08})`;
+      ctx.beginPath(); ctx.arc(x, y, (i % 2) + 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ── Header ──
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 20;
+    ctx.font = 'bold 52px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('🔤  HANGMAN  🔤', W / 2, 66);
+    ctx.shadowBlur = 0;
+
+    // ── Pot band ──
+    const potW = 520, potH = 56, potX = (W - potW) / 2, potY = 114;
+    const potGrad = ctx.createLinearGradient(potX, potY, potX + potW, potY);
+    potGrad.addColorStop(0, 'rgba(255,77,140,0.15)'); potGrad.addColorStop(0.5, 'rgba(255,77,140,0.30)'); potGrad.addColorStop(1, 'rgba(255,77,140,0.15)');
+    ctx.fillStyle = potGrad;
+    ctx.beginPath(); ctx.roundRect(potX, potY, potW, potH, 14); ctx.fill();
+    ctx.strokeStyle = '#ff4d8c'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 24px sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText(`💰 Pot: ${kcFormat(o.bet)}`, W / 2, potY + potH / 2);
+
+    // ── Gallows (left side) ──
+    const gx = 170, gy = 300;
+    const wrong = 6 - Math.max(0, Math.min(6, o.lives || 6));
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+    // Gallows frame (always drawn)
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 240); ctx.lineTo(gx + 160, gy - 240); ctx.lineTo(gx + 160, gy - 200); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(gx - 20, gy); ctx.lineTo(gx + 140, gy); ctx.stroke();
+
+    // Rope hangs from beam
+    ctx.beginPath(); ctx.moveTo(gx + 160, gy - 200); ctx.lineTo(gx + 160, gy - 170); ctx.stroke();
+
+    // Body parts drawn as wrong guesses accumulate
+    const headR = 22;
+    if (wrong >= 1) { ctx.beginPath(); ctx.arc(gx + 160, gy - 170 + headR, headR, 0, Math.PI * 2); ctx.stroke(); }
+    if (wrong >= 2) { ctx.beginPath(); ctx.moveTo(gx + 160, gy - 170 + headR); ctx.lineTo(gx + 160, gy - 120); ctx.stroke(); }
+    if (wrong >= 3) { ctx.beginPath(); ctx.moveTo(gx + 160, gy - 150); ctx.lineTo(gx + 130, gy - 130); ctx.stroke(); }
+    if (wrong >= 4) { ctx.beginPath(); ctx.moveTo(gx + 160, gy - 150); ctx.lineTo(gx + 190, gy - 130); ctx.stroke(); }
+    if (wrong >= 5) { ctx.beginPath(); ctx.moveTo(gx + 160, gy - 120); ctx.lineTo(gx + 130, gy - 80); ctx.stroke(); }
+    if (wrong >= 6) { ctx.beginPath(); ctx.moveTo(gx + 160, gy - 120); ctx.lineTo(gx + 190, gy - 80); ctx.stroke(); }
+
+    // ── Word blanks (centre-right) ──
+    const word = String(o.word || '');
+    const guessed = o.guessed || [];
+    const letters = word.split('');
+    const cellW = 44, cellGap = 10;
+    const totalW = letters.length * cellW + (letters.length - 1) * cellGap;
+    const startX = W / 2 - totalW / 2 + 50;
+    const wy = 440;
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    letters.forEach((ch, i) => {
+      const x = startX + i * (cellW + cellGap);
+      const revealed = guessed.includes(ch);
+      ctx.fillStyle = revealed ? 'rgba(76,175,80,0.25)' : 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.roundRect(x - cellW / 2, wy - cellW / 2, cellW, cellW, 10); ctx.fill();
+      ctx.strokeStyle = revealed ? '#4caf50' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = 'bold 32px sans-serif';
+      ctx.fillStyle = revealed ? '#4caf50' : '#ffffff';
+      ctx.shadowColor = revealed ? 'rgba(76,175,80,0.5)' : 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = revealed ? 8 : 0;
+      ctx.fillText(revealed ? ch.toUpperCase() : '_', x, wy);
+      ctx.shadowBlur = 0;
+    });
+
+    // ── Lives hearts ──
+    const ly = wy + 80;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.fillText('Lives', W / 2 - 110, ly);
+    const hearts = Math.max(0, Math.min(6, o.lives || 6));
+    for (let i = 0; i < hearts; i++) {
+      ctx.fillStyle = '#ff4d8c'; ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 10;
+      ctx.font = 'bold 30px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('❤️', W / 2 - 60 + i * 34, ly);
+      ctx.shadowBlur = 0;
+    }
+    for (let i = hearts; i < 6; i++) {
+      ctx.fillStyle = 'rgba(255,77,140,0.25)'; ctx.shadowColor = 'rgba(255,77,140,0.3)'; ctx.shadowBlur = 6;
+      ctx.font = 'bold 30px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('❤️', W / 2 - 60 + i * 34, ly);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,77,140,0.5)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(W / 2 - 60 + i * 34 - 10, ly - 8); ctx.lineTo(W / 2 - 60 + i * 34 + 10, ly + 8); ctx.stroke();
+    }
+
+    // ── Guessed letters ──
+    const gy2 = ly + 52;
+    ctx.font = '18px sans-serif'; ctx.fillStyle = '#c0a8d0'; ctx.textAlign = 'center';
+    ctx.fillText('Guessed:', W / 2 - 140, gy2);
+    const guessedStr = guessed.slice().sort().join('  ');
+    ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(guessedStr || '—', W / 2 + 20, gy2);
+
+    // ── Status banner ──
+    const sy = gy2 + 44;
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath(); ctx.roundRect(60, sy, W - 120, 56, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,77,140,0.2)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let statusText = '';
+    if (o.solved) statusText = `🏆 Solved! The word was "${word}".`;
+    else if (hearts <= 0) statusText = `💀 The rope takes you. The word was "${word}".`;
+    else statusText = '⏳ Guess a letter: !hangletter <a-z>';
+    ctx.fillStyle = o.solved ? '#4caf50' : hearts <= 0 ? '#ff4d8c' : '#fff';
+    ctx.fillText(statusText, W / 2, sy + 28);
+
+    // ── Footer ──
+    const fy = H - 30;
+    const fg = ctx.createLinearGradient(200, fy - 18, 600, fy - 18);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#ff4d8c'); fg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(600, fy); ctx.stroke();
+    ctx.font = '14px serif'; ctx.fillStyle = '#c0a8d0'; ctx.textAlign = 'center';
+    ctx.fillText(`🎮 iKON BOT Hangman • 🔤 Guess the word before the rope takes you`, W / 2, fy + 14);
+
+    return cv.canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] hangmanCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/** Format a coin amount as K-Cash (local helper so cards never depend on the command file). */
+function kcFormat(v) {
+  return `${Number(v || 0).toLocaleString('en-US')} K-Cash`;
+}
 
 module.exports = {
+  tttCard,
+  hangmanCard,
   farmCard,
   arrivalCard,
   botCard,

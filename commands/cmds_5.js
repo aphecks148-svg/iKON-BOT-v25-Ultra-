@@ -29,6 +29,7 @@ const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const { fmt } = require('../bot/helpers');
 const cards = require('../bot/cards');
+const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
 const aifun = require('../bot/aifun');
 
@@ -141,6 +142,36 @@ const pick = (arr) => arr[rand(0, arr.length - 1)];
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
+
+/** Render and send a tic-tac-toe board card with a text fallback. */
+async function sendTttBoard(reply, event, cards, profile, api, o, bodyPrefix) {
+  const pic1 = await profile.picture(String(o.challengerUid), api);
+  const pic2 = await profile.picture(String(o.acceptorUid), api);
+  const card = await cards.tttCard({
+    challenger: o.challenger, acceptor: o.acceptor, board: o.board, bet: o.bet,
+    turn: o.turn, status: o.status || 'playing', winner: o.winner, pic1, pic2,
+  });
+  const body = `${bodyPrefix || ''}\n💵 Pot: ${kc(o.bet)}\n${o.status === 'won' ? `🏆 ${o.winner || 'Someone'} wins!` : o.status === 'draw' ? '🤝 Draw — stakes returned.' : `⏳ ${o.turn || 'Next'}'s turn`}\n💡 Reply with a number 1-9 to play!`;
+  return await reply({
+    body,
+    attachment: card ? { type: 'image', data: { url: card } } : null,
+  }, event.messageID);
+}
+
+/** Render and send a hangman card with a text fallback. */
+async function sendHangmanCard(reply, event, cards, profile, api, o, bodyPrefix) {
+  const pic = await profile.picture(String(event.senderID), api);
+  const card = await cards.hangmanCard({
+    word: o.word, guessed: o.guessed, lives: o.lives, bet: o.bet,
+    solved: o.solved || false, pic,
+  });
+  const body = `${bodyPrefix || ''}\n💰 Pot: ${kc(o.bet)}\n${o.solved ? `🏆 Solved! The word was "${o.word}".` : o.lives <= 0 ? `💀 The rope takes you. The word was "${o.word}".` : `⏳ Guess a letter: !hangletter <a-z>`}\n📖 ${story()}`;
+  return await reply({
+    body,
+    attachment: card ? { type: 'image', data: { url: card } } : null,
+  }, event.messageID);
+}
+
 const story = () => pick(STORY);
 
 /** Persist a document, tolerating offline mode. */
@@ -413,7 +444,7 @@ const commands = [];
     hint: 'The word is chosen, the rope is not. Every wrong letter is one rope, and the pot is yours if the word survives.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangmanbet', async () => {
+    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangmanbet', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🔤');
 
@@ -431,15 +462,16 @@ const commands = [];
         word, bet, guessed: [], lives: 6,
       }, 5 * 60 * 1000);
 
-      await reply(
-        `🔤 **HANGMAN** — ${kc(bet)} on the line\n`
-        + '· · · · · · ·\n'
-        + `📝 ${word.split('').map(() => '_').join(' ')}\n`
-        + `${'❤️'.repeat(6)}\n`
-        + `💡 Guess a letter: \`!hangletter <a-z>\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      // Render hangman card with real Facebook avatar.
+      const pic = await profile.picture(event.senderID, api);
+      const card = await cards.hangmanCard({
+        word, guessed: [], lives: 6, bet, solved: false, pic,
+      });
+
+      await reply({
+        body: `🔤 **HANGMAN** — ${kc(bet)} on the line\n💡 Guess a letter: \`!hangletter <a-z>\`\n📖 ${story()}`,
+        attachment: card ? { type: 'image', data: { url: card } } : null,
+      }, event.messageID);
     }),
   });
 
@@ -452,7 +484,7 @@ const commands = [];
     hint: 'One letter at a time, lower case. The board shows what is left and the ropes show what it has cost.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangletter', async () => {
+    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangletter', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🔤');
 
@@ -486,26 +518,16 @@ const commands = [];
         if (solved) {
           cache.clearGameState(event.senderID);
           await payout(userDoc, bet * 2, 'game:hangman_win', { word, bet });
-          await reply(
-            `🔤 🏆 **SOLVED** — ${word}\n`
-            + '· · · · · · ·\n'
-            + `📝 ${board}\n${'❤️'.repeat(lives)}\n`
-            + `💰 +${kc(bet * 2)}\n`
-            + `👛 Wallet: ${kc(userDoc.coins)}\n`
-            + `📖 ${story()}`,
-            event.messageID,
-          );
+          await sendHangmanCard(reply, event, cards, profile, api, {
+            word, guessed, lives, bet, solved: true,
+          }, `🔤 🏆 **SOLVED** — ${word}\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}`);
           return;
         }
 
         cache.setGameState(event.senderID, 'hangman', state.payload, 5 * 60 * 1000);
-        await reply(
-          `🔤 ✅ **${guess}** is in the word.\n`
-          + '· · · · · · ·\n'
-          + `📝 ${board}\n${'❤️'.repeat(lives)}\n`
-          + `💡 Keep going: \`!hangletter <a-z>\``,
-          event.messageID,
-        );
+        await sendHangmanCard(reply, event, cards, profile, api, {
+          word, guessed, lives, bet, solved: false,
+        }, `🔤 ✅ **${guess}** is in the word.\n💡 Keep going: !hangletter <a-z>`);
         return;
       }
 
@@ -513,24 +535,17 @@ const commands = [];
       if (left <= 0) {
         cache.clearGameState(event.senderID);
         await recordLoss(userDoc, 'game:hangman_loss');
-        await reply(
-          `🔤 💀 **The rope takes you.** The word was **${word}**.\n`
-          + `💸 -${kc(bet)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendHangmanCard(reply, event, cards, profile, api, {
+          word, guessed, lives: 0, bet, solved: false,
+        }, `🔤 💀 **The rope takes you.** The word was **${word}**.\n💸 -${kc(bet)}`);
         return;
       }
 
       state.payload.lives = left;
       cache.setGameState(event.senderID, 'hangman', state.payload, 5 * 60 * 1000);
-      await reply(
-        `🔤 ❌ No **${guess}** in there.\n`
-        + '· · · · · · ·\n'
-        + `📝 ${board}\n${'❤️'.repeat(left)}\n`
-        + `💡 Keep going: \`!hangletter <a-z>\``,
-        event.messageID,
-      );
+      await sendHangmanCard(reply, event, cards, profile, api, {
+        word, guessed, lives: left, bet, solved: false,
+      }, `🔤 ❌ No **${guess}** in there.\n💡 Keep going: !hangletter <a-z>`);
     }),
   });
 
@@ -996,7 +1011,7 @@ const commands = [];
     hint: 'Take the duel and pick your first square, 1 to 9. The board is numbered in a row and the picture is above it.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tttaccept', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tttaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('⭕');
 
@@ -1046,10 +1061,23 @@ const commands = [];
         return;
       }
 
-      const boardMsg = await reply(
-        `⭕ **BOARD OPEN** — ${userDoc.name} takes ⭕, ${challenger.name} takes ❌.\n\n${render()}\n\n💡 Reply to this message with a number 1-9 to play!`,
-        event.messageID,
-      );
+      // Build the board card — get real Facebook avatars for both hunters.
+      const pic1 = await profile.picture(challenge.fromUid, api);
+      const pic2 = await profile.picture(String(event.senderID), api);
+      const card = await cards.tttCard({
+        challenger: challenger.name,
+        acceptor: userDoc.name,
+        board, bet,
+        turn: hasSquare ? challenger.name : userDoc.name,
+        status: 'playing',
+        pic1, pic2,
+      });
+
+      // Send single message with body + attachment, falling back to text.
+      const boardMsg = await reply({
+        body: `⭕ **BOARD OPEN** — ${userDoc.name} takes ⭕, ${challenger.name} takes ❌.\n💵 Pot: ${kc(bet)}\n💡 Reply to this message with a number 1-9 to play!`,
+        attachment: card ? { type: 'image', data: { url: card } } : null,
+      }, event.messageID);
 
       // Register the board message as replyable for ttt moves
       if (boardMsg && boardMsg.messageID) {
@@ -1072,7 +1100,11 @@ const commands = [];
       }
 
       board[square - 1] = '⭕';
-      await reply(`⭕ ${userDoc.name} played ${square}.\n\n${render()}`, event.messageID);
+      await sendTttBoard(reply, event, cards, profile, api, {
+        challenger: challenger.name, acceptor: userDoc.name,
+        challengerUid: challenge.fromUid, acceptorUid: String(event.senderID),
+        board, bet, turn: challenger.name, status: 'playing',
+      }, `⭕ ${userDoc.name} played ${square}.`);
 
       if (line('⭕')) {
         await payout(userDoc, bet * 2, 'game:ttt_win', { bet, square });
@@ -1105,7 +1137,11 @@ const commands = [];
 
       board[spot] = '❌';
       await sleep(600);
-      const autoMsg = await reply(`❌ ${challenger.name} plays ${spot + 1}.\n\n${render()}\n\n💡 ${userDoc.name}, reply with a number 1-9 to play!`, event.messageID);
+      const autoMsg = await sendTttBoard(reply, event, cards, profile, api, {
+        challenger: challenger.name, acceptor: userDoc.name,
+        challengerUid: challenge.fromUid, acceptorUid: String(event.senderID),
+        board, bet, turn: userDoc.name, status: 'playing',
+      }, `❌ ${challenger.name} plays ${spot + 1}.`);
 
       if (line('❌')) {
         await recordLoss(userDoc, 'game:ttt_loss');
@@ -1140,7 +1176,11 @@ const commands = [];
             ttlMs: 30 * 60 * 1000,
           });
         }
-        await reply(`⭕ Board open. ${challenger.name}, reply \`!tttplay <1-9>\` (or reply to the board)`, event.messageID);
+        await sendTttBoard(reply, event, cards, profile, api, {
+          challenger: challenger.name, acceptor: userDoc.name,
+          challengerUid: challenge.fromUid, acceptorUid: String(event.senderID),
+          board, bet, turn: challenger.name, status: 'playing',
+        }, `⭕ Board open. ${challenger.name}, reply \`!tttplay <1-9>\` (or reply to the board)`);
       }
     }),
   });
@@ -1154,7 +1194,7 @@ const commands = [];
     hint: 'Play on an open board with a square from 1 to 9. It is your move or it is refused.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tttplay', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tttplay', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
 
       // Skip if already handled by reply handler
@@ -1188,7 +1228,11 @@ const commands = [];
       );
 
       board[square - 1] = mark;
-      const moveMsg = await reply(`${mark} ${userDoc.name} plays ${square}.\n\n${render()}\n\n💡 ${challenge.toName}, reply with a number 1-9 to play!`, event.messageID);
+      const moveMsg = await sendTttBoard(reply, event, cards, profile, api, {
+        challenger: userDoc.name, acceptor: challenge.toName || 'Opponent',
+        challengerUid: String(event.senderID), acceptorUid: String(challenge.toUid),
+        board, bet, turn: challenge.toName, status: 'playing',
+      }, `${mark} ${userDoc.name} plays ${square}.`);
 
       if (line(mark)) {
         await payout(userDoc, bet * 2, 'game:ttt_win', { bet, square });
