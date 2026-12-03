@@ -265,6 +265,21 @@ const UserSchema = new mongoose.Schema(
       busts: { type: Number, default: 0, min: 0 },
     },
 
+    // module 8 — businesses, properties and loans. Passive income and credit.
+    business: {
+      owned: { type: [Object], default: [] }, // { id, level, income, lastCollect, upgrades: [] }
+    },
+    property: {
+      owned: { type: [Object], default: [] }, // { id, level, income, lastCollect, upgrades: [] }
+    },
+    loan: {
+      amount: { type: Number, default: 0, min: 0 },   // principal borrowed
+      owed: { type: Number, default: 0, min: 0 },      // principal + accrued interest
+      rate: { type: Number, default: 0.05 },           // daily interest rate
+      takenAt: { type: Date, default: null },          // when the loan was taken
+      dueAt: { type: Date, default: null },            // when it must be repaid
+    },
+
     lastSeen: { type: Date, default: Date.now },
   },
   { timestamps: true },
