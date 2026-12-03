@@ -1097,14 +1097,6 @@ commands.push({
     await save(userDoc);
     await ledger(userDoc.uid, 'farm:plant', 0, clamp(userDoc.coins), { crop: crop[0], plot: at });
 
-    await send(api, event.threadID, await haulCard({
-      title: `${crop[4]} ${crop[1]}`,
-      subtitle: `Plot ${at} planted`,
-      body: `Ready in \`${secs(plot.readyAt - Date.now())}\` — \`!water ${at}\` cuts that by 20%.`,
-      footer: `Seeds left: ${num(clamp(fm.seeds[seedId]))}`,
-      accent: canvasKit.theme.accent,
-    }), event.messageID, event.isGroup);
-
     await reply(
       `🌱 **${crop[4]} ${crop[1]}** planted in plot ${at}.\n`
       + `Ready in \`${secs(plot.readyAt - Date.now())}\` — \`!water ${at}\` cuts that by 20%.`,
@@ -1151,14 +1143,6 @@ commands.push({
     gain(fm, 5);
     await save(userDoc);
 
-    await send(api, event.threadID, await haulCard({
-      title: '💧 Plot Watered',
-      subtitle: `Plot ${at}`,
-      body: `Ready in \`${secs(clamp(plot.readyAt) - Date.now())}\`. Growth cut by 20%.`,
-      footer: `+5 farm XP`,
-      accent: canvasKit.theme.accent,
-    }), event.messageID, event.isGroup);
-
     await reply(`💧 Plot ${at} watered — ready in \`${secs(clamp(plot.readyAt) - Date.now())}\`.`, event.messageID);
   }),
 });
@@ -1199,14 +1183,6 @@ commands.push({
 
     gain(fm, totalXP);
     await save(userDoc);
-
-    await send(api, event.threadID, await haulCard({
-      title: '🚿 Farm Tend',
-      subtitle: `${watered.length} plot${watered.length > 1 ? 's' : ''} watered`,
-      body: watered.map((s) => `Plot ${s}`).join(' · '),
-      footer: `+${totalXP} farm XP`,
-      accent: canvasKit.theme.accent,
-    }), event.messageID, event.isGroup);
 
     await reply(
       `🚿 Watered ${watered.length} plot${watered.length > 1 ? 's' : ''}: ${watered.join(', ')}.\n`
@@ -1286,14 +1262,6 @@ commands.push({
     const ups = gain(fm, 20 + total * 5);
     await save(userDoc);
     await ledger(userDoc.uid, 'farm:harvest', 0, clamp(userDoc.coins), { total, plots: got.length });
-
-    await send(api, event.threadID, await haulCard({
-      title: '🧺 Harvest',
-      subtitle: `${got.length} plot${got.length > 1 ? 's' : ''}`,
-      body: got.map((g) => `· ${g}`).join('\n'),
-      footer: `Barn worth ${kc(bagValue(fm.crops, CROPS, 3))}`,
-      accent: canvasKit.theme.accent,
-    }), event.messageID, event.isGroup);
 
     await reply(
       `🧺 Harvested ${num(total)} across ${got.length} plot${got.length > 1 ? 's' : ''}:\n${got.map((g) => `· ${g}`).join('\n')}\n`
@@ -1439,14 +1407,6 @@ commands.push({
       + bagValue(st.hunt.meat, ANIMALS, 2)
       + bagValue(st.hunt.skins, ANIMALS, 3);
 
-    await send(api, event.threadID, await haulCard({
-      title: '🏚️ Barn',
-      subtitle: `${userDoc.name}'s stock`,
-      body: `🌾 Crops · \u{1F41F} Fish · ⛏️ Ores · \u{1F9AA} Meat · \u{1F9B4} Skins\nFood ${num(st.farm.food)} · Stones ${num(st.farm.stones)} · ${num(st.farm.stolen)} stolen`,
-      footer: `Total ${kc(total)}`,
-      accent: canvasKit.theme.accent,
-    }), event.messageID, event.isGroup);
-
     await reply(
       `🏚️ **${userDoc.name}**'s barn — ${kc(total)} of stock\n\n`
       + `🌾 **Crops**\n${bag(st.farm.crops, CROPS, 3)}\n\n`
@@ -1530,14 +1490,6 @@ commands.push({
       st.farm.stolen = clamp(st.farm.stolen) + 1;
       await save(victim);
 
-      await send(api, event.threadID, await haulCard({
-        title: '🥷 Clean Getaway',
-        subtitle: `Stole from ${victim.name}`,
-        body: `${num(amount)}x ${crop ? crop[4] : '\u{1F33E}'} ${crop ? crop[1] : key}`,
-        footer: `They still have ${num(clamp(their.crops[key]))}`,
-        accent: canvasKit.theme.accent,
-      }), event.messageID, event.isGroup);
-
       await reply(
         `🥷 Clean getaway. You took **${num(amount)}x ${crop ? crop[4] : '\u{1F33E}'} ${crop ? crop[1] : key}** from ${victim.name}'s barn.\n`
         + `_They still have ${num(clamp(their.crops[key]))}._`,
@@ -1551,14 +1503,6 @@ commands.push({
       await reply(`🥷 Caught — and you cannot even afford the ${kc(STEAL_FINE)} fine. ${victim.name} never has to know.`, event.messageID);
       return;
     }
-
-    await send(api, event.threadID, await haulCard({
-      title: '🥷 Caught',
-      subtitle: `Stole from ${victim.name}`,
-      body: `Fined ${kc(STEAL_FINE)}. The crops are still theirs, unlike your dignity.`,
-      footer: 'BAD STORY',
-      accent: '#ff4444',
-    }), event.messageID, event.isGroup);
 
     await reply(
       `🥷 **Caught.** ${victim.name}'s dog knew somebody was coming.\n`
@@ -1720,13 +1664,6 @@ commands.push({
     await ledger(userDoc.uid, 'mine:dig', 0, clamp(userDoc.coins), { ore: ore[0] });
 
     const left = clamp(mi.pick.dur);
-    await send(api, event.threadID, await haulCard({
-      title: `${ore[4]} ${ore[1]}`,
-      subtitle: `${pick.label} — durability ${left}/${pick.dur}`,
-      body: `Worth ${kc(ore[2])} on its own. You are carrying ${num(clamp(mi.ores[ore[0]]))} ${ore[1]}.`,
-      footer: state === 'broke' ? 'THE PICKAXE BROKE ON THAT ONE' : '!minesell to cash in',
-      accent: canvasKit.theme.accent2,
-    }), event.messageID, event.isGroup);
 
     await reply(
       `⛏️ You break into the rock and pull out **${ore[4]} ${ore[1]}**.\n`
@@ -1936,14 +1873,6 @@ commands.push({
       await save(userDoc);
       await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth, collapsed: true });
 
-      await send(api, event.threadID, await haulCard({
-        title: '\u{1F4A5} Cave-in',
-        subtitle: `${pick.label} — destroyed`,
-        body: `You came up with ${kc(worth)} of ore, but the ${pick.label} is now a bent piece of scrap.`,
-        footer: `REPLACE IT WITH !minebuy ${pick.id}`,
-        accent: '#ff4444',
-      }), event.messageID, event.isGroup);
-
       await reply(
         '🕳️ You went deep and the roof came down.\n'
         + `**${pick.label} destroyed.** The ore you did pull is still in the pack.\n`
@@ -1957,14 +1886,6 @@ commands.push({
     gain(mi, 150);
     await save(userDoc);
     await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth });
-
-    await send(api, event.threadID, await haulCard({
-      title: '\u{1F9AA} Deep haul',
-      subtitle: `${pick.label} — durability ${clamp(mi.pick.dur)}/${pick.dur}`,
-      body: haul.map((h) => `${h.icon} ${h.label} x${h.qty}`).join(' · '),
-      footer: `WORTH ${kc(worth)}`,
-      accent: canvasKit.theme.accent,
-    }), event.messageID, event.isGroup);
 
     await reply(
       `🕳️ **Deep dig.** ${haul.map((h) => `${h.icon} ${h.label} x${h.qty}`).join(' · ')}\n`
@@ -2051,14 +1972,6 @@ commands.push({
     const verdict = await settleTournament(userDoc, event);
 
     const left = clamp(fi.rod.dur);
-    await send(api, event.threadID, await haulCard({
-      title: `${catchOne[4]} ${catchOne[1]}`,
-      subtitle: `${rod.label} — durability ${left}/${rod.dur}`,
-      body: `Sold for ${kc(catchOne[2])}; the rod took its ${kc(Math.floor(catchOne[2] * CATCH_RATE))} cut on the spot. `
-        + `Your cooler now holds ${num(clamp(fi.catch[catchOne[0]]))} ${catchOne[1]}.`,
-      footer: state === 'broke' ? 'THE ROD BROKE ON THAT CAST' : '!fishsell when the cooler is full',
-      accent: '#3aa0ff',
-    }), event.messageID, event.isGroup);
 
     const big = rarityOf(FISH, catchOne[0]) >= rarity.rank('epic');
     await reply(
@@ -2425,15 +2338,6 @@ commands.push({
       await save(userDoc);
       await ledger(userDoc.uid, 'hunt:harvest', 0, clamp(userDoc.coins), { animal: shot[0], injured: true, billed });
 
-      await send(api, event.threadID, await haulCard({
-        title: '\u{1F3E5} Injured',
-        subtitle: `${gun.label} — durability ${clamp(hu.gun.dur)}/${gun.dur}`,
-        body: `You landed the ${shot[5]} ${shot[1]}, but not cleanly. `
-          + (billed ? `The hospital took ${kc(HOSPITAL)}.` : 'The hospital waived the bill because you had nothing.'),
-        footer: billed ? 'TEN MINUTES ON A STRETCHER' : 'FOUR MINUTES — POORER, BUT HEALED',
-        accent: '#ff4444',
-      }), event.messageID, event.isGroup);
-
       await reply(
         `🏹 You dropped the **${shot[5]} ${shot[1]}** — and then it dropped you.\n`
         + `\u{1F3E5} Hospital ${billed ? kc(HOSPITAL) : 'waived'} · back in \`${rest}m\`\n`
@@ -2449,13 +2353,6 @@ commands.push({
     const duelLine = await duelCatch(userDoc, event, shot);
 
     const best = row(ANIMALS, hu.rarest);
-    await send(api, event.threadID, await haulCard({
-      title: `${shot[5]} ${shot[1]}`,
-      subtitle: `${gun.label} — durability ${clamp(hu.gun.dur)}/${gun.dur}`,
-      body: `Meat ${kc(shot[2])} · skin ${kc(shot[3])}. Rarest on your licence: ${best ? best[1] : '—'}.`,
-      footer: state === 'broke' ? 'THE GUN BROKE ON THAT SHOT' : `${num(clamp(hu.kills))} KILLS`,
-      accent: '#c0392b',
-    }), event.messageID, event.isGroup);
 
     await reply(
       `🏹 Clean shot — **${shot[5]} ${shot[1]}**.\n`
