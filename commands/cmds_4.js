@@ -462,13 +462,46 @@ async function ownerLabel(pet, api) {
   return uid ? `Hunter ${uid.slice(-4)}` : 'unknown owner';
 }
 
-/** Any living pet, or a specific one by name. */
+/** Any living pet(s) matching the name, or a specific pet by _id.
+ *
+ * Returns:
+ *   - null when no living pet matches
+ *   - a single pet object when exactly one living pet matches
+ *   - an array of pet objects when multiple living pets share the name
+ *
+ * When `name` is a 24-char hex string it is treated as a MongoDB _id lookup
+ * (always unique, so it returns a single pet or null). A short hex prefix
+ * (6+ chars) is matched as a _id prefix, so `!pet abc123` targets the pet
+ * whose _id starts with `abc123`.
+ */
 async function getPet(uid, name) {
   if (!mongo.isReady()) return null;
-  const filter = { ownerUid: String(uid) };
-  if (name) filter.name = new RegExp(`^${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+  let filter = { ownerUid: String(uid) };
+  if (name) {
+    const key = String(name);
+    if (/^[0-9a-fA-F]{24}$/.test(key)) {
+      filter._id = key;
+    } else if (/^[0-9a-fA-F]{6,}$/.test(key) && key.length < 24) {
+      filter._id = new RegExp(`^${key}`, 'i');
+    } else {
+      filter.name = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    }
+  }
   const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
-  return pets.find((p) => !p.isDead) || null;
+  const living = pets.filter((p) => !p.isDead);
+  if (!living.length) return null;
+  if (living.length === 1) return living[0];
+  return living; // ambiguous: caller must disambiguate
+}
+
+/** Format an ambiguous pet list so the user can pick the right one. */
+function ambiguousPetList(pets, name) {
+  const lines = pets.map((p, i) => {
+    const mark = p.equipped ? '🎯' : '🐾';
+    const shortId = String(p._id).slice(-6);
+    return `  ${i + 1}. ${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} (id: ${shortId})`;
+  });
+  return `⚠️ You have multiple pets named **${name}**.\n` + lines.join('\n') + '\n🔍 Use `!pet <id>` (the short id shown above) or a more specific name.';
 }
 
 /** Debit a wallet and record it. */
@@ -785,6 +818,10 @@ module.exports = [
         );
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       const power = powerOf(pet);
       const elem = pet.element || pb.elementFor(pet.type);
@@ -965,6 +1002,10 @@ module.exports = [
         await reply('🐾 No living pet to inspect. Adopt one with `!adopt`.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       const base = Number(pet.basePower) || 0;
       const level = Number(pet.level) || 1;
@@ -1098,6 +1139,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No living pet to evolve. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
       if (pet.isDead) {
@@ -1278,6 +1323,10 @@ module.exports = [
         await reply('🐾 No living pet holds stones. Adopt one with `!adopt`.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       const lines = Object.keys(STONES).map((id) => {
         const have = clamp(pet.stones[id]);
@@ -1316,6 +1365,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 You have no pet to send anywhere. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
       if (pet.isDead) {
@@ -1782,6 +1835,10 @@ module.exports = [
          await reply('🐾 No pet to feed. Adopt one with `!adopt`.', event.messageID);
          return;
        }
+       if (Array.isArray(pet)) {
+         await reply(ambiguousPetList(pet, args[0]));
+         return;
+       }
       if (clamp(pet.hunger) >= 100) {
          await reply(`🍖 ${pet.name} is stuffed. Full bar, no appetite.`, event.messageID);
          return;
@@ -1836,6 +1893,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No pet to train. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
       if (clamp(pet.hunger) < 20) {
@@ -2194,6 +2255,10 @@ module.exports = [
         await reply('🐾 No pet to send hunting. Adopt one with `!adopt`.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       // Stamina gate — one charge per hunt.
       if (!pb.canBattle(pet)) {
@@ -2473,6 +2538,10 @@ module.exports = [
         await reply('🐾 No pet to play with. Adopt one with `!adopt`.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
       if (clamp(pet.hunger) < 15) {
         await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!petshop feed\``, event.messageID);
         return;
@@ -2520,6 +2589,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No pet to sleep. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
       if (clamp(pet.hunger) >= 100) {
@@ -2619,6 +2692,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No living pet to rebirth. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
       if ((Number(pet.level) || 1) < 10) {
@@ -2731,6 +2808,10 @@ module.exports = [
         await reply('🐾 No pet to bless. Adopt one with `!adopt`.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       const cost = 2000;
       if ((userDoc.coins || 0) < cost) {
@@ -2772,6 +2853,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No pet to bond with. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
 
@@ -3043,6 +3128,10 @@ module.exports = [
         await reply(`🐾 No living pet called \`${oldName}\`. Check \`!pet\`.`, event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, oldName));
+        return;
+      }
 
       const taken = await Pet.countDocuments({
         ownerUid: String(userDoc.uid),
@@ -3089,6 +3178,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No living pet with that name. Nothing to release.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
 
@@ -3199,9 +3292,10 @@ module.exports = [
 
       const lines = pets.map((p) => {
         const mark = p.isDead ? '💀' : (p.isSafe ? '🛡️' : '⚠️');
+        const shortId = String(p._id).slice(-6);
         const stoneCount = Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0);
         const stones = stoneCount ? `💎${stoneCount}` : '💎0';
-        return `${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stones}`;
+        return `${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stones} (id: ${shortId})`;
       });
       const reaped = await reapGraves(userDoc.uid);
 
@@ -3240,6 +3334,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply(`🐾 No living pet called \`${name}\`. Check \`!petinventory\`.`, event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
 
@@ -3284,6 +3382,10 @@ module.exports = [
         await reply('🐾 No living pet found. Check `!petinventory`.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       if (!pet.equipped) {
         const equipped = await Pet.findOne({ ownerUid: String(userDoc.uid), equipped: true });
@@ -3320,6 +3422,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No pet to inspect. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
 
@@ -3368,6 +3474,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No living pet to upgrade. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
 
@@ -3548,6 +3658,10 @@ module.exports = [
         await reply('🐾 No pet to read. Adopt one with `!adopt`, or name the pet you mean.', event.messageID);
         return;
       }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
+        return;
+      }
 
       const mood = moodOf(pet);
       const hunger = clamp(pet.hunger);
@@ -3592,6 +3706,10 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
         await reply('🐾 No pet to read. Adopt one with `!adopt`, or name the pet you mean.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
 
