@@ -449,6 +449,7 @@ function sweepGames() {
   for (const [k, v] of gameState) if (now >= v.expires) gameState.delete(k);
   for (const [k, v] of gameBans) if (now >= v) gameBans.delete(k);
   for (const [k, v] of replyHandlers) if (now >= v.expires) replyHandlers.delete(k);
+  sweepChallengeHandlers();
 }
 
 /**
@@ -498,6 +499,61 @@ function clearReplyHandler(messageID) {
 }
 
 /**
+ * Challenge reply handlers — parked on the challenge message so the target can
+ * reply "accept" or "no" instead of typing !tttaccept / !chessaccept / etc.
+ *
+ * key: messageID -> { game, challengerUid, targetUid, threadID, bet, expires }
+ */
+const challengeHandlers = new Map();
+const CHALLENGE_TTL = 2 * 60 * 1000; // 2 minutes
+
+/** Park a shortcut handler on a challenge message. */
+function setChallengeHandler(messageID, opts) {
+  const { game, challengerUid, targetUid, threadID, bet, ttlMs = CHALLENGE_TTL } = opts;
+  if (!messageID || !game || !challengerUid || !targetUid || !threadID) return false;
+  challengeHandlers.set(String(messageID), {
+    game: String(game),
+    challengerUid: String(challengerUid),
+    targetUid: String(targetUid),
+    threadID: String(threadID),
+    bet: Number(bet || 0),
+    expires: Date.now() + ttlMs,
+  });
+  return true;
+}
+
+/** Read a challenge handler without removing it. */
+function getChallengeHandler(messageID) {
+  const hit = challengeHandlers.get(String(messageID));
+  if (!hit) return null;
+  if (Date.now() >= hit.expires) {
+    challengeHandlers.delete(String(messageID));
+    return null;
+  }
+  return hit;
+}
+
+/** Take a challenge handler, dropping it. @returns {object|null} */
+function takeChallengeHandler(messageID) {
+  const found = challengeHandlers.get(String(messageID)) || null;
+  challengeHandlers.delete(String(messageID));
+  return found;
+}
+
+/** Clear a challenge handler. */
+function clearChallengeHandler(messageID) {
+  return challengeHandlers.delete(String(messageID));
+}
+
+/** Drop expired challenge handlers. */
+function sweepChallengeHandlers() {
+  const now = Date.now();
+  for (const [k, v] of challengeHandlers) {
+    if (!v || now >= v.expires) challengeHandlers.delete(k);
+  }
+}
+
+/**
  * Register a custom reply handler for a game type.
  * 
  * @param {string} gameType The game type (e.g., 'ttt', 'chess', 'rps', 'hangman', 'trivia')
@@ -534,4 +590,6 @@ module.exports = {
   banFromGames, gameBanLeft, sweepGames,
   // reply handlers for interactive commands
   setReplyHandler, getReplyHandler, clearReplyHandler,
+  // challenge reply handlers (accept/no shortcuts)
+  setChallengeHandler, getChallengeHandler, takeChallengeHandler, clearChallengeHandler,
 };

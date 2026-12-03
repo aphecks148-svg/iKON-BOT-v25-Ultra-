@@ -581,13 +581,19 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a math duel.`, event.messageID);
         return;
       }
-      await reply(
+      const mathMsg = await reply(
         `🧮 **MATH DUEL**\n`
         + '· · · · · · ·\n'
         + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!mathaccept\` — add \`no\` to duck.`,
+        + `⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
         event.messageID,
       );
+      if (mathMsg && mathMsg.messageID) {
+        cache.setChallengeHandler(mathMsg.messageID, {
+          game: 'mathduel', challengerUid: String(event.senderID), targetUid: String(target.uid),
+          threadID: event.threadID, bet,
+        });
+      }
     }),
   });
 
@@ -992,13 +998,19 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a board waiting.`, event.messageID);
         return;
       }
-      await reply(
+      const boardMsg = await reply(
         `⭕ **TIC-TAC-TOE**\n`
         + '· · · · · · ·\n'
         + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!tttaccept\` — add \`no\` to duck.`,
+        + `⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
         event.messageID,
       );
+      if (boardMsg && boardMsg.messageID) {
+        cache.setChallengeHandler(boardMsg.messageID, {
+          game: 'ttt', challengerUid: String(event.senderID), targetUid: String(target.uid),
+          threadID: event.threadID, bet,
+        });
+      }
     }),
   });
 
@@ -1304,13 +1316,19 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a chess board.`, event.messageID);
         return;
       }
-      await reply(
+      const chessMsg = await reply(
         `♟️ **CHESS DUEL**\n`
         + '· · · · · · ·\n'
         + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!chessaccept\` — add \`no\` to duck.`,
+        + `⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
         event.messageID,
       );
+      if (chessMsg && chessMsg.messageID) {
+        cache.setChallengeHandler(chessMsg.messageID, {
+          game: 'chess', challengerUid: String(event.senderID), targetUid: String(target.uid),
+          threadID: event.threadID, bet,
+        });
+      }
     }),
   });
 

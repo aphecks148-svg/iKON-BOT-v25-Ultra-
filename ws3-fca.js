@@ -659,9 +659,52 @@ async function handleMessage(api, event) {
     }
   }
 
-  // ── REPLY HANDLERS FOR INTERACTIVE COMMANDS (TTT, etc.) ────────
-  // If the message is a reply to a registered game message, handle it
+  // ── REPLY SHORTCUTS FOR CHALLENGE MESSAGES ─────────────────────────
+  // Reply "accept" / "no" / "duck" to a duel challenge instead of typing
+  // !tttaccept / !chessaccept / !mathaccept etc.
   if (event.messageReply && event.messageReply.messageID) {
+    const challenge = cache.getChallengeHandler(event.messageReply.messageID);
+    if (challenge && String(challenge.targetUid) === String(senderID) && String(challenge.threadID) === String(threadID)) {
+      const body = String(event.body || '').trim().toLowerCase();
+      const isAccept = body === 'accept' || body === 'yes' || body === 'take';
+      const isDecline = body === 'no' || body === 'duck' || body === 'pass' || body === 'skip';
+
+      if (isAccept || isDecline) {
+        cache.takeChallengeHandler(event.messageReply.messageID);
+        const userDoc = await cache.getOrCreateUser(senderID, api);
+
+        if (isDecline) {
+          await reply(
+            api, threadID,
+            `🚫 ${userDoc.name} ducked the ${challenge.game} duel.`,
+            messageID, event.isGroup,
+          );
+          await recordActivity(senderID, false, isGroupThread(threadID, event.isGroup) ? threadID : null);
+          return;
+        }
+
+        // "accept" — simulate the accept command for this game type.
+        const acceptCmd = {
+          ttt: 'tttaccept',
+          chess: 'chessaccept',
+          mathduel: 'mathaccept',
+        }[challenge.game];
+        const cmd = acceptCmd && loader.findCommand(acceptCmd, registry, aliases);
+        if (cmd) {
+          const fakeArgs = [];
+          const mockEvent = { ...event, args: fakeArgs, body: `!${acceptCmd}` };
+          mockEvent._replyHandled = true;
+          const userDoc = await cache.getOrCreateUser(senderID, api);
+          await safe(() => cmd.execute({
+            api, event: mockEvent, args: fakeArgs, config, registry, aliases, ai: null,
+            reply: helpers.reply, react: helpers.react, userDoc,
+          }), api, threadID, `${acceptCmd}:reply`);
+          return;
+        }
+      }
+    }
+
+    // ── REPLY HANDLERS FOR INTERACTIVE COMMANDS (TTT board moves, etc.) ─────
     const replyHandler = cache.getReplyHandler(event.messageReply.messageID);
     if (replyHandler && replyHandler.handler === 'ttt') {
       // Verify the reply is from the expected player in the correct thread
