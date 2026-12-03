@@ -25,6 +25,7 @@
 const User = require('../models/User');
 const Inventory = require('../models/Inventory');
 const mongo = require('../bot/mongo');
+const canvasKit = require('../bot/canvas');
 const { fmt } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const cache = require('../bot/cache');
@@ -39,6 +40,79 @@ const Economy = require('../models/Economy');
 const War = require('../models/War');
 
 const CASH = 'K-Cash';
+
+/** Send a canvas card with a plain-text fallback, using a per-command accent. */
+async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = '', footer = '', accent = canvasKit.theme.gold }) {
+  try {
+    const card = await cards.textCard({
+      title, emoji, subtitle: '', body, footer,
+      user: userDoc, api, accent,
+    });
+    if (card) {
+      await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+      return;
+    }
+  } catch { /* fall through to text */ }
+  const lines = [title, '', body, '', footer].filter(Boolean);
+  await reply(lines.join('\n'), event.messageID);
+}
+
+/** Add coins without counting it as a win (no bet was at risk). */
+async function credit(userDoc, amount, action, metadata = {}) {
+  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await save(userDoc);
+  if (mongo.isReady()) {
+    try {
+      await new Economy({ uid: userDoc.uid, action, amount, balanceAfter: userDoc.coins, metadata }).save();
+    } catch { /* auditing is best effort */ }
+  }
+  return userDoc.coins;
+}
+
+/** Take coins as a wager before a result is known. Returns { ok, reason? }. */
+async function wager(userDoc, amount, action) {
+  amount = clamp(amount);
+  if ((userDoc.coins || 0) < amount) {
+    return { ok: false, reason: `💸 You need ${kc(amount)} and have ${kc(userDoc.coins)}.` };
+  }
+  userDoc.coins = clamp(userDoc.coins - amount);
+  await save(userDoc);
+  if (mongo.isReady()) {
+    try {
+      await new Economy({ uid: userDoc.uid, action, amount: -amount, balanceAfter: userDoc.coins }).save();
+    } catch { /* auditing is best effort */ }
+  }
+  return { ok: true };
+}
+
+/** Pay a winner. Returns the new wallet. */
+async function payout(userDoc, amount, action, metadata = {}) {
+  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await save(userDoc);
+  const rec = rpg(userDoc);
+  rec.stats.wins = clamp(rec.stats.wins) + 1;
+  rec.stats.streak = clamp(rec.stats.streak) + 1;
+  await save(userDoc);
+  if (mongo.isReady()) {
+    try {
+      await new Economy({ uid: userDoc.uid, action, amount, balanceAfter: userDoc.coins, metadata }).save();
+    } catch { /* auditing is best effort */ }
+  }
+  return userDoc.coins;
+}
+
+/** Record a loss. The coins were already taken by wager(). */
+async function recordLoss(userDoc, action, amount = 0) {
+  const rec = rpg(userDoc);
+  rec.stats.losses = clamp(rec.stats.losses) + 1;
+  rec.stats.streak = 0;
+  await save(userDoc);
+  if (mongo.isReady()) {
+    try {
+      await new Economy({ uid: userDoc.uid, action, amount: 0, balanceAfter: userDoc.coins, metadata: { lost: true, amount } }).save();
+    } catch { /* auditing is best effort */ }
+  }
+}
 
 // ───────────────────────────────────────────────────────────
 // XP CURVE — level N needs N * 100 XP, so level 10 wants 1000
@@ -245,7 +319,7 @@ async function save(userDoc) {
 /** Numeric stat counters, so a missing field backfills to 0 instead of NaN. */
 const STAT_FIELDS = [
   'battles', 'wins', 'losses', 'quests', 'bosses',
-  'heals', 'duelsWon', 'duelsLost', 'monstersSlain',
+  'heals', 'duelsWon', 'duelsLost', 'monstersSlain', 'streak',
 ];
 
 /** Access the rpg subdocument, creating defaults when it is missing. */
@@ -1556,16 +1630,16 @@ module.exports = [
     hint: 'Also `!rebirth` — the same rebirth, one name. Level 10+ and one per day.',
     cooldown: 86400,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'prestige', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'prestige', async () => {
       await react('👑');
       const level = userDoc.level || 1;
       if (level < 10) {
-        await reply(
-          `👑 The academy refuses. Reach **Level 10** first.\n`
-          + `📊 You are Level ${level} — ${num(xpToNext(level, userDoc.xp))} XP short.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '👑 PRESTIGE BLOCKED', emoji: '👑',
+          body: `Reach **Level 10** first.\n📊 You are Level ${level} — ${num(xpToNext(level, userDoc.xp))} XP short.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff9900',
+        });
         return;
       }
 
@@ -1574,20 +1648,15 @@ module.exports = [
       userDoc.level = 1;
       userDoc.xp = 0;
       userDoc.prestige = clamp(userDoc.prestige) + 1;
-      userDoc.coins = clamp((userDoc.coins || 0) + bonus);
+      await credit(userDoc, bonus, 'game:prestige_bonus', { oldLevel, newPrestige: userDoc.prestige });
       await save(userDoc);
 
-      await reply(
-        `👑 **PRESTIGE ${userDoc.prestige}**\n`
-        + '· · · · · · ·\n'
-        + `📉 Reset Level ${oldLevel} → 1\n`
-        + `💰 Aphecks pays the rebirth bonus: ${kc(bonus)}\n`
-        + `📈 Permanent income bonus: +${Math.round((prestigeBonus(userDoc) - 1) * 100)}%\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🏷️ Titles and gear survive the rebirth.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `👑 PRESTIGE ${userDoc.prestige}`, emoji: '👑',
+        body: `📉 Reset Level ${oldLevel} → 1\n💰 Rebirth bonus: ${kc(bonus)}\n📈 Permanent income bonus: +${Math.round((prestigeBonus(userDoc) - 1) * 100)}%\n👛 Wallet: ${kc(userDoc.coins)}\n🏷️ Titles and gear survive the rebirth.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ffd700',
+      });
     }),
   },
 
@@ -1596,18 +1665,23 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'quest',
-    aliases: [],
+    aliases: ['q'],
     category: 'rpg',
     description: '📜 Daily hunt mission - Complete for 2k-5k coins +100 XP',
     usage: '!quest',
     hint: 'An hour on the clock, and 1 stamina. `!dailyquest` is the one that only comes back once a day; this one comes back every hour.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'quest', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'quest', async () => {
       await react('📜');
       const data = rpg(userDoc);
       if (data.stamina < 1) {
-        await reply('⚡ You are out of stamina. It refills 1 per 10 minutes.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '⚡ OUT OF STAMINA', emoji: '⚡',
+          body: `It refills 1 per 10 minutes.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -1626,21 +1700,16 @@ module.exports = [
       data.stamina -= 1;
       data.lastStamina = new Date();
       data.stats.quests += 1;
-      userDoc.coins = clamp((userDoc.coins || 0) + coins);
+      await credit(userDoc, coins, 'game:quest_reward', { mission });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `📜 **QUEST COMPLETE**\n`
-        + '· · · · · · ·\n'
-        + `🎯 ${mission}\n`
-        + `💰 +${kc(coins)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '📜 QUEST COMPLETE', emoji: '📜',
+        body: `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#7c3aed',
+      });
     }),
   },
 
@@ -1656,21 +1725,27 @@ module.exports = [
     hint: 'One mission a day, and it is a different one each time. 1 stamina, and 24 hours between them.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'dailyquest', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dailyquest', async () => {
       await react('🗓️');
       const data = rpg(userDoc);
 
       const left = claimLeft(userDoc, 'quest', 86400000);
       if (left > 0) {
-        await reply(
-          `🗓️ You already ran today's mission. A new one posts in ${fmt.dur(Math.ceil(left / 1000))}.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🗓️ DAILY ALREADY CLAIMED', emoji: '🗓️',
+          body: `A new one posts in ${fmt.dur(Math.ceil(left / 1000))}.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
       if (data.stamina < 1) {
-        await reply('⚡ No stamina. It refills 1 per 10 minutes.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '⚡ NO STAMINA', emoji: '⚡',
+          body: `It refills 1 per 10 minutes.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -1689,20 +1764,16 @@ module.exports = [
       data.stamina -= 1;
       data.lastStamina = new Date();
       data.stats.quests += 1;
-      userDoc.coins = clamp((userDoc.coins || 0) + coins);
+      await credit(userDoc, coins, 'game:dailyquest_reward', { mission });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `🗓️ **DAILY MISSION**\n`
-        + '· · · · · · ·\n'
-        + `🎯 ${mission}\n`
-        + `💰 +${kc(coins)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `📆 Come back tomorrow for a new posting.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🗓️ DAILY MISSION', emoji: '🗓️',
+        body: `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n📆 Come back tomorrow for a new posting.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -1718,12 +1789,17 @@ module.exports = [
     hint: '500-3,000 and a fair chance of coming back hurt. `!work` is the way to earn without the risk.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'adventure', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'adventure', async () => {
       await react('🗺️');
       const data = rpg(userDoc);
       refreshStamina(userDoc);
       if (data.stamina < 1) {
-        await reply('⚡ Too tired to wander. Stamina refills 1 per 10 minutes.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '⚡ TOO TIRED', emoji: '🗺️',
+          body: `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -1742,19 +1818,18 @@ module.exports = [
         const injury = lossPenalty(userDoc, rand(200, 600));
         userDoc.coins = clamp((userDoc.coins || 0) - injury);
         await save(userDoc);
-        await reply(
-          `🗺️ You set out toward ${place}.\n`
-          + `🩹 Something found you first. Injury bill: ${kc(injury)}.\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🩹 INJURY BILL', emoji: '🩹',
+          body: `You set out toward ${place}.\nSomething found you first.\n💸 -${kc(injury)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
       const coins = coinReward(userDoc, rand(500, 3000));
       const xp = xpReward(userDoc, rand(50, 150));
-      userDoc.coins = clamp((userDoc.coins || 0) + coins);
+      await credit(userDoc, coins, 'game:adventure_reward', { place });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
@@ -1766,15 +1841,12 @@ module.exports = [
         'A shortcut through a door somebody left unlocked.',
       ]);
 
-      await reply(
-        `🗺️ You set out toward ${place}.\n`
-        + `🔎 ${find}\n`
-        + `💰 +${kc(coins)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🗺️ ADVENTURE FOUND', emoji: '🗺️',
+        body: `You set out toward ${place}.\n🔎 ${find}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff9900',
+      });
     }),
   },
 
@@ -1783,29 +1855,27 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'train',
-    aliases: [],
+    aliases: ['tr'],
     category: 'rpg',
     description: '💪 Train at academy - +50 XP +500 coins, 1h cooldown',
     usage: '!train',
     hint: 'The honest grind: +50 XP and +500 coins, once an hour. It never fails and it never injures you.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'train', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'train', async () => {
       await react('💪');
       const coins = coinReward(userDoc, 500);
       const xp = xpReward(userDoc, 50);
-      userDoc.coins = clamp((userDoc.coins || 0) + coins);
+      await credit(userDoc, coins, 'game:train_reward');
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `💪 Three hours of drills, two of stairs, one very sore arm.\n`
-        + `💰 +${kc(coins)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💪 TRAINING COMPLETE', emoji: '💪',
+        body: `Three hours of drills, two of stairs, one very sore arm.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1821,7 +1891,7 @@ module.exports = [
     hint: 'A wild monster, picked to be roughly your level. Win and you are paid; lose and it costs you 100.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'battle', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'battle', async () => {
       await react('⚔️');
       const data = rpg(userDoc);
       const pool = MONSTERS.filter((m) => m.level <= (userDoc.level || 1) + 3);
@@ -1837,20 +1907,16 @@ module.exports = [
         data.stats.wins += 1;
         data.stats.monstersSlain += 1;
         data.defending = null;
-        userDoc.coins = clamp((userDoc.coins || 0) + coins);
+        await credit(userDoc, coins, 'game:battle_win', { monster: monster.name, level: monster.level });
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
-        await reply(
-          `⚔️ **VICTORY** — ${monster.emoji} ${monster.name} (Lv ${monster.level})\n`
-          + '· · · · · · ·\n'
-          + `📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n`
-          + `💰 +${kc(coins)}\n`
-          + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '⚔️ VICTORY', emoji: '⚔️',
+          body: `${monster.emoji} ${monster.name} (Lv ${monster.level})\n📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
@@ -1862,16 +1928,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `🩸 **DEFEAT** — ${monster.emoji} ${monster.name} (Lv ${monster.level})\n`
-        + '· · · · · · ·\n'
-        + `📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n`
-        + `💸 -${kc(loss)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `🛡️ Try \`!equip\` a sword or \`!train\` for a better roll.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🩸 DEFEAT', emoji: '🩸',
+        body: `${monster.emoji} ${monster.name} (Lv ${monster.level})\n📊 Win chance: ${Math.round(chance * 100)}% · Roll ${Math.round(roll * 100)}%\n💸 -${kc(loss)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n🛡️ Try \`!equip\` a sword or \`!train\` for a better roll.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -1880,14 +1942,14 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'attack',
-    aliases: [],
+    aliases: ['at'],
     category: 'rpg',
     description: '🗡️ Quick attack - 70% hit chance',
     usage: '!attack',
     hint: '70% to land it. The cheapest damage in the game, and it never misses twice in a row.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'attack', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'attack', async () => {
       await react('🗡️');
       const data = rpg(userDoc);
       let chance = 0.7;
@@ -1900,12 +1962,12 @@ module.exports = [
         data.stats.battles += 1;
         data.stats.losses += 1;
         await save(userDoc);
-        await reply(
-          `🗡️ You swing at nothing. It was a very confident miss.\n`
-          + `📊 Hit chance ${Math.round(chance * 100)}% — missed.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🗡️ MISSED', emoji: '🗡️',
+          body: `You swing at nothing. It was a very confident miss.\n📊 Hit chance ${Math.round(chance * 100)}% — missed.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -1915,19 +1977,16 @@ module.exports = [
       const xp = xpReward(userDoc, crit ? 80 : 40);
       data.stats.battles += 1;
       data.stats.wins += 1;
-      userDoc.coins = clamp((userDoc.coins || 0) + coins);
+      await credit(userDoc, coins, 'game:attack_hit', { crit });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `🗡️ ${crit ? '💥 **CRITICAL HIT!**' : '✅ Hit.'} Your ${hasEquipped(userDoc, 'sword') ? 'iKON Sword' : 'fists'} land clean.\n`
-        + `📊 Hit chance ${Math.round(chance * 100)}%${crit ? ' · Critical 20%' : ''}\n`
-        + `💰 +${kc(coins)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: crit ? '💥 CRITICAL HIT!' : '✅ HIT', emoji: '🗡️',
+        body: `Your ${hasEquipped(userDoc, 'sword') ? 'iKON Sword' : 'fists'} land clean.\n📊 Hit chance ${Math.round(chance * 100)}%${crit ? ' · Critical 20%' : ''}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -1936,25 +1995,26 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'defend',
-    aliases: [],
+    aliases: ['df'],
     category: 'rpg',
     description: '🛡️ Defend stance - Reduce next damage 50%',
     usage: '!defend',
     hint: 'Halves the next hit that lands on you, then it is used up. Put it up before a boss, not after.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'defend', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'defend', async () => {
       await react('🛡️');
       const data = rpg(userDoc);
       data.defending = new Date();
       await save(userDoc);
 
       const gear = hasEquipped(userDoc, 'shield') ? ' Your shield is already up.\n' : '';
-      await reply(
-        `🛡️ You drop into a defensive stance behind a rain barrel.${gear ? '' : '\n'}🛡️ **Next damage taken is halved.** Stance lasts 30 minutes.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🛡️ DEFENSIVE STANCE', emoji: '🛡️',
+        body: `You drop into a defensive stance behind a rain barrel.${gear ? '' : '\n'}🛡️ **Next damage taken is halved.** Stance lasts 30 minutes.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -1963,14 +2023,14 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'heal',
-    aliases: [],
+    aliases: ['hp'],
     category: 'rpg',
     description: '💚 Use potion or 500 coins to heal - Restores for battle',
     usage: '!heal',
     hint: 'A potion if you have one, 500 coins if you do not. It is for after a fight, not during one.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'heal', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'heal', async () => {
       await react('💚');
       const data = rpg(userDoc);
       const cost = coinReward(userDoc, 500);
@@ -1980,12 +2040,12 @@ module.exports = [
 
       if (!used) {
         if ((userDoc.coins || 0) < cost) {
-          await reply(
-            '❌ No potion in your bag and not enough K-Cash to pay the healer.\n'
-            + `🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n`
-            + `👛 Wallet: ${kc(userDoc.coins)}`,
-            event.messageID,
-          );
+          await sendCard(reply, event, api, userDoc, {
+            title: '❌ NO POTION, NO CASH', emoji: '💚',
+            body: `No potion in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+            footer: story(),
+            accent: '#ff4444',
+          });
           return;
         }
         userDoc.coins = clamp((userDoc.coins || 0) - cost);
@@ -1997,14 +2057,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `💚 ${source}\n`
-        + `🩹 Patched up and back on your feet.\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💚 HEALED', emoji: '💚',
+        body: `${source}\n🩹 Patched up and back on your feet.\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -2020,30 +2078,19 @@ module.exports = [
     hint: 'Your record: battles won and lost, monsters slain, messages sent. The numbers you cannot argue with.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'stats', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stats', async () => {
       await react('📈');
       const data = rpg(userDoc);
       const s = data.stats;
       const total = clamp(s.battles);
       const rate = total ? Math.round((s.wins / total) * 100) : 0;
 
-      await reply(
-        `📈 **${userDoc.name || 'Hunter'} — FIGHT RECORD**\n`
-        + '· · · · · · ·\n'
-        + `⚔️ Battles: ${num(total)}\n`
-        + `🏆 Wins: ${num(s.wins)}\n`
-        + `🩸 Losses: ${num(s.losses)}\n`
-        + `📊 Win rate: ${rate}%\n`
-        + `📜 Quests: ${num(s.quests)}\n`
-        + `👹 Bosses: ${num(s.bosses)}\n`
-        + `👾 Slain: ${num(s.monstersSlain)}\n`
-        + `🤺 Duels won/lost: ${num(s.duelsWon)}/${num(s.duelsLost)}\n`
-        + `💚 Heals: ${num(s.heals)}\n`
-        + `💬 Messages sent: ${num(userDoc.stats ? userDoc.stats.messages : 0)}\n`
-        + `🎯 Commands used: ${num(userDoc.stats ? userDoc.stats.commandsUsed : 0)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `📈 ${userDoc.name || 'Hunter'} — FIGHT RECORD`, emoji: '📈',
+        body: `⚔️ Battles: ${num(total)}\n🏆 Wins: ${num(s.wins)}\n🩸 Losses: ${num(s.losses)}\n📊 Win rate: ${rate}%\n📜 Quests: ${num(s.quests)}\n👹 Bosses: ${num(s.bosses)}\n👾 Slain: ${num(s.monstersSlain)}\n🤺 Duels won/lost: ${num(s.duelsWon)}/${num(s.duelsLost)}\n💚 Heals: ${num(s.heals)}\n💬 Messages: ${num(userDoc.stats ? userDoc.stats.messages : 0)}\n🎯 Commands: ${num(userDoc.stats ? userDoc.stats.commandsUsed : 0)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#c0a8d0',
+      });
     }),
   },
 
@@ -2059,21 +2106,19 @@ module.exports = [
     hint: 'Warrior, Mage, Archer or Assassin, and what each one gives you. It only lists them; `!selectclass` is the one that picks.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'class', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'class', async () => {
       await react('🎭');
       const current = CLASSES[rpg(userDoc).className];
       const lines = Object.entries(CLASSES).map(([id, c]) => (
         `${c.emoji} **${c.name}** — ${c.bonus}\n   \`!selectclass ${id}\``
       ));
 
-      await reply(
-        `🎭 **HUNTER CLASSES**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + (current ? `✅ Yours: ${current.emoji} ${current.name} (${current.bonus})` : '📋 You have not chosen. The registrar is waiting.')
-        + `\n📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎭 HUNTER CLASSES', emoji: '🎭',
+        body: `${lines.join('\n')}\n${current ? `✅ Yours: ${current.emoji} ${current.name} (${current.bonus})` : '📋 You have not chosen. The registrar is waiting.'}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#a855f7',
+      });
     }),
   },
 
@@ -2082,50 +2127,55 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'selectclass',
-    aliases: ['setclass'],
+    aliases: ['setclass', 'cls'],
     category: 'rpg',
     description: '✅ Lock your class - Each class has unique bonus',
     usage: '!selectclass <warrior | mage | archer | assassin>',
     hint: 'One class, and the registrar does not give it back. Only `!prestige` can change a hunter\'s class.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'selectclass', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'selectclass', async () => {
       await react('✅');
       const data = rpg(userDoc);
       const choice = String(args[0] || '').toLowerCase().trim();
       const cls = CLASSES[choice];
       if (!cls) {
-        await reply(
-          `❌ Pick one of: ${Object.keys(CLASSES).map((k) => `\`${k}\``).join(', ')}\n`
-          + '🎭 Full breakdown: `!class`',
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ INVALID CLASS', emoji: '🎭',
+          body: `Pick one of: ${Object.keys(CLASSES).map((k) => `\`${k}\``).join(', ')}\n🎭 Full breakdown: \`!class\`\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
       if (data.className === choice) {
-        await reply(`✅ You are already a ${cls.emoji} ${cls.name}.`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '✅ CLASS ALREADY LOCKED', emoji: '🎭',
+          body: `You are already a ${cls.emoji} ${cls.name}.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
       if (data.className) {
-        await reply(
-          `🚪 The registrar refuses: you already chose ${CLASSES[data.className].name}.\n`
-          + `👑 Only prestige can change a hunter's class — reset your level with \`!prestige\`.`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🚪 REGISTRAR REFUSES', emoji: '🎭',
+          body: `You already chose ${CLASSES[data.className].name}.\n👑 Only prestige can change a hunter's class — reset your level with \`!prestige\`.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
       data.className = choice;
       await save(userDoc);
 
-      await reply(
-        `✅ **CLASS LOCKED: ${cls.emoji} ${cls.name}**\n`
-        + '· · · · · · ·\n'
-        + `🎁 Bonus: ${cls.bonus}\n`
-        + `📖 "${cls.blurb}" — Instructor Klerk\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `✅ CLASS LOCKED: ${cls.emoji} ${cls.name}`, emoji: '🎭',
+        body: `🎁 Bonus: ${cls.bonus}\n📖 "${cls.blurb}" — Instructor Klerk\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -2141,7 +2191,7 @@ module.exports = [
     hint: 'The powers your class gives you and the ones you have bought. Skills are what a level does not do.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'skill', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'skill', async () => {
       await react('🔮');
       const data = rpg(userDoc);
       const owned = data.skills.filter((id) => SKILLS[id]);
@@ -2151,15 +2201,12 @@ module.exports = [
         ? owned.map((id) => `${SKILLS[id].emoji} **${SKILLS[id].name}** — ${SKILLS[id].effect}`).join('\n')
         : 'None yet. The academy library is patient.';
 
-      await reply(
-        `🔮 **${userDoc.name || 'Hunter'}'S SKILLS**\n`
-        + '· · · · · · ·\n'
-        + `${learned}\n`
-        + (cls ? `🎭 Class power (${cls.name}): ${cls.bonus}` : '🎭 No class chosen yet — \`!class\`')
-        + `\n📚 Learn more with \`!learn\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🔮 ${userDoc.name || 'Hunter'}'S SKILLS`, emoji: '🔮',
+        body: `${learned}\n${cls ? `🎭 Class power (${cls.name}): ${cls.bonus}` : '🎭 No class chosen yet — \`!class\`'}\n📚 Learn more with \`!learn\`\n📖 ${story()}`,
+        footer: story(),
+        accent: '#7c3aed',
+      });
     }),
   },
 
@@ -2168,37 +2215,44 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'learn',
-    aliases: ['learnskill'],
+    aliases: ['learnskill', 'sk'],
     category: 'rpg',
     description: '📚 Learn new skill for 5k coins',
     usage: '!learn <powerstrike | luckycharm | ironwill | swiftfoot>',
     hint: '5,000 coins for a permanent skill. `!skill` says what each one does before you spend the money.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'learn', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'learn', async () => {
       await react('📚');
       const data = rpg(userDoc);
       const id = String(args[0] || '').toLowerCase().trim();
       const skill = SKILLS[id];
       if (!skill) {
-        await reply(
-          `❌ Pick a skill: ${Object.keys(SKILLS).map((k) => `\`${k}\``).join(', ')}\n`
-          + `📚 Current skills: \`!skill\``,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ UNKNOWN SKILL', emoji: '📚',
+          body: `Pick a skill: ${Object.keys(SKILLS).map((k) => `\`${k}\``).join(', ')}\n📚 Current skills: \`!skill\`\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
       if (data.skills.includes(id)) {
-        await reply(`📚 You already know ${skill.emoji} **${skill.name}**.`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '📚 ALREADY LEARNED', emoji: '📚',
+          body: `You already know ${skill.emoji} **${skill.name}**.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
       const cost = coinReward(userDoc, 5000);
       if ((userDoc.coins || 0) < cost) {
-        await reply(
-          `❌ The library wants ${kc(cost)}.\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ NOT ENOUGH COINS', emoji: '📚',
+          body: `The library wants ${kc(cost)}.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -2208,16 +2262,12 @@ module.exports = [
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
-      await reply(
-        `📚 **Learned ${skill.emoji} ${skill.name}!**\n`
-        + '· · · · · · ·\n'
-        + `🎁 Effect: ${skill.effect}\n`
-        + `💸 Cost: ${kc(cost)}\n`
-        + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `📚 Learned ${skill.emoji} ${skill.name}!`, emoji: '📚',
+        body: `🎁 Effect: ${skill.effect}\n💸 Cost: ${kc(cost)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -2233,18 +2283,19 @@ module.exports = [
     hint: 'Potions, gear and the rest of it. `!buy` brings more in, `!unequip` takes something off.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'inventoryrpg', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'inventoryrpg', async () => {
       await react('🎒');
       const inv = await getInv(userDoc.uid);
       const items = (inv.items || []).filter((i) => i.qty > 0);
       const data = rpg(userDoc);
 
       if (!items.length) {
-        await reply(
-          '🎒 Your RPG pack is empty.\n'
-          + '🛒 Gear lives in the black market: `!shop` — potions heal, swords win fights.',
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎒 EMPTY PACK', emoji: '🎒',
+          body: `Your RPG pack is empty.\n🛒 Gear lives in the black market: \`!shop\` — potions heal, swords win fights.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -2260,15 +2311,12 @@ module.exports = [
         return `${meta.emoji} **${meta.name}** x${i.qty}${on}`;
       });
 
-      await reply(
-        `🎒 **${userDoc.name || 'Hunter'}'S RPG PACK**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `⚔️ Equip with \`!equip <item>\`, take off with \`!unequip <item>\`\n`
-        + `🧪 \`!heal\` drinks a potion\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🎒 ${userDoc.name || 'Hunter'}'S RPG PACK`, emoji: '🎒',
+        body: `${lines.join('\n')}\n⚔️ Equip with \`!equip <item>\`, take off with \`!unequip <item>\`\n🧪 \`!heal\` drinks a potion\n📖 ${story()}`,
+        footer: story(),
+        accent: '#a855f7',
+      });
     }),
   },
 
@@ -2277,26 +2325,36 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'equip',
-    aliases: [],
+    aliases: ['eq'],
     category: 'rpg',
     description: '⚔️ Equip sword/shield - Boost battle win chance',
     usage: '!equip <item>',
     hint: 'Equipping a sword and shield raises your battle win rate. Unequipped gear does nothing.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'equip', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'equip', async () => {
       await react('⚔️');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
       if (!['sword', 'shield'].includes(itemId)) {
-        await reply('❌ Usage: `!equip <sword | shield>` — potions are drunk, not equipped.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ INVALID ITEM', emoji: '⚔️',
+          body: `Usage: \`!equip <sword | shield>\` — potions are drunk, not equipped.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
       const inv = await getInv(userDoc.uid);
       const stack = (inv.items || []).find((i) => i.itemId === itemId && i.qty > 0);
       if (!stack) {
-        await reply(`❌ You do not own a ${itemId}. Buy one in \`!shop\`.`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ DO NOT OWN', emoji: '⚔️',
+          body: `You do not own a ${itemId}. Buy one in \`!shop\`.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -2304,12 +2362,12 @@ module.exports = [
       await save(userDoc);
 
       const names = { sword: '⚔️ iKON Sword', shield: '🛡️ Vault Shield' };
-      await reply(
-        `⚔️ Equipped **${names[itemId]}**.\n`
-        + `📊 Battle win chance is now ${Math.round(winChance(userDoc) * 100)}%.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `⚔️ Equipped ${names[itemId]}`, emoji: '⚔️',
+        body: `📊 Battle win chance is now ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -2318,35 +2376,45 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'unequip',
-    aliases: [],
+    aliases: ['un'],
     category: 'rpg',
     description: '📦 Unequip gear',
     usage: '!unequip <item>',
     hint: 'Takes a piece of gear off and puts it back in the bag. The stats drop; the item does not disappear.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unequip', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'unequip', async () => {
       await react('📦');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
       if (!['sword', 'shield'].includes(itemId)) {
-        await reply('❌ Usage: `!unequip <sword | shield>`', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ INVALID ITEM', emoji: '📦',
+          body: `Usage: \`!unequip <sword | shield>\`\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
       if (!hasEquipped(userDoc, itemId)) {
-        await reply(`📦 You are not wearing the ${itemId} anyway.`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '📦 NOT EQUIPPED', emoji: '📦',
+          body: `You are not wearing the ${itemId} anyway.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
       data.equipped.set(itemId, false);
       await save(userDoc);
 
-      await reply(
-        `📦 Stowed your ${itemId}.\n`
-        + `📊 Battle win chance back to ${Math.round(winChance(userDoc) * 100)}%.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '📦 GEAR STOWED', emoji: '📦',
+        body: `Your ${itemId} is back in the bag.\n📊 Battle win chance back to ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#c0a8d0',
+      });
     }),
   },
 
@@ -2355,23 +2423,23 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'boss',
-    aliases: [],
+    aliases: ['b'],
     category: 'rpg',
     description: '👹 Fight iKON Boss - Need lvl 5+, reward 10k if win',
     usage: '!boss',
     hint: 'The named bosses, level 5 and up, 10,000 for a win. The reward is real and so is the difficulty.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'boss', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'boss', async () => {
       await react('👹');
       const level = userDoc.level || 1;
       if (level < 5) {
-        await reply(
-          `👹 The boss chamber door does not open for you.\n`
-          + `📊 You need **Level 5+** and you are Level ${level}.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '👹 CHAMBER LOCKED', emoji: '👹',
+          body: `You need **Level 5+** and you are Level ${level}.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -2385,7 +2453,6 @@ module.exports = [
 
       data.stats.battles += 1;
       let chance = winChance(userDoc);
-      // Under-levelled hunters take the boss seriously and lose more often.
       if (level < boss.lvl) chance -= 0.1;
       chance = Math.max(0.2, chance);
 
@@ -2395,20 +2462,16 @@ module.exports = [
         data.stats.wins += 1;
         data.stats.bosses += 1;
         data.defending = null;
-        userDoc.coins = clamp((userDoc.coins || 0) + coins);
+        await credit(userDoc, coins, 'game:boss_win', { boss: boss.name, level: boss.lvl });
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
-        await reply(
-          `👹 **BOSS DOWN — ${boss.emoji} ${boss.name} (Lv ${boss.lvl})**\n`
-          + '· · · · · · ·\n'
-          + `📊 Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(coins)}\n`
-          + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 The chamber lights come back up. ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: `👹 BOSS DOWN — ${boss.emoji} ${boss.name}`, emoji: '👹',
+          body: `Lv ${boss.lvl}\n📊 Win chance ${Math.round(chance * 100)}%\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 The chamber lights come back up. ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
@@ -2418,16 +2481,12 @@ module.exports = [
       userDoc.coins = clamp((userDoc.coins || 0) - loss);
       await save(userDoc);
 
-      await reply(
-        `🩸 **BOSS WINS — ${boss.emoji} ${boss.name} (Lv ${boss.lvl})**\n`
-        + '· · · · · · ·\n'
-        + `📊 Win chance ${Math.round(chance * 100)}% — it was not enough.\n`
-        + `💸 -${kc(loss)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🛡️ Equip gear, pick a stronger class, then go back in.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🩸 BOSS WINS — ${boss.emoji} ${boss.name}`, emoji: '👹',
+        body: `Lv ${boss.lvl}\n📊 Win chance ${Math.round(chance * 100)}% — it was not enough.\n💸 -${kc(loss)}\n👛 Wallet: ${kc(userDoc.coins)}\n🛡️ Equip gear, pick a stronger class, then go back in.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -2436,11 +2495,11 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'duel',
-    aliases: [],
+    aliases: ['du'],
     category: 'rpg',
     description: '🤺 Duel @user - Winner takes 1k from loser',
     usage: '!duel <user>',
-    hint: 'Winner takes 1,000. Both sides are wagering, so tag someone who can actually afford it.',
+    hint: 'Winner takes 1,000. Both sides stake before the fight — never after.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'duel', async () => {
@@ -2454,27 +2513,38 @@ module.exports = [
       }
 
       const stake = 1000;
+      if ((userDoc.coins || 0) < stake || (target.coins || 0) < stake) {
+        await reply(`❌ Both hunters need ${kc(stake)} to duel.`, event.messageID);
+        return;
+      }
+
+      // Both sides stake before the result is known — never direct coin writes.
+      const a = await wager(userDoc, stake, 'game:duel_challenger');
+      if (!a.ok) { await reply(a.reason, event.messageID); return; }
+      const b = await wager(target, stake, 'game:duel_accept');
+      if (!b.ok) {
+        await wager(userDoc, stake, 'game:duel_refund');
+        await reply(b.reason, event.messageID);
+        return;
+      }
+
       const odds = winChance(userDoc) + (data.stats.duelsWon - data.stats.duelsLost) * 0.02;
       const chance = Math.max(0.2, Math.min(0.85, odds));
 
       data.stats.battles += 1;
       if (Math.random() < chance) {
-        const won = coinReward(userDoc, stake);
         data.stats.wins += 1;
         data.stats.duelsWon += 1;
-        userDoc.coins = clamp((userDoc.coins || 0) + won);
-        target.coins = clamp((target.coins || 0) - stake);
         data.defending = null;
+        await payout(userDoc, stake * 2, 'game:duel_win', { target: target.name });
         await save(userDoc);
-        if (!target.transient) {
-          try { await target.save(); } catch { /* your winnings still count */ }
-        }
+        await recordLoss(target, 'game:duel_loss', stake);
 
         await reply(
           `🤺 **YOU WIN** vs ${target.name}!\n`
           + '· · · · · · ·\n'
           + `📊 Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(won)} taken from the loser\n`
+          + `💰 +${kc(stake * 2)} pot taken\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
           event.messageID,
@@ -2485,13 +2555,10 @@ module.exports = [
       const loss = lossPenalty(userDoc, stake);
       data.stats.losses += 1;
       data.stats.duelsLost += 1;
-      userDoc.coins = clamp((userDoc.coins || 0) - loss);
-      target.coins = clamp((target.coins || 0) + loss);
       data.defending = null;
+      await payout(target, stake * 2, 'game:duel_win', { target: userDoc.name });
       await save(userDoc);
-      if (!target.transient) {
-        try { await target.save(); } catch { /* the loss still counts */ }
-      }
+      await recordLoss(userDoc, 'game:duel_loss', stake);
 
       await reply(
         `🤺 **YOU LOSE** to ${target.name}.\n`
@@ -2511,7 +2578,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'pvp',
-    aliases: [],
+    aliases: ['arena'],
     category: 'rpg',
     description: '⚔️ Arena fight - 200 entry, winner takes the purse',
     usage: '!pvp <user>',
@@ -2535,27 +2602,34 @@ module.exports = [
         return;
       }
 
+      // Both sides stake before the result is known.
+      const a = await wager(userDoc, entry, 'game:pvp_entry');
+      if (!a.ok) { await reply(a.reason, event.messageID); return; }
+      const b = await wager(target, entry, 'game:pvp_entry');
+      if (!b.ok) {
+        await wager(userDoc, entry, 'game:pvp_refund');
+        await reply(b.reason, event.messageID);
+        return;
+      }
+
       const chance = Math.max(0.25, Math.min(0.8, winChance(userDoc)));
       data.stats.battles += 1;
 
       const roll = Math.random() < chance;
       if (roll) {
-        const purse = coinReward(userDoc, entry * 3);
+        const purse = entry * 2;
         data.stats.wins += 1;
         data.stats.duelsWon += 1;
-        userDoc.coins = clamp((userDoc.coins || 0) + purse - entry);
-        target.coins = clamp((target.coins || 0) - entry);
         data.defending = null;
+        await payout(userDoc, purse, 'game:pvp_win', { target: target.name });
         await save(userDoc);
-        if (!target.transient) {
-          try { await target.save(); } catch { /* arena payout still lands */ }
-        }
+        await recordLoss(target, 'game:pvp_loss', entry);
 
         await reply(
           `⚔️ **ARENA VICTORY** vs ${target.name}\n`
           + '· · · · · · ·\n'
           + `🏟️ Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(purse)} purse, ${kc(entry)} entry\n`
+          + `💰 +${kc(purse)} purse\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 The crowd does not cheer for you. ${story()}`,
           event.messageID,
@@ -2566,13 +2640,10 @@ module.exports = [
       const loss = lossPenalty(userDoc, entry * 2);
       data.stats.losses += 1;
       data.stats.duelsLost += 1;
-      userDoc.coins = clamp((userDoc.coins || 0) - loss);
-      target.coins = clamp((target.coins || 0) + entry);
       data.defending = null;
+      await payout(target, purse, 'game:pvp_win', { target: userDoc.name });
       await save(userDoc);
-      if (!target.transient) {
-        try { await target.save(); } catch { /* the fee still transfers */ }
-      }
+      await recordLoss(userDoc, 'game:pvp_loss', entry);
 
       await reply(
         `🩸 **ARENA DEFEAT** vs ${target.name}\n`
@@ -2598,7 +2669,7 @@ module.exports = [
     hint: 'The whole ladder, from a level 1 slime to a level 50 dragon. It says what is out there and what it wants.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'monster', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'monster', async () => {
       await react('👾');
       const level = userDoc.level || 1;
       const lines = MONSTERS.map((m) => {
@@ -2606,14 +2677,12 @@ module.exports = [
         return `${m.emoji} **${m.name}** — Lv ${m.level} · ${kc(m.coin[0])}-${kc(m.coin[1])} · ${tag}`;
       });
 
-      await reply(
-        `👾 **iKON BESTIARY** (you are Level ${level})\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `⚔️ Fight one with \`!battle\`.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `👾 iKON BESTIARY (Level ${level})`, emoji: '👾',
+        body: `${lines.join('\n')}\n⚔️ Fight one with \`!battle\`.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#06b6d4',
+      });
     }),
   },
 
@@ -2629,7 +2698,7 @@ module.exports = [
     hint: 'A random boss scaled to your level. No gate and no waiting, and a payout that scales with it.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntboss', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'huntboss', async () => {
       await react('🐉');
       const level = userDoc.level || 1;
       const data = rpg(userDoc);
@@ -2649,7 +2718,7 @@ module.exports = [
         const xp = xpReward(userDoc, 200 + bossLevel * 10);
         data.stats.wins += 1;
         data.stats.bosses += 1;
-        userDoc.coins = clamp((userDoc.coins || 0) + coins);
+        await credit(userDoc, coins, 'game:huntboss_win', { boss: boss.name, level: boss.level });
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
@@ -2691,24 +2760,23 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'healme',
-    aliases: [],
+    aliases: ['clinic'],
     category: 'rpg',
     description: '💉 Emergency heal - Free once per hour',
     usage: '!healme',
     hint: 'Free, once an hour, and it needs no potion. The rescue for when the shop is shut and you are out.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'healme', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'healme', async () => {
       await react('💉');
       const left = claimLeft(userDoc, 'healme', 3600000);
       if (left > 0) {
-        await reply(
-          `💉 The clinic already patched you up.\n`
-          + `⏳ Free healing again in ${fmt.dur(Math.ceil(left / 1000))}.\n`
-          + `🧪 Or carry potions: \`!shop\` → \`!buy potion\`.\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '💉 CLINIC BUSY', emoji: '💉',
+          body: `The academy medic already patched you up.\n⏳ Free healing again in ${fmt.dur(Math.ceil(left / 1000))}.\n🧪 Or carry potions: \`!shop\` → \`!buy potion\`.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -2719,14 +2787,12 @@ module.exports = [
       data.defending = null;
       await save(userDoc);
 
-      await reply(
-        `💉 **FREE HEAL** — the academy medic did not charge you.\n`
-        + '· · · · · · ·\n'
-        + `🩹 Wounds closed, stance cleared.\n`
-        + `⏳ One free heal per hour.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💉 FREE HEAL', emoji: '💉',
+        body: `The academy medic did not charge you.\n🩹 Wounds closed, stance cleared.\n⏳ One free heal per hour.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#4dff4d',
+      });
     }),
   },
 
@@ -2735,14 +2801,14 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'stamina',
-    aliases: [],
+    aliases: ['sta'],
     category: 'rpg',
     description: '⚡ Your energy - Needed for adventures, refills 1 per 10min',
     usage: '!stamina',
     hint: 'The energy that missions and adventures spend. It refills one point every ten minutes, up to ten.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'stamina', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stamina', async () => {
       await react('⚡');
       const data = rpg(userDoc);
       refreshStamina(userDoc);
@@ -2752,17 +2818,12 @@ module.exports = [
       const last = data.lastStamina ? new Date(data.lastStamina).getTime() : Date.now();
       const untilNext = Math.max(0, last + 10 * 60 * 1000 - Date.now());
 
-      await reply(
-        `⚡ **STAMINA ${data.stamina}/${cap}**\n`
-        + '· · · · · · ·\n'
-        + '▰'.repeat(data.stamina) + '▱'.repeat(Math.max(0, cap - data.stamina)) + '\n'
-        + (data.stamina >= cap
-          ? '✅ Fully rested. Go burn it on something.'
-          : `⏳ +1 stamina in ${fmt.dur(Math.ceil(untilNext / 1000))}`)
-        + `\n🥾 Spent by \`!adventure\` and \`!quest\`.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `⚡ STAMINA ${data.stamina}/${cap}`, emoji: '⚡',
+        body: `${'▰'.repeat(data.stamina) + '▱'.repeat(Math.max(0, cap - data.stamina))}\n${data.stamina >= cap ? '✅ Fully rested. Go burn it on something.' : `⏳ +1 stamina in ${fmt.dur(Math.ceil(untilNext / 1000))}`}\n🥾 Spent by \`!adventure\` and \`!quest\`.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff9900',
+      });
     }),
   },
 // ─────────────────────────────────────────────────────────
@@ -2777,28 +2838,37 @@ module.exports = [
     hint: '120 characters, shown on your `!profile` card. It is the only free-form line you get.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'setbio', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'setbio', async () => {
       await react('📝');
       const text = args.join(' ').trim();
       if (!text) {
-        await reply('❌ Usage: `!setbio <text>` — 120 characters max.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ USAGE', emoji: '📝',
+          body: `!setbio <text> — 120 characters max.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
       if (text.length > 120) {
-        await reply(`❌ Too long (${text.length}/120). Trim it.`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ TOO LONG', emoji: '📝',
+          body: `(${text.length}/120). Trim it.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
       rpg(userDoc).bio = text;
       await save(userDoc);
 
-      await reply(
-        `📝 Biography updated:\n`
-        + `"${text}"\n`
-        + `👀 Visible on your \`!profile\` ID card.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '📝 BIOGRAPHY UPDATED', emoji: '📝',
+        body: `"${text}"\n👀 Visible on your \`!profile\` ID card.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#7c3aed',
+      });
     }),
   },
 
@@ -2814,7 +2884,7 @@ module.exports = [
     hint: 'Titles unlock at level milestones. The good ones are earned rather than bought, and they sit above your name.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'title', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'title', async () => {
       await react('🏷️');
       const data = rpg(userDoc);
       const level = userDoc.level || 1;
@@ -2823,15 +2893,12 @@ module.exports = [
         `${owned.includes(t.title) ? '✅' : level >= t.level ? '🟡' : '🔒'} **${t.title}** — Level ${t.level}`
       ));
 
-      await reply(
-        `🏷️ **TITLES** (Level ${level})\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `🎖️ Earned: ${owned.length ? owned.join(', ') : 'none yet'}\n`
-        + `📖 Titles unlock automatically when you level up.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🏷️ TITLES (Level ${level})`, emoji: '🏷️',
+        body: `${lines.join('\n')}\n🎖️ Earned: ${owned.length ? owned.join(', ') : 'none yet'}\n📖 Titles unlock automatically when you level up.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ffd700',
+      });
     }),
   },
 
@@ -2847,10 +2914,15 @@ module.exports = [
     hint: 'The academy as a whole: how many hunters, how far along they are, how much fighting has happened.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'rpgstats', async () => {
+    execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'rpgstats', async () => {
       await react('🌐');
       if (!mongo.isReady()) {
-        await reply('💾 Academy census unavailable — The city grid is down right now.', event.messageID);
+        await sendCard(reply, event, api, null, {
+          title: '💾 CENSUS UNAVAILABLE', emoji: '🌐',
+          body: 'The city grid is down right now.\n📖 ${story()}'.replace('${story()}', story()),
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -2877,22 +2949,12 @@ module.exports = [
       const avgXp = hunters ? Math.floor(clamp(row.xp) / hunters) : 0;
       const winRate = battles ? Math.round((clamp(row.wins) / battles) * 100) : 0;
 
-      await reply(
-        `🌐 **iKON ACADEMY CENSUS**\n`
-        + '· · · · · · ·\n'
-        + `👥 Hunters enrolled: ${num(hunters)}\n`
-        + `📊 Average level: ${num(avgLevel)}\n`
-        + `✨ Average XP: ${num(avgXp)}\n`
-        + `⚔️ Total battles: ${num(battles)}\n`
-        + `🏆 Total wins: ${num(row.wins)}\n`
-        + `📉 Academy win rate: ${winRate}%\n`
-        + `👹 Bosses slain: ${num(row.bosses)}\n`
-        + `🎭 Hunters with a class: ${num(row.classed)}\n`
-        + `👑 Total prestiges: ${num(row.prestige)}\n`
-        + `💰 K-Cash in the academy: ${kc(row.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, null, {
+        title: '🌐 iKON ACADEMY CENSUS', emoji: '🌐',
+        body: `👥 Hunters enrolled: ${num(hunters)}\n📊 Average level: ${num(avgLevel)}\n✨ Average XP: ${num(avgXp)}\n⚔️ Total battles: ${num(battles)}\n🏆 Total wins: ${num(row.wins)}\n📉 Academy win rate: ${winRate}%\n👹 Bosses slain: ${num(row.bosses)}\n🎭 Hunters with a class: ${num(row.classed)}\n👑 Total prestiges: ${num(row.prestige)}\n💰 K-Cash in the academy: ${kc(row.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#c0a8d0',
+      });
     }),
   },
 // ─────────────────────────────────────────────────────────
@@ -3018,17 +3080,19 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     hint: 'Caught Pokemon are kept here. They are a collection, not pets — nothing can attack them.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pokedex', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'pokedex', async () => {
       await react('📖');
       const owned = Array.isArray(userDoc.dex) ? userDoc.dex : [];
       const total = dex.POKEMON.length;
       const want = String(args[0] || '').toLowerCase().trim();
 
       if (want && !dex.TIER_BY_KEY.has(want)) {
-        await reply(
-          `❓ No rarity called \`${want}\`. Try: ${dex.TIERS.map((t) => `\`${t.key}\``).join(', ')}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '❓ NO SUCH RARITY', emoji: '📖',
+          body: `Try: ${dex.TIERS.map((t) => `\`${t.key}\``).join(', ')}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -3042,23 +3106,17 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         lines.push(got ? `${dex.tier(p).symbol} **${p.name}** · ${dex.typeLabel(p)}` : `${dex.tier(p).symbol} \`#${String(p.id).padStart(3, '0')}\` — not caught`);
       }
 
-      // dex.tier() expects a Pokemon and reads its `rarity`. Here we already
-      // hold the tier itself, so read its symbol directly — going through
-      // dex.tier() returns the bottom rung for a key it cannot find, which
-      // labelled every legendary section as Common.
       const tier = want ? dex.TIER_BY_KEY.get(want) : null;
       const header = tier
         ? `${tier.symbol} **${tier.label.toUpperCase()}** — ${rows.filter((p) => owned.includes(p.id)).length}/${rows.length}`
         : `📖 **YOUR POKEDEX — ${owned.length}/${total}**`;
 
-      await reply(
-        `${header}\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + '· · · · · · ·\n'
-        + `🎯 ${num(userDoc.pokemonCaught || 0)} caught in total${owned.length < total ? ` · ${total - owned.length} still out there` : ' · **COMPLETE**'}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: header, emoji: '📖',
+        body: `${lines.join('\n')}\n· · · · · · ·\n🎯 ${num(userDoc.pokemonCaught || 0)} caught in total${owned.length < total ? ` · ${total - owned.length} still out there` : ' · **COMPLETE**'}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#06b6d4',
+      });
     }),
   },
 // ─────────────────────────────────────────────────────────
@@ -3073,7 +3131,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     hint: 'Owner only. Fills the boss table with the city roster, so a fresh deploy has something to fight.',
     cooldown: 60,
     permission: 'owner',
-    execute: async ({ args, reply, react, event, config }) => guard(reply, event.messageID, 'bossseed', async () => {
+    execute: async ({ args, reply, react, event, config, api }) => guard(reply, event.messageID, 'bossseed', async () => {
       await react('🐉');
       const Boss = require('../models/Boss');
       const Bosses = [
@@ -3099,13 +3157,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         await Boss.create(b);
         count += 1;
       }
-      await reply(
-        `🐉 **BOSS TABLE SEEDED**\n`
-        + '· · · · · · ·\n'
-        + `${count} boss${count === 1 ? '' : 'es'} in the roster\n`
-        + `📖 Try \`${config.PREFIX}bossboard\` to see them ranked.`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, null, {
+        title: '🐉 BOSS TABLE SEEDED', emoji: '🐉',
+        body: `${count} boss${count === 1 ? '' : 'es'} in the roster\n📖 Try \`${config.PREFIX}bossboard\` to see them ranked.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   },
 
@@ -3121,7 +3178,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     hint: 'Nothing is rolled, nothing is spent, nothing is saved. It is the same maths `!battle` uses.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'simulate', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'simulate', async () => {
       await react('🔮');
       const data = rpg(userDoc);
       const chance = winChance(userDoc);
@@ -3146,19 +3203,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         .map((m) => `${m.emoji} ${m.name} (Lv ${m.level})`)
         .join(' · ');
 
-      await reply(
-        `🔮 **BATTLE SIMULATION**\n`
-        + '· · · · · · ·\n'
-        + `🎯 Win chance: ${Math.round(chance * 100)}%\n`
-        + `👾 You can face: ${facesLine}\n`
-        + `💰 Win: ${kc(low)} – ${kc(high)} and ${xpReward(userDoc, 100)} XP\n`
-        + `💸 Lose: -${kc(loss)} and ${xpReward(userDoc, 20)} XP\n`
-        + (gains.length
-          ? `🛠️ Still on the table:\n${gains.map((g) => `• ${g}`).join('\n')}\n`
-          : '✅ You have everything that moves this number.\n')
-        + '📖 Nothing was rolled, nothing was spent, nothing was saved.',
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🔮 BATTLE SIMULATION', emoji: '🔮',
+        body: `🎯 Win chance: ${Math.round(chance * 100)}%\n👾 You can face: ${facesLine}\n💰 Win: ${kc(low)} – ${kc(high)} and ${xpReward(userDoc, 100)} XP\n💸 Lose: -${kc(loss)} and ${xpReward(userDoc, 20)} XP\n${gains.length ? `🛠️ Still on the table:\n${gains.map((g) => `• ${g}`).join('\n')}` : '✅ You have everything that moves this number.'}\n📖 Nothing was rolled, nothing was spent, nothing was saved.`,
+        footer: story(),
+        accent: '#7c3aed',
+      });
     }),
   },
 
@@ -3174,7 +3224,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     hint: 'Reads your profile and names the one thing worth doing next. It never spends anything for you.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mentor', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mentor', async () => {
       await react('🧙');
       const data = rpg(userDoc);
       const tips = [];
@@ -3212,14 +3262,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         ? tips.slice(0, 6).map((t) => `• ${t}`)
         : ['• Nothing pressing. You have claimed everything and equipped everything. Go and win a fight.'];
 
-      await reply(
-        `🧙 **THE MENTOR SAYS**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + (tips.length > 6 ? `· · · · · · ·\n…and ${tips.length - 6} more. Come back tomorrow.\n` : '')
-        + '📖 The mentor never spends your money for you.',
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🧙 THE MENTOR SAYS', emoji: '🧙',
+        body: `${lines.join('\n')}\n${tips.length > 6 ? `· · · · · · ·\n…and ${tips.length - 6} more. Come back tomorrow.\n` : ''}📖 The mentor never spends your money for you.`,
+        footer: story(),
+        accent: '#a855f7',
+      });
     }),
   },
   ...kingdomCommands,
