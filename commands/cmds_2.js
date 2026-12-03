@@ -2547,7 +2547,7 @@ module.exports = [
   },
   {
     name: 'bizinfo',
-    aliases: ['mybiz', 'biz'],
+    aliases: ['mybiz'],
     category: 'economy',
     description: '🏢 View your businesses and their income',
     usage: '!bizinfo',

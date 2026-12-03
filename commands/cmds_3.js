@@ -1855,7 +1855,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'train',
-    aliases: ['tr'],
+    aliases: [],
     category: 'rpg',
     description: '💪 Train at academy - +50 XP +500 coins, 1h cooldown',
     usage: '!train',

@@ -2591,7 +2591,7 @@ const commands = [];
 
   commands.push({
     name: 'triviaanswer',
-    aliases: ['ta'],
+    aliases: [],
     category: 'games',
     description: '✅ Answer an open trivia question',
     usage: '!triviaanswer <answer>',
