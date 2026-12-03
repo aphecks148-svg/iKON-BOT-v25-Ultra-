@@ -2294,12 +2294,8 @@ module.exports = [
       );
       await wait(800);
 
-      pb.spendStamina(pet);
-      // Brief cooldown so it's not spammable.
-      pet.lastBattleAt = new Date();
-      await save(pet);
-
-      // Run the battle — wild pet may flee.
+      // Run the battle — wild pet may flee. Stamina is only spent when the
+      // fight actually happens, not when the wild pet runs.
       const result = await runBattle(reply, {
         attacker: { user: userDoc, pet },
         defender: { user: { uid: '', name: 'Wild', coins: 0 }, pet: wildPet },
@@ -2311,6 +2307,10 @@ module.exports = [
         await reply('⚔️ The wild ' + wild.name + ' got away!', event.messageID);
         return;
       }
+
+      pb.spendStamina(pet);
+      // Brief cooldown so it's not spammable.
+      pet.lastBattleAt = new Date();
 
       if (result.winner === 'a') {
         // Victory — try to catch the wild pet.
@@ -2445,10 +2445,11 @@ module.exports = [
       const shareB = haul - mine - shareA;
 
       await earn(userDoc, mine, 'pet:heist', { tier, haul, crew: [a.uid, b.uid] });
-      a.coins = clamp((a.coins || 0) + shareA);
-      b.coins = clamp((b.coins || 0) + shareB);
-      await save(a);
-      await save(b);
+      await bank(userDoc, mine);
+      await earn(a, shareA, 'pet:heist_share', { from: String(event.senderID), crew: [String(b.uid)] });
+      await bank(a, shareA);
+      await earn(b, shareB, 'pet:heist_share', { from: String(event.senderID), crew: [String(a.uid)] });
+      await bank(b, shareB);
 
       pet.stats.kills = clamp(pet.stats.kills) + 1;
       await save(pet);
@@ -2504,7 +2505,7 @@ module.exports = [
 
       await spend(userDoc, cost, 'pet:gift', { to: target.uid });
       theirPet.hunger = Math.min(100, clamp(theirPet.hunger) + 40);
-      theirPet.hunger = Math.max(0, clamp(theirPet.hunger) - 0);
+      pb.restoreStamina(theirPet, 1);
       await save(theirPet);
       await ledger(String(target.uid), 'pet:gift_received', 0, target.coins, { from: String(userDoc.uid), amount: cost });
 
@@ -2512,6 +2513,7 @@ module.exports = [
         `🎁 You sent ${target.name} a care package worth ${kc(cost)}.\n`
         + '· · · · · · ·\n'
         + `🍖 ${theirPet.name} hunger → ${clamp(theirPet.hunger)}/100\n`
+        + `⚡ ${theirPet.name} stamina +1\n`
         + `👛 Your wallet: ${kc(userDoc.coins)}\n`
         + `💚 Crew looks loyal. ${story()}`,
         event.messageID,
@@ -3247,6 +3249,14 @@ module.exports = [
         await reply(
           `🛡️ ${theirPet.name} is in SAFE mode. They pay 500/day for exactly this privilege.\n`
           + `😤 Try \`!petcurse\` or wait for them to go unsafe.`,
+          event.messageID,
+        );
+        return;
+      }
+      if (myPet.isSafe) {
+        await reply(
+          `🛡️ Your ${myPet.name} is in SAFE mode. Dueling is for unsafe pets only.\n`
+          + `🔓 Run \`!petsafe off\` to expose it, then duel again.`,
           event.messageID,
         );
         return;
