@@ -736,7 +736,7 @@ const commands = [];
       t.cars = [];
       t.weapons = [];
       // Everyone starts with a beater and a sidearm. The garage does the rest.
-      t.cars.push({ id: 'sultanrs', fuel: 100, nitro: false, tuned: false, crashed: false, color: '#9aa0b5' });
+      t.cars.push({ id: 'sultanrs', fuel: 100, nitro: false, tuned: false, crashed: false, carbon: false, color: '#9aa0b5' });
       t.weapons.push({ id: 'pistol', ammo: 12 });
       t.activeCar = 'sultanrs';
       t.activeWeapon = 'pistol';
@@ -1061,7 +1061,7 @@ const commands = [];
         return;
       }
 
-      t.cars.push({ id: car.id, fuel: 100, nitro: false, tuned: false, crashed: false, color: car.color });
+      t.cars.push({ id: car.id, fuel: 100, nitro: false, tuned: false, crashed: false, carbon: false, color: car.color });
       t.activeCar = car.id;
       await save(userDoc);
 
@@ -1184,8 +1184,10 @@ const commands = [];
       await sleep(700);
 
       // Power buys safety: a Phantom Prime is not the same 5% crash risk.
+      // Carbon fiber halves the roll.
       const pwr = carPower(userDoc);
-      const crashChance = Math.max(0.01, 0.05 - pwr / 40000);
+      let crashChance = Math.max(0.01, 0.05 - pwr / 40000);
+      if (rec.carbon) crashChance /= 2;
       const drained = clamp(rec.fuel) - rand(8, 20);
       rec.fuel = Math.max(0, drained);
       await save(userDoc);
@@ -2391,6 +2393,10 @@ const commands = [];
         await save(userDoc);
         const fine = 1500;
         const took = await spend(foe, fine, 'gta:duel_fine', { from: userDoc.name });
+        if (took.ok) {
+          await earn(userDoc, fine, 'gta:duel_win', { from: foe.name });
+          await bank(userDoc, fine);
+        }
         await addWanted(foe, 2);
         await addWanted(userDoc, 1);
         await save(foe);
@@ -2409,6 +2415,10 @@ const commands = [];
       await save(userDoc);
       const fine = 1500;
       const took = await spend(userDoc, fine, 'gta:duel_fine', { from: foe.name });
+      if (took.ok) {
+        await earn(foe, fine, 'gta:duel_win', { from: userDoc.name });
+        await bank(foe, fine);
+      }
       await addWanted(userDoc, 2);
       await addWanted(foe, 1);
       await save(foe);
@@ -2506,6 +2516,135 @@ const commands = [];
         + `🔫 ${num(rec.ammo)} rounds left\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
+  // THE CHOP SHOP AND THE BODY SHOP
+  // ───────────────────────────────────────────────────────────
+
+  commands.push({
+    name: 'gtachopshop',
+    aliases: ['gtascrap', 'gtsellcar'],
+    category: 'gta',
+    description: '🔨 Sell a car to the chop shop — half price, no questions asked',
+    usage: '!gtachopshop [car]',
+    hint: 'Sell a car you own for half its price. The active car cannot be sold.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtachopshop', async () => {
+      await react('🔨');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      if (!t.cars.length) {
+        await reply('🔑 Empty garage. Nothing to sell.', event.messageID);
+        return;
+      }
+
+      const want = String(args[0] || '').toLowerCase();
+      let car = null;
+      let rec = null;
+      if (!want) {
+        // Sell the active car if there is one, otherwise list.
+        car = CAR_BY_ID.get(t.activeCar);
+        rec = t.activeCar ? t.cars.find((c) => c && c.id === t.activeCar) : null;
+        if (!rec) {
+          const rows = t.cars.map((c) => {
+            const base = CAR_BY_ID.get(c.id);
+            if (!base) return `• ??? (${c.id})`;
+            return `• **${base.name}** — ${kc(Math.floor(base.price / 2))} scrap${c.id === t.activeCar ? ' (active)' : ''}`;
+          });
+          await reply(
+            `🔨 **CHOP SHOP** — sell a car for half price\n· · · · · · ·\n${rows.join('\n')}\n\n`
+            + `Sell with \`!gtachopshop <name>\``,
+            event.messageID,
+          );
+          return;
+        }
+      } else {
+        const base = findCar(want);
+        if (!base) {
+          await reply(`❌ You do not own a car by that name.`, event.messageID);
+          return;
+        }
+        rec = t.cars.find((c) => c && c.id === base.id);
+        if (!rec) {
+          await reply(`❌ You do not own the ${base.name}.`, event.messageID);
+          return;
+        }
+        car = base;
+      }
+
+      if (rec.id === t.activeCar) {
+        await reply('🔑 That is your active car. Switch to another with `!gtagarage` first.', event.messageID);
+        return;
+      }
+      if (rec.crashed) {
+        await reply(`💥 The ${car.name} is crashed. \`!gtarepair\` it first, or scrap it as-is for nothing.`, event.messageID);
+        return;
+      }
+
+      const scrap = Math.floor(car.price / 2);
+      t.cars = t.cars.filter((c) => !(c && c.id === rec.id));
+      await save(userDoc);
+
+      await earn(userDoc, scrap, 'gta:chopshop', { car: rec.id, scrap });
+      await bank(userDoc, scrap);
+
+      await reply(
+        `🔨 **CHOPPED.**\n`
+        + '· · · · · · ·\n'
+        + `🚙 ${car.name}\n`
+        + `💰 +${kc(scrap)} scrap\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'gtacarbon',
+    aliases: ['gtacarbonfibre', 'gtabodykit'],
+    category: 'gta',
+    description: '🧊 Carbon fiber body kit — halves crash chance, once per car, 15,000',
+    usage: '!gtacarbon [car]',
+    hint: 'Carbon fiber cuts crash chance in half on the driven car. One kit per car.',
+    cooldown: 120,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacarbon', async () => {
+      await react('🧊');
+      const t = g(userDoc);
+      const rec = ownedCar(userDoc, args[0]);
+      if (!rec) {
+        await reply('🔑 You do not own that car, or you have not started.', event.messageID);
+        return;
+      }
+      const base = CAR_BY_ID.get(rec.id);
+      if (rec.carbon) {
+        await reply(`🧊 The ${base.name} already has carbon fiber.`, event.messageID);
+        return;
+      }
+
+      const paid = await spend(userDoc, 15000, 'gta:carbon', { car: rec.id });
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      rec.carbon = true;
+      await save(userDoc);
+
+      await reply(
+        `🧊 **CARBON FIBER.**\n`
+        + '· · · · · · ·\n'
+        + `🚙 ${base.name}\n`
+        + `💸 -15,000\n`
+        + `📖 Crash chance halved on this car.`,
         event.messageID,
       );
     }),
@@ -2812,55 +2951,6 @@ const commands = [];
       );
     }),
   });
-
-  commands.push({
-    name: 'gtapaint',
-    aliases: ['gtarespray'],
-    category: 'gta',
-    description: '🎨 Let the bodyshop pick — 2,000 and a random colour from the swatch book',
-    usage: '!gtapaint',
-    hint: 'Let the bodyshop choose. 2,000 and a random colour from the swatch book.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtapaint', async () => {
-      await react('🎨');
-      const t = g(userDoc);
-      const rec = ownedCar(userDoc);
-      if (!rec) {
-        await reply('🔑 No active car. `!gtagarage <name>` to pick one.', event.messageID);
-        return;
-      }
-      const base = CAR_BY_ID.get(rec.id);
-
-      // Not the current colour, so a respray is never a no-op the player has
-      // to notice themselves.
-      const options = COLORS.filter((c) => c.hex !== rec.color);
-      const colour = pick(options);
-      const paid = await spend(userDoc, 2000, 'gta:respray', { car: rec.id, color: colour.name });
-      if (!paid.ok) {
-        await reply(`${paid.reason}\n🎨 \`!gtacustomize <colour>\` costs 1,000 if you know what you want.`, event.messageID);
-        return;
-      }
-      rec.color = colour.hex;
-      await save(userDoc);
-
-      const painted = { ...base, color: colour.hex };
-      const card = await carCard(painted, carPower(userDoc), t.wanted, colour.name.toUpperCase());
-      if (card) {
-        await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
-      } else {
-        await reply(
-          `🎨 **THE BODYSHOP PICKED ${colour.name.toUpperCase()}.**\n`
-          + '· · · · · · ·\n'
-          + `🚙 ${base.name}\n`
-          + `💸 -2,000\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      }
-    }),
-  });
-
 
   // ───────────────────────────────────────────────────────────
   // THE NIGHT SHIFT
