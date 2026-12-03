@@ -2163,4 +2163,89 @@ module.exports = [
       );
     }),
   },
+
+  // ─────────────────────────────────────────────────────────
+  // ROB — risky street hustle, vault is secure
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'rob',
+    aliases: ['steal', 'mug'],
+    category: 'economy',
+    description: '🔪 Rob another hunter — 40% chance, vault is secure',
+    usage: '!rob @user',
+    hint: 'Mention someone and try to take a cut of their wallet. Vault money is safe. Fail and you pay a fine.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rob', async () => {
+      await react('🔪');
+      if (!mongo.isReady()) {
+        await reply('📖 The city grid is down — the streets are quiet.', event.messageID);
+        return;
+      }
+
+      // Resolve the target from a mention or name.
+      const victim = await resolveTarget(args[0] || '', event, api);
+      if (!victim) {
+        await reply('❌ Who are you robbing? Mention them: `!rob @user`', event.messageID);
+        return;
+      }
+      if (String(victim.uid) === String(userDoc.uid)) {
+        await reply('🙃 Robbing yourself is pointless. Pick somebody else.', event.messageID);
+        return;
+      }
+
+      const theirWallet = clamp(victim.coins || 0);
+      if (theirWallet <= 0) {
+        await reply(`💸 ${victim.name} is running on empty — nothing in their wallet to take.`, event.messageID);
+        return;
+      }
+
+      // 40% success. Fail means a fine.
+      if (Math.random() < 0.4) {
+        // Success: take 25% of their wallet, capped at 5,000.
+        const take = Math.min(Math.floor(theirWallet * 0.25), 5000);
+        if (take <= 0) {
+          await reply(`💸 ${victim.name} has too little on them to make it worth the risk.`, event.messageID);
+          return;
+        }
+
+        victim.coins = clamp((victim.coins || 0) - take);
+        await save(victim);
+        await ledger(victim.uid, 'rob:lost', -take, victim.coins, { by: userDoc.uid });
+
+        userDoc.coins = clamp((userDoc.coins || 0) + take);
+        await save(userDoc);
+        await ledger(userDoc.uid, 'rob:won', take, userDoc.coins, { from: victim.uid });
+
+        await reply(
+          `🔪 **Clean getaway.**\n`
+          + '· · · · · · ·\n'
+          + `💰 You took ${kc(take)} from ${victim.name}'s wallet.\n`
+          + `👛 Your wallet: ${kc(userDoc.coins)}\n`
+          + `💸 Their wallet: ${kc(victim.coins)}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // Failure: pay a 500 fine.
+      const fine = 500;
+      if ((userDoc.coins || 0) < fine) {
+        await reply(`❌ Robbing costs ${kc(fine)} up front and you only have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+
+      await debit(userDoc, fine, 'rob:fine', { target: victim.uid });
+      await reply(
+        `🥷 **Caught.** ${victim.name}'s crew spotted you.\n`
+        + '· · · · · · ·\n'
+        + `💸 Fined ${kc(fine)}.\n`
+        + `👛 Your wallet: ${kc(userDoc.coins)}\n`
+        + `🔐 Their vault stayed safe.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
 ];
