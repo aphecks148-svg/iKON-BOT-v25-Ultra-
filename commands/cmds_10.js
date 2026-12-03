@@ -53,6 +53,7 @@ const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
 const cards = require('../bot/cards');
+const { loadImage } = cards;
 const media = require('../bot/media');
 const pokemon = require('../bot/pokemon');
 const { isGroupThread } = require('../bot/helpers');
@@ -572,13 +573,13 @@ function bagValue(bucket, table, priceIndex) {
 
 /**
  * The farm card: 800x400, one tile per plot with the crop icon, the crop name
- * and the timer.
+ * and the timer. Top-left shows the user's real Facebook avatar.
  *
  * Returns a data URL, or null when the native canvas binary is unavailable so
  * the caller can fall back to text. No command may depend on a picture
  * rendering, because on a stripped Android container it will not.
  */
-async function farmCard(farm, who) {
+async function farmCard(farm, who, pic) {
   const made = canvasKit.create(800, 400);
   if (!made) return null;
   const { ctx } = made;
@@ -599,6 +600,27 @@ async function farmCard(farm, who) {
   ctx.fillStyle = canvasKit.theme.accent2;
   ctx.font = 'bold 24px iKonSans';
   ctx.fillText(`Lv ${clamp(farm.level)}  \u{1F33D} ${clamp(farm.plots)} plots  \u{2B50} ${clamp(farm.prestige)}`, 40, 96);
+
+  // ========== USER AVATAR (top right) ==========
+  const avX = 730, avY = 50, avR = 30;
+  ctx.save(); ctx.shadowColor = canvasKit.theme.accent; ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.arc(avX, avY, avR + 6, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = canvasKit.theme.accent; ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.clip();
+  if (pic) {
+    try {
+      const img = await loadImage(pic);
+      if (img) {
+        const sc = Math.max((avR * 2) / img.width, (avR * 2) / img.height);
+        ctx.drawImage(img, avX - img.width * sc / 2, avY - img.height * sc / 2, img.width * sc, img.height * sc);
+      } else {
+        ctx.fillStyle = '#1e1b4b'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
+      }
+    } catch { ctx.fillStyle = '#1e1b4b'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2); }
+  } else {
+    ctx.fillStyle = '#1e1b4b'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = canvasKit.theme.accent; ctx.stroke();
 
   const tiles = Math.max(1, Math.min(MAX_PLOTS, clamp(farm.plots)));
   const cols = tiles > 5 ? 5 : tiles;
@@ -925,14 +947,10 @@ commands.push({
     const food = num(fm.food);
     const harvested = num(fm.totalHarvest);
 
-    // Build farmCard with all the data we need
-    const card = await farmCard({
-      pic: await profile.fetchPictureUrl(userDoc.uid, api) || null,
-      coins: userDoc.coins || 0,
-      seeds: Object.values(fm.seeds).reduce((a, b) => a + clamp(b), 0),
-      level: fm.level || 1,
-      name: userDoc.name,
-    });
+    // Build farmCard with all the data we need — pass the real farm object so
+    // land/crops render, plus the user's name and real Facebook avatar.
+    const fbPic = await profile.picture(userDoc.uid, api);
+    const card = await farmCard(fm, userDoc.name, fbPic);
 
     // Send single message with body + attachment
     if (card) {
