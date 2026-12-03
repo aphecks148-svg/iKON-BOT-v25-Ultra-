@@ -1055,7 +1055,7 @@ commands.push({
   hint: 'One seed in one plot. The plot number is the row, and it has to be a plot you own.',
   cooldown: 5,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'plant', async () => {
+  execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'plant', async () => {
     await react('🌱');
     const fm = s(userDoc).farm;
 
@@ -1097,6 +1097,14 @@ commands.push({
     await save(userDoc);
     await ledger(userDoc.uid, 'farm:plant', 0, clamp(userDoc.coins), { crop: crop[0], plot: at });
 
+    await send(api, event.threadID, await haulCard({
+      title: `${crop[4]} ${crop[1]}`,
+      subtitle: `Plot ${at} planted`,
+      body: `Ready in \`${secs(plot.readyAt - Date.now())}\` — \`!water ${at}\` cuts that by 20%.`,
+      footer: `Seeds left: ${num(clamp(fm.seeds[seedId]))}`,
+      accent: canvasKit.theme.accent,
+    }), event.messageID, event.isGroup);
+
     await reply(
       `🌱 **${crop[4]} ${crop[1]}** planted in plot ${at}.\n`
       + `Ready in \`${secs(plot.readyAt - Date.now())}\` — \`!water ${at}\` cuts that by 20%.`,
@@ -1114,7 +1122,7 @@ commands.push({
   hint: 'Twenty percent faster growth on a plot, and the water is free. The cheapest upgrade in the bot.',
   cooldown: 5,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'water', async () => {
+  execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'water', async () => {
     await react('💧');
     const fm = s(userDoc).farm;
     const at = clamp(args[0] || 1) || 1;
@@ -1143,7 +1151,69 @@ commands.push({
     gain(fm, 5);
     await save(userDoc);
 
+    await send(api, event.threadID, await haulCard({
+      title: '💧 Plot Watered',
+      subtitle: `Plot ${at}`,
+      body: `Ready in \`${secs(clamp(plot.readyAt) - Date.now())}\`. Growth cut by 20%.`,
+      footer: `+5 farm XP`,
+      accent: canvasKit.theme.accent,
+    }), event.messageID, event.isGroup);
+
     await reply(`💧 Plot ${at} watered — ready in \`${secs(clamp(plot.readyAt) - Date.now())}\`.`, event.messageID);
+  }),
+});
+
+commands.push({
+  name: 'farmtend',
+  aliases: ['waterall', 'tend'],
+  category: 'farming',
+  description: '🚿 Water every growing plot at once',
+  usage: '!farmtend',
+  hint: 'Waters every plot that has a crop growing and is not yet watered. Costs nothing, one cooldown for the whole farm.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'farmtend', async () => {
+    await react('🚿');
+    const fm = s(userDoc).farm;
+
+    const plots = Array.from({ length: clamp(fm.plots) }, (_, i) => i + 1);
+    const watered = [];
+    let totalXP = 0;
+
+    for (const spot of plots) {
+      const plot = plotAt(fm, spot);
+      if (!plot || !plot.crop || plot.watered) continue;
+      const left = clamp(plot.readyAt) - Date.now();
+      if (left <= 0) continue;
+
+      plot.readyAt = Date.now() + Math.floor(left * 0.8);
+      plot.watered = true;
+      totalXP += 5;
+      watered.push(spot);
+    }
+
+    if (!watered.length) {
+      await reply(`🚿 Nothing needs watering. Every plot is either empty, already watered, or ready to harvest.`, event.messageID);
+      return;
+    }
+
+    gain(fm, totalXP);
+    await save(userDoc);
+
+    await send(api, event.threadID, await haulCard({
+      title: '🚿 Farm Tend',
+      subtitle: `${watered.length} plot${watered.length > 1 ? 's' : ''} watered`,
+      body: watered.map((s) => `Plot ${s}`).join(' · '),
+      footer: `+${totalXP} farm XP`,
+      accent: canvasKit.theme.accent,
+    }), event.messageID, event.isGroup);
+
+    await reply(
+      `🚿 Watered ${watered.length} plot${watered.length > 1 ? 's' : ''}: ${watered.join(', ')}.\n`
+      + `Each plot's grow time cut by 20%. +${totalXP} farm XP.\n`
+      + `Check with \`!farm\`.`,
+      event.messageID,
+    );
   }),
 });
 
@@ -1156,7 +1226,7 @@ commands.push({
   hint: 'Picks every ready plot into the barn, or one plot if you name it. No number does all of them at once.',
   cooldown: 5,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'harvest', async () => {
+  execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'harvest', async () => {
     await react('🧺');
     const fm = s(userDoc).farm;
 
@@ -1216,6 +1286,14 @@ commands.push({
     const ups = gain(fm, 20 + total * 5);
     await save(userDoc);
     await ledger(userDoc.uid, 'farm:harvest', 0, clamp(userDoc.coins), { total, plots: got.length });
+
+    await send(api, event.threadID, await haulCard({
+      title: '🧺 Harvest',
+      subtitle: `${got.length} plot${got.length > 1 ? 's' : ''}`,
+      body: got.map((g) => `· ${g}`).join('\n'),
+      footer: `Barn worth ${kc(bagValue(fm.crops, CROPS, 3))}`,
+      accent: canvasKit.theme.accent,
+    }), event.messageID, event.isGroup);
 
     await reply(
       `🧺 Harvested ${num(total)} across ${got.length} plot${got.length > 1 ? 's' : ''}:\n${got.map((g) => `· ${g}`).join('\n')}\n`
@@ -1332,7 +1410,7 @@ commands.push({
     fm.crops[crop[0]] = have - sold;
     await save(userDoc);
     const got = await give(userDoc, crop[3] * sold, 'farm:sell', { crop: crop[0], qty: sold });
-    await ledger(userDoc.uid, 'farm:harvest', got, clamp(userDoc.coins), { crop: crop[0], qty: sold });
+    await ledger(userDoc.uid, 'farm:sell', got, clamp(userDoc.coins), { crop: crop[0], qty: sold });
 
     await reply(
       `💰 Sold **${num(sold)}x ${crop[4]} ${crop[1]}** for ${kc(got)}.\n`
@@ -1351,7 +1429,7 @@ commands.push({
   hint: 'Everything you have stored — crops, fish, ores, meat and skins, in one list.',
   cooldown: 5,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'barn', async () => {
+  execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'barn', async () => {
     await react('🏚️');
     const st = s(userDoc);
 
@@ -1360,6 +1438,14 @@ commands.push({
       + bagValue(st.mine.ores, ORES, 2)
       + bagValue(st.hunt.meat, ANIMALS, 2)
       + bagValue(st.hunt.skins, ANIMALS, 3);
+
+    await send(api, event.threadID, await haulCard({
+      title: '🏚️ Barn',
+      subtitle: `${userDoc.name}'s stock`,
+      body: `🌾 Crops · \u{1F41F} Fish · ⛏️ Ores · \u{1F9AA} Meat · \u{1F9B4} Skins\nFood ${num(st.farm.food)} · Stones ${num(st.farm.stones)} · ${num(st.farm.stolen)} stolen`,
+      footer: `Total ${kc(total)}`,
+      accent: canvasKit.theme.accent,
+    }), event.messageID, event.isGroup);
 
     await reply(
       `🏚️ **${userDoc.name}**'s barn — ${kc(total)} of stock\n\n`
@@ -1420,7 +1506,7 @@ commands.push({
   hint: 'Thirty percent of the time it works. Otherwise it is a 500 fine and a bad story about you.',
   cooldown: 30,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'farmsteal', async () => {
+  execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'farmsteal', async () => {
     await react('🥷');
     const st = s(userDoc);
     const victim = await target(reply, event.messageID, userDoc, args, event, 'farmsteal');
@@ -1444,6 +1530,14 @@ commands.push({
       st.farm.stolen = clamp(st.farm.stolen) + 1;
       await save(victim);
 
+      await send(api, event.threadID, await haulCard({
+        title: '🥷 Clean Getaway',
+        subtitle: `Stole from ${victim.name}`,
+        body: `${num(amount)}x ${crop ? crop[4] : '\u{1F33E}'} ${crop ? crop[1] : key}`,
+        footer: `They still have ${num(clamp(their.crops[key]))}`,
+        accent: canvasKit.theme.accent,
+      }), event.messageID, event.isGroup);
+
       await reply(
         `🥷 Clean getaway. You took **${num(amount)}x ${crop ? crop[4] : '\u{1F33E}'} ${crop ? crop[1] : key}** from ${victim.name}'s barn.\n`
         + `_They still have ${num(clamp(their.crops[key]))}._`,
@@ -1457,6 +1551,14 @@ commands.push({
       await reply(`🥷 Caught — and you cannot even afford the ${kc(STEAL_FINE)} fine. ${victim.name} never has to know.`, event.messageID);
       return;
     }
+
+    await send(api, event.threadID, await haulCard({
+      title: '🥷 Caught',
+      subtitle: `Stole from ${victim.name}`,
+      body: `Fined ${kc(STEAL_FINE)}. The crops are still theirs, unlike your dignity.`,
+      footer: 'BAD STORY',
+      accent: '#ff4444',
+    }), event.messageID, event.isGroup);
 
     await reply(
       `🥷 **Caught.** ${victim.name}'s dog knew somebody was coming.\n`
@@ -1780,7 +1882,7 @@ commands.push({
     st.mine.ores[ore[0]] = have - sold;
     await save(userDoc);
     const got = await give(userDoc, ore[2] * sold, 'mine:sell', { ore: ore[0], qty: sold });
-    await ledger(userDoc.uid, 'mine:harvest', got, clamp(userDoc.coins), { ore: ore[0], qty: sold });
+    await ledger(userDoc.uid, 'mine:sell', got, clamp(userDoc.coins), { ore: ore[0], qty: sold });
 
     await reply(
       `💎 Sold **${num(sold)}x ${ore[4]} ${ore[1]}** for ${kc(got)}.\nBalance ${kc(userDoc.coins)}.`,
@@ -2083,7 +2185,7 @@ commands.push({
     st.fish.catch[one[0]] = have - sold;
     await save(userDoc);
     const got = await give(userDoc, one[2] * sold, 'fish:sell', { fish: one[0], qty: sold });
-    await ledger(userDoc.uid, 'fish:harvest', got, clamp(userDoc.coins), { fish: one[0], qty: sold });
+    await ledger(userDoc.uid, 'fish:sell', got, clamp(userDoc.coins), { fish: one[0], qty: sold });
 
     await reply(`🐟 Sold **${num(sold)}x ${one[4]} ${one[1]}** for ${kc(got)}. Balance ${kc(userDoc.coins)}.`, event.messageID);
   }),
@@ -2487,7 +2589,7 @@ commands.push({
     st.hunt.skins[animal[0]] = haveSkin - skinQty;
     await save(userDoc);
     const got = await give(userDoc, worth, 'hunt:sell', { animal: animal[0], meatQty, skinQty });
-    await ledger(userDoc.uid, 'hunt:harvest', got, clamp(userDoc.coins), { animal: animal[0] });
+    await ledger(userDoc.uid, 'hunt:sell', got, clamp(userDoc.coins), { animal: animal[0] });
 
     await reply(
       `💵 Sold **${num(meatQty)}x \u{1F9AA} meat** and **${num(skinQty)}x \u{1F9B4} skin** `
