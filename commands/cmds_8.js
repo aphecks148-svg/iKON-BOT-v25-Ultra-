@@ -2276,12 +2276,6 @@ const commands = [];
         return;
       }
 
-      const paid = await charge(userDoc, FEES.weatherai, 'downloader:weatherai');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
-
       // Open-Meteo needs coordinates, and geocoding needs its own free call.
       const geo = await fetchJson(
         `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=1`,
@@ -2342,12 +2336,6 @@ const commands = [];
       const topic = args.join(' ').trim();
       if (!topic) {
         await reply('❌ Usage: `!wiki photosynthesis`', event.messageID);
-        return;
-      }
-
-      const paid = await charge(userDoc, FEES.wiki, 'downloader:wiki');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
         return;
       }
 
@@ -2452,16 +2440,6 @@ const commands = [];
       });
       if (!story) return;
 
-      const card = await captionCard({
-        title: 'iKON STORY',
-        subtitle: topic.toUpperCase(),
-        body: `${userDoc.name} walked in. That was the first mistake.`,
-        footer: `${OWNER} · Groq`,
-        accent: canvasKit.theme.accent2,
-      });
-      if (card) {
-        await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
-      }
       await reply(`📖 **${topic.toUpperCase()}**\n· · · · · · ·\n${story}`, event.messageID);
     }),
   });
