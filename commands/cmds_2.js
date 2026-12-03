@@ -2127,18 +2127,6 @@ module.exports = [
 
       // ── check tickets / board ────────────────────────
       if (sub === 'check' || sub === '') {
-        // Settle any pending draw instantly so results are always current.
-        const settled = await settleLottery(group);
-        if (settled) {
-          await reply(
-            `🎫 **LOTTERY DRAW**\n`
-            + '· · · · · · ·\n'
-            + `🏆 ${settled.winName} takes the ${kc(settled.pot)} pot${settled.full ? ' — the board was full' : ''}!\n`,
-            event.messageID,
-          );
-          return;
-        }
-
         const lot = group.lottery;
         const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
         const mine = (lot.tickets || []).find((t) => String(t.uid) === String(userDoc.uid));
