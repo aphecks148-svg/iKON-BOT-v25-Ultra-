@@ -1196,14 +1196,30 @@ const commands = [];
         return;
       }
 
-      if (roll < crashChance + 0.10) {
+      if (roll < crashChance + 0.15) {
+        // Money in the glovebox — small but reliable find.
         const loot = rand(200, 900);
         await earn(userDoc, loot, 'gta:drive_loot', { car: rec.id });
         await bank(userDoc, loot);
         await reply(
           `💵 **SOMETHING WAS IN THE GLOVEBOX.**\n`
           + '· · · · · · ·\n'
-          + `+${kc(loot)}\n⛽ Fuel left: ${num(rec.fuel)}%\n`
+          + `+${kc(loot)} K-Cash\n⛽ Fuel left: ${num(rec.fuel)}%\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (roll < crashChance + 0.20) {
+        // A bundle of cash on the street — bigger, rarer find.
+        const street = rand(1500, 4000);
+        await earn(userDoc, street, 'gta:drive_street', { car: rec.id });
+        await bank(userDoc, street);
+        await reply(
+          `💸 **CASH ON THE STREET.**\n`
+          + '· · · · · · ·\n'
+          + `+${kc(street)} K-Cash\n⛽ Fuel left: ${num(rec.fuel)}%\n`
           + `📖 ${story()}`,
           event.messageID,
         );
