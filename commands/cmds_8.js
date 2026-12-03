@@ -1695,6 +1695,22 @@ async function guard(reply, messageID, label, fn) {
   }
 }
 
+/** Send a canvas card with a plain-text fallback, using a per-command accent. */
+async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = '', footer = '', accent = canvasKit.theme.accent }) {
+  try {
+    const card = await cards.textCard({
+      title, emoji, subtitle: '', body, footer,
+      user: userDoc, api, accent,
+    });
+    if (card) {
+      await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+      return;
+    }
+  } catch { /* fall through to text */ }
+  const lines = [title, '', body, '', footer].filter(Boolean);
+  await reply(lines.join('\n'), event.messageID);
+}
+
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
@@ -1755,22 +1771,6 @@ const commands = [];
 // ───────────────────────────────────────────────────────────
 // DOWNLOADERS — every one of these ends with Groq writing the caption
 // ───────────────────────────────────────────────────────────
-
-  commands.push();
-
-  commands.push();
-
-  commands.push();
-
-  commands.push();
-
-  commands.push();
-
-  commands.push();
-
-  commands.push();
-
-  commands.push();
 
   commands.push({
     name: 'pinterestsearch',
@@ -2127,9 +2127,6 @@ const commands = [];
     }),
   });
 
-
-  commands.push();
-
   commands.push({
     name: 'ai',
     aliases: ['aimode', 'aipro'],
@@ -2160,8 +2157,13 @@ const commands = [];
         messageID: event.messageID,
       });
       if (!answer) return;
-      const body = `⚡ **PRO MODE**\n· · · · · · ·\n${answer}\n💸 ${kc(FEES.ai)}`;
-      await reply(body, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '⚡ PRO MODE',
+        emoji: '⚡',
+        body: `${answer}\n💸 ${kc(FEES.ai)}`,
+        footer: 'Plans first, answers harder.',
+        accent: '#ffd700',
+      });
     }),
   });
 
@@ -2181,8 +2183,24 @@ const commands = [];
         await reply('Usage: `!ikon <prompt>`\nAsk anything — mention @ikon or reply to its messages to chat.', event.messageID);
         return;
       }
-      const answer = await askGroq(q, 'Style: Be helpful, witty, concise, and natural. Sound like a person talking, not an assistant. No self-introduction, no branding, no "I am an AI" talk — just answer.', userDoc.lang || 'en');
-      await reply(answer, event.messageID);
+      const answer = await aiPaid({
+        userDoc,
+        prompt: q,
+        style: 'Style: Be helpful, witty, concise, and natural. Sound like a person talking, not an assistant. No self-introduction, no branding, no "I am AI" talk — just answer.',
+        lang: userDoc.lang || 'en',
+        cost: FEES.ai,
+        action: 'downloader:ikon',
+        reply,
+        messageID: event.messageID,
+      });
+      if (!answer) return;
+      await sendCard(reply, event, api, userDoc, {
+        title: '🤖 iKON AI',
+        emoji: '🤖',
+        body: `${answer}`,
+        footer: 'Ask anything — mention @ikon to chat.',
+        accent: '#c0a8d0',
+      });
     }),
   });
 
@@ -2220,21 +2238,27 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         return;
       }
 
-      const paid = await charge(userDoc, FEES.translate, 'downloader:translate');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
+      const out = await aiPaid({
+        userDoc,
+        prompt: `Translate this into ${lang}. Keep slang, tone and insult intact — do not clean it up. `
+          + `Show only the translation, then one line explaining any phrase that had no direct equivalent. `
+          + `Text: "${text}"`,
+        style: 'Style: a good translator who also knows the vibe.',
+        lang: userDoc.lang || 'en',
+        cost: FEES.translate,
+        action: 'downloader:translate',
+        reply,
+        messageID: event.messageID,
+      });
+      if (!out) return;
 
-      const out = await askGroq(
-        `Translate this into ${lang}. Keep slang, tone and insult intact — do not clean it up. `
-        + `Show only the translation, then one line explaining any phrase that had no direct equivalent. `
-        + `Text: "${text}"`,
-        'Style: a good translator who also knows the vibe.',
-      );
-
-      const body = `🌐 **${lang.toUpperCase()}**\n\n${out}\n💸 ${kc(FEES.translate)}`;
-      await reply(body, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: `🌐 ${lang.toUpperCase()}`,
+        emoji: '🌐',
+        body: `${out}\n💸 ${kc(FEES.translate)}`,
+        footer: 'Slang and tone stay intact.',
+        accent: '#06b6d4',
+      });
     }),
   });
 // ───────────────────────────────────────────────────────────
@@ -2245,9 +2269,6 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
 // bytes, Groq describes what it sees and what it changed, canvas does the
 // pixel work. They differ only in scale factor and filter.
 // ───────────────────────────────────────────────────────────
-
-
-  commands.push();
 
   commands.push({
     name: 'weatherai',
@@ -2288,23 +2309,31 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
       const max = (wx && wx.daily && wx.daily.temperature_2m_max && wx.daily.temperature_2m_max[0]) || '?';
       const min = (wx && wx.daily && wx.daily.temperature_2m_min && wx.daily.temperature_2m_min[0]) || '?';
 
-      const read = await askGroq(
-        `Weather data for ${place}${spot ? ` (${spot.latitude}, ${spot.longitude})` : ''}: `
-        + `now ${cur.temperature_2m ?? 'unknown'}C, wind ${cur.wind_speed_10 ?? 'unknown'} km/h, `
-        + `day high ${max}C low ${min}C. Give the outfit call: what to wear, and one savage `
-        + `line about it. WMO code ${cur.weather_code ?? 'unknown'}.`,
-        'Style: fashion editor who does not care about your feelings.',
-        userDoc.lang || 'en',
-      );
+      const read = await aiPaid({
+        userDoc,
+        prompt: `Weather data for ${place}${spot ? ` (${spot.latitude}, ${spot.longitude})` : ''}: `
+          + `now ${cur.temperature_2m ?? 'unknown'}C, wind ${cur.wind_speed_10 ?? 'unknown'} km/h, `
+          + `day high ${max}C low ${min}C. Give the outfit call: what to wear, and one savage `
+          + `line about it. WMO code ${cur.weather_code ?? 'unknown'}.`,
+        style: 'Style: fashion editor who does not care about your feelings.',
+        lang: userDoc.lang || 'en',
+        cost: FEES.weatherai,
+        action: 'downloader:weatherai',
+        reply,
+        messageID: event.messageID,
+      });
+      if (!read) return;
 
-      const body =         `🌦️ **${String(spot && spot.name ? spot.name : place).toUpperCase()}**\n`;
-      const subtitle = 'String(spot && spot.name ? spot.name : place).toUpperCase()';
-      const foot = `💸 ${kc(FEES.weatherai)}`;
-      await reply(body, event.messageID);
+      const placeName = String(spot && spot.name ? spot.name : place).toUpperCase();
+      await sendCard(reply, event, api, userDoc, {
+        title: `🌦️ ${placeName}`,
+        emoji: '🌦️',
+        body: `now ${cur.temperature_2m ?? 'unknown'}°C, wind ${cur.wind_speed_10 ?? 'unknown'} km/h · high ${max}°C low ${min}°C\n\n👗 ${read}\n💸 ${kc(FEES.weatherai)}`,
+        footer: 'Outfit advice from Groq.',
+        accent: '#4dff4d',
+      });
     }),
   });
-
-  commands.push();
 
 // ───────────────────────────────────────────────────────────
 // TEXT INTELLIGENCE — the last block
@@ -2339,21 +2368,28 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
       const extract = (data && data.extract) || '';
       await reply('📚 Looking it up...', event.messageID);
 
-      const eli5 = await askGroq(
-        `Explain "${topic}" like the reader is five years old and slightly bored. `
-        + `One paragraph, then one fun fact.${extract ? `\nReference material: ${extract}` : ''}`
-        + `${extract ? '' : '\nI could not fetch the article, so use your own knowledge and say if it is outside what you know.'}`,
-        'Style: clear, funny, never condescending.',
-        userDoc.lang || 'en',
-      );
+      const eli5 = await aiPaid({
+        userDoc,
+        prompt: `Explain "${topic}" like the reader is five years old and slightly bored. `
+          + `One paragraph, then one fun fact.${extract ? `\nReference material: ${extract}` : ''}`
+          + `${extract ? '' : '\nI could not fetch the article, so use your own knowledge and say if it is outside what you know.'}`,
+        style: 'Style: clear, funny, never condescending.',
+        lang: userDoc.lang || 'en',
+        cost: FEES.wiki,
+        action: 'downloader:wiki',
+        reply,
+        messageID: event.messageID,
+      });
+      if (!eli5) return;
 
-      await reply(
-        `📚 **${String((data && data.title) || topic).toUpperCase()}**\n`
-        + '· · · · · · ·\n'
-        + `${extract ? `📄 ${extract.slice(0, 700)}\n\n` : ''}`
-        + `🧒 ${eli5}\n💸 ${kc(FEES.wiki)}`,
-        event.messageID,
-      );
+      const wikiTitle = String((data && data.title) || topic).toUpperCase();
+      await sendCard(reply, event, api, userDoc, {
+        title: `📚 ${wikiTitle}`,
+        emoji: '📚',
+        body: `${extract ? `📄 ${extract.slice(0, 700)}\n\n` : ''}🧒 ${eli5}\n💸 ${kc(FEES.wiki)}`,
+        footer: 'Explained like you are five.',
+        accent: '#7c3aed',
+      });
     }),
   });
 
@@ -2399,14 +2435,15 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         messageID: event.messageID,
       });
       if (!brief) return;
-      const body = `📋 **THE SHORT VERSION**\n· · · · · · ·\n${brief}\n💸 ${kc(FEES.summarize)}`;
-      const subtitle = 'THE SHORT VERSION';
-      const foot = `💸 ${kc(FEES.summarize)}`;
-      await reply(body, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '📋 THE SHORT VERSION',
+        emoji: '📋',
+        body: `${brief}\n💸 ${kc(FEES.summarize)}`,
+        footer: 'The friend who tells you what actually happened.',
+        accent: '#a855f7',
+      });
     }),
   });
-
-  commands.push();
 
   commands.push({
     name: 'storyai',
@@ -2484,11 +2521,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         messageID: event.messageID,
       });
       if (!review) return;
-
-      await reply(
-        `🧑‍💻️ **CODE REVIEW**\n· · · · · · ·\n${review}\n💸 ${kc(FEES.codeai)}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🧑‍💻 CODE REVIEW',
+        emoji: '🧑‍💻',
+        body: `${review}\n💸 ${kc(FEES.codeai)}`,
+        footer: 'Senior engineer, kind about the code and blunt about the habits.',
+        accent: '#ff4444',
+      });
     }),
   });
 
@@ -2524,8 +2563,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         messageID: event.messageID,
       });
       if (!song) return;
-      const body = `🎵 **${topic.toUpperCase()}**\n· · · · · · ·\n${song}\n💸 ${kc(FEES.songai)}`;
-      await reply(body, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: `🎵 ${topic.toUpperCase()}`,
+        emoji: '🎵',
+        body: `${song}\n💸 ${kc(FEES.songai)}`,
+        footer: 'Original words. No copyrighted melodies.',
+        accent: '#7c3aed',
+      });
     }),
   });
 
@@ -2640,17 +2684,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
           return;
         }
         const change = Number(quote.change);
-        await reply(
-          `🪙 **${String(quote.name || '').toUpperCase()} (${String(quote.symbol || '').toUpperCase()})**\n`
-          + '· · · · · · ·\n'
-          + `💵 ${usd(quote.price)}\n`
-          + `📈 24h: ${Number.isFinite(change) ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}\n`
-          + (Number.isFinite(quote.cap) ? `🏦 Market cap: ${usd(quote.cap)}\n` : '')
-          + (quote.rank ? `📊 Rank: #${quote.rank}\n` : '')
-          + `📡 Price from ${quote.source}\n`
-          + `💸 Fee: ${kc(FEES.crypto)}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: `🪙 ${String(quote.name || '').toUpperCase()} (${String(quote.symbol || '').toUpperCase()})`,
+          emoji: '🪙',
+          body: `💵 ${usd(quote.price)}\n📈 24h: ${Number.isFinite(change) ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}${Number.isFinite(quote.cap) ? `\n🏦 Market cap: ${usd(quote.cap)}` : ''}${quote.rank ? `\n📊 Rank: #${quote.rank}` : ''}\n📡 Price from ${quote.source}\n💸 Fee: ${kc(FEES.crypto)}`,
+          footer: 'Market data is a quote, not advice.',
+          accent: '#ff9900',
+        });
         return;
       }
 
@@ -2676,15 +2716,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         const pct = Number.isFinite(change) ? `${change.toFixed(2)}%` : '—';
         return `${i + 1}. ${String(c.symbol || '').toUpperCase()} ${usd(c.current_price)} ${arrow} ${pct}`;
       });
-      await reply(
-        `🪙 **THE TOP TEN**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + '📡 Ranked by CoinGecko\n'
-        + `💸 Fee: ${kc(FEES.crypto)}\n`
-        + '📖 `!crypto btc` for one coin.',
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🪙 CRYPTO — THE TOP TEN',
+        emoji: '🪙',
+        body: `${lines.join('\n')}\n📡 Ranked by CoinGecko\n💸 Fee: ${kc(FEES.crypto)}\n📖 !crypto <symbol> for one coin.`,
+        footer: 'Market data is a quote, not advice.',
+        accent: '#ff9900',
+      });
     }),
   });
 
@@ -2726,15 +2764,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
         const lines = majors
           .filter((c) => table.rates[c])
           .map((c) => `• 1 USD = ${Number(table.rates[c]).toFixed(4)} ${c}`);
-        await reply(
-          `💱 **THE MAJORS**\n`
-          + '· · · · · · ·\n'
-          + `${lines.join('\n')}\n`
-          + `🕐 Rates from ${table.updated || 'the last refresh'}\n`
-          + '📖 `!currency 100 usd kes` to convert.\n'
-          + `💸 Fee: ${kc(FEES.currency)}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '💱 CURRENCY — THE MAJORS',
+          emoji: '💱',
+          body: `${lines.join('\n')}\n🕐 Rates from ${table.updated || 'the last refresh'}\n📖 !currency 100 usd kes to convert.\n💸 Fee: ${kc(FEES.currency)}`,
+          footer: 'Live rates, refreshed hourly.',
+          accent: '#06b6d4',
+        });
         return;
       }
 
@@ -2750,14 +2786,13 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
 
       // The table is against the dollar, so the pair goes through it.
       const value = (amount * (table.rates[to] / table.rates[from]));
-      await reply(
-        `💱 **${amount} ${from} = ${value.toFixed(2)} ${to}**\n`
-        + '· · · · · · ·\n'
-        + `💵 1 ${from} = ${(table.rates[to] / table.rates[from]).toFixed(4)} ${to}\n`
-        + `🕐 Rates from ${table.updated || 'the last refresh'}\n`
-        + `💸 Fee: ${kc(FEES.currency)}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `💱 ${amount} ${from} = ${value.toFixed(2)} ${to}`,
+        emoji: '💱',
+        body: `💵 1 ${from} = ${(table.rates[to] / table.rates[from]).toFixed(4)} ${to}\n🕐 Rates from ${table.updated || 'the last refresh'}\n💸 Fee: ${kc(FEES.currency)}`,
+        footer: 'Live rates, refreshed hourly.',
+        accent: '#06b6d4',
+      });
     }),
   });
 
