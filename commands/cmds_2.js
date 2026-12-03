@@ -1388,26 +1388,64 @@ module.exports = [
     aliases: [],
     category: 'economy',
     description: '💣 Bank heist with crew - 40% win 5k-15k, 60% lose 3k - The ultimate risk',
-    usage: '!heist',
-    hint: 'The big one: 5,000-15,000 on a 40% win, 3,000 lost on the other 60%. Bring money you can afford to lose.',
+    usage: '!heist [user...]',
+    hint: 'The big one: 5,000-15,000 on a 40% win, 3,000 lost on the other 60%. Tag your crew and the haul splits evenly between everyone in it — bring money you can afford to lose.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'heist', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
       await react('💣');
       if ((userDoc.coins || 0) < PAYOUT.heistLoss) {
         await reply(`❌ A failed heist costs ${kc(PAYOUT.heistLoss)}. Fund the crew first.`, event.messageID);
         return;
       }
 
+      // Who is in the crew. Names typed after the command come first (a name
+      // can hold a space, so the resolver reports how many tokens it ate), then
+      // anybody tagged on the message who was not named in words. You are always
+      // in the crew, and the haul is split evenly between everyone in it.
+      const seen = new Set([String(userDoc.uid || event.senderID)]);
+      const crew = [];
+      const take = (doc) => {
+        const uid = String(doc.uid);
+        if (seen.has(uid)) return;
+        seen.add(uid);
+        crew.push(doc);
+      };
+      let pool = args.slice();
+      while (pool.length && crew.length < 4) {
+        // eslint-disable-next-line no-await-in-loop
+        const { target, consumed } = await userTarget.resolveArgs(pool, event, api, { doc: true, max: 3 });
+        if (!target || !consumed) break;
+        take(target);
+        pool = pool.slice(consumed);
+      }
+      for (const uid of Object.keys((event && event.mentions) || {})) {
+        if (crew.length >= 4) break;
+        // eslint-disable-next-line no-await-in-loop
+        const doc = await userTarget.userDoc(uid, event, api);
+        if (doc) take(doc);
+      }
+
       await reply(`💣 Crew is in position. Locks are hot. Hold breath…`, event.messageID);
 
       if (Math.random() < 0.4) {
         const haul = rand(PAYOUT.heist[0], PAYOUT.heist[1]);
-        await credit(userDoc, haul, 'heist');
+        const share = Math.floor(haul / (crew.length + 1));
+        const lines = [];
+        // Every crew member is paid their own share — not just the ringleader.
+        for (const c of crew) {
+          await credit(c, share, 'heist_share', { from: String(userDoc.uid || event.senderID) });
+          lines.push(`• ${c.name}: ${kc(share)}`);
+        }
+        // You take the last share, plus whatever the even split rounded away.
+        const mine = haul - share * crew.length;
+        await credit(userDoc, mine, 'heist', { haul, crew: crew.map((c) => String(c.uid)) });
         await reply(
           `💣 THE HEIST WORKED\n`
           + '· · · · · · ·\n'
           + `💰 Crew split: ${kc(haul)}\n`
+          + (lines.length ? `${lines.join('\n')}\n` : '')
+          + `• You: ${kc(mine)}\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + '🚗 Three getaway cars, one working radio.\n'
           + `📖 ${story()}`,
@@ -2336,6 +2374,9 @@ module.exports = [
         await credit(p, share, 'split_received', { from: userDoc.uid });
         lines.push(`• ${p.name}: ${kc(share)}`);
       }
+      // You are one of the sharers, so you get your own share back too — the
+      // bill only ever moves the other shares out of your wallet.
+      await credit(userDoc, share, 'split_received', { from: userDoc.uid });
 
       const rounding = amount - share * sharers;
       await reply(
