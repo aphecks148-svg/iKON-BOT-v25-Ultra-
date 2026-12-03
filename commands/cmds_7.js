@@ -568,6 +568,18 @@ async function resolveWar(group) {
   cartel.vault = 0;
   try { await group.save(); } catch { /* the reply still states the result */ }
 
+  // Pay the winner out of the vault.
+  if (payout > 0) {
+    try {
+      const winnerDoc = await User.findOne({ uid: win.uid });
+      if (winnerDoc) {
+        winnerDoc.coins = clamp((winnerDoc.coins || 0) + payout);
+        await save(winnerDoc);
+        await ledger(winnerDoc.uid, 'gta:war_win', payout, winnerDoc.coins, { cartel: cartel.name, payout });
+      }
+    } catch { /* the result still reports */ }
+  }
+
   return `🏆 **WAR OVER.** ${win.name} won with ${kc(win.score)} and took ${kc(payout)} out of the vault.`
     + (rows.length > 1 ? ` Runner-up: ${rows[1].name} on ${kc(rows[1].score)}.` : '');
 }
@@ -2500,6 +2512,110 @@ const commands = [];
   });
 
 // ───────────────────────────────────────────────────────────
+// CARTEL CREATE — start a cartel in this chat
+// ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'gtacreate',
+    aliases: ['cartelcreate', 'gtafound'],
+    category: 'gta',
+    description: '💀 Create a cartel in this chat — you are the founder',
+    usage: '!gtacreate <name>',
+    hint: 'Found a cartel. Only one cartel per chat. You become the founder and pay the 10% mission tax into the vault.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gtacreate', async () => {
+      await react('💀');
+      if (!event.isGroup) {
+        await reply('💀 Cartels need a group chat.', event.messageID);
+        return;
+      }
+      if (!await permissions.canModerate(api, event)) {
+        await reply('💀 **Only a chat admin can found a cartel.**', event.messageID);
+        return;
+      }
+      const name = String(args[0] || '').trim();
+      if (!name || name.length < 2 || name.length > 30) {
+        await reply('❌ Cartel name must be 2–30 characters: `!gtacreate <name>`.', event.messageID);
+        return;
+      }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group) {
+        await reply('💀 I cannot read this chat.', event.messageID);
+        return;
+      }
+      if (group.cartel && group.cartel.name) {
+        await reply(`💀 This chat already has a cartel: **${group.cartel.name}**.`, event.messageID);
+        return;
+      }
+      group.cartel.name = name;
+      group.cartel.founder = String(event.senderID);
+      group.cartel.members = [{ uid: String(event.senderID), name: userDoc.name, joined: new Date() }];
+      try { await group.save(); } catch { /* the cartel still reports */ }
+      const mine = g(userDoc);
+      mine.cartel = name;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'gta:cartel_found', 0, userDoc.coins, { cartel: name });
+      await reply(
+        `💀 **CARTEL FOUNDED: ${name.toUpperCase()}**\n` + '· · · · · · ·\n'
+        + `👑 Founder: ${userDoc.name}\n`
+        + `👥 Members: 1\n`
+        + `🏦 Vault: 0 K-Cash\n`
+        + `💸 10% of mission payouts flows into the vault.\n`
+        + `📖 Others join with \`!gtacjoin\`.` + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // CARTEL JOIN — join this chat's cartel
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'gtacjoin',
+    aliases: ['carteljoin', 'gtajoin'],
+    category: 'gta',
+    description: "💀 Join this chat's cartel — pay the 10% tax, share the vault",
+    usage: '!gtacjoin',
+    hint: 'Join the cartel in this chat. Your 10% mission tax goes to the cartel vault.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacjoin', async () => {
+      await react('💀');
+      if (!event.isGroup) {
+        await reply('💀 Cartels are group-only.', event.messageID);
+        return;
+      }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) {
+        await reply('💀 **No cartel here.** Found one with `!gtacreate <name>`.', event.messageID);
+        return;
+      }
+      const mine = g(userDoc);
+      if (mine.cartel === group.cartel.name) {
+        await reply(`💀 You are already in ${group.cartel.name}.`, event.messageID);
+        return;
+      }
+      if (!Array.isArray(group.cartel.members)) group.cartel.members = [];
+      const already = group.cartel.members.some((m) => String(m.uid) === String(event.senderID));
+      if (!already) {
+        group.cartel.members.push({ uid: String(event.senderID), name: userDoc.name, joined: new Date() });
+      }
+      try { await group.save(); } catch { /* the membership still reports */ }
+      mine.cartel = group.cartel.name;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'gta:cartel_join', 0, userDoc.coins, { cartel: group.cartel.name });
+      await reply(
+        `💀 **Joined ${group.cartel.name.toUpperCase()}**\n` + '· · · · · · ·\n'
+        + `👥 Members: ${group.cartel.members.length}\n`
+        + `🏦 Vault: ${kc(group.cartel.vault)}\n`
+        + `💸 Your 10% mission tax now goes to the cartel vault.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
 // CARTEL AND WAR
 // ───────────────────────────────────────────────────────────
 
@@ -2531,12 +2647,19 @@ const commands = [];
       }
 
       const mine = g(userDoc);
-      const member = String(cartel.founder) === String(userDoc.uid);
+      const isFounder = String(cartel.founder) === String(userDoc.uid);
+      const isMember = mine.cartel === cartel.name
+        || (Array.isArray(cartel.members) && cartel.members.some((m) => String(m.uid) === String(userDoc.uid)));
       // The founder's name, not their uid. This line is who to ask when the
       // cartel needs something, and a 15-digit number cannot be asked anything.
-      const founder = member ? 'you' : await cards.realName({ uid: cartel.founder }, api);
+      let founder = '';
+      if (isFounder) founder = 'you';
+      else if (cartel.founder) {
+        founder = await cards.realName({ uid: cartel.founder }, api);
+      }
+      if (!founder) founder = cartel.founder || 'unknown';
       const war = cartel.warEnds ? new Date(cartel.warEnds).getTime() - Date.now() : 0;
-      const taxPaid = (mine.cartel && String(mine.cartel) === String(cartel.name)) ? ' — you pay the 10%' : '';
+      const taxPaid = isMember ? ' — you pay the 10%' : '';
 
       await reply(
         `💀 **CARTEL: ${String(cartel.name).toUpperCase()}**\n`
