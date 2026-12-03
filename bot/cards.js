@@ -2476,8 +2476,9 @@ async function lbCard(opts) {
  * Cute kiss card. 800x500, romantic anime style. No emoji in fillText (boxes on Linux).
  */
 /**
- * Kiss card V2. 1000x600, Messenger safe with 60px margins.
- * Left/right avatars with gold rings, big glossy lips in middle, Love Meter bar, real FB avatars.
+ * Kiss card V3. 1000x600, Messenger safe with 60px margins.
+ * Luxury rose-gold & berry design with glass panels, corner accents,
+ * floating hearts & roses, big glossy lips in center, real FB avatars.
  */
 async function kissCard(opts) {
   if (!canvasKit.available()) return null;
@@ -2487,54 +2488,53 @@ async function kissCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Soft romantic gradient background: blush -> hot pink -> deep magenta
+    // ── Luxury gradient background: rose gold -> deep pink -> berry -> midnight ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFF0F5'); bg.addColorStop(0.3, '#FF69B4'); bg.addColorStop(0.65, '#C71585'); bg.addColorStop(1, '#8B008B');
+    bg.addColorStop(0, '#FFF0F5'); bg.addColorStop(0.2, '#FFE4E1'); bg.addColorStop(0.45, '#FF69B4'); bg.addColorStop(0.7, '#8B008B'); bg.addColorStop(1, '#2A1B4D');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Bokeh hearts across the card
-    const heartSyms = ['❤', '💕', '💖', '💗', '💓', '💘'];
-    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < 24; i++) {
+    // ── Floating hearts & roses (bokeh) ──
+    const syms = ['💕', '💖', '💗', '💓', '💘', '🌹', '💐', '✨'];
+    ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 26; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
-      ctx.globalAlpha = 0.2 + (i % 4) * 0.12;
-      ctx.fillStyle = ['#FFB6C1', '#FF69B4', '#FF1493', '#C71585'][i % 4];
-      ctx.fillText(heartSyms[i % heartSyms.length], x, y);
+      ctx.globalAlpha = 0.16 + (i % 5) * 0.11;
+      ctx.fillStyle = ['#FFB6C1', '#FF69B4', '#FF1493', '#C71585', '#FFD700'][i % 5];
+      ctx.fillText(syms[i % syms.length], x, y);
     }
     ctx.globalAlpha = 1;
 
-    // Soft glow orbs
+    // ── Soft glow orbs ──
     for (let i = 0; i < 6; i++) {
-      const ox = (i * 173) % W, oy = (i * 131) % H, or = 90 + (i % 3) * 60;
+      const ox = (i * 173) % W, oy = (i * 131) % H, or = 100 + (i % 3) * 65;
       const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
-      g.addColorStop(0, 'rgba(255, 105, 180, 0.16)'); g.addColorStop(1, 'transparent');
+      g.addColorStop(0, 'rgba(255, 105, 180, 0.18)'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
     }
 
-    // ========== HEADER ==========
+    // ── Corner accents ──
+    cornerAccents(ctx, 8, 8, W - 16, H - 16, 20, '#FFD700');
+
+    // ── HEADER ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 26;
-    ctx.font = 'bold 70px Georgia';
+    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 28;
+    ctx.font = 'bold 74px Georgia';
     ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('💋 KISSED!', W / 2, 80);
+    ctx.fillText('💋 KISSED!', W / 2, 84);
     ctx.shadowBlur = 0;
 
-    // Decorative gold line under header
-    const hg = ctx.createLinearGradient(200, 114, 800, 114);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = hg; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(200, 116); ctx.lineTo(800, 116); ctx.stroke();
+    // Decorative gold accent bar under header
+    accentBar(ctx, 200, 122, W - 400, '#FFD700', '#FF69B4');
 
-    // Fetch real Facebook photos through the logged-in api (global.access_token is
-    // never set, so the old graph-URL path never drew anything).
+    // ── Fetch real Facebook photos ──
     const leftBuf = o.leftUid && o.api ? await profile.picture(o.leftUid, o.api) : null;
     const rightBuf = o.rightUid && o.api ? await profile.picture(o.rightUid, o.api) : null;
 
-    const leftX = 240, rightX = 760, ay = 320, ar = 118;
+    const leftX = 250, rightX = 750, ay = 310, ar = 120;
 
-    // Left avatar with glowing pink-gold ring
-    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 30;
-    ctx.beginPath(); ctx.arc(leftX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    // ── Left avatar with glowing pink-gold ring ──
+    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 32;
+    ctx.beginPath(); ctx.arc(leftX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
       try {
@@ -2550,9 +2550,9 @@ async function kissCard(opts) {
     ctx.restore();
     ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
 
-    // Right avatar with glowing pink-gold ring
-    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 30;
-    ctx.beginPath(); ctx.arc(rightX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    // ── Right avatar with glowing pink-gold ring ──
+    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 32;
+    ctx.beginPath(); ctx.arc(rightX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
       try {
@@ -2568,71 +2568,83 @@ async function kissCard(opts) {
     ctx.restore();
     ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
 
-    // ========== CENTER: GLOSSY LIPS + HEART ==========
+    // ── CENTER: Big glossy lips + floating heart ──
     const cx = W / 2, cy = ay;
-    // small floating heart between heads
-    ctx.font = '44px serif'; ctx.fillStyle = '#FF1493';
-    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 14;
-    ctx.fillText('💘', cx, cy - 95);
+    ctx.font = '52px serif'; ctx.fillStyle = '#FF1493';
+    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 16;
+    ctx.fillText('💘', cx, cy - 100);
     ctx.shadowBlur = 0;
 
-    // Big glossy lips
     ctx.save();
-    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 34;
+    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 36;
     ctx.beginPath();
-    ctx.ellipse(cx, cy - 8, 82, 52, 0, Math.PI, 2 * Math.PI);
-    ctx.ellipse(cx, cy - 8, 82, 52, 0, 0, Math.PI);
-    ctx.ellipse(cx, cy + 14, 94, 42, 0, 0, Math.PI);
-    ctx.ellipse(cx, cy + 14, 94, 42, Math.PI, 2 * Math.PI);
+    ctx.ellipse(cx, cy - 8, 90, 56, 0, Math.PI, 2 * Math.PI);
+    ctx.ellipse(cx, cy - 8, 90, 56, 0, 0, Math.PI);
+    ctx.ellipse(cx, cy + 16, 102, 46, 0, 0, Math.PI);
+    ctx.ellipse(cx, cy + 16, 102, 46, Math.PI, 2 * Math.PI);
     ctx.closePath();
-    const lipsGrad = ctx.createRadialGradient(cx, cy + 6, 18, cx, cy + 6, 150);
-    lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.5, '#E91E63'); lipsGrad.addColorStop(1, '#8B0000');
+    const lipsGrad = ctx.createRadialGradient(cx, cy + 6, 20, cx, cy + 6, 160);
+    lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.45, '#E91E63'); lipsGrad.addColorStop(0.8, '#C2185B'); lipsGrad.addColorStop(1, '#8B0000');
     ctx.fillStyle = lipsGrad; ctx.fill();
     ctx.restore();
 
-    // Kiss marks floating around
-    ctx.font = '22px serif'; ctx.fillStyle = '#FFB6C1';
-    for (let i = 0; i < 10; i++) {
-      const kx = cx + Math.cos(i * 0.63) * 150, ky = cy + Math.sin(i * 0.63) * 150;
+    // Kiss marks floating around center
+    ctx.font = '24px serif'; ctx.fillStyle = '#FFB6C1';
+    for (let i = 0; i < 12; i++) {
+      const kx = cx + Math.cos(i * 0.52) * 155, ky = cy + Math.sin(i * 0.52) * 155;
+      ctx.globalAlpha = 0.75 + (i % 3) * 0.1;
       ctx.fillText('💋', kx, ky);
     }
+    ctx.globalAlpha = 1;
 
-    // ========== LOVE METER ==========
+    // ── LOVE METER (glass panel) ──
     const lovePercent = Math.floor(Math.random() * 81) + 20; // 20-100
-    const barX = 250, barY = 455, barW = 500, barH = 40;
-    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 4;
+    glassPanel(ctx, 200, 430, W - 400, 72, 20, {
+      fill: 'rgba(255, 255, 255, 0.08)',
+      stroke: 'rgba(255, 255, 255, 0.14)',
+    });
+    const barX = 240, barY = 452, barW = W - 480, barH = 28;
+    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 3;
     ctx.strokeRect(barX, barY, barW, barH);
-    ctx.fillStyle = 'rgba(255, 105, 180, 0.35)';
+    ctx.fillStyle = 'rgba(255, 105, 180, 0.28)';
     ctx.fillRect(barX, barY, barW, barH);
     const fillW = Math.max(0, (lovePercent / 100) * barW);
     const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
-    fillGrad.addColorStop(0, '#FF1493'); fillGrad.addColorStop(1, '#FF69B4');
+    fillGrad.addColorStop(0, '#FF1493'); fillGrad.addColorStop(0.5, '#FF69B4'); fillGrad.addColorStop(1, '#C71585');
     ctx.fillStyle = fillGrad;
     ctx.fillRect(barX, barY, fillW, barH);
-    ctx.font = 'bold 18px serif'; ctx.fillStyle = '#FFF8DC'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#FFF8DC'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 4;
     ctx.fillText(`LOVE METER  ${lovePercent}%`, W / 2, barY + barH / 2);
-
-    // ========== NAMES ==========
-    const leftName = o.leftName || 'Someone';
-    const rightName = o.rightName || 'Someone';
-    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#fff';
-    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 6;
-    ctx.textAlign = 'center';
-    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 44);
-    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 44);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 20px serif'; ctx.fillStyle = '#FFF0F5';
-    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 84);
+    // ── NAMES (glass panel) ──
+    const leftName = o.leftName || 'Someone';
+    const rightName = o.rightName || 'Someone';
+    glassPanel(ctx, 120, ay + ar + 18, W - 240, 52, 14, {
+      fill: 'rgba(255, 255, 255, 0.06)',
+      stroke: 'rgba(255, 255, 255, 0.10)',
+    });
+    ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center';
+    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 50);
+    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 50);
+    ctx.shadowBlur = 0;
 
-    // ========== FOOTER ==========
+    ctx.font = 'italic 21px Georgia'; ctx.fillStyle = '#FFE4E1';
+    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 82);
+
+    // ── FOOTER ──
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
     fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
     ctx.fillText(`💌 Messenger Love Sync • ${lovePercent}% Match • Made with ❤️`, W / 2, fy + 14);
+    ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
