@@ -1730,45 +1730,20 @@ const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-/** How a fee is labelled in a receipt line. */
+/** How a fee is labelled in a receipt line. Only commands that actually
+ * exist in this module get a fee. Entries for commands that were removed
+ * (fbdown, tiktokdown, say, ask, newsai, rewrite, the football sub-commands,
+ * the image commands, etc.) are deleted here so nothing charges for a ghost.
+ */
 const FEES = {
-  fbdown: 100,
-  tiktokdown: 100,
-  igdown: 100,
-  ytdown: 100,
-  songdown: 100,
-  download: 100,
-  twitterdown: 100,
-  pinterestdown: 100,
   pinterestsearch: 150,
   lyrics: 50,
   sing: 150,
-  say: 50,
-  ask: 50,
   ai: 50,
   translate: 50,
-  imagine: 200,
-  '4k': 200,
-  upscale: 200,
-  enhance: 150,
-  bgremove: 200,
-  football: 50,
-  livefootball: 50,
-  score: 50,
-  footballnews: 50,
-  matchpredict: 100,
-  leaderboard: 50,
-  nextwinner: 50,
-  teaminfo: 50,
-  fixtures: 50,
-  follow: 0,
-  alerts: 0,
-  cricketscore: 50,
   weatherai: 50,
-  newsai: 50,
   wiki: 50,
   summarize: 50,
-  rewrite: 50,
   storyai: 100,
   codeai: 100,
   songai: 150,

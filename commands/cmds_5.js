@@ -932,13 +932,11 @@ const commands = [];
       // from the moment it leaves their hands.
       const topUp = args[1] ? betArg(args.slice(1), 0) : 0;
       if (topUp > 0) {
-        if ((userDoc.coins || 0) < topUp) {
-          await reply(`❌ Not enough K-Cash to add ${kc(topUp)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        const topped = await wager(userDoc, topUp, 'game:bomb_topup');
+        if (!topped.ok) {
+          await reply(topped.reason, event.messageID);
           return;
         }
-        userDoc.coins = clamp(userDoc.coins - topUp);
-        await save(userDoc);
-        await ledger(userDoc.uid, 'game:bomb_topup', -topUp, userDoc.coins, { topUp });
         group.gameBomb.amount = clamp(group.gameBomb.amount) + topUp;
       }
 

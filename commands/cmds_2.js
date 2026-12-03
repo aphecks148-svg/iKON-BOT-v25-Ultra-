@@ -2406,9 +2406,7 @@ module.exports = [
         await reply(`❌ You need ${kc(price)} to buy the ${biz.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      userDoc.coins = clamp(userDoc.coins - price);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'biz_buy', -price, userDoc.coins, { biz: id, name: biz.name });
+      await debit(userDoc, price, 'biz_buy', { biz: id, name: biz.name });
       initBiz(userDoc).owned.push({
         id, level: 1, income: biz.income, lastCollect: new Date(), upgrades: [],
       });
@@ -2696,7 +2694,7 @@ module.exports = [
         return;
       }
       const owed = amount;
-      userDoc.coins = clamp((userDoc.coins || 0) + amount);
+      await credit(userDoc, amount, 'loan_taken', { amount, owed, rate: 0.05 });
       userDoc.loan = {
         amount, owed, rate: 0.05,
         takenAt: new Date(),
@@ -2741,7 +2739,7 @@ module.exports = [
         await reply(`❌ You only have ${kc(userDoc.coins)}. Your loan owed is ${kc(l.owed)}.`, event.messageID);
         return;
       }
-      userDoc.coins = clamp(userDoc.coins - payable);
+      await debit(userDoc, payable, 'loan_paid', { paidOff: false });
       l.owed = clamp(l.owed - payable);
       if (l.owed <= 0) {
         l.amount = 0;
