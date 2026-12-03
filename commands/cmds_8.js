@@ -974,6 +974,19 @@ async function repliedImage(api, event) {
   return null;
 }
 
+/** The body of the message this command is replying to, or null. */
+async function repliedText(api, event) {
+  if (!event || !event.messageReply || !event.messageReply.messageID) return null;
+  try {
+    const info = await api.getThreadInfo(event.threadID);
+    const list = (info && (info.messageList || info.messages)) || [];
+    const msg = list.find((m) => String(m.messageID) === String(event.messageReply.messageID));
+    return msg && (msg.body || msg.text || '');
+  } catch {
+    return null;
+  }
+}
+
 /** Load an image URL into a canvas. Null on any failure. */
 async function loadImage(url) {
   const buf = await fetchBuffer(url);
@@ -2185,35 +2198,37 @@ const commands = [];
 
   commands.push({
     name: 'translate',
+    aliases: ['tr'],
     category: 'downloader',
     description: '🌐 Translate anything and keep the slang intact',
-    usage: '!translate <lang> <text>',
-    hint: 'Fifty coins, and the slang survives the trip. Give the language first, then the words.',
+    usage: '!translate <lang> <text> | reply to a message with !translate <lang>',
+    hint: 'Fifty coins, and the slang survives the trip. Reply to any message with `!translate hi` to translate it, or give the text inline.',
     cooldown: 15,
     permission: 'all',
-execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'translate', async () => {
+    execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'translate', async () => {
       await react('🌐');
       const parts = args.slice();
       const lang = (parts.shift() || '').toLowerCase();
       let text = parts.join(' ').trim();
 
-      // Reply-to translation. ws3-fca does not hand the replied-to message's
-      // body back on the event, so a bare `!translate sw` on a reply has no
-      // text to work with — say so and point at the form that does.
+      if (!text && api && event) {
+        text = String(await repliedText(api, event) || '').trim();
+      }
+
       if (!text) {
         await reply(
           `❌ No text to translate.\n`
           + '· · · · · · ·\n'
           + 'Two ways to use this:\n'
-          + '  `!translate sw hello there` — text right in the command\n'
-          + '  `!translatelang` — every language the bot knows, grouped by region\n'
-          + '_(Reply-to translation is not supported: ws3-fca does not pass the replied-to body to the handler.)_',
+          + '  `!translate hi hello there` — text right in the command\n'
+          + '  Reply to any message with `!translate hi` to translate it\n'
+          + '📖 `!translatelang` — every language the bot knows',
           event.messageID,
         );
         return;
       }
       if (!lang) {
-        await reply('❌ Usage: `!translate <lang> <text>`\nExample: `!translate hi hello there`\nOr `!translatelang` for the full list.', event.messageID);
+        await reply('❌ Usage: `!translate <lang> <text>`\nExample: `!translate hi hello there`\nOr reply to a message with `!translate hi`\nOr `!translatelang` for the full list.', event.messageID);
         return;
       }
 
@@ -2378,18 +2393,12 @@ execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.me
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'summarize', async () => {
       await react('📋');
-      // The quoted text arrives on the message body of the message being replied
-      // to. Fall back to the raw args so it still works if someone types it.
+      // The quoted text arrives from the message being replied to. Fall back to
+      // the raw args so it still works if someone types it inline.
       let quoted = '';
-      try {
-        const info = await api.getThreadInfo(event.threadID);
-        const list = (info && (info.messageList || info.messages)) || [];
-        const msg = list.find((m) => String(m.messageID) === String(event.messageID)) || list[list.length - 1];
-        quoted = String((msg && (msg.body || msg.text)) || '');
-      } catch {
-        quoted = '';
+      if (api && event) {
+        quoted = String(await repliedText(api, event) || '');
       }
-      // No quoted message means they pasted it as args instead. Either is fine.
       const text = quoted || (args || []).join(' ');
       if (!text || text.length < 20) {
         await reply('📋 Reply to a message longer than a sentence and I will summarise it.', event.messageID);
