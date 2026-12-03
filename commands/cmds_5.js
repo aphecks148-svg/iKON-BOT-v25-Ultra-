@@ -27,6 +27,7 @@ const Economy = require('../models/Economy');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
+const canvasKit = require('../bot/canvas');
 const { fmt } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const profile = require('../bot/profile');
@@ -174,6 +175,32 @@ async function sendHangmanCard(reply, event, cards, profile, api, o, bodyPrefix)
 
 const story = () => pick(STORY);
 
+/** Send a canvas card with a plain-text fallback, using a per-command accent. */
+async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = '', footer = '', accent = canvasKit.theme.gold }) {
+  try {
+    const card = await cards.textCard({
+      title, emoji, subtitle: '', body, footer,
+      user: userDoc, api, accent,
+    });
+    if (card) {
+      await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+      return;
+    }
+  } catch { /* fall through to text */ }
+  const lines = [title, '', body, '', footer].filter(Boolean);
+  await reply(lines.join('\n'), event.messageID);
+}
+
+/** Add coins without counting it as a win (no bet was at risk). */
+async function credit(userDoc, amount, action, metadata = {}) {
+  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  const rec = g(userDoc);
+  rec.lastPlayed = new Date();
+  await save(userDoc);
+  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
+  return userDoc.coins;
+}
+
 /** Persist a document, tolerating offline mode. */
 async function save(doc) {
   if (!doc || doc.transient) return;
@@ -280,13 +307,12 @@ async function detonateBomb(group, reason) {
     const winner = await User.findOne({ uid: winnerUid });
     if (winner) {
       // A refund hands the stake back without counting as a win;
-      // a pot won from a pass does.
+      // a pot won from a pass does. Always through payout() so the
+      // ledger, wins and streak are recorded — never direct coin writes.
       if (wonByPasser) {
         await payout(winner, pot, 'game:bomb_pot', { holderUid, holderName, reason });
       } else {
-        winner.coins = clamp((winner.coins || 0) + pot);
-        await save(winner);
-        await ledger(winner.uid, 'game:bomb_refund', pot, winner.coins, { reason });
+        await payout(winner, pot, 'game:bomb_refund', { holderUid, holderName, reason });
       }
     }
   }
@@ -437,7 +463,7 @@ const commands = [];
 
   commands.push({
     name: 'hangmanbet',
-    aliases: [],
+    aliases: ['hm'],
     category: 'games',
     description: '🔤 Hangman — guess the word one letter at a time, ropes included',
     usage: '!hangmanbet [amount]',
@@ -477,7 +503,7 @@ const commands = [];
 
   commands.push({
     name: 'hangletter',
-    aliases: [],
+    aliases: ['hl'],
     category: 'games',
     description: '🔤 Guess one letter of your open hangman word',
     usage: '!hangletter <a-z>',
@@ -551,7 +577,7 @@ const commands = [];
 
   commands.push({
     name: 'mathduel',
-    aliases: [],
+    aliases: ['md'],
     category: 'games',
     description: '🧮 Math duel @user — first correct answer takes the pot',
     usage: '!mathduel <user> <amount>',
@@ -581,13 +607,12 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a math duel.`, event.messageID);
         return;
       }
-      const mathMsg = await reply(
-        `🧮 **MATH DUEL**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
-        event.messageID,
-      );
+      const mathMsg = await sendCard(reply, event, api, userDoc, {
+        title: '🧮 MATH DUEL', emoji: '🧮',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
+        footer: story(),
+        accent: '#3aa0ff',
+      });
       if (mathMsg && mathMsg.messageID) {
         cache.setChallengeHandler(mathMsg.messageID, {
           game: 'mathduel', challengerUid: String(event.senderID), targetUid: String(target.uid),
@@ -599,14 +624,14 @@ const commands = [];
 
   commands.push({
     name: 'mathaccept',
-    aliases: [],
+    aliases: ['ma'],
     category: 'games',
     description: '🧮 Take a math duel — solve with !mathsolve before 60 seconds',
     usage: '!mathaccept',
     hint: 'Takes the duel and shows the question. Sixty seconds, and the pot goes to the first right answer.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'mathaccept', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'mathaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🧮');
 
@@ -643,28 +668,31 @@ const commands = [];
       const n = rand(12, 60) + rand(12, 60);
       cache.setGameState(event.senderID, 'mathduel', { question: n, bet }, 60 * 1000);
 
-      await reply(
-        `🧮 **YOUR QUESTION**\n`
-        + '· · · · · · ·\n'
-        + `❓ What is ${n} + ${n}?\n`
-        + `💵 Pot: ${kc(bet * 2)}\n`
-        + `⏱️ 60 seconds. \`!mathsolve <number>\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      const qMsg = await sendCard(reply, event, api, userDoc, {
+        title: '🧮 YOUR QUESTION', emoji: '🧮',
+        body: `❓ What is ${n} + ${n}?\n💵 Pot: ${kc(bet * 2)}\n⏱️ 60 seconds. Reply with the answer, or \`!mathsolve <number>\``,
+        footer: story(),
+        accent: '#3aa0ff',
+      });
+      if (qMsg && qMsg.messageID) {
+        cache.setReplyHandler(qMsg.messageID, {
+          game: 'mathduel', threadID: event.threadID, uid: String(event.senderID),
+          handler: 'mathsolve', bet, ttlMs: 60 * 1000,
+        });
+      }
     }),
   });
 
   commands.push({
     name: 'mathsolve',
-    aliases: [],
+    aliases: ['ms'],
     category: 'games',
     description: '✅ Answer your open math duel question',
     usage: '!mathsolve <number>',
     hint: 'Your answer to the open question. The first correct one takes the pot, whatever anybody else says.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'mathsolve', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'mathsolve', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✅');
 
@@ -684,38 +712,35 @@ const commands = [];
 
       if (guess === answer) {
         await payout(userDoc, bet * 2, 'game:mathduel_win', { answer, bet });
-        await reply(
-          `✅ **${answer} — CORRECT**\n`
-          + '· · · · · · ·\n'
-          + `💰 +${kc(bet * 2)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '✅ CORRECT', emoji: '🧮',
+          body: `${answer} — correct!\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await recordLoss(userDoc, 'game:mathduel_loss');
-      await reply(
-        `❌ **WRONG** — ${q} + ${q} = ${answer}\n`
-        + `💸 -${kc(bet)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '❌ WRONG', emoji: '🧮',
+        body: `${q} + ${q} = ${answer}\n💸 -${kc(bet)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'chainword',
-    aliases: [],
+    aliases: ['cw'],
     category: 'games',
     description: '⛓️ Chain word — last letter starts the next, break it and pay 200',
     usage: '!chainword <word>',
     hint: 'The last letter starts the next word. Break the chain and you pay 200.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'chainword', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'chainword', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('⛓️');
 
@@ -740,15 +765,12 @@ const commands = [];
         cache.setGameState(`chain:${event.threadID}`, 'chain', {
           open: { ownerUid: String(event.senderID), last: word.slice(-1), words: [word] },
         }, 10 * 60 * 1000);
-        await reply(
-          `⛓️ **CHAIN STARTED**\n`
-          + '· · · · · · ·\n'
-          + `📝 ${word}\n`
-          + `▶️ Next word must start with **${word.slice(-1)}**. Break it and pay 200.\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ CHAIN STARTED', emoji: '⛓️',
+          body: `📝 ${word}\n▶️ Next word must start with **${word.slice(-1)}**. Break it and pay 200.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#a855f7',
+        });
         return;
       }
 
@@ -761,26 +783,24 @@ const commands = [];
         }
         cache.clearGameState(`chain:${event.threadID}`);
         await recordLoss(userDoc, 'game:chainword_break');
-        await reply(
-          `⛓️ 💥 **CHAIN BROKEN** — "${word}" starts with ${word[0]}, not ${open.last}.\n`
-          + `💸 -${kc(200)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ CHAIN BROKEN', emoji: '💥',
+          body: `"${word}" starts with ${word[0]}, not ${open.last}.\n💸 -${kc(200)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
       open.last = word.slice(-1);
       open.words.push(word);
       cache.setGameState(`chain:${event.threadID}`, 'chain', { open }, 10 * 60 * 1000);
-      await reply(
-        `⛓️ **${open.words.length} IN THE CHAIN**\n`
-        + '· · · · · · ·\n'
-        + `📝 ${open.words.join(' → ')}\n`
-        + `▶️ Next word must start with **${open.last}**.`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `⛓️ ${open.words.length} IN THE CHAIN`, emoji: '⛓️',
+        body: `📝 ${open.words.join(' → ')}\n▶️ Next word must start with **${open.last}**.\n👛 Wallet: ${kc(userDoc.coins)}`,
+        footer: story(),
+        accent: '#a855f7',
+      });
     }),
   });
 
@@ -793,7 +813,7 @@ const commands = [];
     hint: 'The bomb is lit and it moves around the chat. Whoever is holding it when it goes off, pays.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bombgame', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'bombgame', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('💣');
 
@@ -854,23 +874,18 @@ const commands = [];
         return;
       }
 
-      await reply(
-        `💣 **THE BOMB IS LIT**\n`
-        + '· · · · · · ·\n'
-        + `⏱️ It blows after ${fuse} pass(es). Nobody can defuse it — only pass it.\n`
-        + `📮 ${userDoc.name}, you are holding it. Pass it with \`!passbomb @user\`.\n`
-        + `🪙 Add to the pot when you pass: \`!passbomb @user [amount]\`.\n`
-        + `🔁 Bombs lit in this chat: ${group.gameBomb.passes}\n`
-        + `💵 It carries ${kc(bet)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💣 THE BOMB IS LIT', emoji: '💣',
+        body: `⏱️ It blows after ${fuse} pass(es). Nobody can defuse it — only pass it.\n📮 ${userDoc.name}, you are holding it. Pass it with \`!passbomb @user\`.\n🪙 Add to the pot when you pass: \`!passbomb @user [amount]\`.\n🔁 Bombs lit: ${group.gameBomb.passes}\n💵 It carries ${kc(bet)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'passbomb',
-    aliases: [],
+    aliases: ['pb'],
     category: 'games',
     description: '💣 Pass the lit bomb to somebody else in this chat',
     usage: '!passbomb @user',
@@ -951,14 +966,12 @@ const commands = [];
         return;
       }
 
-      await reply(
-        `💣 **PASSED**\n`
-        + '· · · · · · ·\n'
-        + `📮 ${target.name}, it is yours now. ${clamp(group.gameBomb.fuse)} pass(es) left before it blows.\n`
-        + `💵 It carries ${kc(group.gameBomb.amount)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💣 PASSED', emoji: '💣',
+        body: `📮 ${target.name}, it is yours now. ${clamp(group.gameBomb.fuse)} pass(es) left before it blows.\n💵 It carries ${kc(group.gameBomb.amount)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
@@ -998,13 +1011,12 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a board waiting.`, event.messageID);
         return;
       }
-      const boardMsg = await reply(
-        `⭕ **TIC-TAC-TOE**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
-        event.messageID,
-      );
+      const boardMsg = await sendCard(reply, event, api, userDoc, {
+        title: '⭕ TIC-TAC-TOE', emoji: '⭕',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
+        footer: story(),
+        accent: '#ff9900',
+      });
       if (boardMsg && boardMsg.messageID) {
         cache.setChallengeHandler(boardMsg.messageID, {
           game: 'ttt', challengerUid: String(event.senderID), targetUid: String(target.uid),
@@ -1016,7 +1028,7 @@ const commands = [];
 
   commands.push({
     name: 'tttaccept',
-    aliases: [],
+    aliases: ['ta'],
     category: 'games',
     description: '⭕ Take a tic-tac-toe duel — pass a square to play first',
     usage: '!tttaccept [1-9]',
@@ -1199,7 +1211,7 @@ const commands = [];
 
   commands.push({
     name: 'tttplay',
-    aliases: [],
+    aliases: ['tp'],
     category: 'games',
     description: '❌ Continue an open tic-tac-toe board with a square 1-9',
     usage: '!tttplay <1-9>',
@@ -1286,7 +1298,7 @@ const commands = [];
 
   commands.push({
     name: 'chessmini',
-    aliases: [],
+    aliases: ['cm'],
     category: 'games',
     description: '♟️ Four-square chess duel @user — one message per move, no clock',
     usage: '!chessmini <user> <amount>',
@@ -1316,13 +1328,12 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a chess board.`, event.messageID);
         return;
       }
-      const chessMsg = await reply(
-        `♟️ **CHESS DUEL**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
-        event.messageID,
-      );
+      const chessMsg = await sendCard(reply, event, api, userDoc, {
+        title: '♟️ CHESS DUEL', emoji: '♟️',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
+        footer: story(),
+        accent: '#8b5cf6',
+      });
       if (chessMsg && chessMsg.messageID) {
         cache.setChallengeHandler(chessMsg.messageID, {
           game: 'chess', challengerUid: String(event.senderID), targetUid: String(target.uid),
@@ -1334,14 +1345,14 @@ const commands = [];
 
   commands.push({
     name: 'chessaccept',
-    aliases: [],
+    aliases: ['ca'],
     category: 'games',
     description: '♟️ Take a chess duel — white moves first',
     usage: '!chessaccept',
     hint: 'Take the duel and take the white pieces. White moves first.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'chessaccept', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'chessaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('♟️');
 
@@ -1380,29 +1391,25 @@ const commands = [];
         turn: 'w', moves: 0,
       });
 
-      await reply(
-        `♟️ **WHITE MOVES FIRST**\n`
-        + '· · · · · · ·\n'
-        + `${chessBoard(board)}\n`
-        + `♔ ${challenger.name} (white) vs ♚ ${userDoc.name} (black)\n`
-        + `💵 Pot: ${kc(bet * 2)}\n`
-        + `📋 Move format: \`!chessplay a1a2\` — capture the king to win.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '♟️ WHITE MOVES FIRST', emoji: '♟️',
+        body: `${chessBoard(board)}\n♔ ${challenger.name} (white) vs ♚ ${userDoc.name} (black)\n💵 Pot: ${kc(bet * 2)}\n📋 Move format: \`!chessplay a1a2\` — capture the king to win.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#8b5cf6',
+      });
     }),
   });
 
   commands.push({
     name: 'chessplay',
-    aliases: [],
+    aliases: ['cp'],
     category: 'games',
     description: '♟️ Move the chess board, e.g. !chessplay a1a2 — 8 moves max',
     usage: '!chessplay <e.g. a1a2>',
     hint: 'A move as two squares, e.g. `a1a2`. Eight moves each, and then the board decides.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'chessplay', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'chessplay', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('♟️');
 
@@ -1494,7 +1501,12 @@ const commands = [];
       if (captured === 'K') {
         const loserUid = isWhite ? state.bUid : state.wUid;
         await payout(userDoc, bet * 2, 'game:chess_win', { bet, moves: state.moves });
-        await reply(`${crown} ${userDoc.name} plays **${f1}${r1} → ${f2}${r2}** — KING TAKEN!\n${winText(userDoc.name)}\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '♟️ KING TAKEN', emoji: '♟️',
+          body: `${userDoc.name} plays **${f1}${r1} → ${f2}${r2}** — KING TAKEN!\n${chessBoard(board)}\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         if (loserUid !== String(event.senderID)) {
           const loserDoc = await User.findOne({ uid: loserUid });
           if (loserDoc) await recordLoss(loserDoc, 'game:chess_loss');
@@ -1507,7 +1519,12 @@ const commands = [];
         await payout(userDoc, bet, 'game:chess_draw', { bet });
         const other = await User.findOne({ uid: isWhite ? state.bUid : state.wUid });
         if (other) await payout(other, bet, 'game:chess_draw', { bet });
-        await reply(`♟️ **DRAW** after ${state.moves} moves.\n${chessBoard(board)}\n🤝 Stakes returned.`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '♟️ DRAW', emoji: '♟️',
+          body: `Draw after ${state.moves} moves.\n${chessBoard(board)}\n🤝 Stakes returned.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -1515,13 +1532,12 @@ const commands = [];
       const nextUid = isWhite ? state.bUid : state.wUid;
       cache.setPendingGame('chessplay', event.threadID, nextUid, state);
 
-      await reply(
-        `♟️ Move ${state.moves}: **${f1}${r1} → ${f2}${r2}**${captured ? ` — captured a ${captured === 'K' ? 'KING' : 'knight'}!` : ''}\n`
-        + '· · · · · · ·\n'
-        + `${chessBoard(board)}\n`
-        + `⏳ Next: ${isWhite ? state.bName : state.wName} (\`!chessplay <move>\`)`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `♟️ Move ${state.moves}`, emoji: '♟️',
+        body: `${userDoc.name} plays **${f1}${r1} → ${f2}${r2}**${captured ? ` — captured a ${captured === 'K' ? 'KING' : 'knight'}!` : ''}\n${chessBoard(board)}\n⏳ Next: ${isWhite ? state.bName : state.wName} (\`!chessplay <move>\`)\n📖 ${story()}`,
+        footer: story(),
+        accent: '#8b5cf6',
+      });
     }),
   });
 
@@ -1562,26 +1578,25 @@ const commands = [];
         return;
       }
 
-      await reply(
-        `🪙 **FLIP CHALLENGE**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!cfaccept\` — add \`no\` to duck.`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🪙 FLIP CHALLENGE', emoji: '🪙',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!cfaccept\` — add \`no\` to duck.`,
+        footer: story(),
+        accent: '#fbbf24',
+      });
     }),
   });
 
   commands.push({
     name: 'cfaccept',
-    aliases: [],
+    aliases: ['cfa'],
     category: 'games',
     description: '🪙 Take a coin flip duel — winner takes all',
     usage: '!cfaccept',
     hint: 'Take the duel and flip the coin. The winner takes all of it.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'cfaccept', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'cfaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🪙');
 
@@ -1626,20 +1641,18 @@ const commands = [];
       await payout(winner, pot, 'game:cf_win', { bet, landed });
       if (!mine) await recordLoss(loser, 'game:cf_loss');
 
-      await reply(
-        `🪙 **IT CAME UP ${landed}**\n`
-        + '· · · · · · ·\n'
-        + `🏆 ${winner.name} takes ${kc(pot)}\n`
-        + `👛 Wallet: ${kc(winner.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🪙 IT CAME UP ${landed}`, emoji: '🪙',
+        body: `🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: mine ? '#4dff4d' : '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'dicewar',
-    aliases: [],
+    aliases: ['dw'],
     category: 'games',
     description: '🎲 Dice war @user — highest roll wins the pot',
     usage: '!dicewar <user> <amount>',
@@ -1669,26 +1682,25 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a dice war waiting.`, event.messageID);
         return;
       }
-      await reply(
-        `🎲 **DICE WAR**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!dicewaraccept\` — add \`no\` to duck.`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎲 DICE WAR', emoji: '🎲',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!dicewaraccept\` — add \`no\` to duck.`,
+        footer: story(),
+        accent: '#06b6d4',
+      });
     }),
   });
 
   commands.push({
     name: 'dicewaraccept',
-    aliases: [],
+    aliases: ['dwa'],
     category: 'games',
     description: '🎲 Take a dice war — highest roll wins',
     usage: '!dicewaraccept',
     hint: 'Take the duel and roll. The higher number takes the pot.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'dicewaraccept', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'dicewaraccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🎲');
 
@@ -1730,20 +1742,18 @@ const commands = [];
       await payout(winner, pot, 'game:dice_win', { bet, mine, theirs });
       if (mine < theirs) await recordLoss(loser, 'game:dice_loss');
 
-      await reply(
-        `🎲 ${userDoc.name}: ${mine} · ${challenger.name}: ${theirs}\n`
-        + '· · · · · · ·\n'
-        + `🏆 ${winner.name} takes ${kc(pot)}\n`
-        + `👛 Wallet: ${kc(winner.coins)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎲 DICE WAR RESULT', emoji: '🎲',
+        body: `${userDoc.name}: ${mine} · ${challenger.name}: ${theirs}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: winner === userDoc ? '#4dff4d' : '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'rpsduel',
-    aliases: [],
+    aliases: ['rps'],
     category: 'games',
     description: '✊ Rock paper scissors duel @user — best of one, pot doubles',
     usage: '!rpsduel <user> <amount>',
@@ -1773,26 +1783,25 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a throw waiting.`, event.messageID);
         return;
       }
-      await reply(
-        `✊ **ROCK PAPER SCISSORS**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!rpsaccept rock|paper|scissors\` — add \`no\` to duck.`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '✊ ROCK PAPER SCISSORS', emoji: '✊',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!rpsaccept rock|paper|scissors\` — add \`no\` to duck.`,
+        footer: story(),
+        accent: '#10b981',
+      });
     }),
   });
 
   commands.push({
     name: 'rpsaccept',
-    aliases: [],
+    aliases: ['rpa'],
     category: 'games',
     description: '✊ Take an RPS duel and throw your hand',
     usage: '!rpsaccept <rock|paper|scissors>',
     hint: 'Take the duel and throw your hand: rock, paper or scissors.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'rpsaccept', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'rpsaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✊');
 
@@ -1850,26 +1859,30 @@ const commands = [];
       if (!winner) {
         await payout(userDoc, bet, 'game:rps_draw', { bet });
         await payout(challenger, bet, 'game:rps_draw', { bet });
-        await reply(`✊ ${mine} vs ${theirs} — **DRAW.** Stakes returned.\n📖 ${story()}`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '✊ DRAW', emoji: '✊',
+          body: `${mine} vs ${theirs} — DRAW.\nStakes returned.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
       await payout(winner, pot, 'game:rps_win', { bet, mine, theirs });
       const loser = winner === userDoc ? challenger : userDoc;
       await recordLoss(loser, 'game:rps_loss');
-      await reply(
-        `✊ ${mine} vs ${theirs}\n`
-        + '· · · · · · ·\n'
-        + `🏆 ${winner.name} takes ${kc(pot)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '✊ RESULT', emoji: '✊',
+        body: `${mine} vs ${theirs}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: winner === userDoc ? '#4dff4d' : '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'pokerduel',
-    aliases: [],
+    aliases: ['pd'],
     category: 'games',
     description: '🃏 Five card draw duel @user — best hand takes the pot',
     usage: '!pokerduel <user> <amount>',
@@ -1899,26 +1912,25 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a table waiting.`, event.messageID);
         return;
       }
-      await reply(
-        `🃏 **POKER DUEL**\n`
-        + '· · · · · · ·\n'
-        + `💵 Pot: ${kc(bet)}\n`
-        + `⏳ ${target.name}: \`!pokeraccept\` — add \`no\` to duck.`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🃏 POKER DUEL', emoji: '🃏',
+        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!pokeraccept\` — add \`no\` to duck.`,
+        footer: story(),
+        accent: '#c083ff',
+      });
     }),
   });
 
   commands.push({
     name: 'pokeraccept',
-    aliases: [],
+    aliases: ['pa'],
     category: 'games',
     description: '🃏 Sit down at a poker duel — best five card hand wins',
     usage: '!pokeraccept',
     hint: 'Sit down and take five cards. The best hand at the end takes the pot.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pokeraccept', async () => {
+    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'pokeraccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🃏');
 
@@ -1984,7 +1996,12 @@ const commands = [];
       if (delta === 0) {
         await payout(userDoc, bet, 'game:poker_draw', { bet });
         await payout(challenger, bet, 'game:poker_draw', { bet });
-        await reply(`🃏 Both drew ${handName(mine)}. **SPLIT POT.**\n📖 ${story()}`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '🃏 SPLIT POT', emoji: '🃏',
+          body: `Both drew ${handName(mine)}.\n🃏 ${userDoc.name}: ${handName(mine)}\n🃏 ${challenger.name}: ${handName(theirs)}\nStakes returned.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -1992,14 +2009,12 @@ const commands = [];
       const loser = delta > 0 ? challenger : userDoc;
       await payout(winner, pot, 'game:poker_win', { bet });
       await recordLoss(loser, 'game:poker_loss');
-      await reply(
-        `🃏 ${userDoc.name}: ${handName(mine)}\n`
-        + `🃏 ${challenger.name}: ${handName(theirs)}\n`
-        + '· · · · · · ·\n'
-        + `🏆 ${winner.name} takes ${kc(pot)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🃏 POKER RESULT', emoji: '🃏',
+        body: `🃏 ${userDoc.name}: ${handName(mine)}\n🃏 ${challenger.name}: ${handName(theirs)}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: winner === userDoc ? '#4dff4d' : '#ff4444',
+      });
     }),
   });
 
@@ -2016,7 +2031,7 @@ const commands = [];
     hint: 'One bullet, six chambers. Win the pot, or lose an hour of the bot to go with it.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'russianroulette', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'russianroulette', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('💀');
 
@@ -2034,28 +2049,23 @@ const commands = [];
       if (bullet !== 1) {
         await payout(userDoc, bet * 2, 'game:rr_win', { bet });
         const rec = g(userDoc);
-        await reply(
-          `💀 **CLICK** — empty chamber.\n`
-          + '· · · · · · ·\n'
-          + `🟢 You walked away with ${kc(bet * 2)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🔥 Streak: ${rec.streak}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '💀 CLICK — EMPTY', emoji: '💀',
+          body: `You walked away with ${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n🔥 Streak: ${rec.streak}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       cache.banFromGames(userDoc.uid, 60 * 60 * 1000);
       await recordLoss(userDoc, 'game:rr_loss');
-      await reply(
-        `💥 **CLICK.**\n`
-        + '· · · · · · ·\n'
-        + `💸 -${kc(bet)}\n`
-        + `🚫 The arcade has banned you for one hour.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '💥 CLICK — BANG', emoji: '💀',
+        body: `💸 -${kc(bet)}\n🚫 The arcade has banned you for one hour.\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
@@ -2068,7 +2078,7 @@ const commands = [];
     hint: 'Beat 21 against the house. A blackjack doubles the bet and a bust loses it.',
     cooldown: 45,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'blackjack', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🎴');
 
@@ -2139,40 +2149,33 @@ const commands = [];
 
       if (won) {
         await payout(userDoc, bet * 2, 'game:bj_win', { bet, mine, theirs });
-        await reply(
-          `🎴 You: ${show(hand)} = ${mine}\n`
-          + `🃏 Dealer: ${show(dealer)} = ${theirs}\n`
-          + `· · · · · · ·\n`
-          + `🏆 **YOU WIN** +${kc(bet * 2)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎴 BLACKJACK — WIN', emoji: '🎴',
+          body: `You: ${show(hand)} = ${mine}\n🃏 Dealer: ${show(dealer)} = ${theirs}\n🏆 YOU WIN +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       if (push) {
-        // Nobody busted and the totals match: the stake comes home.
         await payout(userDoc, bet, 'game:bj_push', { bet, mine, theirs });
-        await reply(
-          `🎴 You: ${show(hand)} = ${mine}\n`
-          + `🃏 Dealer: ${show(dealer)} = ${theirs}\n`
-          + '· · · · · · ·\n'
-          + `🤝 PUSH — ${kc(bet)} returned\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎴 BLACKJACK — PUSH', emoji: '🎴',
+          body: `You: ${show(hand)} = ${mine}\n🃏 Dealer: ${show(dealer)} = ${theirs}\n🤝 PUSH — ${kc(bet)} returned\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
       await recordLoss(userDoc, 'game:bj_loss');
-      await reply(
-        `🎴 You: ${show(hand)} = ${mine}${bust ? ' — BUST' : ''}\n`
-        + `🃏 Dealer: ${show(dealer)} = ${theirs}${dealerBust ? ' — BUST' : ''}\n`
-        + '· · · · · · ·\n'
-        + `💸 -${kc(bet)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎴 BLACKJACK — LOSS', emoji: '🎴',
+        body: `You: ${show(hand)} = ${mine}${bust ? ' — BUST' : ''}\n🃏 Dealer: ${show(dealer)} = ${theirs}${dealerBust ? ' — BUST' : ''}\n💸 -${kc(bet)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
@@ -2185,13 +2188,18 @@ const commands = [];
     hint: 'The whole wallet, one pull. There is no careful version of this command.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gambaall', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gambaall', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🎰');
 
       const all = clamp(userDoc.coins);
       if (all <= 0) {
-        await reply('💸 **Broke ass.** Farm `!daily` (10,000), `!hourly` (2,500) first.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '💸 BROKE ASS', emoji: '💸',
+          body: `Farm \`!daily\` (10,000), \`!hourly\` (2,500) first.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -2202,35 +2210,28 @@ const commands = [];
       }
 
       const rec = g(userDoc);
-      rec.wagered = clamp(rec.wagered) + all;
       await sleep(1500);
 
       // Luck is a nudge, not a promise: at most 15% better than fair.
       const edge = Math.random() * (1 - 2 * luck(userDoc));
       if (edge < 0.3) {
         await payout(userDoc, all * 2, 'game:gambaall_win', { all });
-        await reply(
-          `🎰 **JACKPOT**\n`
-          + '· · · · · · ·\n'
-          + `💰 ${kc(all * 2)} off a ${kc(all)} stake\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 The house always smiles. That is the warning.`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🎰 JACKPOT', emoji: '🎰',
+          body: `💰 ${kc(all * 2)} off a ${kc(all)} stake\n👛 Wallet: ${kc(userDoc.coins)}\n📖 The house always smiles. That is the warning.`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
-      rec.losses = clamp(rec.losses) + 1;
-      rec.streak = 0;
-      await save(userDoc);
-      await ledger(userDoc.uid, 'game:gambaall_loss', 0, userDoc.coins, { lost: true });
-      await reply(
-        `🎰 **Nothing.**\n`
-        + '· · · · · · ·\n'
-        + `💸 -${kc(all)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await recordLoss(userDoc, 'game:gambaall_loss');
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎰 NOTHING', emoji: '🎰',
+        body: `💸 -${kc(all)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
@@ -2243,7 +2244,7 @@ const commands = [];
     hint: 'The algorithm decides and it is usually nothing. The times it is not are the reason anybody plays.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'anarchy', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'anarchy', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🌀');
 
@@ -2258,26 +2259,33 @@ const commands = [];
       const roll = rand(1, 100);
       if (roll > 95) {
         await payout(userDoc, bet * 3, 'game:anarchy_win', { bet, roll });
-        await reply(
-          `🌀 **THE ALGORITHM LIED.**\n`
-          + '· · · · · · ·\n'
-          + `🎲 ${roll} — that should not have happened\n`
-          + `💰 +${kc(bet * 3)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🌀 THE ALGORITHM LIED', emoji: '🌀',
+          body: `🎲 ${roll} — that should not have happened\n💰 +${kc(bet * 3)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       if (roll > 80) {
         await payout(userDoc, bet, 'game:anarchy_refund', { bet, roll });
-        await reply(`🌀 ${roll}. Nothing happened. Your stake is returned.\n👛 Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '🌀 NOTHING HAPPENED', emoji: '🌀',
+          body: `${roll}. Nothing happened. Your stake is returned.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
       await recordLoss(userDoc, 'game:anarchy_loss');
-      await reply(`🌀 ${roll}. **NOTHING. NOT A THING.**\n💸 -${kc(bet)}\n📖 ${story()}`, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '🌀 NOTHING. NOT A THING.', emoji: '🌀',
+        body: `${roll}.\n💸 -${kc(bet)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
@@ -2290,13 +2298,18 @@ const commands = [];
     hint: 'Fifty coins, and it always answers. The 8-Ball has never been wrong, which is the problem.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'eightballultra', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'eightballultra', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🎱');
 
       const q = args.join(' ').trim();
       if (!q) {
-        await reply('❌ Usage: `!eightballultra <question>` — ask it something.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '❌ USAGE', emoji: '🎱',
+          body: `!eightballultra <question> — ask it something.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
         return;
       }
 
@@ -2306,22 +2319,32 @@ const commands = [];
         return;
       }
 
-      await reply(`🎱 **THE 8-BALL ANSWERS**\n· · · · · · ·\n💭 "${q}"\n⏳ ...`, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '🎱 THE 8-BALL ANSWERS', emoji: '🎱',
+        body: `💭 "${q}"\n⏳ ...\n📖 ${story()}`,
+        footer: story(),
+        accent: '#7c3aed',
+      });
       await sleep(1100);
-      await reply(`🔮 **${pick(EIGHT_BALL)}**\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '🔮 THE 8-BALL SPEAKS', emoji: '🔮',
+        body: `**${pick(EIGHT_BALL)}**\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#06b6d4',
+      });
     }),
   });
 
   commands.push({
     name: 'jokeultra',
-    aliases: [],
+    aliases: ['joke'],
     category: 'games',
     description: '😂 Tell a joke for 10 coins. The house is always laughing',
     usage: '!jokeultra',
     hint: 'Ten coins for a joke. The house is always laughing, and it is never at your expense.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'jokeultra', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'jokeultra', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('😂');
 
@@ -2340,20 +2363,25 @@ const commands = [];
       // never skipped over a slow model.
       const text = (await aifun.genJoke()) || aifun.pickFresh(JOKES, 'joke');
 
-      await reply(`😂 **${text}**\n· · · · · · ·\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '😂 JOKE', emoji: '😂',
+        body: `**${text}**\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff9900',
+      });
     }),
   });
 
   commands.push({
     name: 'quoteultra',
-    aliases: [],
+    aliases: ['quote'],
     category: 'games',
     description: '💬 Guess the author of a quote — bet on your memory',
     usage: '!quoteultra [amount]',
     hint: 'A quote and your memory of who wrote it. The bet is on your memory.',
     cooldown: 45,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'quoteultra', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'quoteultra', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('💬');
 
@@ -2366,34 +2394,44 @@ const commands = [];
 
       const q = (await aifun.genQuote()) || aifun.pickFresh(QUOTES, 'quote');
       cache.setGameState(event.senderID, 'quote', { author: q.author, bet }, 90 * 1000);
-      await reply(
-        `💬 **WHO SAID THIS?**\n`
-        + '· · · · · · ·\n'
-        + `"${q.text}"\n\n`
-        + `💵 Pot: ${kc(bet * 2)}\n`
-        + `⏱️ 90 seconds. \`!quoteanswer <name>\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      const card = await cards.textCard({
+        title: '💬 WHO SAID THIS?', emoji: '💬', body: `"${q.text}"\n\n💵 Pot: ${kc(bet * 2)}\n⏱️ 90 seconds. \`!quoteanswer <name>\`\n📖 ${story()}`,
+        user: userDoc, api, accent: '#ec4899',
+      });
+      const msg = await reply({
+        body: `💬 **WHO SAID THIS?**\n· · · · · · ·\n"${q.text}"\n\n💵 Pot: ${kc(bet * 2)}\n⏱️ 90 seconds. \`!quoteanswer <name>\`\n📖 ${story()}`,
+        attachment: card ? { type: 'image', data: { url: card } } : null,
+      }, event.messageID);
+      if (msg && msg.messageID) {
+        cache.setReplyHandler(msg.messageID, {
+          game: 'quote', threadID: event.threadID, uid: String(event.senderID),
+          handler: 'quoteanswer', bet, ttlMs: 90 * 1000,
+        });
+      }
     }),
   });
 
   commands.push({
     name: 'quoteanswer',
-    aliases: [],
+    aliases: ['qa'],
     category: 'games',
     description: '✅ Name the author of an open quote',
     usage: '!quoteanswer <author>',
     hint: 'Name the author of the open quote. The pot goes to the first right name.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'quoteanswer', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'quoteanswer', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✅');
 
       const state = cache.getGameState(event.senderID);
       if (!state || state.game !== 'quote') {
-        await reply('📭 No quote open. Start one with `!quoteultra`.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '📭 NO QUOTE OPEN', emoji: '💬',
+          body: 'Start one with `!quoteultra`.\n📖 ' + story(),
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -2404,37 +2442,35 @@ const commands = [];
 
       if (guess && author.toLowerCase().includes(guess)) {
         await payout(userDoc, bet * 2, 'game:quote_win', { author, bet });
-        await reply(
-          `✅ **CORRECT** — ${author}\n`
-          + '· · · · · · ·\n'
-          + `💰 +${kc(bet * 2)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '✅ CORRECT', emoji: '💬',
+          body: `${author}\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await recordLoss(userDoc, 'game:quote_loss');
-      await reply(
-        `❌ **WRONG** — it was ${author}\n`
-        + `💸 -${kc(bet)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '❌ WRONG', emoji: '💬',
+        body: `It was ${author}\n💸 -${kc(bet)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'riddleultra',
-    aliases: [],
+    aliases: ['riddle'],
     category: 'games',
     description: '🧩 Solve a riddle for the pot',
     usage: '!riddleultra [amount]',
     hint: 'A riddle and a pot. It is not always fair, and the answer is always one word.',
     cooldown: 45,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'riddleultra', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'riddleultra', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🧩');
 
@@ -2447,34 +2483,44 @@ const commands = [];
 
       const r = (await aifun.genRiddle()) || aifun.pickFresh(RIDDLES, 'riddle');
       cache.setGameState(event.senderID, 'riddle', { answer: r.a, bet }, 120 * 1000);
-      await reply(
-        `🧩 **RIDDLE**\n`
-        + '· · · · · · ·\n'
-        + `${r.q}\n\n`
-        + `💵 Pot: ${kc(bet * 2)}\n`
-        + `⏱️ 2 minutes. \`!riddleanswer <answer>\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      const card = await cards.textCard({
+        title: '🧩 RIDDLE', emoji: '🧩', body: `${r.q}\n\n💵 Pot: ${kc(bet * 2)}\n⏱️ 2 minutes. \`!riddleanswer <answer>\`\n📖 ${story()}`,
+        user: userDoc, api, accent: '#a855f7',
+      });
+      const msg = await reply({
+        body: `🧩 **RIDDLE**\n· · · · · · ·\n${r.q}\n\n💵 Pot: ${kc(bet * 2)}\n⏱️ 2 minutes. \`!riddleanswer <answer>\`\n📖 ${story()}`,
+        attachment: card ? { type: 'image', data: { url: card } } : null,
+      }, event.messageID);
+      if (msg && msg.messageID) {
+        cache.setReplyHandler(msg.messageID, {
+          game: 'riddle', threadID: event.threadID, uid: String(event.senderID),
+          handler: 'riddleanswer', bet, ttlMs: 120 * 1000,
+        });
+      }
     }),
   });
 
   commands.push({
     name: 'riddleanswer',
-    aliases: [],
+    aliases: ['ra'],
     category: 'games',
     description: '✅ Answer an open riddle',
     usage: '!riddleanswer <answer>',
     hint: 'Your answer to the open riddle. The pot goes to the first right one.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'riddleanswer', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'riddleanswer', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✅');
 
       const state = cache.getGameState(event.senderID);
       if (!state || state.game !== 'riddle') {
-        await reply('📭 No riddle open. Start one with `!riddleultra`.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '📭 NO RIDDLE OPEN', emoji: '🧩',
+          body: 'Start one with `!riddleultra`.\n📖 ' + story(),
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -2487,36 +2533,35 @@ const commands = [];
       const right = aifun.answerHits(guess, state.payload.answer);
       if (right) {
         await payout(userDoc, bet * 2, 'game:riddle_win', { bet });
-        await reply(
-          `✅ **CORRECT**\n`
-          + `💰 +${kc(bet * 2)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '✅ CORRECT', emoji: '🧩',
+          body: `💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await recordLoss(userDoc, 'game:riddle_loss');
-      await reply(
-        `❌ **WRONG** — it was "${state.payload.answer[0]}"\n`
-        + `💸 -${kc(bet)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: '❌ WRONG', emoji: '🧩',
+        body: `It was "${state.payload.answer[0]}"\n💸 -${kc(bet)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'triviaultra',
-    aliases: [],
+    aliases: ['tq'],
     category: 'games',
     description: '🧠 Trivia sprint — answer before the clock runs out',
     usage: '!triviaultra [amount]',
     hint: 'A trivia sprint with a clock on it. Answer before the clock runs out and the pot is yours.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'triviaultra', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'triviaultra', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🧠');
 
@@ -2529,33 +2574,44 @@ const commands = [];
 
       const t = (await aifun.genTrivia()) || aifun.pickFresh(TRIVIA, 'trivia');
       cache.setGameState(event.senderID, 'trivia', { answer: t.a, bet }, 30 * 1000);
-      await reply(
-        `🧠 **TRIVIA SPRINT** — ${kc(bet)} on the line\n`
-        + '· · · · · · ·\n'
-        + `❓ ${t.q}\n`
-        + `⏱️ 30 seconds. \`!triviaanswer <answer>\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      const card = await cards.textCard({
+        title: '🧠 TRIVIA SPRINT', emoji: '🧠', body: `${t.q}\n\n💵 ${kc(bet)} on the line\n⏱️ 30 seconds. \`!triviaanswer <answer>\`\n📖 ${story()}`,
+        user: userDoc, api, accent: '#06b6d4',
+      });
+      const msg = await reply({
+        body: `🧠 **TRIVIA SPRINT** — ${kc(bet)} on the line\n· · · · · · ·\n❓ ${t.q}\n⏱️ 30 seconds. \`!triviaanswer <answer>\`\n📖 ${story()}`,
+        attachment: card ? { type: 'image', data: { url: card } } : null,
+      }, event.messageID);
+      if (msg && msg.messageID) {
+        cache.setReplyHandler(msg.messageID, {
+          game: 'trivia', threadID: event.threadID, uid: String(event.senderID),
+          handler: 'triviaanswer', bet, ttlMs: 30 * 1000,
+        });
+      }
     }),
   });
 
   commands.push({
     name: 'triviaanswer',
-    aliases: [],
+    aliases: ['ta'],
     category: 'games',
     description: '✅ Answer an open trivia question',
     usage: '!triviaanswer <answer>',
     hint: 'Answer the open trivia question. The first correct answer takes the pot.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'triviaanswer', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'triviaanswer', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✅');
 
       const state = cache.getGameState(event.senderID);
       if (!state || state.game !== 'trivia') {
-        await reply('📭 No trivia question open. Start one with `!triviaultra`.', event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '📭 NO TRIVIA OPEN', emoji: '🧠',
+          body: 'Start one with `!triviaultra`.\n📖 ' + story(),
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -2566,25 +2622,35 @@ const commands = [];
 
       if (right) {
         await payout(userDoc, bet * 2, 'game:trivia_win', { bet });
-        await reply(`✅ **CORRECT**\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`, event.messageID);
+        await sendCard(reply, event, api, userDoc, {
+          title: '✅ CORRECT', emoji: '🧠',
+          body: `💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
         return;
       }
 
       await recordLoss(userDoc, 'game:trivia_loss');
-      await reply(`❌ **WRONG**\n💸 -${kc(bet)}\n📖 ${story()}`, event.messageID);
+      await sendCard(reply, event, api, userDoc, {
+        title: '❌ WRONG', emoji: '🧠',
+        body: `💸 -${kc(bet)}\n📖 ${story()}`,
+        footer: story(),
+        accent: '#ff4444',
+      });
     }),
   });
 
   commands.push({
     name: 'gstats',
-    aliases: ['arcadestats'],
+    aliases: ['arcadestats', 'gs'],
     category: 'games',
     description: '📊 Your arcade record — wins, losses, wagered, biggest win',
     usage: '!gstats',
     hint: 'The whole arcade record: wins, losses, everything wagered and the biggest single win.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gstats', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gstats', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('📊');
 
@@ -2592,19 +2658,12 @@ const commands = [];
       const played = clamp(rec.wins) + clamp(rec.losses);
       const rate = played ? Math.round((clamp(rec.wins) / played) * 100) : 0;
 
-      await reply(
-        `📊 **${userDoc.name} — ARCADE RECORD**\n`
-        + '· · · · · · ·\n'
-        + `🎮 Games played: ${num(played)}\n`
-        + `🏆 Wins: ${num(rec.wins)} · 💀 Losses: ${num(rec.losses)}\n`
-        + `📉 Win rate: ${rate}%\n`
-        + `💸 Total wagered: ${kc(rec.wagered)}\n`
-        + `💰 Biggest win: ${kc(rec.bestWin)}\n`
-        + `🔥 Current streak: ${num(rec.streak)}\n`
-        + `🍀 Lucky charm: ${num(rec.luckyCharm)}%\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `📊 ${userDoc.name} — ARCADE RECORD`, emoji: '📊',
+        body: `🎮 Games played: ${num(played)}\n🏆 Wins: ${num(rec.wins)} · 💀 Losses: ${num(rec.losses)}\n📉 Win rate: ${rate}%\n💸 Total wagered: ${kc(rec.wagered)}\n💰 Biggest win: ${kc(rec.bestWin)}\n🔥 Current streak: ${num(rec.streak)}\n🍀 Lucky charm: ${num(rec.luckyCharm)}%\n📖 ${story()}`,
+        footer: story(),
+        accent: '#c0a8d0',
+      });
     }),
   });
 
@@ -2619,22 +2678,29 @@ const commands = [];
     hint: 'Host a trivia night for the whole chat. The pot goes to the first correct answer.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, reply, react, event, userDoc }) => guard(reply, event.messageID, 'trivianight', async () => {
+    execute: async ({ args, reply, react, event, userDoc, api }) => guard(reply, event.messageID, 'trivianight', async () => {
       await react('❓');
       const bet = clamp(amountArg(args, 1));
       if (bet <= 0) { await reply('📖 Usage: `!trivianight <bet>`.', event.messageID); return; }
-      if (clamp(userDoc.coins) < bet) { await reply('💸 You need ' + kc(bet) + ' and have ' + kc(userDoc.coins) + '.', event.messageID); return; }
-      userDoc.coins = clamp(userDoc.coins) - bet;
-      await userDoc.save();
+      const staked = await wager(userDoc, bet, 'game:trivianight');
+      if (!staked.ok) { await reply(staked.reason, event.messageID); return; }
+
       const q = pick(TRIVIA);
-      await reply(
-        '❓ **TRIVIA NIGHT** — pot ' + kc(bet) + '\n'
-        + '· · · · · · ·\n'
-        + q.q + '\n'
-        + '📖 Reply with your answer. First correct reply wins the pot.\n'
-        + '⏱️ 30 seconds.',
-        event.messageID,
-      );
+      const card = await cards.textCard({
+        title: '❓ TRIVIA NIGHT', emoji: '❓', body: q.q + '\n\n💵 Pot: ' + kc(bet) + '\n📖 Reply with your answer. First correct reply wins the pot.\n⏱️ 30 seconds.',
+        user: userDoc, api, accent: '#06b6d4',
+      });
+      const msg = await reply({
+        body: '❓ **TRIVIA NIGHT** — pot ' + kc(bet) + '\n' + '· · · · · · ·\n' + q.q + '\n' + '📖 Reply with your answer. First correct reply wins the pot.\n⏱️ 30 seconds.',
+        attachment: card ? { type: 'image', data: { url: card } } : null,
+      }, event.messageID);
+      if (msg && msg.messageID) {
+        cache.setReplyHandler(msg.messageID, {
+          game: 'trivia', threadID: event.threadID, uid: String(userDoc.uid),
+          handler: 'trivia', bet, ttlMs: 30 * 1000,
+          extra: { answer: q.a },
+        });
+      }
     }),
   });
 
@@ -2715,7 +2781,7 @@ const commands = [];
     hint: 'Every third day of the streak also buys a permanent +1% lucky charm on every gamble.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'streakgame', async () => {
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'streakgame', async () => {
       await react('🔥');
       const rec = g(userDoc);
 
@@ -2727,13 +2793,12 @@ const commands = [];
       const gap = last ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / 86400000) : null;
 
       if (gap === 0) {
-        await reply(
-          `🔥 **STREAK ALREADY CLAIMED**\n`
-          + '· · · · · · ·\n'
-          + `🔥 Day ${num(clamp(userDoc.streakCount))} of the streak — come back tomorrow.\n`
-          + '📖 One claim a day. The arcade closes at midnight.',
-          event.messageID,
-        );
+        await sendCard(reply, event, api, userDoc, {
+          title: '🔥 STREAK ALREADY CLAIMED', emoji: '🔥',
+          body: `Day ${num(clamp(userDoc.streakCount))} of the streak — come back tomorrow.\n📖 One claim a day. The arcade closes at midnight.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
         return;
       }
 
@@ -2745,21 +2810,15 @@ const commands = [];
 
       userDoc.streakCount = streak;
       userDoc.streakDay = new Date();
-      userDoc.coins = clamp((userDoc.coins || 0) + pay);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'streakgame', pay, userDoc.coins, { streak, charm: charmDay });
+      await credit(userDoc, pay, 'streakgame', { streak, charm: charmDay });
 
       const broke = gap !== null && gap > 1;
-      await reply(
-        `🔥 **STREAK DAY ${num(streak)}**\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(pay)}\n`
-        + (charmDay ? '🍀 +1 lucky charm — every gamble is 1% luckier, forever\n' : '')
-        + `🎰 Lucky charm: ${num(clamp(rec.luckyCharm))} (+${Math.min(15, clamp(rec.luckyCharm))}%)\n`
-        + (broke ? `💔 The streak broke — you missed ${num(gap - 1)} day(s). The charm stayed.\n` : '')
-        + '📖 Come back tomorrow. The payout grows with the streak.',
-        event.messageID,
-      );
+      await sendCard(reply, event, api, userDoc, {
+        title: `🔥 STREAK DAY ${num(streak)}`, emoji: '🔥',
+        body: `💰 +${kc(pay)}\n${charmDay ? '🍀 +1 lucky charm — every gamble is 1% luckier, forever\n' : ''}🎰 Lucky charm: ${num(clamp(rec.luckyCharm))} (+${Math.min(15, clamp(rec.luckyCharm))}%)\n${broke ? `💔 The streak broke — you missed ${num(gap - 1)} day(s). The charm stayed.\n` : ''}📖 Come back tomorrow. The payout grows with the streak.`,
+        footer: story(),
+        accent: '#ff9900',
+      });
     }),
   });
 module.exports = commands;

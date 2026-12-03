@@ -467,6 +467,7 @@ function setReplyHandler(messageID, opts) {
     threadID: String(threadID),
     uid: String(uid),
     handler,
+    ...(opts.extra || {}),
     expires: Date.now() + ttlMs,
   });
   return true;

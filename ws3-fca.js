@@ -706,36 +706,99 @@ async function handleMessage(api, event) {
 
     // ── REPLY HANDLERS FOR INTERACTIVE COMMANDS (TTT board moves, etc.) ─────
     const replyHandler = cache.getReplyHandler(event.messageReply.messageID);
-    if (replyHandler && replyHandler.handler === 'ttt') {
-      // Verify the reply is from the expected player in the correct thread
-      if (String(replyHandler.uid) === String(senderID) && String(replyHandler.threadID) === String(threadID)) {
-        const body = String(event.body || '').trim();
-        // Check if it's a number 1-9
-        const square = Number.parseInt(body, 10);
-        if (Number.isFinite(square) && square >= 1 && square <= 9) {
-          // Simulate the tttplay command with the square as argument
-          const fakeArgs = [String(square)];
-          // We need to trigger the tttplay command handler
-          const cmd = loader.findCommand('tttplay', registry, aliases);
-          if (cmd) {
-            // Create a mock event for the tttplay command
-            const mockEvent = { ...event, args: fakeArgs, body: `!tttplay ${square}` };
-            // Mark as reply-handled to avoid double-processing
+    if (replyHandler) {
+      const body = String(event.body || '').trim();
+
+      // ── Per-user question games: mathsolve, quoteanswer, riddleanswer, triviaanswer ──
+      // Each stores per-user game state via cache.setGameState(uid, gameType, ...).
+      // A reply to the question message simulates the corresponding answer command.
+      const answerHandlers = {
+        mathsolve: { cmd: 'mathsolve', game: 'mathduel' },
+        quoteanswer: { cmd: 'quoteanswer', game: 'quote' },
+        riddleanswer: { cmd: 'riddleanswer', game: 'riddle' },
+        triviaanswer: { cmd: 'triviaanswer', game: 'trivia' },
+      };
+      const answerInfo = answerHandlers[replyHandler.handler];
+      if (answerInfo) {
+        if (String(replyHandler.uid) === String(senderID) && String(replyHandler.threadID) === String(threadID)) {
+          const state = cache.getGameState(senderID);
+          if (state && state.game === answerInfo.game) {
+            const fakeArgs = [body];
+            const mockEvent = { ...event, args: fakeArgs, body: `!${answerInfo.cmd} ${body}` };
             mockEvent._replyHandled = true;
             const userDoc = await cache.getOrCreateUser(senderID, api);
-            await safe(() => cmd.execute({
-              api,
-              event: mockEvent,
-              args: fakeArgs,
-              config,
-              registry,
-              aliases,
-              ai: null,
-              reply: helpers.reply,
-              react: helpers.react,
-              userDoc,
-            }), api, threadID, 'tttplay:reply');
+            const cmd = loader.findCommand(answerInfo.cmd, registry, aliases);
+            if (cmd) {
+              await safe(() => cmd.execute({
+                api, event: mockEvent, args: fakeArgs, config, registry, aliases, ai: null,
+                reply: helpers.reply, react: helpers.react, userDoc,
+              }), api, threadID, `${answerInfo.cmd}:reply`);
+              return;
+            }
+          }
+        }
+      }
+
+      // ── Chat-wide trivia night: any reply can answer ──
+      if (replyHandler.handler === 'trivia') {
+        if (String(replyHandler.threadID) === String(threadID)) {
+          const answer = String(replyHandler.answer || '').toLowerCase().trim();
+          const guess = body.toLowerCase().trim();
+          if (answer && guess && (guess === answer || answer.includes(guess) || guess.includes(answer))) {
+            const bet = Number(replyHandler.bet) || 0;
+            const userDoc = await cache.getOrCreateUser(senderID, api);
+            userDoc.coins = Math.max(0, Math.floor(Number(userDoc.coins || 0) + bet));
+            await userDoc.save();
+            if (mongo.isReady()) {
+              try {
+                const Economy = require('./models/Economy');
+                await new Economy({
+                  uid: senderID, action: 'game:trivia_night_win', amount: bet,
+                  balanceAfter: userDoc.coins, metadata: { bet },
+                }).save();
+              } catch { /* auditing is best effort */ }
+            }
+            await helpers.reply(
+              `✅ **CORRECT** — the answer was "${answer}".\n💰 +${bet.toLocaleString('en-US')} K-Cash\n👛 Wallet: ${userDoc.coins.toLocaleString('en-US')} K-Cash`,
+              event.messageID,
+            );
+            cache.clearReplyHandler(event.messageReply.messageID);
             return;
+          }
+        }
+      }
+
+      // ── TTT board moves ──
+      if (replyHandler.handler === 'ttt') {
+        // Verify the reply is from the expected player in the correct thread
+        if (String(replyHandler.uid) === String(senderID) && String(replyHandler.threadID) === String(threadID)) {
+          // Check if it's a number 1-9
+          const square = Number.parseInt(body, 10);
+          if (Number.isFinite(square) && square >= 1 && square <= 9) {
+            // Simulate the tttplay command with the square as argument
+            const fakeArgs = [String(square)];
+            // We need to trigger the tttplay command handler
+            const cmd = loader.findCommand('tttplay', registry, aliases);
+            if (cmd) {
+              // Create a mock event for the tttplay command
+              const mockEvent = { ...event, args: fakeArgs, body: `!tttplay ${square}` };
+              // Mark as reply-handled to avoid double-processing
+              mockEvent._replyHandled = true;
+              const userDoc = await cache.getOrCreateUser(senderID, api);
+              await safe(() => cmd.execute({
+                api,
+                event: mockEvent,
+                args: fakeArgs,
+                config,
+                registry,
+                aliases,
+                ai: null,
+                reply: helpers.reply,
+                react: helpers.react,
+                userDoc,
+              }), api, threadID, 'tttplay:reply');
+              return;
+            }
           }
         }
       }
