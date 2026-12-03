@@ -572,8 +572,9 @@ function bagValue(bucket, table, priceIndex) {
 // ───────────────────────────────────────────────────────────
 
 /**
- * The farm card: 800x400, one tile per plot with the crop icon, the crop name
- * and the timer. Top-left shows the user's real Facebook avatar.
+ * The farm card: 800x400, sunny farm aesthetic with rolling hills, clouds,
+ * sun, and beautiful per-plot tiles showing crop icons, names and timers.
+ * Top-right shows the user's real Facebook avatar.
  *
  * Returns a data URL, or null when the native canvas binary is unavailable so
  * the caller can fall back to text. No command may depend on a picture
@@ -584,27 +585,51 @@ async function farmCard(farm, who, pic) {
   if (!made) return null;
   const { ctx } = made;
 
+  // ── Sunny farm gradient background: sky blue → golden hour → warm sunset ──
   const bg = ctx.createLinearGradient(0, 0, 800, 400);
-  bg.addColorStop(0, canvasKit.theme.bg1);
-  bg.addColorStop(1, canvasKit.theme.bg2);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 800, 400);
+  bg.addColorStop(0, '#B3E5FC'); bg.addColorStop(0.4, '#FFF9C4'); bg.addColorStop(0.8, '#FFE0B2'); bg.addColorStop(1, '#FFCCBC');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 800, 400);
 
-  ctx.fillStyle = canvasKit.theme.accent;
-  ctx.fillRect(0, 0, 800, 8);
+  // ── Fluffy clouds ──
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  for (let i = 0; i < 7; i++) {
+    const cx = (i * 187) % 800, cy = 70 + (i % 4) * 45, r = 22 + (i % 3) * 14;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + r * 0.9, cy - 8, r * 0.85, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - r * 0.75, cy - 6, r * 0.8, 0, Math.PI * 2); ctx.fill();
+  }
 
-  ctx.fillStyle = canvasKit.theme.text;
-  ctx.font = 'bold 38px iKonSans';
-  ctx.fillText(`\u{1F33E} ${String(who || 'iKON').slice(0, 18)}'s Farm`, 40, 60);
+  // ── Sun in corner ──
+  ctx.shadowColor = '#FFD54F'; ctx.shadowBlur = 30;
+  ctx.fillStyle = '#FFF176';
+  ctx.beginPath(); ctx.arc(860, 60, 40, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
 
-  ctx.fillStyle = canvasKit.theme.accent2;
-  ctx.font = 'bold 24px iKonSans';
-  ctx.fillText(`Lv ${clamp(farm.level)}  \u{1F33D} ${clamp(farm.plots)} plots  \u{2B50} ${clamp(farm.prestige)}`, 40, 96);
+  // ── Rolling green hills ──
+  const hill = ctx.createLinearGradient(0, 300, 0, 400);
+  hill.addColorStop(0, 'rgba(129, 199, 132, 0.55)'); hill.addColorStop(0.6, 'rgba(76, 175, 80, 0.75)'); hill.addColorStop(1, 'rgba(67, 160, 71, 0.9)');
+  ctx.fillStyle = hill;
+  ctx.beginPath(); ctx.moveTo(0, 320);
+  ctx.bezierCurveTo(180, 340, 380, 300, 560, 330);
+  ctx.bezierCurveTo(740, 360, 800, 320, 800, 380);
+  ctx.lineTo(800, 400); ctx.lineTo(0, 400); ctx.closePath(); ctx.fill();
+
+  // ── Header ──
+  ctx.textAlign = 'left';
+  ctx.shadowColor = '#2E7D32'; ctx.shadowBlur = 14;
+  ctx.font = 'bold 40px Georgia';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(`\u{1F33E} ${String(who || 'iKON').slice(0, 16)}'s Farm`, 40, 58);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#4E342E';
+  ctx.font = '18px serif';
+  ctx.fillText(`Lv ${clamp(farm.level)}  \u{1F33D} ${clamp(farm.plots)} plots  \u{2B50} ${clamp(farm.prestige)}`, 40, 86);
 
   // ========== USER AVATAR (top right) ==========
-  const avX = 730, avY = 50, avR = 30;
-  ctx.save(); ctx.shadowColor = canvasKit.theme.accent; ctx.shadowBlur = 14;
-  ctx.beginPath(); ctx.arc(avX, avY, avR + 6, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = canvasKit.theme.accent; ctx.stroke(); ctx.restore();
+  const avX = 735, avY = 52, avR = 30;
+  ctx.save(); ctx.shadowColor = '#2E7D32'; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.arc(avX, avY, avR + 8, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#4CAF50'; ctx.stroke(); ctx.restore();
   ctx.save(); ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.clip();
   if (pic) {
     try {
@@ -620,42 +645,96 @@ async function farmCard(farm, who, pic) {
     ctx.fillStyle = '#1e1b4b'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
   }
   ctx.restore();
-  ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = canvasKit.theme.accent; ctx.stroke();
+  ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#4CAF50'; ctx.stroke();
 
+  // ========== PLOT TILES ==========
   const tiles = Math.max(1, Math.min(MAX_PLOTS, clamp(farm.plots)));
   const cols = tiles > 5 ? 5 : tiles;
   const rows = Math.ceil(tiles / cols);
-  const pad = 14;
+  const pad = 12;
   const w = Math.floor((720 - pad * (cols - 1)) / cols);
-  const h = Math.floor((250 - pad * (rows - 1)) / rows);
+  const h = Math.floor((150 - pad * (rows - 1)) / rows);
 
   for (let i = 0; i < tiles; i += 1) {
     const plot = (Array.isArray(farm.land) ? farm.land[i] : null) || {};
     const x = 40 + (i % cols) * (w + pad);
-    const y = 122 + Math.floor(i / cols) * (h + pad);
-
-    ctx.fillStyle = plot.crop ? 'rgba(0,212,255,0.14)' : 'rgba(255,255,255,0.05)';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = canvasKit.theme.accent;
-    ctx.strokeRect(x, y, w, h);
+    const y = 118 + Math.floor(i / cols) * (h + pad);
 
     const crop = plot.crop ? row(CROPS, plot.crop) : null;
-    ctx.font = 'bold 30px iKonSans';
-    ctx.fillStyle = canvasKit.theme.gold;
-    ctx.fillText(crop ? crop[4] : '\u{1F333}', x + 12, y + 40);
+    const ready = plot.crop && Date.now() >= clamp(plot.readyAt);
 
-    ctx.font = '18px iKonSans';
-    ctx.fillStyle = canvasKit.theme.text;
-    ctx.fillText(`#${i + 1} ${crop ? crop[1] : 'Empty'}`, x + 50, y + 38);
+    // ── Tile background ──
+    const tr = 14;
+    if (plot.crop) {
+      // Planted: rarity-tinted soil
+      const rarityColor = crop[5] === 'common' ? 'rgba(160, 220, 120, 0.35)'
+        : crop[5] === 'uncommon' ? 'rgba(200, 180, 120, 0.35)'
+        : crop[5] === 'rare' ? 'rgba(180, 140, 200, 0.35)'
+        : crop[5] === 'epic' ? 'rgba(220, 120, 160, 0.35)'
+        : 'rgba(200, 80, 100, 0.35)';
+      ctx.fillStyle = ready ? 'rgba(255, 215, 0, 0.35)' : rarityColor;
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    }
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, tr); ctx.fill();
 
-    ctx.font = '15px iKonSans';
-    ctx.fillStyle = canvasKit.theme.muted;
-    ctx.fillText(landLine(plot), x + 12, y + 68);
+    // ── Tile border ──
+    ctx.strokeStyle = ready ? '#FFD700' : (plot.crop ? '#7CB342' : '#BDBDBD');
+    ctx.lineWidth = ready ? 3 : 2;
+    ctx.stroke();
+
+    // ── Plot number ──
+    ctx.fillStyle = '#3E2723';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(`${i + 1}`, x + 10, y + 24);
+
+    // ── Crop emoji (large, centered) ──
+    ctx.font = 'bold 38px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 4;
+    ctx.fillText(crop ? crop[4] : '\u{1F333}', x + w / 2, y + h / 2 - 2);
+    ctx.shadowBlur = 0;
+
+    // ── Crop name below emoji ──
+    ctx.fillStyle = ready ? '#FF8F00' : '#3E2723';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(crop ? crop[1] : 'Empty plot', x + w / 2, y + h / 2 + 22);
+
+    // ── Timer / status ──
+    if (plot.crop) {
+      ctx.fillStyle = ready ? '#2E7D32' : '#4E342E';
+      ctx.font = '13px sans-serif';
+      ctx.textAlign = 'center';
+      if (ready) {
+        ctx.fillText('\u{2705} Ready — \`!harvest ${i + 1}\`', x + w / 2, y + h / 2 + 42);
+      } else {
+        const left = clamp(plot.readyAt) - Date.now();
+        ctx.fillText(`${secs(left)} left${plot.watered ? ' \u{1F4A7}' : ''}`, x + w / 2, y + h / 2 + 42);
+      }
+    } else {
+      ctx.fillStyle = '#78909C';
+      ctx.font = '13px sans-serif';
+      ctx.fillText('Plant something!', x + w / 2, y + h / 2 + 42);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
   }
 
-  ctx.fillStyle = canvasKit.theme.gold;
-  ctx.font = 'bold 17px iKonSans';
-  ctx.fillText(`Harvested ${num(farm.totalHarvest)} \u{00B7} Food ${num(farm.food)} \u{00B7} Stones ${num(farm.stones)}`, 40, 388);
+  // ========== FOOTER STATS BAR ==========
+  const fy = 370;
+  const fdx = ctx.createLinearGradient(40, fy - 12, 760, fy - 12);
+  fdx.addColorStop(0, 'transparent'); fdx.addColorStop(0.5, '#8BC34A'); fdx.addColorStop(1, 'transparent');
+  ctx.strokeStyle = fdx; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(40, fy); ctx.lineTo(760, fy); ctx.stroke();
+
+  ctx.fillStyle = '#3E2723';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`\u{1F331} Harvested ${num(farm.totalHarvest)}`, 40, fy + 20);
+  ctx.fillText(`\u{1F35D} Food ${num(farm.food)}`, 300, fy + 20);
+  ctx.fillText(`\u{1F48E} Stones ${num(farm.stones)}`, 520, fy + 20);
 
   const buffer = await canvasKit.toBuffer(made.canvas);
   return buffer ? `data:image/png;base64,${buffer.toString('base64')}` : null;
