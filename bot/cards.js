@@ -1773,7 +1773,7 @@ async function goodbyeCard(opts) {
 async function profileCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 600;
+  const W = 1000, H = 1200;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -1784,7 +1784,7 @@ async function profileCard(opts) {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Neon particle orbs
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 32; i++) {
       const x = (i * 137) % W, y = (i * 89) % H, r = 20 + (i % 4) * 25;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, 'rgba(139, 92, 246, 0.14)');
@@ -1795,22 +1795,31 @@ async function profileCard(opts) {
     // ========== HEADER ==========
     ctx.textAlign = 'center';
     ctx.shadowColor = '#8b5cf6'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 46px Georgia';
+    ctx.font = 'bold 52px Georgia';
     ctx.fillStyle = '#fff';
-    ctx.fillText('👤 PROFILE', W / 2, 62);
+    ctx.fillText('👤 PROFILE', W / 2, 74);
     ctx.shadowBlur = 0;
 
-    ctx.font = '20px sans-serif'; ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('iKON BOT • Hunter Profile Card', W / 2, 94);
+    ctx.font = '22px sans-serif'; ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('iKON BOT • Hunter Profile Card', W / 2, 110);
+
+    // Decorative accent bar
+    const hg = ctx.createLinearGradient(160, 128, 840, 128);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#8b5cf6'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(160, 132); ctx.lineTo(840, 132); ctx.stroke();
+
+    // Corner accents
+    cornerAccents(ctx, 12, 12, W - 24, H - 24, 22, '#8b5cf6');
 
     // ========== AVATAR LEFT ==========
-    const ax = 190, ay = 330, ar = 96;
+    const ax = 220, ay = 380, ar = 110;
     // Neon cyan ring glow
-    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 30;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
     // Inner violet ring accent
-    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#a855f7'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a855f7'; ctx.stroke(); ctx.restore();
 
     // Clip circle and draw real Facebook avatar
     ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
@@ -1826,18 +1835,18 @@ async function profileCard(opts) {
       ctx.fillStyle = '#1e1b4b'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#22d3ee'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#22d3ee'; ctx.stroke();
 
     // Level badge bottom-right of avatar (violet)
-    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.arc(ax + ar - 10, ay + ar + 10, 34, 0, Math.PI * 2); ctx.fillStyle = '#a855f7'; ctx.fill(); ctx.restore();
-    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 10, ay + ar + 10);
+    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.arc(ax + ar - 12, ay + ar + 12, 40, 0, Math.PI * 2); ctx.fillStyle = '#a855f7'; ctx.fill(); ctx.restore();
+    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 12, ay + ar + 12);
 
     // Name under avatar
-    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
+    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
     ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 28);
+    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 38);
     ctx.shadowBlur = 0;
 
     // ========== RIGHT SIDE STAT PANELS ==========
@@ -1854,8 +1863,8 @@ async function profileCard(opts) {
     // Stat panel helper: rounded rect with label + value
     const panel = (px, py, pw, ph, label, value, accent, emoji) => {
       // Panel bg
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      const pr = 12;
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      const pr = 14;
       ctx.beginPath(); ctx.moveTo(px + pr, py); ctx.lineTo(px + pw - pr, py);
       ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
       ctx.lineTo(px + pw, py + ph - pr);
@@ -1869,54 +1878,51 @@ async function profileCard(opts) {
       ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.stroke();
       // Accent bar at top
       ctx.fillStyle = accent;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 4); ctx.lineTo(px, py + 4); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 5); ctx.lineTo(px, py + 5); ctx.closePath(); ctx.fill();
 
-      ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(emoji + ' ' + label, px + 18, py + 26);
-      ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(value), px + 18, py + 56);
+      ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(emoji + ' ' + label, px + 22, py + 30);
+      ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#f8fafc';
+      ctx.fillText(String(value), px + 22, py + 62);
     };
 
-    const sx = 390, sw = 570;
-    const ph = 92, pgap = 20;
-    let sy = 130;
+    const sx = 400, sw = 560;
+    const ph = 106, pgap = 22;
+    let sy = 180;
 
     panel(sx, sy, sw, ph, 'NAME', name, '#22d3ee', '👤'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'UID', uid, '#cbd5e1', '🆔'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'RANK', rank, '#fbbf24', '🏆'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'LEVEL', lvl, '#a855f7', '⭐'); sy += ph + pgap;
-
-    // Money panel
     panel(sx, sy, sw, ph, 'MONEY', money + ' K-Cash', '#22d3ee', '💰'); sy += ph + pgap;
-
-    // Class panel
     panel(sx, sy, sw, ph, 'CLASS', cls, '#a855f7', '🎮'); sy += ph + pgap;
-
-    // Titles panel
     panel(sx, sy, sw, ph, 'TITLES', titles, '#cbd5e1', '🏅');
 
     // ========== XP BAR (bottom) ==========
-    const bx = 390, by = 505, bw = 570, bh = 24;
+    const bx = 400, by = sy + 40, bw = 560, bh = 30;
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 15); ctx.fill();
     const xpPct = Math.min(1, exp / need);
     const xg = ctx.createLinearGradient(bx, by, bx + bw * xpPct, by);
     xg.addColorStop(0, '#22d3ee'); xg.addColorStop(1, '#a855f7');
     ctx.fillStyle = xg;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw * xpPct, bh, 12); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
+    ctx.beginPath(); ctx.roundRect(bx, by, bw * xpPct, bh, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
 
-    ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('XP: ' + exp.toLocaleString() + ' / ' + need.toLocaleString(), bx + 16, by + bh / 2);
+    ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('XP: ' + exp.toLocaleString() + ' / ' + need.toLocaleString(), bx + 20, by + bh / 2);
+
+    ctx.font = '15px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right';
+    ctx.fillText(`Progress: ${Math.round(xpPct * 100)}%`, bx + bw - 20, by + bh / 2);
 
     // ========== FOOTER ==========
-    const fy = H - 30;
+    const fy = H - 40;
     const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
     fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#22d3ee'); fdg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = '15px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
-    ctx.fillText('💌 iKON BOT Profile • Made with ❤️', W / 2, fy + 12);
+    ctx.fillText('💌 iKON BOT Profile • Made with ❤️', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -3462,7 +3468,7 @@ async function flexCard(opts) {
 async function bankCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 600;
+  const W = 1000, H = 1200;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -3474,11 +3480,11 @@ async function bankCard(opts) {
 
     // Secure grid pattern
     ctx.strokeStyle = 'rgba(16, 185, 129, 0.10)'; ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    for (let x = 0; x < W; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 
     // Vault glow orbs
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 24; i++) {
       const x = (i * 157) % W, y = (i * 101) % H, r = 25 + (i % 4) * 20;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, 'rgba(16, 185, 129, 0.12)');
@@ -3489,27 +3495,30 @@ async function bankCard(opts) {
     // ========== HEADER ==========
     ctx.textAlign = 'center';
     ctx.shadowColor = '#10b981'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 44px sans-serif';
+    ctx.font = 'bold 52px sans-serif';
     ctx.fillStyle = '#fff';
-    ctx.fillText('🏦 BANK VAULT', W / 2, 60);
+    ctx.fillText('🏦 BANK VAULT', W / 2, 74);
     ctx.shadowBlur = 0;
 
-    ctx.font = '18px serif'; ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('$ Secure Money Card • iKON BOT', W / 2, 90);
+    ctx.font = '20px serif'; ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('$ Secure Money Card • iKON BOT', W / 2, 110);
 
-    const dg = ctx.createLinearGradient(160, 108, 840, 108);
+    const dg = ctx.createLinearGradient(160, 128, 840, 128);
     dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#10b981'); dg.addColorStop(1, 'transparent');
     ctx.strokeStyle = dg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(160, 110); ctx.lineTo(840, 110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(160, 132); ctx.lineTo(840, 132); ctx.stroke();
+
+    // Corner accents
+    cornerAccents(ctx, 12, 12, W - 24, H - 24, 22, '#10b981');
 
     // ========== AVATAR LEFT ==========
-    const ax = 190, ay = 330, ar = 96;
+    const ax = 220, ay = 380, ar = 110;
     // Emerald ring glow
-    ctx.save(); ctx.shadowColor = '#10b981'; ctx.shadowBlur = 30;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#10b981'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#10b981'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#10b981'; ctx.stroke(); ctx.restore();
     // Inner gold ring accent
-    ctx.save(); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); ctx.restore();
 
     // Clip circle and draw real Facebook avatar
     ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
@@ -3525,18 +3534,18 @@ async function bankCard(opts) {
       ctx.fillStyle = '#0f172a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#10b981'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#10b981'; ctx.stroke();
 
     // Level badge bottom-right of avatar (emerald)
-    ctx.save(); ctx.shadowColor = '#10b981'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.arc(ax + ar - 10, ay + ar + 10, 34, 0, Math.PI * 2); ctx.fillStyle = '#10b981'; ctx.fill(); ctx.restore();
-    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 10, ay + ar + 10);
+    ctx.save(); ctx.shadowColor = '#10b981'; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.arc(ax + ar - 12, ay + ar + 12, 40, 0, Math.PI * 2); ctx.fillStyle = '#10b981'; ctx.fill(); ctx.restore();
+    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 12, ay + ar + 12);
 
     // Name under avatar
-    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
+    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
     ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 28);
+    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 38);
     ctx.shadowBlur = 0;
 
     // ========== RIGHT SIDE MONEY PANELS ==========
@@ -3552,8 +3561,8 @@ async function bankCard(opts) {
 
     // Panel helper: rounded rect with label + value
     const panel = (px, py, pw, ph, label, value, accent, emoji) => {
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      const pr = 12;
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      const pr = 14;
       ctx.beginPath(); ctx.moveTo(px + pr, py); ctx.lineTo(px + pw - pr, py);
       ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
       ctx.lineTo(px + pw, py + ph - pr);
@@ -3565,17 +3574,17 @@ async function bankCard(opts) {
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = accent;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 4); ctx.lineTo(px, py + 4); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 5); ctx.lineTo(px, py + 5); ctx.closePath(); ctx.fill();
 
-      ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(emoji + ' ' + label, px + 18, py + 24);
-      ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(value), px + 18, py + 54);
+      ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(emoji + ' ' + label, px + 22, py + 30);
+      ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#f8fafc';
+      ctx.fillText(String(value), px + 22, py + 62);
     };
 
-    const sx = 390, sw = 570;
-    const ph = 92, pgap = 20;
-    let sy = 130;
+    const sx = 400, sw = 560;
+    const ph = 106, pgap = 22;
+    let sy = 180;
 
     panel(sx, sy, sw, ph, 'NAME', name, '#10b981', '👤'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'UID', uid, '#cbd5e1', '🆔'); sy += ph + pgap;
@@ -3586,18 +3595,22 @@ async function bankCard(opts) {
     panel(sx, sy, sw, ph, 'LEVEL', lvl, '#10b981', '⭐'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'INTEREST/DAY', interest + ' K-Cash', '#22d3ee', '💰'); sy += ph + pgap;
 
-    // ========== JOINED BADGE (bottom left) ==========
-    ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    // ========== JOINED BADGE ==========
+    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 3;
     ctx.fillText('📅 Joined: ' + joined, sx, sy + 14);
+    ctx.shadowBlur = 0;
 
     // ========== FOOTER ==========
-    const fy = H - 30;
+    const fy = H - 40;
     const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
     fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#10b981'); fdg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = '15px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
-    ctx.fillText('🔒 iKON BOT Bank Vault • Secure your fortune', W / 2, fy + 12);
+    ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
+    ctx.fillText('🔒 iKON BOT Bank Vault • Secure your fortune', W / 2, fy + 14);
+    ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
