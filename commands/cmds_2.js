@@ -860,7 +860,12 @@ module.exports = [
         return;
       }
 
-      const guess = String(args[1] || 'heads').toLowerCase().startsWith('t') ? 'tails' : 'heads';
+      const guessRaw = String(args[1] || '').toLowerCase();
+      const guess = guessRaw === 'tails' || guessRaw === 't' ? 'tails' : guessRaw === 'heads' || guessRaw === 'h' ? 'heads' : null;
+      if (!guess) {
+        await reply('❌ Usage: `!coinflip <amount> <heads | tails>`', event.messageID);
+        return;
+      }
 
       // The stake is down before the coin leaves the thumb, so a
       // correct call pays winnings on top of a placed bet.
@@ -1606,8 +1611,12 @@ module.exports = [
         return;
       }
 
-      const raw = String(args[1] || 'red').toLowerCase();
-      const choice = raw.startsWith('b') ? 'black' : 'red';
+      const raw = String(args[1] || '').toLowerCase();
+      const choice = raw === 'red' || raw === 'r' ? 'red' : raw === 'black' || raw === 'b' ? 'black' : null;
+      if (!choice) {
+        await reply('❌ Usage: `!roulette <amount> <red | black>`', event.messageID);
+        return;
+      }
 
       // The stake leaves the wallet before the wheel spins. Paying
       // winnings on top of a bet the house never collected made every
