@@ -386,6 +386,31 @@ const BUSINESSES = {
     income: 25000, cycleHours: 4, level: 1,
     desc: 'The house always wins — and the house is you.',
   },
+  bank: {
+    emoji: '🏦', name: 'Bank', price: k(500000),
+    income: 50000, cycleHours: 4, level: 1,
+    desc: 'Vaults, interest and safe deposit boxes. Print money.',
+  },
+  'shipping company': {
+    emoji: '🚢', name: 'Shipping Company', price: k(1000000),
+    income: 100000, cycleHours: 4, level: 1,
+    desc: 'Containers crossing oceans. Volume is profit.',
+  },
+  'tech corp': {
+    emoji: '💻', name: 'Tech Corp', price: k(2000000),
+    income: 250000, cycleHours: 4, level: 1,
+    desc: 'Code and servers. Scales without sleep.',
+  },
+  'media empire': {
+    emoji: '📺', name: 'Media Empire', price: k(5000000),
+    income: 750000, cycleHours: 4, level: 1,
+    desc: 'Screens in every living room. Attention is currency.',
+  },
+  'luxury hotel chain': {
+    emoji: '🏨', name: 'Luxury Hotel Chain', price: k(10000000),
+    income: 2000000, cycleHours: 4, level: 1,
+    desc: 'Suites for the elite. Opulence pays.',
+  },
 };
 
 /** Upgrades for a business. Each level multiplies income. */
@@ -2657,6 +2682,12 @@ module.exports = [
         { id: 'storefront', emoji: '🏪', name: 'Storefront', price: k(50000), income: 2500 },
         { id: 'warehouse', emoji: '🏭', name: 'Warehouse', price: k(75000), income: 4000 },
         { id: 'mansion', emoji: '🏛️', name: 'Mansion', price: k(200000), income: 10000 },
+        { id: 'penthouse', emoji: '🏙️', name: 'Penthouse', price: k(500000), income: 25000 },
+        { id: 'office building', emoji: '🏢', name: 'Office Building', price: k(1000000), income: 50000 },
+        { id: 'shopping mall', emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: 100000 },
+        { id: 'skyscraper', emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: 250000 },
+        { id: 'resort island', emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: 500000 },
+        { id: 'private island chain', emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: 1000000 },
       ];
       const list = props.map((p) => {
         const owned = findProp(userDoc, p.id);
@@ -2687,6 +2718,12 @@ module.exports = [
         storefront: { emoji: '🏪', name: 'Storefront', price: k(50000), income: 2500 },
         warehouse: { emoji: '🏭', name: 'Warehouse', price: k(75000), income: 4000 },
         mansion: { emoji: '🏛️', name: 'Mansion', price: k(200000), income: 10000 },
+        'penthouse': { emoji: '🏙️', name: 'Penthouse', price: k(500000), income: 25000 },
+        'office building': { emoji: '🏢', name: 'Office Building', price: k(1000000), income: 50000 },
+        'shopping mall': { emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: 100000 },
+        'skyscraper': { emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: 250000 },
+        'resort island': { emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: 500000 },
+        'private island chain': { emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: 1000000 },
       };
       const prop = props[id];
       if (!prop) {
