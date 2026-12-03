@@ -1584,13 +1584,13 @@ module.exports = [
 
       userDoc.bank = clamp(userDoc.bank - amount);
       await save(userDoc);
-      await ledger(userDoc.uid, 'transfer_out', -amount, userDoc.coins, { to: target.uid, amount, from: 'bank' });
+      await ledger(userDoc.uid, 'transfer_out', -amount, userDoc.bank, { to: target.uid, amount, from: 'bank' });
 
       target.bank = clamp((target.bank || 0) + amount);
       if (!target.transient) {
         try {
           await target.save();
-          await ledger(target.uid, 'transfer_in', amount, target.coins, { from: userDoc.uid, amount, to: 'bank' });
+          await ledger(target.uid, 'transfer_in', amount, target.bank, { from: userDoc.uid, amount, to: 'bank' });
         } catch { /* sender's ledger entry still stands */ }
       }
 
