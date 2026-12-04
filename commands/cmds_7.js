@@ -949,11 +949,16 @@ const commands = [];
       if (Math.random() < HARD_MISSION.risk) {
         const stars2 = await addWanted(userDoc, 5);
         t.copsHuntUntil = new Date(Date.now() + 10 * 60 * 1000);
+        t.cars = [];
+        t.weapons = [];
+        t.activeCar = '';
+        t.activeWeapon = '';
         await save(userDoc);
         await reply(
           `🚨 **THE COPS ARE ALL OVER YOU.**\n`
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(stars2)} (5/5)\n`
+          + `📉 Confiscated: car + weapon.\n`
           + `👮 They will take half your coins unless you bribe or run.\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
