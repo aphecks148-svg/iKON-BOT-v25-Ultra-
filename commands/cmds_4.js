@@ -3642,7 +3642,7 @@ module.exports = [
 
       const skillName = validSkill ? `${validSkill.emoji} ${validSkill.name}` : 'all skills';
       await reply(
-        `🔼 **${pet.name}'s ${skillName} upgraded to Tier ${nextTier}!**\n`
+        `🔼 **${pet.name}'s ${skillName} upgraded to Tier ${nextTier}!** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `⚔️ All skills now deal ×${pb.skillTierMult(nextTier).toFixed(1)} damage.\n`
         + `💸 Cost: ${kc(cost)}\n`
