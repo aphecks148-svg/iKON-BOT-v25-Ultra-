@@ -1751,11 +1751,11 @@ commands.push({
       return;
     }
 
-    st.mine.pick = { id: want.id, dur: want.dur };
+    st.mine.pick = { id: want.id, dur: 3 };
     await save(userDoc);
 
     await reply(
-      `🛠️ Bought the **${want.label}** for ${kc(want.price)}. Durability \`${want.dur}/${want.dur}\`.\n`
+      `🛠️ Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Expensive tools dig deeper.\n`
       + 'Go break something: `!m`.',
       event.messageID,
     );
