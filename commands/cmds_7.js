@@ -2170,7 +2170,7 @@ const commands = [];
       await giveAmmo(userDoc, 5);
 
       await reply(
-        `💵 **TWO TILLS, ONE SHELF.**\n`
+        `💵 **TWO TILLS, ONE SHELF.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
         + `🔫 +5 rounds\n`
