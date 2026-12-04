@@ -3313,30 +3313,6 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
   // Premium coin — money exchange
   // ─────────────────────────────────────────────────────────
   {
-    name: 'coin',
-    aliases: ['coins', 'premium'],
-    category: 'economy',
-    description: '🪙 Check your premium coin balance — 1 coin = 10,000 money',
-    usage: '!coin',
-    hint: 'Premium coins are hard currency bought with money at a 10,000:1 rate.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'coin', async () => {
-      await react('🪙');
-      await reply(
-        `🪙 **PREMIUM COIN BALANCE**\n`
-        + '· · · · · · ·\n'
-        + `🪙 Coins: ${num(clamp(userDoc.coin || 0))}\n`
-        + `💰 Money: ${kc(clamp(userDoc.money || 0))}\n`
-        + `💱 Rate: 10,000 money = 1 coin\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  {
     name: 'coinbuy',
     aliases: ['buycoin'],
     category: 'economy',
@@ -3417,64 +3393,6 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
         + `💰 Money: ${kc(clamp(userDoc.money))}\n`
         + `💰 Gained: ${kc(gain)}\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // Premium coin — send coins to another hunter
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'coinpay',
-    aliases: ['paycoin', 'cointransfer'],
-    category: 'economy',
-    description: '💸 Send premium coins to another hunter',
-    usage: '!coinpay <user> <amount>',
-    hint: 'Transfer premium coins to another hunter. 1 coin = 10,000 money value. Minimum 1 coin.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinpay', async () => {
-      await react('💸');
-      if (!args[0] || !args[1]) {
-        await reply('❌ Usage: `!coinpay <user> <amount>`', event.messageID);
-        return;
-      }
-      const amount = Number(args[args.length - 1]);
-      if (!amount || amount < 1) {
-        await reply('❌ Amount must be at least 1 coin.', event.messageID);
-        return;
-      }
-      const targetRef = args.slice(0, -1).join(' ');
-
-      const target = await targetOr(reply, event.messageID, targetRef, event, 'coinpay', api);
-      if (!target) return;
-      if (String(target.uid) === String(event.senderID)) {
-        await reply('❌ You cannot send coins to yourself.', event.messageID);
-        return;
-      }
-      if (clamp(userDoc.coin || 0) < amount) {
-        await reply(
-          `💸 You only have ${num(clamp(userDoc.coin || 0))} coin${clamp(userDoc.coin || 0) > 1 ? 's' : ''}.\n`,
-          event.messageID,
-        );
-        return;
-      }
-
-      userDoc.coin = clamp(userDoc.coin || 0) - amount;
-      target.coin = clamp((target.coin || 0) + amount);
-      await save(userDoc);
-      await save(target);
-      await ledger(userDoc.uid, 'coin:pay', -amount, userDoc.coin, { to: String(target.uid) });
-      await ledger(String(target.uid), 'coin:receive', amount, target.coin, { from: String(userDoc.uid) });
-
-      await reply(
-        `💸 **Sent ${amount} coin${amount > 1 ? 's' : ''} to ${target.name}!**\n`
-        + '· · · · · · ·\n'
-        + `🪙 Your coins: ${num(clamp(userDoc.coin))}\n`
-        + `🪙 ${target.name}'s coins: ${num(clamp(target.coin))}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
@@ -3656,25 +3574,27 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
 
   {
     name: 'pay',
-    aliases: ['send', 'give'],
+    aliases: ['send', 'give', 'coinpay'],
     category: 'economy',
-    description: '💸 Send money to another hunter',
-    usage: '!pay <user> <amount>',
-    hint: 'Transfer money from your wallet to another hunter. Banked money is safe — only wallet money can be sent.',
+    description: '💸 Send money or premium coins to another hunter',
+    usage: '!pay <user> <amount> [coin]',
+    hint: 'Transfer K-Cash from your wallet to another hunter. Add `coin` to send premium coins instead.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pay', async () => {
       await react('💸');
       if (!args[0] || !args[1]) {
-        await reply('❌ Usage: `!pay <user> <amount>`', event.messageID);
+        await reply('❌ Usage: `!pay <user> <amount> [coin]`', event.messageID);
         return;
       }
-      const amount = Number(args[args.length - 1]);
+      const lastArg = String(args[args.length - 1]).toLowerCase();
+      const isCoin = lastArg === 'coin';
+      const amount = Number(isCoin ? args[args.length - 2] : args[args.length - 1]);
       if (!amount || amount < 1) {
         await reply('❌ Amount must be at least 1.', event.messageID);
         return;
       }
-      const targetRef = args.slice(0, -1).join(' ');
+      const targetRef = args.slice(0, isCoin ? -2 : -1).join(' ');
 
       const target = await targetOr(reply, event.messageID, targetRef, event, 'pay', api);
       if (!target) return;
@@ -3682,26 +3602,48 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         await reply('❌ You cannot pay yourself.', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
-        return;
+
+      if (isCoin) {
+        if (clamp(userDoc.coin || 0) < amount) {
+          await reply(`❌ You only have ${num(clamp(userDoc.coin || 0))} coin${clamp(userDoc.coin || 0) > 1 ? 's' : ''}.`, event.messageID);
+          return;
+        }
+        userDoc.coin = clamp(userDoc.coin - amount);
+        target.coin = clamp((target.coin || 0) + amount);
+        await save(userDoc);
+        await save(target);
+        await ledger(userDoc.uid, 'economy:pay_coin', -amount, clamp(userDoc.coin), { to: String(target.uid) });
+        await ledger(String(target.uid), 'economy:receive_coin', amount, clamp(target.coin), { from: String(userDoc.uid) });
+
+        await reply(
+          `💸 **Sent ${amount} coin${amount > 1 ? 's' : ''} to ${target.name}!**\n`
+          + '· · · · · · ·\n'
+          + `🪙 Your coins: ${num(clamp(userDoc.coin))}\n`
+          + `🪙 ${target.name}'s coins: ${num(clamp(target.coin))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        if (clamp(userDoc.money || 0) < amount) {
+          await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+          return;
+        }
+        userDoc.money = clamp(userDoc.money - amount);
+        target.money = clamp((target.money || 0) + amount);
+        await save(userDoc);
+        await save(target);
+        await ledger(userDoc.uid, 'economy:pay', -amount, clamp(userDoc.money), { to: String(target.uid) });
+        await ledger(String(target.uid), 'economy:receive', amount, clamp(target.money), { from: String(userDoc.uid) });
+
+        await reply(
+          `💸 **Sent ${kc(amount)} to ${target.name}!**\n`
+          + '· · · · · · ·\n'
+          + `💰 Your wallet: ${kc(clamp(userDoc.money))}\n`
+          + `💰 ${target.name}'s wallet: ${kc(clamp(target.money))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
       }
-
-      userDoc.money = clamp(userDoc.money - amount);
-      target.money = clamp((target.money || 0) + amount);
-      await save(userDoc);
-      await save(target);
-      await ledger(userDoc.uid, 'economy:pay', -amount, clamp(userDoc.money), { to: String(target.uid) });
-      await ledger(String(target.uid), 'economy:receive', amount, clamp(target.money), { from: String(userDoc.uid) });
-
-      await reply(
-        `💸 **Sent ${kc(amount)} to ${target.name}!**\n`
-        + '· · · · · · ·\n'
-        + `💰 Your wallet: ${kc(clamp(userDoc.money))}\n`
-        + `💰 ${target.name}'s wallet: ${kc(clamp(target.money))}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
     }),
   },
 
@@ -3898,33 +3840,6 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // Casino — coinflip, slots, roulette, blackjack
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'casino',
-    aliases: ['casinogames'],
-    category: 'economy',
-    description: '🎰 Casino games — coinflip, slots, roulette, blackjack',
-    usage: '!casino',
-    hint: 'Gamble K-Cash in the iKON City casino. The house always has an edge.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'casino', async () => {
-      await react('🎰');
-      await reply(
-        `🎰 **IKON CITY CASINO**\n`
-        + '· · · · · · ·\n'
-        + `🪙 !coinflip <amount> — double or nothing (50/50)\n`
-        + `🎰 !slots <amount> — slot machine with tiered payouts\n`
-        + `🎡 !roulette <amount> <red/black/number> — casino roulette\n`
-        + `🃏 !blackjack <amount> — beat the dealer to 21\n`
-        + `💳 All bets use K-Cash (coins). The house wins ties.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
 
   {
     name: 'coinflip',
@@ -4188,93 +4103,6 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // Auctions — player-run marketplace
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'auction',
-    aliases: ['auctioncreate', 'listauction'],
-    category: 'economy',
-    description: '📣 Create an auction listing for an item or pet',
-    usage: '!auction <item> <price>',
-    hint: 'List something for auction. Other hunters can bid with !bid. 5% listing fee.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'auction', async () => {
-      await react('📣');
-      if (!args[0] || !args[1]) {
-        await reply('❌ Usage: `!auction <item> <price>`', event.messageID);
-        return;
-      }
-      const price = Number(args[args.length - 1]);
-      if (!price || price < 1000) {
-        await reply('❌ Minimum starting price is 1,000 K-Cash.', event.messageID);
-        return;
-      }
-      const item = args.slice(0, -1).join(' ');
-
-      const fee = Math.floor(price * 0.05);
-      if (clamp(userDoc.coins || 0) < fee) {
-        await reply(`❌ Listing fee is ${kc(fee)} (5%). Wallet: ${kc(clamp(userDoc.coins))}`, event.messageID);
-        return;
-      }
-
-      const auctionId = `auc_${Date.now()}_${String(event.senderID).slice(-4)}`;
-      await spend(userDoc, fee, 'economy:auction_list', { item, price, auctionId });
-
-      await reply(
-        `📣 **AUCTION LISTED**\n`
-        + '· · · · · · ·\n'
-        + `📦 Item: ${item}\n`
-        + `💰 Starting price: ${kc(price)}\n`
-        + `💸 Listing fee (5%): ${kc(fee)}\n`
-        + `🆔 Auction ID: ${auctionId}\n`
-        + `💡 Others can bid with \`!bid ${auctionId} <amount>\`\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
-
-  {
-    name: 'bid',
-    aliases: ['auctionbid'],
-    category: 'economy',
-    description: '📣 Bid on an auction listing',
-    usage: '!bid <auctionId> <amount>',
-    hint: 'Place a bid on an active auction. Highest bid wins when the auction ends.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bid', async () => {
-      await react('📣');
-      if (!args[0] || !args[1]) {
-        await reply('❌ Usage: `!bid <auctionId> <amount>`', event.messageID);
-        return;
-      }
-      const auctionId = args[0];
-      const amount = Number(args[1]);
-      if (!amount || amount < 100) {
-        await reply('❌ Minimum bid is 100 K-Cash.', event.messageID);
-        return;
-      }
-      if (clamp(userDoc.coins || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} K-Cash.`, event.messageID);
-        return;
-      }
-
-      // In-memory auction tracking would go here; for now reject without a store.
-      await reply(
-        `📣 **AUCTION BID**\n`
-        + '· · · · · · ·\n'
-        + `🆔 Auction: ${auctionId}\n`
-        + `💰 Bid: ${kc(amount)}\n`
-        + `⚠️ Auction house not yet connected — come back when the market opens.\n`
-        + `💸 Bid refunded: ${kc(amount)}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
 
   // ─────────────────────────────────────────────────────────
   // Street crime — armored truck
