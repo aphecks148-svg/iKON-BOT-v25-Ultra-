@@ -3737,7 +3737,7 @@ module.exports = [
       const bossPct = Math.max(0, Math.round((boss.hp / boss.maxHp) * 100));
       const killed = boss.hp <= 0;
 
-      let msg = `🏋️🏽 **${pet.emoji || '🐉'} ${pet.name} vs ${boss.emoji} ${boss.name}**\n`;
+      let msg = `🏋️🏽 **${pet.emoji || '🐉'} ${pet.name} vs ${boss.emoji} ${boss.name}** · CHAPTER 2: GRIND\n`;
       msg += '· · · · · · ·\n';
       msg += `${volley.crit ? '💥 CRIT! ' : ''}${pb.elementLabel(pet.element || pb.elementFor(pet.type))} ${pet.name} dealt **${num(volley.damage)}** damage`;
       msg += ` (${volley.elementMult}× element) — boss at **${bossPct}%**\n`;
