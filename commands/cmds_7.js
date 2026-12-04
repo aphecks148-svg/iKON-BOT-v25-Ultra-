@@ -1802,7 +1802,7 @@ const commands = [];
         t.copsHuntUntil = new Date(Date.now() + 10 * 60 * 1000);
         await save(userDoc);
         await reply(
-          `🚨 **UNITS DISPATCHED.**\n`
+          `🚨 **UNITS DISPATCHED.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
           + `⭐ Five stars. The hunt runs for 10 minutes.\n`
           + `💸 If it expires they take ${kc(Math.floor((userDoc.coins || 0) * 0.5))}.\n`
