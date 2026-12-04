@@ -1868,7 +1868,7 @@ const commands = [];
       await save(userDoc);
 
       await reply(
-        `🛡️ **THE HUNT IS OFF.**\n`
+        `🛡️ **THE HUNT IS OFF.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💸 -${kc(price)}\n`
         + `⭐ Wanted ${stars(0)} (0/5)\n`
