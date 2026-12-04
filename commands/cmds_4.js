@@ -1120,7 +1120,7 @@ module.exports = [
         await ledger(userDoc.uid, 'pet:safe_off', 0, userDoc.coins, { pet: pet.name });
 
         await reply(
-          `⚠️ **SAFE MODE OFF — ${pet.name} IS EXPOSED**\n`
+          `⚠️ **SAFE MODE OFF — ${pet.name} IS EXPOSED** · CHAPTER 6: DEATH & LEGENDS\n`
           + '· · · · · · ·\n'
           + `💀 Anyone replying \`!petfight\` to your messages can attack it.\n`
           + `💸 If it loses, they steal 1,000 ${CASH}.\n`
