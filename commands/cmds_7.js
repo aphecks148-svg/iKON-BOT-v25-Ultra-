@@ -1332,7 +1332,7 @@ const commands = [];
       await save(userDoc);
 
       await reply(
-        `🔧 **BACK ON THE ROAD.**\n`
+        `🔧 **BACK ON THE ROAD.** · CHAPTER 2: FIRST WHIP\n`
         + '· · · · · · ·\n'
         + `💸 -${kc(bill)}\n`
         + `🚙 ${base.name}\n`
