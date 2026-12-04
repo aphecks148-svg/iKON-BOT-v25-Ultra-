@@ -2624,7 +2624,7 @@ const commands = [];
       await bank(userDoc, scrap);
 
       await reply(
-        `🔨 **CHOPPED.**\n`
+        `🔨 **CHOPPED.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `🚙 ${car.name}\n`
         + `💰 +${kc(scrap)} scrap\n`
