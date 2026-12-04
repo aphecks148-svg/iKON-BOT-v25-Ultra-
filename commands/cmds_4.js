@@ -1862,7 +1862,7 @@ module.exports = [
       await save(pet);
 
       await reply(
-        `💀 **${pet.name} IS BACK.**\n`
+        `💀 **${pet.name} IS BACK.** · CHAPTER 6: DEATH & LEGENDS\n`
         + '· · · · · · ·\n'
         + `💸 Cost: ${kc(cost)}${hasCrystal ? ' (1x 💠 Revive Crystal used)' : ' — no crystal, full price'}\n`
         + `⚡ Power: ${num(powerOf(pet))}\n`
