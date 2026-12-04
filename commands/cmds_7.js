@@ -2064,6 +2064,14 @@ const commands = [];
         await reply(`🔒 **Still in the cell.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
         return;
       }
+      if (!t.cars.length || !t.weapons.length) {
+        await reply('❌ You need a car and a weapon for the big heist. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
+        return;
+      }
+      if (!await mainPet(userDoc.uid)) {
+        await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
+        return;
+      }
       // Once a day, and the stamp is only written on completion. Otherwise a
       // busted player is locked out until the cooldown expires anyway, which is
       // a confusing way to discover the rule.
