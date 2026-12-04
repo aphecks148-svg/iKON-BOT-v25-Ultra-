@@ -320,7 +320,29 @@ async function save(userDoc) {
 const STAT_FIELDS = [
   'battles', 'wins', 'losses', 'quests', 'bosses',
   'heals', 'duelsWon', 'duelsLost', 'monstersSlain', 'streak',
+  'workCount', 'raceWins', 'fishCount',
 ];
+
+const QUEST_OBJECTIVES = [
+    { type: 'work', label: 'Work 10 times', stat: 'workCount', target: 10 },
+    { type: 'fish', label: 'Fish 5 times', stat: 'fishCount', target: 5 },
+    { type: 'race', label: 'Win 3 car races', stat: 'raceWins', target: 3 },
+    { type: 'battle', label: 'Fight 5 battles', stat: 'battles', target: 5 },
+    { type: 'win', label: 'Win 3 battles', stat: 'wins', target: 3 },
+  ];
+  function questProgress(data) {
+    if (!data.quest || !data.quest.type) return null;
+    const obj = QUEST_OBJECTIVES.find((o) => o.type === data.quest.type);
+    if (!obj) return null;
+    const cur = Number(data.stats[obj.stat]) || 0;
+    const prog = cur - (Number(data.quest.baseline) || 0);
+    return { obj, prog, target: obj.target, done: prog >= obj.target };
+  }
+  function assignQuest(data) {
+    const obj = pick(QUEST_OBJECTIVES);
+    data.quest = { type: obj.type, baseline: Number(data.stats[obj.stat]) || 0, startedAt: new Date() };
+    return obj;
+  }
 
 /** Access the rpg subdocument, creating defaults when it is missing. */
 function rpg(userDoc) {
@@ -336,6 +358,7 @@ function rpg(userDoc) {
   if (!userDoc.rpg.equipped) userDoc.rpg.equipped = {};
   if (!Number.isFinite(Number(userDoc.rpg.stamina))) userDoc.rpg.stamina = 10;
   else userDoc.rpg.stamina = clamp(userDoc.rpg.stamina);
+  if (!userDoc.rpg.quest) userDoc.rpg.quest = null;
   return userDoc.rpg;
 }
 
@@ -1662,29 +1685,62 @@ module.exports = [
         return;
       }
 
-      const mission = pick([
-        'Clear the slime infestation under the west bridge.',
-        'Escort the Klerk courier across the factory floor.',
-        'Recover three stolen vault ledgers from the pawn shop.',
-        'Drive the gulls off the Klerk office roof. Again.',
-        'Hunt the neon beast loose in the casino basement.',
-        'Tag every patrol lantern in the old district.',
-        'Free the trapped cat from the bank ventilation shaft.',
-      ]);
+      // No active quest -> assign one (free).
+      if (!data.quest || !data.quest.type) {
+        const obj = assignQuest(data);
+        await save(userDoc);
+        await reply(
+          "📜 QUEST ASSIGNED\n"
+          + '· · · · · · ·\n'
+          + "🎯 " + obj.label + "\n"
+          + "Progress: 0/" + obj.target + "\n"
+          + "📖 Complete the objective, then run !quest again to claim the reward (costs 1 stamina).",
+          event.messageID,
+        );
+        return;
+      }
+
+      const info = questProgress(data);
+      if (!info) { data.quest = null; await save(userDoc); await reply('📜 Quest reset. Run !quest again.', event.messageID); return; }
+
+      if (!info.done) {
+        await reply(
+          "📜 QUEST IN PROGRESS\n"
+          + '· · · · · · ·\n'
+          + "🎯 " + info.obj.label + "\n"
+          + "Progress: " + Math.max(0, info.prog) + "/" + info.target + "\n"
+          + "📖 Keep going!",
+          event.messageID,
+        );
+        return;
+      }
+
+      // Claim reward (costs 1 stamina).
+      if (data.stamina < 1) {
+        await reply(
+          "⚡ OUT OF STAMINA\n"
+          + '· · · · · · ·\n'
+          + "It refills 1 per 10 minutes.\n📖 " + story(),
+          event.messageID,
+        );
+        return;
+      }
+
       const coins = coinReward(userDoc, rand(2000, 5000));
       const xp = xpReward(userDoc, 100);
 
       data.stamina -= 1;
       data.lastStamina = new Date();
       data.stats.quests += 1;
-      await credit(userDoc, coins, 'game:quest_reward', { mission });
+      data.quest = null;
+      await credit(userDoc, coins, 'game:quest_reward', { mission: info.obj.label });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
       await reply(
-        `📜 QUEST COMPLETE\n`
+        "📜 QUEST COMPLETE\n"
         + '· · · · · · ·\n'
-        + `🎯 ${mission}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        + "🎯 " + info.obj.label + "\n💰 +" + kc(coins) + "\n" + (await xpTail(userDoc, xp, levels, newTitles)).join("\n") + "\n⚡ Stamina: " + data.stamina + "/" + (hasSkill(userDoc, 'swiftfoot') ? 11 : 10) + "\n👛 Wallet: " + kc(userDoc.coins) + "\n📖 " + story(),
         event.messageID,
       );
     }),

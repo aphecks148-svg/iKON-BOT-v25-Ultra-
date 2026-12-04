@@ -740,6 +740,7 @@ module.exports = [
       await react('💼');
       const pay = rand(PAYOUT.work[0], PAYOUT.work[1]);
       userDoc.xp = clamp((userDoc.xp || 0) + 50);
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.workCount = (userDoc.rpg.stats.workCount || 0) + 1;
       await credit(userDoc, pay, 'work', { xp: 50 });
 
       await reply(
@@ -1490,6 +1491,7 @@ module.exports = [
         'A bottle, a boot, and—wait. That is a fish.',
         'Something enormous bumps the line, then swims away laughing.',
       ]);
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.fishCount = (userDoc.rpg.stats.fishCount || 0) + 1;
       await credit(userDoc, haul, 'fish');
 
       await reply(
