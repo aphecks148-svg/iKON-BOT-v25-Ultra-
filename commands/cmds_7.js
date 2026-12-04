@@ -1541,7 +1541,7 @@ const commands = [];
           + ` · ${r.label}${gate}`;
       });
       await reply(
-        `🔫 **THE ARMOURY** — ${WEAPONS.length} weapons\n`
+        `🔫 **THE ARMOURY** — ${WEAPONS.length} weapons · CHAPTER 3: GET ARMED\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n\n`
         + `💼 You have ${kc(userDoc.coins)}.\n`
