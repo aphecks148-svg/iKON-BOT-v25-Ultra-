@@ -2668,7 +2668,7 @@ const commands = [];
       await save(userDoc);
 
       await reply(
-        `🧊 **CARBON FIBER.**\n`
+        `🧊 **CARBON FIBER.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `🚙 ${base.name}\n`
         + `💸 -15,000\n`
