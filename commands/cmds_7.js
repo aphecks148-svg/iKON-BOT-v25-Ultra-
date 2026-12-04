@@ -2211,7 +2211,7 @@ const commands = [];
       await giveAmmo(userDoc, 10);
 
       await reply(
-        `🔧 **SHIFT DONE.**\n`
+        `🔧 **SHIFT DONE.** · CHAPTER 1: START\n`
         + '· · · · · · ·\n'
         + `💼 +${kc(pay)} for a full shift\n`
         + `🔫 +10 rounds\n`
