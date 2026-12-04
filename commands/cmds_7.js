@@ -2399,7 +2399,7 @@ const commands = [];
       const myPwr = carPower(userDoc);
       const foPwr = carPower(foe);
       await reply(
-        `⚔️ **DUEL**\n`
+        `⚔️ **DUEL** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `🚙 ${CAR_BY_ID.get(myRec.id).name} — ${num(myPwr)} pwr\n`
         + `vs\n`
