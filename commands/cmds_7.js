@@ -2970,7 +2970,7 @@ const commands = [];
       const car = ownedCar(userDoc);
 
       await reply(
-        `📍 **YOUR POSITION**\n`
+        `📍 **YOUR POSITION** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `🏆 Rank **#${place}** of ${num(total)}\n`
         + `📈 Top ${Math.max(1, 100 - pct)}%\n`
