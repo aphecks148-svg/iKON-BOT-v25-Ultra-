@@ -1979,6 +1979,15 @@ const commands = [];
         return;
       }
 
+      if (!t.cars.length || !t.weapons.length) {
+        await reply('❌ You need a car and a weapon to rob a bank. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
+        return;
+      }
+      if (!await mainPet(userDoc.uid)) {
+        await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
+        return;
+      }
+
       const pwr = carPower(userDoc);
       // Car power scales the take and shrinks the risk. Without a car this is a
       // 65% walk into a bank on foot, which should never be tempting.
