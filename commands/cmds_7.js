@@ -1929,7 +1929,7 @@ const commands = [];
         if (t.wanted === 0) t.wantedAt = null;
         await save(userDoc);
         await reply(
-          `🏆 **YOU LOST THEM.**\n`
+          `🏆 **YOU LOST THEM.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `🚨 The hunt is called off.\n`
