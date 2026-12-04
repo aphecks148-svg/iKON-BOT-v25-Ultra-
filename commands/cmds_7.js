@@ -1442,7 +1442,7 @@ const commands = [];
       const want = String(args[0] || '').toLowerCase();
       if (!want) {
         await reply(
-          `🎨 **THE SWATCH BOOK**\n· · · · · · ·\n${COLORS.map((c) => `• ${c.name} (\`${c.hex}\`)`).join('\n')}\n\n`
+          `🎨 **THE SWATCH BOOK** · CHAPTER 2: FIRST WHIP\n· · · · · · ·\n${COLORS.map((c) => `• ${c.name} (\`${c.hex}\`)`).join('\n')}\n\n`
           + `Repaint costs 1,000. \`!gtacustomize gold\``,
           event.messageID,
         );
