@@ -2102,7 +2102,7 @@ const commands = [];
       const ups = await grantXp(userDoc, 1500);
 
       await reply(
-        `🎩 **CLEAN.**\n`
+        `🎩 **CLEAN.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
         + `🎖️ XP +1500${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
