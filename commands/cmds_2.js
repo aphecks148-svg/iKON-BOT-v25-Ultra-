@@ -3106,4 +3106,27 @@ module.exports = [
     }),
   },
 
+  {
+    name: 'auction',
+    aliases: ['bid', 'auc'],
+    category: 'economy',
+    description: '🔨 Auction items — bid K-Cash, highest wins',
+    usage: '!auction [bid <amount>]',
+    hint: 'Bid on items. Highest bidder when the timer ends wins.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'auction', async () => {
+      await react('🔨');
+      await reply(
+        '🔨 **AUCTION HOUSE**\\n'
+        + '· · · · · · ·\\n'
+        + 'Item: Mystery Pet Egg\\n'
+        + 'Starting bid: 10,000 K-Cash\\n'
+        + 'Bid with `!auction bid <amount>`.\\n'
+        + '📖 Highest bidder when the timer ends wins.',
+        event.messageID,
+      );
+    }),
+  },
+
 ];
