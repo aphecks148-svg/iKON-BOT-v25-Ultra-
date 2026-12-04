@@ -2097,7 +2097,7 @@ const commands = [];
 
   commands.push({
     name: 'gtaheist',
-    aliases: ['gtajob', 'gtathejob', 'heist'],
+    aliases: ['gtajob', 'gtathejob'],
     category: 'gta',
     description: '🎩 The big heist — once a day, 40% bust rate, huge payout',
     usage: '!heist [!gtaheist]',
@@ -2192,7 +2192,7 @@ const commands = [];
 
   commands.push({
     name: 'gtarobstore',
-    aliases: ['gtashop', 'gtashoplift', 'rob'],
+    aliases: ['gtashop', 'gtashoplift'],
     category: 'gta',
     description: '🏪 Rob a corner store — small money, small risk, always available',
     usage: '!rob [!gtarobstore]',
@@ -2274,7 +2274,7 @@ const commands = [];
 
   commands.push({
     name: 'gtawork',
-    aliases: ['gtajobshift', 'gtashift', 'work'],
+    aliases: ['gtajobshift', 'gtashift'],
     category: 'gta',
     description: '🔧 A legal shift at the chop shop. Small money, zero heat',
     usage: '!work [!gtawork]',

@@ -3772,12 +3772,8 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'petnickname',
-    // The usage line used to say `!petrename`, which was not a command and
-    // never had been — not a name, not an alias. Somebody who read the help
-    // and typed it got "unknown command" and no pet renamed. The alias makes
-    // the documented spelling work; the usage now names the command that
-    // actually answers, and `!help` lists the other spelling beside it.
-    aliases: ['petrename'],
+    // The usage line documents `!petnickname`; `!petrename` is its own command.
+    aliases: [],
     category: 'pets',
     description: '✏️ Rename a pet — power, level and stones are untouched',
     usage: '!petnickname <name> <new name>',

@@ -2839,7 +2839,7 @@ module.exports = [
 
   {
     name: 'deposit',
-    aliases: ['save', 'stash'],
+    aliases: ['stash'],
     category: 'economy',
     description: '🏦 Deposit money into your bank vault — safe from robbers',
     usage: '!deposit <amount>',
