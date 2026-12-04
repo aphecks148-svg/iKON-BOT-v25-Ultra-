@@ -3071,7 +3071,7 @@ module.exports = [
         const pending = cache.battleCount();
 
         await reply(
-          `🏟️ **iKON PET ARENA — THIS CHAT**\n`
+          `🏟️ **iKON PET ARENA — THIS CHAT** · CHAPTER 4: SAVAGE WAR\n`
           + '· · · · · · ·\n'
           + `⚔️ Battles fought: ${num(battles)}\n`
           + `🏆 Challenger wins: ${num(wins)}\n`
