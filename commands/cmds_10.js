@@ -2442,10 +2442,10 @@ commands.push({
       return;
     }
 
-    st.hunt.gun = { id: want.id, dur: want.dur };
+    st.hunt.gun = { id: want.id, dur: 3 };
     await save(userDoc);
 
-    await reply(`🔫 Bought the **${want.label}** for ${kc(want.price)}. Durability \`${want.dur}/${want.dur}\`.\nTake it out: \`!hunting\`.`, event.messageID);
+    await reply(`🔫 Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Bigger guns weight the big game more often.\nTake it out: \`!hunting\`.`, event.messageID);
   }),
 });
 
