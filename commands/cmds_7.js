@@ -1072,7 +1072,7 @@ const commands = [];
       await save(userDoc);
 
       const card = await carCard(car, car.power, t.wanted, 'NEW');
-      const text = `🛒 **${car.name} IS PARKED OUTSIDE.**\n`
+      const text = `🛒 **${car.name} IS PARKED OUTSIDE.** · CHAPTER 2: FIRST WHIP\n`
         + '· · · · · · ·\n'
         + `💸 -${kc(car.price)}\n`
         + `⚡ ${num(car.power)} power\n`
