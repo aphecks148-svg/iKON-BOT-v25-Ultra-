@@ -1200,7 +1200,7 @@ module.exports = [
       const next = EVOLUTIONS.find((e) => (Number(pet.level) || 1) < e.level);
       if (!next) {
         await reply(
-          `👑 ${pet.name} has reached **iKON Titan**. There is nothing above this.\n`
+          `👑 ${pet.name} has reached **iKON Titan** · CHAPTER 3: TITAN AWAKENS. There is nothing above this.\n`
           + `⚡ Power: ${num(powerOf(pet))}\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
