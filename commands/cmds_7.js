@@ -2772,7 +2772,7 @@ const commands = [];
       await save(userDoc);
       await ledger(userDoc.uid, 'gta:cartel_join', 0, userDoc.coins, { cartel: group.cartel.name });
       await reply(
-        `💀 **Joined ${group.cartel.name.toUpperCase()}**\n` + '· · · · · · ·\n'
+        `💀 **Joined ${group.cartel.name.toUpperCase()}** · CHAPTER 4: SAVAGE MODE\n` + '· · · · · · ·\n'
         + `👥 Members: ${group.cartel.members.length}\n`
         + `🏦 Vault: ${kc(group.cartel.vault)}\n`
         + `💸 Your 10% mission tax now goes to the cartel vault.\n`
