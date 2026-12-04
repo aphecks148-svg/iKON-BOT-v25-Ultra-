@@ -2958,7 +2958,7 @@ module.exports = [
       ]);
 
       await reply(
-        `💘 **BOND DEEPENED**\n`
+        `💘 **BOND DEEPENED** · CHAPTER 5: LOVE & BABY TITANS\n`
         + '· · · · · · ·\n'
         + `${line}\n`
         + `🔗 Bond level: ${pet.bond}\n`
