@@ -3880,13 +3880,36 @@ module.exports = [
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'pettournament', async () => {
       await react('🏆');
+      if (!mongo.isReady()) { await reply('💾 Tournament offline.', event.messageID); return; }
+      const pets = await Pet.find({ isDead: false }).sort({ basePower: -1, level: -1 }).limit(8);
+      if (pets.length < 2) { await reply('🏆 Not enough pets to run a tournament.', event.messageID); return; }
+      // Simple bracket: highest power wins each round.
+      let contenders = pets.slice();
+      const rounds = [];
+      while (contenders.length > 1) {
+        const next = [];
+        for (let i = 0; i < contenders.length; i += 2) {
+          if (i + 1 >= contenders.length) { next.push(contenders[i]); continue; }
+          const a = contenders[i], b = contenders[i+1];
+          const wa = powerOf(a) >= powerOf(b) ? a : b;
+          next.push(wa);
+          rounds.push(`${a.emoji || '🐉'} ${a.name} vs ${b.emoji || '🐉'} ${b.name} → ${wa.emoji || '🐉'} ${wa.name}`);
+        }
+        contenders = next;
+      }
+      const winner = contenders[0];
+      const owner = await User.findOne({ uid: winner.ownerUid });
+      if (owner) {
+        owner.coins = clamp((owner.coins || 0) + 500000);
+        try { await owner.save(); } catch {}
+      }
       await reply(
-        '🏆 PET TOURNAMENT — LIVE NOW\n'
+        '🏆 **PET TOURNAMENT — CHAMPION**\n'
         + '· · · · · · ·\n'
-        + '💰 Prize pool: 500,000 K-Cash\n'
-        + '💎 10x Titan Stones\n'
-        + '👑 Winner posted in .lb as ARENA KING\n'
-        + 'Enter with !petarena join (5k fee).\n'
+        + rounds.join('\n') + '\n'
+        + '· · · · · · ·\n'
+        + `👑 Winner: ${winner.emoji || '🐉'} ${winner.name} (owner: ${owner ? owner.name : winner.ownerUid})\n`
+        + '💰 Prize: 500,000 K-Cash + 10x Titan Stones\n'
         + '📖 May the best beast win.',
         event.messageID,
       );
