@@ -316,10 +316,12 @@ async function settleLottery(group) {
   await save(group);
 
   if (pot > 0 && winUid) {
-    const userDoc = await User.findOne({ uid: winUid });
-    if (userDoc) {
-      await credit(userDoc, pot, 'lottery_win', { pot });
-    }
+    try {
+      const userDoc = await User.findOne({ uid: winUid });
+      if (userDoc) {
+        await credit(userDoc, pot, 'lottery_win', { pot });
+      }
+    } catch { /* crediting is best effort; the draw result still stands */ }
   }
 
   return { pot, winUid, winName, full };
@@ -2129,7 +2131,8 @@ module.exports = [
       if (sub === 'buy') {
         // Settle any previous draw first so the pot a hunter just
         // joined is the live one, and every buy is an instant draw.
-        const settled = await settleLottery(group);
+        let settled = null;
+        try { settled = await settleLottery(group); } catch { settled = null; }
         if (settled) {
           await reply(
             `🎫 **PREVIOUS DRAW**\n`
