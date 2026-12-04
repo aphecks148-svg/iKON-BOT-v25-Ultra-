@@ -3258,7 +3258,7 @@ module.exports = [
       await reply(
         `✏️ Renamed **${before}** → **${newName}**\n`
         + `⚡ Power unchanged: ${num(powerOf(pet))}\n`
-        + `📖 It answers to its new name. Slowly. ${story()}`,
+        + `📖 It answers to its new name. Slowly. ${story()} · CHAPTER 1: BORN FROM EGG`,
         event.messageID,
       );
     }),
