@@ -1472,7 +1472,7 @@ module.exports = [
       await save(pet);
 
       const lines = [
-        `🗺️ **${pet.name} explored ${zone.emoji} ${zone.name}**`,
+        `🗺️ **${pet.name} explored ${zone.emoji} ${zone.name}** · CHAPTER 2: GRIND`,
         '· · · · · · ·',
         `💰 +${kc(coins)}`,
         `✨ +${num(xp)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}`,
