@@ -3796,7 +3796,7 @@ module.exports = [
       if (clamp(pet.stamina) < 5) fixes.push('⚡ Stamina is spent — it refills one point an hour');
 
       await reply(
-        `🐱 **${pet.name} IS ${mood.label}**\n`
+        `🐱 **${pet.name} IS ${mood.label}** · CHAPTER 2: GRIND\n`
         + '· · · · · · ·\n'
         + `${mood.emoji} ${mood.label}\n`
         + `🍖 Hunger: ${hunger}/100\n`
