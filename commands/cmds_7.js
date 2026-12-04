@@ -1292,7 +1292,7 @@ const commands = [];
       rec.fuel = 100;
       await save(userDoc);
 
-      await reply(`⛽ **TANK FULL.**\n· · · · · · ·\n💸 -500\n🚙 ${base.name}\n📖 ${story()}`, event.messageID);
+      await reply(`⛽ **TANK FULL.** · CHAPTER 2: FIRST WHIP\n· · · · · · ·\n💸 -500\n🚙 ${base.name}\n📖 ${story()}`, event.messageID);
     }),
   });
 
