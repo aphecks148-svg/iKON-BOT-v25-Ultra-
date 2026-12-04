@@ -869,7 +869,7 @@ const commands = [];
       const stars2 = await addWanted(userDoc, 1);
 
       await reply(
-        `✅ **CLEAN GETAWAY.**\n`
+        `✅ **CLEAN GETAWAY.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
         + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
