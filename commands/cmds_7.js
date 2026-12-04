@@ -2301,6 +2301,7 @@ const commands = [];
       const won = Math.random() < chance;
       if (won) {
         t.racesWon = clamp(t.racesWon) + 1;
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.raceWins = (userDoc.rpg.stats.raceWins || 0) + 1;
         await save(userDoc);
         await earn(userDoc, stake, 'gta:race_win', { stake });
         await bank(userDoc, stake);
