@@ -870,7 +870,7 @@ const commands = [];
       }
 
       const pet = await petBonus(userDoc);
-      let reward = rand(m.reward[0], m.reward[1]);
+      let reward = rand(m.reward[0], m.reward[1]) * 10;
       reward = Math.floor(reward * pet.mult);
       const tax = await cartelTax(userDoc, event, reward);
       const net = Math.max(0, reward - tax);
@@ -974,7 +974,7 @@ const commands = [];
       }
 
       const pet = await petBonus(userDoc);
-      let reward = rand(HARD_MISSION.reward[0], HARD_MISSION.reward[1]);
+      let reward = rand(HARD_MISSION.reward[0], HARD_MISSION.reward[1]) * 10;
       reward = Math.floor(reward * pet.mult);
       const tax = await cartelTax(userDoc, event, reward);
       const net = Math.max(0, reward - tax);
