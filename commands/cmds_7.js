@@ -1223,7 +1223,7 @@ const commands = [];
         await earn(userDoc, loot, 'gta:drive_loot', { car: rec.id });
         await bank(userDoc, loot);
         await reply(
-          `💵 **SOMETHING WAS IN THE GLOVEBOX.**\n`
+          `💵 **SOMETHING WAS IN THE GLOVEBOX.** · CHAPTER 2: FIRST WHIP\n`
           + '· · · · · · ·\n'
           + `+${kc(loot)} K-Cash\n⛽ Fuel left: ${num(rec.fuel)}%\n`
           + `📖 ${story()}`,
