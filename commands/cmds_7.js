@@ -1631,7 +1631,7 @@ const commands = [];
           return `• **${base.name}** — ${num(base.dmg)} dmg — ${num(w.ammo)} rounds${w.id === t.activeWeapon ? ' — ▶ equipped' : ''}`;
         });
         await reply(
-          `🔫 **YOUR ARMOURY (${t.weapons.length})**\n· · · · · · ·\n${rows.join('\n')}\n\n`
+          `🔫 **YOUR ARMOURY (${t.weapons.length})** · CHAPTER 3: GET ARMED\n· · · · · · ·\n${rows.join('\n')}\n\n`
           + `Equip with \`!gtaweapons <gun>\``,
           event.messageID,
         );
