@@ -3128,7 +3128,31 @@ const commands = [];
         { to: 'the old warehouse', pay: 2100, tip: 0 },
         { to: 'the stadium', pay: 1500, tip: 800 },
         { to: 'the Klerk building', pay: 3000, tip: 0 },
-      ];
+        {
+    name: 'gtatournament',
+    aliases: ['gtatour', 'gtatourney'],
+    category: 'gta',
+    description: '🏆 GTA tournament — huge prize pool, top drivers',
+    usage: '!gtatournament',
+    hint: 'A tournament of drivers. Huge prize pool. Top drivers race.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtatournament', async () => {
+      await react('🏆');
+      await reply(
+        '🏆 GTA TOURNAMENT — LIVE NOW\n'
+        + '· · · · · · ·\n'
+        + '💰 Prize pool: 1,000,000 K-Cash\n'
+        + '🚗 Carbon RS + 5x Titan Stones\n'
+        + '👑 Winner posted as LEGEND OF IKON CITY\n'
+        + 'Enter with !gtarace (50k stake).\n'
+        + '📖 May the fastest win.',
+        event.messageID,
+      );
+    }),
+  },
+
+];
       const fare = pick(fares);
       const trouble = Math.random() < 0.1;
 
