@@ -3152,10 +3152,41 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petnickname', async () => {
       await react('✏️');
-      const [oldName, ...rest] = args;
-      const newName = rest.join(' ').trim();
-      if (!oldName || !newName) {
+      if (!args || !args.length) {
         await reply('❌ Usage: `!petnickname <name> <new name>`', event.messageID);
+        return;
+      }
+      // The old name may itself contain spaces ("Tiny Dragon #2"), so we cannot
+      // just take the first token. Try the longest prefix of the arguments that
+      // names an existing pet; everything after it is the new name.
+      let pet = null;
+      let oldTokens = [];
+      let newName = '';
+      let ambiguous = null;
+      let ambiguousOld = '';
+      for (let i = args.length - 1; i >= 1; i--) {
+        const candidateOld = args.slice(0, i);
+        const candidateNew = args.slice(i).join(' ').trim();
+        if (!candidateNew) continue;
+        const found = await getPet(userDoc.uid, candidateOld);
+        if (Array.isArray(found)) {
+          if (!ambiguous) { ambiguous = found; ambiguousOld = candidateOld.join(' '); }
+          continue;
+        }
+        if (found) {
+          pet = found;
+          oldTokens = candidateOld;
+          newName = candidateNew;
+          break;
+        }
+      }
+      const oldName = oldTokens.join(' ');
+      if (!pet && ambiguous) {
+        await reply(ambiguousPetList(ambiguous, ambiguousOld));
+        return;
+      }
+      if (!pet || !newName) {
+        await reply('❌ Usage: `!petnickname <name> <new name>`\nTip: with two same-named pets, pick the one you mean with `!petnickname #2 NewName`.', event.messageID);
         return;
       }
       if (newName.length > 32) {
@@ -3163,13 +3194,8 @@ module.exports = [
         return;
       }
 
-      const pet = await getPet(userDoc.uid, oldName);
       if (!pet) {
         await reply(`🐾 No living pet called \`${oldName}\`. Check \`!pet\`.`, event.messageID);
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, oldName));
         return;
       }
 
