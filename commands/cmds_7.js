@@ -1591,7 +1591,7 @@ const commands = [];
         return;
       }
 
-      t.weapons.push({ id: gun.id, ammo: gun.ammo });
+      t.weapons.push({ id: gun.id, ammo: 3 });
       t.activeWeapon = gun.id;
       await save(userDoc);
 
@@ -1599,7 +1599,7 @@ const commands = [];
         `🛒 **${gun.name.toUpperCase()} ACQUIRED.** · CHAPTER 3: GET ARMED\n`
         + '· · · · · · ·\n'
         + `💸 -${kc(gun.price)}\n`
-        + `🎯 ${num(gun.dmg)} damage · ${num(gun.ammo)} rounds\n`
+        + `🎯 ${num(gun.dmg)} damage · 3 uses\n`
         + `👛 Wallet: ${kc(userDoc.coins)}`,
         event.messageID,
       );
