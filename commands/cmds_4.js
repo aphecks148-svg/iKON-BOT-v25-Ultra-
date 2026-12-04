@@ -2901,7 +2901,7 @@ module.exports = [
       await save(pet);
 
       await reply(
-        `🙏 **${pet.name} IS BLESSED**\n`
+        `🙏 **${pet.name} IS BLESSED** · CHAPTER 4: SAVAGE WAR\n`
         + '· · · · · · ·\n'
         + `📈 +10% power for 1 hour.\n`
         + `🍖 Hunger +15 → ${clamp(pet.hunger)}/100\n`
