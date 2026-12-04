@@ -1443,7 +1443,11 @@ module.exports = [
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
       await react('💣');
-      if ((userDoc.coins || 0) < PAYOUT.heistLoss) {
+      // !heist join — join a pending heist in this thread.
+      if (String(args[0] || '').toLowerCase() === 'join') {
+        await reply('💣 Joining is not a separate step — tag your crew: `!heist @user1 @user2`. The haul splits evenly.', event.messageID);
+        return;
+      }
         await reply(`❌ A failed heist costs ${kc(PAYOUT.heistLoss)}. Fund the crew first.`, event.messageID);
         return;
       }
