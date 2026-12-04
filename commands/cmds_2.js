@@ -1131,6 +1131,35 @@ module.exports = [
     }),
   },
 
+  {
+    name: 'tournboard',
+    aliases: ['tournamentboard', 'tourlb'],
+    category: 'economy',
+    description: '🏆 Tournament leaderboard — top hunters by wealth',
+    usage: '!tournboard',
+    hint: 'Top hunters by total wealth. Tournament winners rise here.',
+    cooldown: 15,
+    permission: 'all',
+    execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'tournboard', async () => {
+      await react('🏆');
+      if (!mongo.isReady()) { await reply('📖 The city grid is down right now.', event.messageID); return; }
+      const top = await User.aggregate([
+        { $addFields: { total: { $add: [{ $ifNull: ['$coins', 0] }, { $ifNull: ['$bank', 0] }] } } },
+        { $match: { total: { $gt: 0 } } },
+        { $sort: { total: -1 } },
+        { $limit: 10 },
+      ]);
+      const lines = top.map((u, i) => `${i + 1}. ${u.name || 'Unknown'} — ${kc(u.total)}`).join('\n');
+      await reply(
+        '🏆 **TOURNAMENT LEADERBOARD**\n'
+        + '· · · · · · ·\n'
+        + (lines || 'No hunters yet.') + '\n'
+        + '📖 Win tournaments to climb.',
+        event.messageID,
+      );
+    }),
+  },
+
   // ─────────────────────────────────────────────────────────
   // 15
   // ─────────────────────────────────────────────────────────
