@@ -2017,7 +2017,7 @@ const commands = [];
       const ups = await grantXp(userDoc, 600);
 
       await reply(
-        `💰 **THE VAULT WAS LIGHT.**\n`
+        `💰 **THE VAULT WAS LIGHT.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💵 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
         + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
