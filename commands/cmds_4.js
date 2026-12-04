@@ -2916,7 +2916,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'petsell',
-    aliases: ['listpet', 'market'],
+    aliases: ['listpet'],
     category: 'pets',
     description: '🏷️ List your pet on the pet market for sale',
     usage: '!petsell <name> <price>',

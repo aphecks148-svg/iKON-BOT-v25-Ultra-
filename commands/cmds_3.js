@@ -3701,8 +3701,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'loan', async () => {
       await react('💳');
       const amount = Number(args[0]);
-      if (!amount || amount < 1000) {
-        await reply('❌ Minimum loan is 1,000 K-Cash.', event.messageID);
+      if (!amount || amount < 2500) {
+        await reply('❌ Minimum loan is 2,500 K-Cash.', event.messageID);
         return;
       }
       if (amount > 50000) {
@@ -3853,8 +3853,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
       await react('🪙');
       const amount = Number(args[0]);
-      if (!amount || amount < 100) {
-        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
@@ -3903,8 +3903,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
       await react('🎰');
       const amount = Number(args[0]);
-      if (!amount || amount < 100) {
-        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:slots');
@@ -3970,8 +3970,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
       await react('🎡');
       const amount = Number(args[0]);
-      if (!amount || amount < 100) {
-        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
         return;
       }
       const bet = String(args[1] || '').toLowerCase();
@@ -4038,8 +4038,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
       await react('🃏');
       const amount = Number(args[0]);
-      if (!amount || amount < 100) {
-        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:blackjack');
@@ -4147,6 +4147,233 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         `🚛 **ARMORED TRUCK — CLEAN GETAWAY**\n`
         + '· · · · · · ·\n'
         + `💰 Haul: ${kc(haul)}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // City services — insurance, pension, charity, investment
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'insurance',
+    aliases: ['insure', 'protect'],
+    category: 'economy',
+    description: '🛡️ Insure your wallet money against robbery loss',
+    usage: '!insurance <amount>',
+    hint: 'Pay a premium to insure wallet money. If you get robbed, the insured amount is returned. Premium: 10% of insured amount, lasts 24 hours.',
+    cooldown: 3600,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'insurance', async () => {
+      await react('🛡️');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1000) {
+        await reply('❌ Minimum insurance is 1,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+      const premium = Math.floor(amount * 0.10);
+      if (clamp(userDoc.money || 0) < amount + premium) {
+        await reply(`❌ You need ${kc(amount + premium)} (amount + 10% premium). Wallet: ${kc(clamp(userDoc.money || 0))}`, event.messageID);
+        return;
+      }
+
+      userDoc.money = clamp(userDoc.money - amount - premium);
+      if (!userDoc.insurance) userDoc.insurance = { covered: 0, expiresAt: 0 };
+      userDoc.insurance.covered = amount;
+      userDoc.insurance.expiresAt = Date.now() + 86400000; // 24 hours
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:insurance', -(amount + premium), clamp(userDoc.money), { covered: amount, premium });
+
+      await reply(
+        `🛡️ **INSURANCE ACTIVE**\n`
+        + '· · · · · · ·\n'
+        + `💰 Covered: ${kc(amount)}\n`
+        + `💸 Premium: ${kc(premium)} (10%)\n`
+        + `⏳ Expires: 24 hours\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 If robbed, the covered amount is returned to you.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'pension',
+    aliases: ['retire', 'pensionfund'],
+    category: 'economy',
+    description: '🏛️ Contribute to your retirement pension — earns 5% daily interest',
+    usage: '!pension <amount>',
+    hint: 'Put money into your pension. It earns 5% daily compound interest. Withdrawals before 30 days incur a 20% penalty.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pension', async () => {
+      await react('🏛️');
+      const amount = Number(args[0]);
+      if (!amount || amount < 5000) {
+        await reply('❌ Minimum pension contribution is 5,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+
+      userDoc.money = clamp(userDoc.money - amount);
+      if (!userDoc.pension) userDoc.pension = { balance: 0, lastInterest: 0, contributed: 0 };
+      userDoc.pension.balance = clamp(userDoc.pension.balance + amount);
+      userDoc.pension.contributed = clamp(userDoc.pension.contributed + amount);
+      userDoc.pension.lastInterest = Date.now();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:pension', -amount, clamp(userDoc.money), { pensionBalance: userDoc.pension.balance });
+
+      await reply(
+        `🏛️ **PENSION CONTRIBUTION**\n`
+        + '· · · · · · ·\n'
+        + `💰 Contributed: ${kc(amount)}\n`
+        + `🏛️ Pension balance: ${kc(userDoc.pension.balance)}\n`
+        + `📈 Interest: 5% daily compound\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 Withdraw early (before 30 days) = 20% penalty.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'charity',
+    aliases: ['donate', 'tithe'],
+    category: 'economy',
+    description: '🤲 Donate to the city poor — gain reputation',
+    usage: '!charity <amount>',
+    hint: 'Donate money to charity. Gains reputation points. 1 reputation per 10,000 donated.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'charity', async () => {
+      await react('🤲');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1000) {
+        await reply('❌ Minimum donation is 1,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+
+      const repGain = Math.floor(amount / 10000);
+      userDoc.money = clamp(userDoc.money - amount);
+      userDoc.reputation = clamp((userDoc.reputation || 0) + repGain);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:charity', -amount, clamp(userDoc.money), { reputationGain: repGain });
+
+      await reply(
+        `🤲 **CHARITY DONATION**\n`
+        + '· · · · · · ·\n'
+        + `💰 Donated: ${kc(amount)}\n`
+        + `⭐ Reputation gained: +${repGain}\n`
+        + `🏆 Total reputation: ${clamp(userDoc.reputation || 0)}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 The city remembers those who give.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'invest',
+    aliases: ['investment', 'cityinvest'],
+    category: 'economy',
+    description: '📊 Invest in city projects — passive returns with risk',
+    usage: '!invest <amount>',
+    hint: 'Invest K-Cash in city projects. Returns after 24 hours with 0-15% profit (or loss). Minimum 10,000.',
+    cooldown: 86400,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
+      await react('📊');
+      const amount = Number(args[0]);
+      if (!amount || amount < 10000) {
+        await reply('❌ Minimum investment is 10,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+      if (userDoc.investment && userDoc.investment.active && Date.now() < userDoc.investment.expiresAt) {
+        await reply(`❌ You already have an active investment. It matures in ${Math.ceil((userDoc.investment.expiresAt - Date.now()) / 3600000)} hour(s).`, event.messageID);
+        return;
+      }
+
+      userDoc.money = clamp(userDoc.money - amount);
+      const roll = Math.random();
+      let mult = 1;
+      let outcome = 'broke even';
+      if (roll < 0.20) mult = 0.5; // 20% loss
+      else if (roll < 0.50) mult = 0.8; // 30% partial loss
+      else if (roll < 0.80) mult = 1.10; // 30% small gain
+      else if (roll < 0.95) mult = 1.25; // 15% good gain
+      else mult = 1.50; // 5% great gain
+
+      const payout = Math.floor(amount * mult);
+      if (mult < 1) outcome = `lost ${kc(Math.floor(amount - payout))}`;
+      else if (mult === 1) outcome = 'broke even';
+      else outcome = `gained ${kc(payout - amount)}`;
+
+      userDoc.investment = {
+        active: true,
+        amount,
+        payout,
+        expiresAt: Date.now() + 86400000,
+        result: outcome,
+      };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:invest', -amount, clamp(userDoc.money), { payout, mult });
+
+      await reply(
+        `📊 **INVESTMENT PLACED**\n`
+        + '· · · · · · ·\n'
+        + `💰 Invested: ${kc(amount)}\n`
+        + `⏳ Matures: 24 hours\n`
+        + `📖 Check back with \`!invest claim\` to collect.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'investclaim',
+    aliases: ['claiminvest', 'investcollect'],
+    category: 'economy',
+    description: '📊 Claim matured investment returns',
+    usage: '!investclaim',
+    hint: 'Collect your investment payout after 24 hours.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'investclaim', async () => {
+      await react('📊');
+      const inv = userDoc.investment;
+      if (!inv || !inv.active || Date.now() < inv.expiresAt) {
+        await reply('❌ No matured investment to claim.', event.messageID);
+        return;
+      }
+
+      userDoc.money = clamp((userDoc.money || 0) + inv.payout);
+      userDoc.investment.active = false;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:invest_claim', inv.payout, clamp(userDoc.money), { originalAmount: inv.amount, result: inv.result });
+
+      await reply(
+        `📊 **INVESTMENT MATURED**\n`
+        + '· · · · · · ·\n'
+        + `💰 Original: ${kc(inv.amount)}\n`
+        + `💸 Payout: ${kc(inv.payout)}\n`
+        + `📈 Result: ${inv.result}\n`
         + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
         + `📖 ${story()}`,
         event.messageID,

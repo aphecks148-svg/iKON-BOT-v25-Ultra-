@@ -3655,4 +3655,172 @@ const commands = [];
     }),
   });
 
+  // ─────────────────────────────────────────────────────────
+  // GTA underground — moneylaunder, fence, protection
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'moneylaunder',
+    aliases: ['launder', 'cleanmoney'],
+    category: 'gta',
+    description: '🧼 Launder dirty money — clean stolen cash for a fee',
+    usage: '!moneylaunder <amount>',
+    hint: 'Clean money obtained from crimes. 30% fee, 20% chance of getting caught and losing it all.',
+    cooldown: 600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'moneylaunder', async () => {
+      await react('🧼');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      const amount = Number(args && args[0]);
+      if (!amount || amount < 5000) {
+        await reply('❌ Minimum to launder is 5,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} K-Cash.`, event.messageID);
+        return;
+      }
+
+      const roll = Math.random();
+      if (roll < 0.20) {
+        // Caught — lose the money
+        userDoc.coins = clamp(userDoc.coins - amount);
+        await save(userDoc);
+        await addWanted(userDoc, 1);
+        await ledger(userDoc.uid, 'gta:launder_bust', -amount, clamp(userDoc.coins), { amount });
+
+        await reply(
+          `🧼 **MONEY LAUNDERING — BUSTED**\n`
+          + '· · · · · · ·\n'
+          + `👮 The wash was a sting.\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `⭐ Wanted: ${stars(t.wanted)}${Math.min(5, t.wanted + 1)}/5\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 The money is gone.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // Success — clean 70% of the money
+      const fee = Math.floor(amount * 0.30);
+      const clean = amount - fee;
+      userDoc.coins = clamp(userDoc.coins - amount);
+      t.money = clamp(t.money + clean);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'gta:launder', -amount, clamp(userDoc.coins), { clean, fee });
+
+      await reply(
+        `🧼 **MONEY LAUNDERED**\n`
+        + '· · · · · · ·\n'
+        + `💰 Dirty: ${kc(amount)}\n`
+        + `💸 Fee (30%): ${kc(fee)}\n`
+        + `💵 Clean: ${kc(clean)} → GTA purse\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+        + `🚗 GTA purse: ${kc(clamp(t.money))}\n`
+        + `📖 The money is clean now.`,
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'fence',
+    aliases: ['fencegoods', 'sellstolen'],
+    category: 'gta',
+    description: '🔪 Sell stolen goods to a fence — quick cash, no questions',
+    usage: '!fence',
+    hint: 'Sell items obtained through criminal activity. Quick payout, but the fence takes a cut.',
+    cooldown: 900,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fence', async () => {
+      await react('🔪');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      if (jailed(userDoc)) {
+        await reply(`🔒 You are in the cell for ${num(jailLeft(userDoc))} more minute(s).`, event.messageID);
+        return;
+      }
+
+      const roll = Math.random();
+      if (roll < 0.25) {
+        await addWanted(userDoc, 1);
+        await reply(
+          `🔪 **FENCE — BUSTED**\n`
+          + '· · · · · · ·\n'
+          + `👮 The fence was an informant.\n`
+          + `⭐ Wanted: ${stars(t.wanted)}${Math.min(5, t.wanted + 1)}/5\n`
+          + `📖 No payout this time.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const payout = rand(3000, 12000);
+      await earn(userDoc, payout, 'gta:fence', { payout });
+      await bank(userDoc, payout);
+      await addWanted(userDoc, 1);
+
+      await reply(
+        `🔪 **FENCE — GOODS SOLD**\n`
+        + '· · · · · · ·\n'
+        + `💰 Payout: ${kc(payout)}\n`
+        + `🏦 Banked to GTA purse\n`
+        + `⭐ Wanted: ${stars(t.wanted)}${Math.min(5, t.wanted + 1)}/5\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+        + `📖 The fence never asks where it came from.`,
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'protection',
+    aliases: ['protectme', 'mobprotection'],
+    category: 'gta',
+    description: '🤝 Pay for protection — immunity from robbery for 24 hours',
+    usage: '!protection',
+    hint: 'Pay the mob for protection. You cannot be robbed for 24 hours. Cost: 5% of wallet money.',
+    cooldown: 86400,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'protection', async () => {
+      await react('🤝');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      const cost = Math.floor((userDoc.coins || 0) * 0.05);
+      if (cost < 1000) {
+        await reply(`❌ Protection costs at least 1,000 K-Cash (5% of wallet). Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
+        return;
+      }
+      if (userDoc.protectedUntil && Date.now() < userDoc.protectedUntil) {
+        await reply(`🤝 You are already protected until ${new Date(userDoc.protectedUntil).toLocaleString()}.`, event.messageID);
+        return;
+      }
+
+      userDoc.coins = clamp(userDoc.coins - cost);
+      userDoc.protectedUntil = Date.now() + 86400000; // 24 hours
+      await save(userDoc);
+      await ledger(userDoc.uid, 'gta:protection', -cost, clamp(userDoc.coins), { cost });
+
+      await reply(
+        `🤝 **PROTECTION BOUGHT**\n`
+        + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(cost)} (5% of wallet)\n`
+        + `⏳ Protected: 24 hours\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+        + `📖 Robbers will think twice before targeting you.`,
+        event.messageID,
+      );
+    }),
+  });
+
   module.exports = commands;

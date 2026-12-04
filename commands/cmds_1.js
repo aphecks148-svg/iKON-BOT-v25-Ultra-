@@ -67,12 +67,12 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'help',
-    aliases: ['h', 'menu', 'cmdlist', 'commands'],
+    aliases: ['h', 'menu', 'cmdlist', 'commands', 'support'],
     category: 'system',
-    description: '📚 Browse every deck, or read one command in detail',
-    usage: '!help [deck] [page] | !help <command>',
-    hint: 'Start here. `!help <deck>` opens one category, `!help <command>` opens one command. Everything else is guesswork.',
-    cooldown: 3,
+    description: '📚 Browse every deck, read one command in detail, or get support',
+    usage: '!help [deck] [page] | !help <command> | !help support',
+    hint: 'Start here. `!help <deck>` opens one category, `!help <command>` opens one command. `!help support` for problem reporting.',
+    cooldown: 15,
     permission: 'all',
     execute: async ({ args, registry, reply, react, event, config }) => guard(reply, event.messageID, 'help', async () => {
       const prefix = config.PREFIX;
@@ -151,6 +151,23 @@ module.exports = [
         return;
       }
 
+      // ── support shortcut ────────────────────────────────────
+      if (want === 'support') {
+        await react('🆘');
+        await reply(
+          '🆘 Support\n'
+          + '· · · · · · ·\n'
+          + `Owner: ${config.OWNER}\n`
+          + '• Report bugs with the exact command you ran.\n'
+          + `• Built-in help: \`${config.PREFIX}help\`\n`
+          + `• Detailed help: \`${config.PREFIX}help <command>\`\n`
+          + `• Bot health: \`${config.PREFIX}botstatus\`\n`
+          + '• Admin tools: `!adminlist` to see who can manage groups.',
+          event.messageID,
+        );
+        return;
+      }
+
       // ── the front page ────────────────────────────────────
       await react('📚');
       const aliases = all.reduce((n, c) => n + (c.aliases || []).length, 0);
@@ -158,6 +175,7 @@ module.exports = [
         menu.indexPage({ byCategory, total: all.length, prefix, botName: config.BOT_NAME, aliases }),
         event.messageID,
       );
+      return;
     }),
   },
 
@@ -1021,34 +1039,6 @@ module.exports = [
         + `Role: Developer of ${config.BOT_NAME}\n`
         + `Bot version: v${config.VERSION}\n`
         + `Commands: ${registry.size} loaded`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 28$
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'support',
-    aliases: ['help2'],
-    category: 'system',
-    description: '🆘 Where to get help or report a problem',
-    usage: '!support',
-    hint: 'Where to report a problem, and what to include when you do so it can actually be fixed.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ config, reply, react, event }) => guard(reply, event.messageID, 'support', async () => {
-      await react('🆘');
-      await reply(
-        '🆘 Support\n'
-        + '· · · · · · ·\n'
-        + `Owner: ${config.OWNER}\n`
-        + '• Report bugs with the exact command you ran.\n'
-        + `• Built-in help: \`${config.PREFIX}help\`\n`
-        + `• Detailed help: \`${config.PREFIX}help <command>\`\n`
-        + `• Bot health: \`${config.PREFIX}botstatus\`\n`
-        + '• Admin tools: `!adminlist` to see who can manage groups.',
         event.messageID,
       );
     }),

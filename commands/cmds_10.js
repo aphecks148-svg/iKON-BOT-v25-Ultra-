@@ -1195,7 +1195,7 @@ commands.push({
 
 commands.push({
   name: 'harvest',
-  aliases: ['collect', 'reap'],
+  aliases: ['reap'],
   category: 'farming',
   description: '🧺 Harvest ready plots into your barn — no number does all of them',
   usage: '!harvest [plot]',
@@ -2940,20 +2940,6 @@ commands.push({
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtournament', async () => {
       await react('🏆');
       await reply('🏆 FARM TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best farmer win.', event.messageID);
-    }),
-  });
-commands.push({
-    name: 'fishtournament',
-    aliases: ['fishtour'],
-    category: 'farming',
-    description: '🏆 Fishing tournament — huge prize pool',
-    usage: '!fishtournament',
-    hint: 'A fishing tournament. Huge prize pool.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishtournament', async () => {
-      await react('🏆');
-      await reply('🏆 FISHING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best angler win.', event.messageID);
     }),
   });
 commands.push({
