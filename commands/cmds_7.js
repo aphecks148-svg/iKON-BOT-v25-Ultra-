@@ -807,7 +807,7 @@ const commands = [];
     hint: 'The day job. Drive, shoot, escape, and hope the heat stays off you.',
     cooldown: 120,
     permission: 'all',
-    execute: async ({ event, userDoc, reply, react }) => guard(reply, event.messageID, 'gtamission', async () => {
+    execute: async ({ event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'gtamission', async () => {
       await react('🎯');
       const t = g(userDoc);
       if (!t.started) {
@@ -872,11 +872,25 @@ const commands = [];
       const pet = await petBonus(userDoc);
       let reward = rand(m.reward[0], m.reward[1]) * 10;
       reward = Math.floor(reward * pet.mult);
+      const crew = [];
+      if (args && args.length) {
+        for (const ref of args) {
+          try { const t = await targetOr(reply, event.messageID, ref, event, 'gtamission', api); if (t) crew.push(t); } catch {}
+        }
+      }
       const tax = await cartelTax(userDoc, event, reward);
       const net = Math.max(0, reward - tax);
 
-      await earn(userDoc, net, 'gta:mission', { mission: m.id, reward: net });
-      await bank(userDoc, net);
+      const shares = [userDoc, ...crew];
+      const perShare = Math.floor(net / shares.length);
+      const leaderBonus = net - perShare * shares.length;
+
+      await earn(userDoc, perShare + leaderBonus, 'gta:mission', { mission: m.id, reward: net, crew: crew.map((c) => c.uid) });
+      await bank(userDoc, perShare + leaderBonus);
+      for (const c of crew) {
+        await earn(c, perShare, 'gta:mission_share', { from: userDoc.uid, mission: m.id });
+        await bank(c, perShare);
+      }
       // XP is deliberately NOT coin-derived. Missions now pay 10x, and if XP
       // rode the payout every level gate in the game would be worthless.
       const ups = await grantXp(userDoc, 120 + Math.round(reward / 10));
@@ -887,6 +901,7 @@ const commands = [];
         `✅ **CLEAN GETAWAY.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
+        + (crew.length ? `👥 Crew split: leader ${kc(perShare + leaderBonus)}, each ${kc(perShare)} x${crew.length}\n` : '')
         + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
         + `🎖️ XP +${num(120 + Math.round(reward / 10))}${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
@@ -988,6 +1003,7 @@ const commands = [];
         `🏆 **THE COUP LANDED.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
+        + (crew.length ? `👥 Crew split: leader ${kc(perShare + leaderBonus)}, each ${kc(perShare)} x${crew.length}\n` : '')
         + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
         + `🎖️ XP +900${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
