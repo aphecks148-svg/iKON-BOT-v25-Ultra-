@@ -1977,7 +1977,7 @@ module.exports = [
       await ledger(userDoc.uid, 'pet:train', 0, userDoc.coins, { pet: pet.name, xp, levels });
 
       await reply(
-        `💪 **${pet.name} trained all morning.**\n`
+        `💪 **${pet.name} trained all morning.** CHAPTER 2: GRIND\n`
         + '· · · · · · ·\n'
         + `✨ +${num(xp)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}**\n`
