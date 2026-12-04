@@ -2544,7 +2544,7 @@ module.exports = [
     hint: 'See every business you can buy. Each pays out every 4 hours.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ userDoc, reply, react }) => guard(reply, event.messageID, 'bizlist', async () => {
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizlist', async () => {
       await react('🏢');
       await collectBiz(userDoc);
       const list = Object.entries(BUSINESSES).map(([id, b]) => {
