@@ -2525,7 +2525,7 @@ module.exports = [
       await ledger(String(b.uid), 'pet:heist_share', shareB, b.coins, { crew: [String(event.senderID), String(a.uid)] });
 
       await reply(
-        `🕵️ **THE HEIST CAME OFF CLEAN**\n`
+        `🕵️ **THE HEIST CAME OFF CLEAN** · CHAPTER 4: SAVAGE WAR\n`
         + '· · · · · · ·\n'
         + `🎯 Target: ${tier}\n`
         + `💰 Haul: ${kc(haul)}\n`
