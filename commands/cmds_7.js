@@ -2137,7 +2137,14 @@ const commands = [];
         return;
       }
 
-      await reply('🏪 **CORNER STORE**\n· · · · · · ·\n📍 The alarm is wired to nothing.', event.messageID);
+      if (!t.cars.length || !t.weapons.length) {
+        await reply('❌ You need a car and a weapon to rob. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
+        return;
+      }
+      if (!await mainPet(userDoc.uid)) {
+        await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
+        return;
+      }
       for (const step of ['In through the side door...', 'The till. Then the second till...', 'The kid behind the counter just watches...']) {
         await sleep(650);
         await reply(`▸ ${step}`);
