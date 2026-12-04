@@ -956,7 +956,7 @@ const commands = [];
       const stars2 = await addWanted(userDoc, 2);
 
       await reply(
-        `🏆 **THE COUP LANDED.**\n`
+        `🏆 **THE COUP LANDED.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
         + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
