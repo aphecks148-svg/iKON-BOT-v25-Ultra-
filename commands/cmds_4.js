@@ -3303,7 +3303,7 @@ module.exports = [
       await ledger(userDoc.uid, 'pet:release_delete', 0, userDoc.coins, { pet: pet.name });
 
       await reply(
-        `🕊️ **${pet.name} was released into the wild.**\n`
+        `🕊️ **${pet.name} was released into the wild.** · CHAPTER 6: DEATH & LEGENDS\n`
         + '· · · · · · ·\n'
         + `💸 The city paid you ${kc(refund)} (50% of ${kc(paid)}).\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
