@@ -851,10 +851,16 @@ const commands = [];
 
       if (failed) {
         const stars2 = await addWanted(userDoc, m.wanted);
+        t.cars = [];
+        t.weapons = [];
+        t.activeCar = '';
+        t.activeWeapon = '';
+        await save(userDoc);
         await reply(
           `💥 **IT WENT WRONG.**\n`
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
+          + `📉 Confiscated: car + weapon.\n`
           + `💸 Nothing paid. The car is scratched.\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
