@@ -2680,7 +2680,7 @@ module.exports = [
       await save(pet);
 
       await reply(
-        `😴 **${pet.name} curled up and slept**\n`
+        `😴 **${pet.name} curled up and slept** · CHAPTER 2: GRIND\n`
         + '· · · · · · ·\n'
         + `🍖 Hunger: +${gain} → ${clamp(pet.hunger)}/100\n`
         + `${rested ? '😌 It had been a long day. Proper rest kicked in.' : '💤 A short nap. Nothing heroic.'}\n`
