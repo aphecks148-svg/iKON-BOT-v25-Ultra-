@@ -1687,7 +1687,7 @@ const commands = [];
       const stars2 = await addWanted(userDoc, 1);
       const target = args[0] ? await targetOr(reply, event.messageID, args[0], event, 'gtashoot') : null;
 
-      await reply(`💥 **BANG.** ${base.name}, one round gone. ${num(rec.ammo)} left.`, event.messageID);
+      await reply(`💥 **BANG.** · CHAPTER 3: GET ARMED ${base.name}, one round gone. ${num(rec.ammo)} left.`, event.messageID);
       await sleep(500);
 
       const hit = Math.random() < 0.65;
