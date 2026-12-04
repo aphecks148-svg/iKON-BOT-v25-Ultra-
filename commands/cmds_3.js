@@ -3308,5 +3308,249 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       );
     }),
   },
+
+  // ─────────────────────────────────────────────────────────
+  // Premium coin — money exchange
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'coin',
+    aliases: ['coins', 'premium'],
+    category: 'economy',
+    description: '🪙 Check your premium coin balance — 1 coin = 10,000 money',
+    usage: '!coin',
+    hint: 'Premium coins are hard currency bought with money at a 10,000:1 rate.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'coin', async () => {
+      await react('🪙');
+      await reply(
+        `🪙 **PREMIUM COIN BALANCE**\n`
+        + '· · · · · · ·\n'
+        + `🪙 Coins: ${num(clamp(userDoc.coin || 0))}\n`
+        + `💰 Money: ${kc(clamp(userDoc.money || 0))}\n`
+        + `💱 Rate: 10,000 money = 1 coin\n`
+        + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'coinbuy',
+    aliases: ['buycoin'],
+    category: 'economy',
+    description: '💱 Buy premium coins with money — 10,000 money per coin',
+    usage: '!coinbuy <amount>',
+    hint: 'Spend money to buy premium coins. 1 coin costs 10,000 money. Minimum 1 coin.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinbuy', async () => {
+      await react('💱');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1) {
+        await reply('❌ Usage: `!coinbuy <amount>` — amount must be at least 1 coin.', event.messageID);
+        return;
+      }
+      const cost = amount * 10000;
+      if (clamp(userDoc.money || 0) < cost) {
+        await reply(
+          `💸 Buying ${amount} coin${amount > 1 ? 's' : ''} costs ${kc(cost)} money.\n`
+          + `👛 You have ${kc(clamp(userDoc.money || 0))}.\n`
+          + `💡 Short ${kc(clamp(cost - (userDoc.money || 0)))}.\n`,
+          event.messageID,
+        );
+        return;
+      }
+      userDoc.money = clamp(userDoc.money || 0) - cost;
+      userDoc.coin = clamp((userDoc.coin || 0) + amount);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'coin:buy', -cost, userDoc.money, { coins: amount, rate: 10000 });
+      await ledger(userDoc.uid, 'coin:acquire', amount, userDoc.coin, { money: cost });
+
+      await reply(
+        `💱 **Bought ${amount} coin${amount > 1 ? 's' : ''}!**\n`
+        + '· · · · · · ·\n'
+        + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
+        + `💰 Money: ${kc(clamp(userDoc.money))}\n`
+        + `💸 Spent: ${kc(cost)}\n`
+        + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'coinsell',
+    aliases: ['sellcoin'],
+    category: 'economy',
+    description: '💱 Sell premium coins back for money — 1 coin = 10,000 money',
+    usage: '!coinsell <amount>',
+    hint: 'Sell premium coins for money at the same 10,000:1 rate. Minimum 1 coin.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinsell', async () => {
+      await react('💱');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1) {
+        await reply('❌ Usage: `!coinsell <amount>` — amount must be at least 1 coin.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.coin || 0) < amount) {
+        await reply(
+          `❌ You only have ${num(clamp(userDoc.coin || 0))} coin${clamp(userDoc.coin || 0) > 1 ? 's' : ''}.\n`,
+          event.messageID,
+        );
+        return;
+      }
+      const gain = amount * 10000;
+      userDoc.coin = clamp(userDoc.coin || 0) - amount;
+      userDoc.money = clamp(userDoc.money || 0) + gain;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'coin:sell', amount, userDoc.coin, { money: gain, rate: 10000 });
+      await ledger(userDoc.uid, 'coin:redeem', gain, userDoc.money, { coins: amount });
+
+      await reply(
+        `💱 **Sold ${amount} coin${amount > 1 ? 's' : ''}!**\n`
+        + '· · · · · · ·\n'
+        + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
+        + `💰 Money: ${kc(clamp(userDoc.money))}\n`
+        + `💰 Gained: ${kc(gain)}\n`
+        + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Premium coin — send coins to another hunter
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'coinpay',
+    aliases: ['paycoin', 'cointransfer'],
+    category: 'economy',
+    description: '💸 Send premium coins to another hunter',
+    usage: '!coinpay <user> <amount>',
+    hint: 'Transfer premium coins to another hunter. 1 coin = 10,000 money value. Minimum 1 coin.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinpay', async () => {
+      await react('💸');
+      if (!args[0] || !args[1]) {
+        await reply('❌ Usage: `!coinpay <user> <amount>`', event.messageID);
+        return;
+      }
+      const amount = Number(args[args.length - 1]);
+      if (!amount || amount < 1) {
+        await reply('❌ Amount must be at least 1 coin.', event.messageID);
+        return;
+      }
+      const targetRef = args.slice(0, -1).join(' ');
+
+      const target = await targetOr(reply, event.messageID, targetRef, event, 'coinpay', api);
+      if (!target) return;
+      if (String(target.uid) === String(event.senderID)) {
+        await reply('❌ You cannot send coins to yourself.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.coin || 0) < amount) {
+        await reply(
+          `💸 You only have ${num(clamp(userDoc.coin || 0))} coin${clamp(userDoc.coin || 0) > 1 ? 's' : ''}.\n`,
+          event.messageID,
+        );
+        return;
+      }
+
+      userDoc.coin = clamp(userDoc.coin || 0) - amount;
+      target.coin = clamp((target.coin || 0) + amount);
+      await save(userDoc);
+      await save(target);
+      await ledger(userDoc.uid, 'coin:pay', -amount, userDoc.coin, { to: String(target.uid) });
+      await ledger(String(target.uid), 'coin:receive', amount, target.coin, { from: String(userDoc.uid) });
+
+      await reply(
+        `💸 **Sent ${amount} coin${amount > 1 ? 's' : ''} to ${target.name}!**\n`
+        + '· · · · · · ·\n'
+        + `🪙 Your coins: ${num(clamp(userDoc.coin))}\n`
+        + `🪙 ${target.name}'s coins: ${num(clamp(target.coin))}\n`
+        + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Premium coin — leaderboard
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'coinleaderboard',
+    aliases: ['coinlb', 'topcoin'],
+    category: 'economy',
+    description: '🏆 Top premium coin holders in iKON City',
+    usage: '!coinleaderboard',
+    hint: 'Ranked by premium coin balance — the hardest currency in the city.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'coinleaderboard', async () => {
+      await react('🏆');
+      if (!mongo.isReady()) {
+        await reply('💾 The city grid is down right now.', event.messageID);
+        return;
+      }
+
+      const top = await User.find({})
+        .sort({ coin: -1, coins: -1 })
+        .limit(10)
+        .lean();
+
+      if (!top.length || top.every((u) => clamp(u.coin || 0) <= 0)) {
+        await reply('🪙 No one holds premium coins yet. Be the first with `!coinbuy`.', event.messageID);
+        return;
+      }
+
+      // Build rows for canvas card
+      const rows = top.map((u, i) => ({
+        rank: i + 1,
+        uid: String(u.uid),
+        name: u.name || 'Unknown',
+        coin: clamp(u.coin || 0),
+      }));
+
+      const card = await cards.coinLeaderboardCard({ rows, api });
+      if (card) {
+        const topLine = rows[0];
+        const moneyEq = topLine.coin * 10000;
+        await reply({
+          body: `🪙 **COIN KINGS** — ${rows.length} top premium coin holders.\n`
+            + `👑 #1: ${topLine.name} — 🪙 ${num(topLine.coin)} (≈ ${kc(moneyEq)})\n`,
+          attachment: { type: 'image', data: { url: card } },
+        }, event.messageID);
+        return;
+      }
+
+      // Text fallback when canvas is unavailable.
+      const medals = ['🥇', '🥈', '🥉'];
+      const lines = top.map((u, i) => {
+        const name = u.name || 'Unknown';
+        const coins = clamp(u.coin || 0);
+        const moneyEq = coins * 10000;
+        return `${medals[i] || `${i + 1}.`} ${name} — 🪙 ${num(coins)} (≈ ${kc(moneyEq)})`;
+      }).join('\n');
+
+      await reply(
+        `🏆 **PREMIUM COIN LEADERBOARD**\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n`
+        + `💱 1 coin = 10,000 money\n`
+        + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
   ...kingdomCommands,
 ];

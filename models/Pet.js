@@ -58,6 +58,16 @@ const PetSchema = new mongoose.Schema(
       revive: { type: Number, default: 0 },
     },
 
+    // ── pet market ────────────────────────────────────────────
+    // When true, the pet is listed for sale in the city pet market.
+    forSale: { type: Boolean, default: false },
+    // Price in K-Cash (coins) for the pet.
+    salePrice: { type: Number, default: 0, min: 0 },
+    // UID of the hunter who listed the pet.
+    saleListedBy: { type: String, default: '' },
+    // Timestamp when the pet was listed.
+    saleListedAt: { type: Date, default: null },
+
     // ── petbattle v2 ──────────────────────────────────────────
     // The six combat elements: fire, water, earth, wind, light, dark.
     // Defaults to '' for legacy pets; the engine resolves a fallback.
@@ -68,6 +78,11 @@ const PetSchema = new mongoose.Schema(
     form: { type: Number, default: 0, min: 0, max: 1 },
     // Skill tier 0–5; amplifies all skill damage by 1 + tier*0.2.
     skillTier: { type: Number, default: 0, min: 0, max: 5 },
+    // Skills learned beyond the pet's three base element skills.
+    // A pet can learn any skill from any element (max 3 learned).
+    learnedSkills: { type: [String], default: [] },
+    // The skill this pet prefers to use in battle. Empty = random each turn.
+    activeSkill: { type: String, default: '' },
     // Stamina for battle/hunt/arena: 5 max, 1/hour natural regen.
     stamina: { type: Number, default: 5, min: 0, max: 5 },
     // Timestamp of the last stamina change (regen anchor).

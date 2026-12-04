@@ -2161,6 +2161,465 @@ async function richestCard(opts) {
 }
 
 /**
+ * Pet leaderboard card. 1000x1350, dragon pit aesthetic.
+ * Top 10 strongest living pets with owner avatars, pet emojis and combat power.
+ * Rows: { rank, ownerUid, ownerName, pet: { name, emoji, level, power } }
+ */
+async function petLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 1350;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // Deep purple / dragon pit gradient background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0f051a');
+    bg.addColorStop(0.3, '#2a1a4a');
+    bg.addColorStop(0.7, '#1a0a2a');
+    bg.addColorStop(1, '#0d0518');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Star field
+    for (let i = 0; i < 70; i++) {
+      const x = (i * 137 + (i % 7) * 23) % W;
+      const y = (i * 89 + (i % 5) * 17) % H;
+      const r = (i % 3) + 0.5;
+      ctx.fillStyle = `rgba(255,255,255,${0.15 + (i % 5) * 0.08})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Neon grid
+    ctx.strokeStyle = 'rgba(255,77,140,0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 45) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 45) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 24;
+    ctx.font = 'bold 58px serif';
+    ctx.fillStyle = '#ff4d8c';
+    ctx.fillText('🐉 PIT KINGS 🐉', W / 2, 80);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '24px serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('iKON CITY PET PIT LEADERBOARD — Top 10 Strongest Pets', W / 2, 116);
+
+    const hg = ctx.createLinearGradient(200, 136, 800, 136);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#ff4d8c'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
+
+    // Fetch owner avatars and names
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.ownerUid, o.api))) : o.rows.map(() => null);
+    const ownerNames = await Promise.all(o.rows.map((row) => realName({ uid: row.ownerUid, name: row.ownerName || '' }, o.api)));
+
+    // ========== TOP 3 - PODIUM ==========
+    const top3 = o.rows.slice(0, 3);
+    const podiumPositions = [
+      { x: 500, y: 270, radius: 100, ring: '#ff4d8c', ringWidth: 10, glow: 34, medal: '👑', label: 'CHAMPION', podiumY: 470, podiumH: 64 },
+      { x: 260, y: 320, radius: 84, ring: '#c0c0c0', ringWidth: 7, glow: 28, medal: '🥈', label: 'RUNNER-UP', podiumY: 490, podiumH: 56 },
+      { x: 740, y: 320, radius: 84, ring: '#cd7f32', ringWidth: 7, glow: 28, medal: '🥉', label: 'BRONZE', podiumY: 490, podiumH: 56 },
+    ];
+
+    for (let i = 0; i < 3; i++) {
+      const row = top3[i];
+      if (!row) continue;
+      const pos = podiumPositions[i];
+
+      // Giant pet emoji above the avatar
+      ctx.font = '72px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(row.pet.emoji || '🐉', pos.x, pos.y - pos.radius - 56);
+
+      // Owner avatar with glowing ring
+      ctx.save();
+      ctx.shadowColor = pos.ring; ctx.shadowBlur = pos.glow;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, pos.radius + pos.ringWidth + 4, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${hexToRgb(pos.ring)},0.14)`;
+      ctx.fill();
+      ctx.restore();
+
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, row.ownerUid);
+
+      // Pet name
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 7;
+      ctx.fillText(row.pet.name, pos.x, pos.y + pos.radius + 34);
+      ctx.shadowBlur = 0;
+
+      // Power
+      ctx.font = 'bold 24px serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`⚡ ${(row.power || 0).toLocaleString('en-US')} Power`, pos.x, pos.y + pos.radius + 66);
+
+      // Owner name
+      ctx.font = '18px sans-serif';
+      ctx.fillStyle = '#c0a8d0';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`by ${ownerNames[i]}`, pos.x, pos.y + pos.radius + 96);
+
+      // Medal above avatar
+      ctx.font = '40px sans-serif';
+      ctx.fillText(pos.medal, pos.x, pos.y - pos.radius - 10);
+
+      // Podium base
+      ctx.fillStyle = pos.ring;
+      const podiumW = 240;
+      const podiumX = pos.x - podiumW / 2;
+      ctx.beginPath(); ctx.roundRect(podiumX, pos.podiumY, podiumW, pos.podiumH, 14); ctx.fill();
+      ctx.fillStyle = i === 0 ? '#0f051a' : '#000';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(pos.label, pos.x, pos.podiumY + pos.podiumH / 2);
+    }
+
+    // ========== RANKS 4-10 - LIST ROWS ==========
+    const ranks = o.rows.slice(3, 10);
+    let rowY = 580;
+    const rowHeight = 76;
+    const rowGap = 16;
+
+    // Section divider
+    const dg = ctx.createLinearGradient(100, rowY - 10, 900, rowY - 10);
+    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#ff4d8c'); dg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = dg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(100, rowY - 6); ctx.lineTo(900, rowY - 6); ctx.stroke();
+
+    ctx.font = 'bold 21px serif';
+    ctx.fillStyle = '#ff4d8c';
+    ctx.textAlign = 'left';
+    ctx.fillText('⚔️ RANKS 4–10', 60, rowY - 2);
+
+    for (let i = 0; i < ranks.length; i++) {
+      const row = ranks[i];
+      const y = rowY + i * (rowHeight + rowGap);
+
+      // Row background (zebra striping)
+      const rx = 60, rw = 880, rh = rowHeight, rr = 16;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.02)';
+      ctx.beginPath();
+      ctx.moveTo(rx + rr, y);
+      ctx.lineTo(rx + rw - rr, y);
+      ctx.quadraticCurveTo(rx + rw, y, rx + rw, y + rr);
+      ctx.lineTo(rx + rw, y + rh - rr);
+      ctx.quadraticCurveTo(rx + rw, y + rh, rx + rw - rr, y + rh);
+      ctx.lineTo(rx + rr, y + rh);
+      ctx.quadraticCurveTo(rx, y + rh, rx, y + rh - rr);
+      ctx.lineTo(rx, y + rr);
+      ctx.quadraticCurveTo(rx, y, rx + rr, y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,77,140,0.14)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Rank number
+      ctx.font = 'bold 26px serif';
+      ctx.fillStyle = i < 2 ? '#ffd700' : '#ff4d8c';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(row.rank), 110, y + rh / 2);
+
+      // Small avatar
+      const avatarX = 195, avatarY = y + rh / 2, avatarDia = 52;
+      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, row.ownerUid);
+
+      // Pet emoji
+      ctx.font = '28px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(row.pet.emoji || '🐉', 265, y + rh / 2 - 2);
+
+      // Pet name
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(row.pet.name, 305, y + rh / 2 - 4);
+
+      // Level
+      ctx.font = '15px sans-serif';
+      ctx.fillStyle = '#c0a8d0';
+      ctx.fillText(`Lv ${row.pet.level || 1}`, 305, y + rh / 2 + 16);
+
+      // Power (right aligned)
+      ctx.font = 'bold 20px serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'right';
+      ctx.fillText(`⚡ ${(row.power || 0).toLocaleString('en-US')}`, 910, y + rh / 2 - 2);
+
+      // Owner name (right aligned, under power)
+      ctx.font = '15px sans-serif';
+      ctx.fillStyle = '#c0a8d0';
+      ctx.fillText(`by ${ownerNames[3 + i]}`, 910, y + rh / 2 + 16);
+    }
+
+    // ========== FOOTER ==========
+    const fy = H - 44;
+    const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ff4d8c'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+
+    ctx.font = '15px serif';
+    ctx.fillStyle = '#c0a8d0';
+    ctx.textAlign = 'center';
+    ctx.fillText('🐉 iKON Pet Pit • Strongest pets rule the city • Safe pets cannot be attacked', W / 2, fy + 12);
+
+    return cv.canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] petLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Coin leaderboard card. 1000x1400, premium gold aesthetic.
+ * Top 10 premium coin holders with owner avatars, coin emojis and balances.
+ * Rows: { rank, uid, name, coin }
+ */
+async function coinLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 1400;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // Deep premium gold / amber gradient background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#1a0f00');
+    bg.addColorStop(0.25, '#4a3728');
+    bg.addColorStop(0.6, '#2a1b00');
+    bg.addColorStop(1, '#0d0800');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Gold glitter particles
+    for (let i = 0; i < 50; i++) {
+      const x = (i * 237 + (i % 7) * 23) % W;
+      const y = (i * 149 + (i % 5) * 17) % H;
+      const r = 2 + (i % 4);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
+      g.addColorStop(0, 'rgba(255,215,0,0.35)');
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Coin symbols scattered as subtle watermark
+    const coinSyms = ['🪙', '💰', '💸', '👑', '✨'];
+    ctx.font = '36px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 197 + (i % 7) * 29) % W;
+      const y = (i * 131 + (i % 5) * 21) % H;
+      ctx.globalAlpha = 0.04 + (i % 3) * 0.02;
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(coinSyms[i % coinSyms.length], x, y);
+    }
+    ctx.globalAlpha = 1;
+
+    // ========== HEADER ==========
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 62px serif';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('🪙 COIN KINGS 🪙', W / 2, 86);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '26px serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('iKON CITY PREMIUM COIN LEADERBOARD — Top 10 Holders', W / 2, 124);
+
+    const hg = ctx.createLinearGradient(200, 144, 800, 144);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#ffd700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(200, 146); ctx.lineTo(800, 146); ctx.stroke();
+
+    // Fetch avatars
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+
+    // ========== TOP 3 - PODIUM ==========
+    const top3 = o.rows.slice(0, 3);
+    const podiumPositions = [
+      { x: 500, y: 290, radius: 106, ring: '#ffd700', ringWidth: 11, glow: 36, medal: '👑', label: 'COIN KING', podiumY: 500, podiumH: 70 },
+      { x: 250, y: 340, radius: 88, ring: '#c0c0c0', ringWidth: 8, glow: 28, medal: '🥈', label: 'VAULT LORD', podiumY: 520, podiumH: 60 },
+      { x: 750, y: 340, radius: 88, ring: '#cd7f32', ringWidth: 8, glow: 28, medal: '🥉', label: 'GOLD BARON', podiumY: 520, podiumH: 60 },
+    ];
+
+    for (let i = 0; i < 3; i++) {
+      const row = top3[i];
+      if (!row) continue;
+      const pos = podiumPositions[i];
+
+      // Giant coin emoji above avatar
+      ctx.font = '80px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🪙', pos.x, pos.y - pos.radius - 62);
+
+      // Owner avatar with glowing ring
+      ctx.save();
+      ctx.shadowColor = pos.ring; ctx.shadowBlur = pos.glow;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, pos.radius + pos.ringWidth + 4, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${hexToRgb(pos.ring)},0.14)`;
+      ctx.fill();
+      ctx.restore();
+
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, row.uid);
+
+      // Name
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 7;
+      ctx.fillText(row.name || 'Unknown', pos.x, pos.y + pos.radius + 36);
+      ctx.shadowBlur = 0;
+
+      // Coin balance
+      ctx.font = 'bold 26px serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`🪙 ${(row.coin || 0).toLocaleString('en-US')}`, pos.x, pos.y + pos.radius + 70);
+
+      // Medal above avatar
+      ctx.font = '44px sans-serif';
+      ctx.fillText(pos.medal, pos.x, pos.y - pos.radius - 10);
+
+      // Podium base
+      ctx.fillStyle = pos.ring;
+      const podiumW = 260;
+      const podiumX = pos.x - podiumW / 2;
+      ctx.beginPath(); ctx.roundRect(podiumX, pos.podiumY, podiumW, pos.podiumH, 16); ctx.fill();
+      ctx.fillStyle = i === 0 ? '#1a0f00' : '#000';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(pos.label, pos.x, pos.podiumY + pos.podiumH / 2);
+    }
+
+    // ========== RANKS 4-10 - LIST ROWS ==========
+    const ranks = o.rows.slice(3, 10);
+    let rowY = 620;
+    const rowHeight = 76;
+    const rowGap = 16;
+
+    // Section divider
+    const dg = ctx.createLinearGradient(100, rowY - 10, 900, rowY - 10);
+    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#ffd700'); dg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = dg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(100, rowY - 6); ctx.lineTo(900, rowY - 6); ctx.stroke();
+
+    ctx.font = 'bold 23px serif';
+    ctx.fillStyle = '#ffd700';
+    ctx.textAlign = 'left';
+    ctx.fillText('💎 RANKS 4–10', 60, rowY - 2);
+
+    for (let i = 0; i < ranks.length; i++) {
+      const row = ranks[i];
+      const y = rowY + i * (rowHeight + rowGap);
+
+      // Row background (zebra striping)
+      const rx = 60, rw = 880, rh = rowHeight, rr = 16;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.02)';
+      ctx.beginPath();
+      ctx.moveTo(rx + rr, y);
+      ctx.lineTo(rx + rw - rr, y);
+      ctx.quadraticCurveTo(rx + rw, y, rx + rw, y + rr);
+      ctx.lineTo(rx + rw, y + rh - rr);
+      ctx.quadraticCurveTo(rx + rw, y + rh, rx + rw - rr, y + rh);
+      ctx.lineTo(rx + rr, y + rh);
+      ctx.quadraticCurveTo(rx, y + rh, rx, y + rh - rr);
+      ctx.lineTo(rx, y + rr);
+      ctx.quadraticCurveTo(rx, y, rx + rr, y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,215,0,0.14)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Rank number
+      ctx.font = 'bold 26px serif';
+      ctx.fillStyle = i < 2 ? '#ffd700' : '#ffd700';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(row.rank), 110, y + rh / 2);
+
+      // Small avatar
+      const avatarX = 195, avatarY = y + rh / 2, avatarDia = 52;
+      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, row.uid);
+
+      // Coin emoji
+      ctx.font = '28px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🪙', 265, y + rh / 2 - 2);
+
+      // Name
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(row.name || 'Unknown', 305, y + rh / 2 - 4);
+
+      // Balance (right aligned)
+      ctx.font = 'bold 20px serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'right';
+      ctx.fillText(`🪙 ${(row.coin || 0).toLocaleString('en-US')}`, 910, y + rh / 2 - 2);
+
+      // Value line (right aligned, under balance)
+      ctx.font = '15px sans-serif';
+      ctx.fillStyle = '#c0a8d0';
+      const moneyEq = (row.coin || 0) * 10000;
+      ctx.fillText(`≈ ${moneyEq.toLocaleString('en-US')} money`, 910, y + rh / 2 + 16);
+    }
+
+    // ========== FOOTER ==========
+    const fy = H - 44;
+    const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ffd700'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+
+    ctx.font = '15px serif';
+    ctx.fillStyle = '#c0a8d0';
+    ctx.textAlign = 'center';
+    ctx.fillText('🪙 iKON Premium Coin • Buy with !coinbuy • Sell with !coinsell • 1 coin = 10,000 money', W / 2, fy + 12);
+
+    return cv.canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] coinLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
  * Leaderboard card. 900x600, gaming aesthetic.
  */
 async function leaderboardCard(opts) {
@@ -4326,6 +4785,8 @@ module.exports = {
   goodbyeCard,
   leaderboardCard,
   richestCard,
+  petLeaderboardCard,
+  coinLeaderboardCard,
   bankCard,
   profileCard,
   lbCard,

@@ -34,6 +34,10 @@ const UserSchema = new mongoose.Schema(
     money: { type: Number, default: 500, min: 0 },
     bank: { type: Number, default: 0, min: 0 },
 
+    // Premium coins — a second, harder currency. 1 coin costs 10,000 money.
+    // Bought with `!coinbuy`, sold back with `!coinsell`, checked with `!coin`.
+    coin: { type: Number, default: 0, min: 0 },
+
     // Claim timers for the boosted payouts (module 2). Dates, so a bot restart
     // never hands out a free second daily.
     timers: {

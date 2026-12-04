@@ -162,10 +162,38 @@ function skillList(pet) {
   return SKILLS_BY_ELEMENT[elem] || SKILLS_BY_ELEMENT.fire;
 }
 
+/**
+ * All skills a pet can use in battle: its three base element skills plus
+ * any cross-element skills it has learned. De-duplicated by id.
+ * @param {object} pet must have `.element` and optionally `.learnedSkills`
+ * @returns {Array}
+ */
+function allSkills(pet) {
+  const base = skillList(pet);
+  const learned = (pet && pet.learnedSkills && Array.isArray(pet.learnedSkills))
+    ? pet.learnedSkills.map((id) => ALL_SKILLS.find((s) => s.id === id)).filter(Boolean)
+    : [];
+  const seen = new Set(base.map((s) => s.id));
+  const extra = learned.filter((s) => !seen.has(s.id));
+  return [...base, ...extra];
+}
+
 /** Pick a random skill from a pet's element. */
 function randomSkill(pet) {
   const skills = skillList(pet);
   return skills[Math.floor(Math.random() * skills.length)];
+}
+
+/** Resolve a skill by id across all 18 skills. */
+function skillById(id) {
+  return ALL_SKILLS.find((s) => s.id === id) || null;
+}
+
+/** Whether a pet knows a given skill (base element or learned). */
+function knowsSkill(pet, skillId) {
+  if (!pet || !skillId) return false;
+  const skills = allSkills(pet);
+  return skills.some((s) => s.id === skillId);
 }
 
 // ───────────────────────────────────────────────────────────
@@ -295,7 +323,7 @@ function battlePower(pet) {
 /**
  * Full stat block for a combatant.
  * @param {object} pet
- * @returns {{power:number,hp:number,atk:number,spd:number,crit:number,element:string,skills:Array}}
+ * @returns {{power:number,hp:number,atk:number,spd:number,crit:number,element:string,skills:Array,activeSkill:string}}
  */
 function battleStats(pet) {
   const power = battlePower(pet);
@@ -306,7 +334,8 @@ function battleStats(pet) {
     spd: Math.max(1, Math.floor(power / 5)),
     crit: 0.15,
     element: (pet && pet.element) || elementFor(pet && pet.type),
-    skills: skillList(pet),
+    skills: allSkills(pet),
+    activeSkill: (pet && pet.activeSkill) || '',
   };
 }
 
@@ -455,10 +484,19 @@ const MAX_BATTLE_ROUNDS = 20;
 
 /**
  * Build an AI action for the given combatant.
+ * If the combatant has an `activeSkill` set, uses that skill every turn.
+ * Otherwise picks a random skill from all known skills (base + learned).
  * @returns {{skill:object, target:'opponent'}}
  */
 function chooseAction(stats) {
-  const skill = randomSkill({ element: stats.element, skills: stats.skills });
+  let skill = null;
+  if (stats.activeSkill) {
+    skill = stats.skills.find((s) => s.id === stats.activeSkill) || null;
+  }
+  if (!skill) {
+    const skills = stats.skills || skillList({ element: stats.element });
+    skill = skills[Math.floor(Math.random() * skills.length)];
+  }
   return { skill, target: 'opponent' };
 }
 
@@ -934,7 +972,10 @@ module.exports = {
   SKILLS_BY_ELEMENT,
   ALL_SKILLS,
   skillList,
+  allSkills,
   randomSkill,
+  skillById,
+  knowsSkill,
   skillTierMult,
   SKILL_TIER_MAX,
 
