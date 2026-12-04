@@ -3139,13 +3139,32 @@ const commands = [];
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtatournament', async () => {
       await react('🏆');
+      if (!mongo.isReady()) { await reply('💾 Tournament offline.', event.messageID); return; }
+      const users = await User.find({ 'gta.started': true }).sort({ 'gta.level': -1, 'gta.money': -1 }).limit(8);
+      if (users.length < 2) { await reply('🏆 Not enough drivers.', event.messageID); return; }
+      let contenders = users.slice();
+      const rounds = [];
+      while (contenders.length > 1) {
+        const next = [];
+        for (let i = 0; i < contenders.length; i += 2) {
+          if (i + 1 >= contenders.length) { next.push(contenders[i]); continue; }
+          const a = contenders[i], b = contenders[i+1];
+          const wa = (a.gta.level||0) >= (b.gta.level||0) ? a : b;
+          next.push(wa);
+          rounds.push(`${a.name} vs ${b.name} → ${wa.name}`);
+        }
+        contenders = next;
+      }
+      const winner = contenders[0];
+      winner.coins = (winner.coins || 0) + 1000000;
+      try { await winner.save(); } catch {}
       await reply(
-        '🏆 GTA TOURNAMENT — LIVE NOW\n'
+        '🏆 **GTA TOURNAMENT — CHAMPION**\n'
         + '· · · · · · ·\n'
-        + '💰 Prize pool: 1,000,000 K-Cash\n'
-        + '🚗 Carbon RS + 5x Titan Stones\n'
-        + '👑 Winner posted as LEGEND OF IKON CITY\n'
-        + 'Enter with !gtarace (50k stake).\n'
+        + rounds.join('\n') + '\n'
+        + '· · · · · · ·\n'
+        + `👑 Winner: ${winner.name}\n`
+        + '💰 Prize: 1,000,000 K-Cash + Carbon RS\n'
         + '📖 May the fastest win.',
         event.messageID,
       );
