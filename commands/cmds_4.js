@@ -2852,7 +2852,7 @@ module.exports = [
       await save(theirUser);
 
       await reply(
-        `🧿 **CURSE LANDED**\n`
+        `🧿 **CURSE LANDED** · CHAPTER 4: SAVAGE WAR\n`
         + '· · · · · · ·\n'
         + `🎯 ${target.name}'s ${theirPet.name} is cursed for 2 hours.\n`
         + `📉 -10% power while it lasts.\n`
