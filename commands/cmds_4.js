@@ -2193,7 +2193,7 @@ module.exports = [
       });
 
       await reply(
-        `🧬 **A NEW PET WAS BORN**\n`
+        `🧬 **A NEW PET WAS BORN** · CHAPTER 5: LOVE & BABY TITANS\n`
         + '· · · · · · ·\n'
         + `🥚 ${child.name}\n`
         + `⚡ Base power: ${num(childPower)} (inherited from ${stronger.name})\n`
