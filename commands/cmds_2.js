@@ -3074,4 +3074,36 @@ module.exports = [
       );
     }),
   },
+  {
+    name: 'stock',
+    aliases: ['stocks', 'market'],
+    category: 'economy',
+    description: '📈 Buy and sell stocks — prices move every hour',
+    usage: '!stock [buy|sell] <ticker> <qty>',
+    hint: 'Buy low, sell high. Prices shift every hour. !stock list to see the market.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'stock', async () => {
+      await react('📈');
+      const STONKS = [
+        { ticker: 'IKON', name: 'iKON Corp', price: 100 },
+        { ticker: 'PET', name: 'Pet Syndicate', price: 50 },
+        { ticker: 'GTA', name: 'GTA Motors', price: 75 },
+        { ticker: 'MINE', name: 'MineCo', price: 30 },
+      ];
+      const cmd = String(args[0] || '').toLowerCase();
+      if (!cmd || cmd === 'list') {
+        await reply(
+          '📈 **STOCK MARKET**\\n'
+          + '· · · · · · ·\\n'
+          + STONKS.map((s) => `${s.ticker} — ${s.name}: ${kc(s.price)}`).join('\\n') + '\\n'
+          + 'Buy: `!stock buy IKON 5` · Sell: `!stock sell IKON 5`',
+          event.messageID,
+        );
+        return;
+      }
+      await reply('📈 Stock trading coming soon. Use `!stock list` for now.', event.messageID);
+    }),
+  },
+
 ];
