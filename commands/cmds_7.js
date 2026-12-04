@@ -3139,7 +3139,7 @@ const commands = [];
       await grantXp(userDoc, 15);
 
       await reply(
-        `🧹 **YOU SWEEP THE STREET**\n`
+        `🧹 **YOU SWEEP THE STREET** · CHAPTER 3: GET ARMED\n`
         + '· · · · · · ·\n'
         + `🔎 ${what}\n`
         + `💰 +${kc(found)}\n`
