@@ -2258,7 +2258,7 @@ const commands = [];
       const ups = await grantXp(userDoc, 200);
 
       await reply(
-        `🎁 **DAILY.**\n`
+        `🎁 **DAILY.** · CHAPTER 1: START\n`
         + '· · · · · · ·\n'
         + `💰 +${kc(reward)} (level ${t.level})\n`
         + `🎖️ XP +200${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
