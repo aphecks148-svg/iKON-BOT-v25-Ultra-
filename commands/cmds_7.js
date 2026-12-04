@@ -781,7 +781,7 @@ const commands = [];
       const pct = need ? Math.min(100, Math.round((clamp(t.xp) / need) * 100)) : 0;
 
       await reply(
-        `📊 **${userDoc.name} — GTA RECORD**\n`
+        `📊 **${userDoc.name} — GTA RECORD** · CHAPTER 1: START\n`
         + '· · · · · · ·\n'
         + `🎖️ Level ${t.level} · XP ${num(t.xp)}/${num(need)} (${pct}%)\n`
         + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
