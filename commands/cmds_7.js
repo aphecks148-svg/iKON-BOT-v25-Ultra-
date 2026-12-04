@@ -2119,10 +2119,16 @@ const commands = [];
       if (Math.random() < risk) {
         await jail(userDoc, 15, 'gta:jail_heist');
         await addWanted(userDoc, 3);
+        t.cars = [];
+        t.weapons = [];
+        t.activeCar = '';
+        t.activeWeapon = '';
+        await save(userDoc);
         await reply(
           `🚔 **THE JOB WAS A SETUP.**\n`
           + '· · · · · · ·\n'
           + `🔒 15 minutes in the cell.\n`
+          + `📉 Confiscated: car + weapon.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
