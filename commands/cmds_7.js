@@ -2331,7 +2331,7 @@ const commands = [];
         await warScore(userDoc, event, stake);
         await grantXp(userDoc, 150);
         await reply(
-          `🏆 **YOU TOOK THE RACE.**\n`
+          `🏆 **YOU TOOK THE RACE.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
           + `💰 +${kc(stake)}\n`
           + `🏁 Record: ${t.racesWon}W/${t.racesLost}L\n`
@@ -2425,7 +2425,7 @@ const commands = [];
         await addWanted(userDoc, 1);
         await save(foe);
         await reply(
-          `🏆 **YOU TOOK THE RACE.**\n`
+          `🏆 **YOU TOOK THE RACE.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
           + `${foe.name} pays ${kc(fine)}${took.ok ? '' : ' — they cannot cover it'}.\n`
           + `⭐ They are wanted ${stars(foe.gta.wanted)} (${foe.gta.wanted}/5)\n`
