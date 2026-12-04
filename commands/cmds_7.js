@@ -2908,7 +2908,7 @@ const commands = [];
       try { await group.save(); } catch { /* reply still reports */ }
 
       await reply(
-        `⚔️ **WAR DECLARED.**\n`
+        `⚔️ **WAR DECLARED.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `💀 ${String(group.cartel.name).toUpperCase()} against everyone.\n`
         + `⏱️ 30 minutes on the clock.\n`
