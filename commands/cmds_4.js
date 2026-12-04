@@ -3058,6 +3058,8 @@ module.exports = [
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petarena', async () => {
       await react('🏟️');
+      const trailer = await cards.petArenaTrailer({});
+      if (trailer) await reply({ attachment: { type: 'image', data: { url: trailer } } }, event.messageID);
       if (!mongo.isReady()) {
         await reply('💾 The arena scoreboard is offline.', event.messageID);
         return;

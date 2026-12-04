@@ -2486,6 +2486,57 @@ async function lbCard(opts) {
  * Luxury rose-gold & berry design with glass panels, corner accents,
  * floating hearts & roses, big glossy lips in center, real FB avatars.
  */
+async function petArenaTrailer(opts) {
+  if (!canvasKit.available()) return null;
+  const W = 1000, H = 600;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+    // red/black gradient
+    const bg = ctx.createLinearGradient(0,0,W,H);
+    bg.addColorStop(0,'#1a0000'); bg.addColorStop(0.5,'#4a0000'); bg.addColorStop(1,'#000000');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+    // fire bokeh
+    const fires=['🔥','⚔️','👑','💀'];
+    ctx.font='32px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    for(let i=0;i<30;i++){
+      const x=(i*113)%W, y=(i*71)%H;
+      ctx.globalAlpha=0.25+(i%4)*0.15;
+      ctx.fillStyle=['#ff4500','#ff8c00','#ffd700','#ff0000'][i%4];
+      ctx.fillText(fires[i%fires.length],x,y);
+    }
+    ctx.globalAlpha=1;
+    // title
+    ctx.textAlign='center';
+    ctx.font='bold 52px sans-serif';
+    ctx.fillStyle='#ff4500';
+    ctx.shadowColor='#000'; ctx.shadowBlur=12;
+    ctx.fillText('⚔️ PET ARENA - GRAND WAR - LIVE NOW ⚔️', W/2, 90);
+    ctx.shadowBlur=0;
+    ctx.font='bold 28px sans-serif';
+    ctx.fillStyle='#ffd700';
+    ctx.fillText('10 TITANS ENTER. 1 SURVIVES.', W/2, 150);
+    ctx.font='20px sans-serif';
+    ctx.fillStyle='#fff';
+    const lines=[
+      'Aphecks Kon Klerk\'s ShadowKiller [Lvl 87 TITAN]',
+      'VS',
+      'Sylent Kyller\'s Nightmare [Lvl 82 DEMON]',
+      'VS  8 other beasts...',
+      '',
+      'WINNER TAKES: 100,000 K-Cash · 5x Titan Stones · ARENA KING',
+      'LOSERS LOSE: 10% HP · 1x Stone · Their pride',
+      '',
+      '.petarena join  -  Enter your pet (5k fee)',
+      '.petarena  -  Watch war    |    .petfight  -  Quick fight',
+      'ARENA CLOSES IN 10 MINUTES. NO MERCY.',
+    ];
+    let y=210;
+    for(const l of lines){ ctx.fillText(l, W/2, y); y+=32; }
+    return cv.toBuffer('image/png');
+  } catch(e){ console.error('[CARD] petArenaTrailer', e.message); return null; }
+}
+
 async function kissCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
@@ -4270,6 +4321,7 @@ module.exports = {
   shipCard,
   hugCard,
   kissCard,
+  petArenaTrailer,
   welcomeCard,
   goodbyeCard,
   leaderboardCard,
