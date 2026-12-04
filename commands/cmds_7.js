@@ -1146,7 +1146,7 @@ const commands = [];
 
       t.activeCar = rec.id;
       await save(userDoc);
-      await reply(`▶ **${car.name}** is the one you take out.\n⚡ ${num(carPower(userDoc))} power\n📖 ${story()}`, event.messageID);
+      await reply(`▶ **${car.name}** is the one you take out. · CHAPTER 2: FIRST WHIP\n⚡ ${num(carPower(userDoc))} power\n📖 ${story()}`, event.messageID);
     }),
   });
 
