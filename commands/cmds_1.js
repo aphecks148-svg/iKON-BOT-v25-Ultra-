@@ -1624,7 +1624,7 @@ module.exports = [
     aliases: ['stalk', 'profileinfo', 'whois'],
     category: 'system',
     description: '🔍 View detailed public Facebook profile info — bio, cover photo, location, and more',
-    usage: '.spy @user',
+    usage: '!spy @user',
     hint: 'Tag someone to see their public profile details: HD profile/cover photos, bio, location, nickname, and UID.',
     cooldown: 15,
     permission: 'all',

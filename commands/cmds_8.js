@@ -2154,7 +2154,7 @@ const commands = [];
     name: 'ikon',
     aliases: ['ik', 'ikonai'],
     category: 'downloader',
-    description: 'AI assistant — chat with it',
+    description: '🤖 AI assistant — chat with it',
     usage: '!ikon <prompt>',
     hint: 'Ask anything. Mention @ikon or reply to its messages to continue.',
     cooldown: 5,
