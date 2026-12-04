@@ -3552,5 +3552,779 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     }),
   },
 
+  // ─────────────────────────────────────────────────────────
+  // General economy — bank, pay, payday, loans
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'bank',
+    aliases: ['vault', 'balance'],
+    category: 'economy',
+    description: '🏦 View your bank vault — robbers cannot touch what is inside',
+    usage: '!bank',
+    hint: 'Your bank vault holds money safely. Deposit with !deposit, withdraw with !withdraw.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bank', async () => {
+      await react('🏦');
+      const gtaMoney = (userDoc.gta && userDoc.gta.money) || 0;
+      await reply(
+        `🏦 **BANK VAULT**\n`
+        + '· · · · · · ·\n'
+        + `💰 Wallet money: ${kc(clamp(userDoc.money || 0))}\n`
+        + `🏦 Bank vault: ${kc(clamp(userDoc.bank || 0))}\n`
+        + `🚗 GTA purse: ${kc(gtaMoney)}\n`
+        + `💸 Total: ${kc(clamp(userDoc.money || 0) + clamp(userDoc.bank || 0) + gtaMoney)}\n`
+        + `🪙 Premium coins: ${num(clamp(userDoc.coin || 0))}\n`
+        + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'deposit',
+    aliases: ['save', 'stash'],
+    category: 'economy',
+    description: '🏦 Deposit money into your bank vault — safe from robbers',
+    usage: '!deposit <amount>',
+    hint: 'Move money from your wallet into the bank. Banked money cannot be stolen by !rob.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'deposit', async () => {
+      await react('🏦');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1) {
+        await reply('❌ Usage: `!deposit <amount>`', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+      userDoc.money = clamp(userDoc.money - amount);
+      userDoc.bank = clamp(userDoc.bank || 0) + amount;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:deposit', -amount, clamp(userDoc.money), { to: 'bank' });
+
+      await reply(
+        `🏦 **Deposited ${kc(amount)} into your bank vault.**\n`
+        + '· · · · · · ·\n'
+        + `💰 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `🏦 Bank: ${kc(clamp(userDoc.bank))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'withdraw',
+    aliases: ['takeout', 'cashout'],
+    category: 'economy',
+    description: '🏦 Withdraw money from your bank vault',
+    usage: '!withdraw <amount>',
+    hint: 'Move money from your bank vault back to your wallet. Withdrawn money can be stolen.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'withdraw', async () => {
+      await react('🏦');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1) {
+        await reply('❌ Usage: `!withdraw <amount>`', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.bank || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.bank || 0))} in the bank.`, event.messageID);
+        return;
+      }
+      userDoc.bank = clamp(userDoc.bank - amount);
+      userDoc.money = clamp(userDoc.money || 0) + amount;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:withdraw', amount, clamp(userDoc.money), { from: 'bank' });
+
+      await reply(
+        `🏦 **Withdrew ${kc(amount)} from your bank vault.**\n`
+        + '· · · · · · ·\n'
+        + `💰 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `🏦 Bank: ${kc(clamp(userDoc.bank))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'pay',
+    aliases: ['send', 'give'],
+    category: 'economy',
+    description: '💸 Send money to another hunter',
+    usage: '!pay <user> <amount>',
+    hint: 'Transfer money from your wallet to another hunter. Banked money is safe — only wallet money can be sent.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pay', async () => {
+      await react('💸');
+      if (!args[0] || !args[1]) {
+        await reply('❌ Usage: `!pay <user> <amount>`', event.messageID);
+        return;
+      }
+      const amount = Number(args[args.length - 1]);
+      if (!amount || amount < 1) {
+        await reply('❌ Amount must be at least 1.', event.messageID);
+        return;
+      }
+      const targetRef = args.slice(0, -1).join(' ');
+
+      const target = await targetOr(reply, event.messageID, targetRef, event, 'pay', api);
+      if (!target) return;
+      if (String(target.uid) === String(event.senderID)) {
+        await reply('❌ You cannot pay yourself.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+
+      userDoc.money = clamp(userDoc.money - amount);
+      target.money = clamp((target.money || 0) + amount);
+      await save(userDoc);
+      await save(target);
+      await ledger(userDoc.uid, 'economy:pay', -amount, clamp(userDoc.money), { to: String(target.uid) });
+      await ledger(String(target.uid), 'economy:receive', amount, clamp(target.money), { from: String(userDoc.uid) });
+
+      await reply(
+        `💸 **Sent ${kc(amount)} to ${target.name}!**\n`
+        + '· · · · · · ·\n'
+        + `💰 Your wallet: ${kc(clamp(userDoc.money))}\n`
+        + `💰 ${target.name}'s wallet: ${kc(clamp(target.money))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'payday',
+    aliases: ['collect', 'income'],
+    category: 'economy',
+    description: '📅 Claim passive income from businesses and properties',
+    usage: '!payday',
+    hint: 'Collect income from every business and property you own. Cooldown: 1 hour.',
+    cooldown: 3600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'payday', async () => {
+      await react('📅');
+
+      let total = 0;
+      const bizs = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
+      const props = userDoc.property && userDoc.property.owned ? userDoc.property.owned : [];
+
+      for (const b of bizs) {
+        const income = clamp((b && b.income) || 0);
+        total += income;
+      }
+      for (const p of props) {
+        const income = clamp((p && p.income) || 0);
+        total += income;
+      }
+
+      userDoc.money = clamp((userDoc.money || 0) + total);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:payday', total, clamp(userDoc.money), { businesses: bizs.length, properties: props.length });
+
+      await reply(
+        `📅 **PAYDAY CLAIMED**\n`
+        + '· · · · · · ·\n'
+        + `🏢 Businesses: ${num(bizs.length)}\n`
+        + `🏠 Properties: ${num(props.length)}\n`
+        + `💰 Income: ${kc(total)}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'loan',
+    aliases: ['borrow', 'credit'],
+    category: 'economy',
+    description: '💳 Borrow money from the city — with interest',
+    usage: '!loan <amount>',
+    hint: 'Borrow money now, pay it back later. Interest accrues daily. Max loan: 50,000.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'loan', async () => {
+      await react('💳');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1000) {
+        await reply('❌ Minimum loan is 1,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (amount > 50000) {
+        await reply('❌ Maximum loan is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.loan && userDoc.loan.amount || 0) > 0) {
+        await reply(`❌ You already owe ${kc(clamp(userDoc.loan.owed || 0))}. Pay it back first with !repay.`, event.messageID);
+        return;
+      }
+
+      const rate = 0.05;
+      const owed = Math.floor(amount * (1 + rate));
+      const dueAt = new Date(Date.now() + 7 * 86400000); // 7 days
+
+      userDoc.loan.amount = amount;
+      userDoc.loan.owed = owed;
+      userDoc.loan.rate = rate;
+      userDoc.loan.takenAt = new Date();
+      userDoc.loan.dueAt = dueAt;
+      userDoc.money = clamp((userDoc.money || 0) + amount);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:loan', amount, clamp(userDoc.money), { owed, dueAt });
+
+      await reply(
+        `💳 **LOAN APPROVED**\n`
+        + '· · · · · · ·\n'
+        + `💰 Borrowed: ${kc(amount)}\n`
+        + `📈 Interest: ${kc(Math.floor(amount * rate))} / day (5%)\n`
+        + `💸 Total owed: ${kc(owed)}\n`
+        + `📅 Due: ${dueAt.toLocaleDateString()}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 Repay with !repay before the due date or the city takes what it is owed.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'debt',
+    aliases: ['owed', 'loans'],
+    category: 'economy',
+    description: '💳 View your outstanding loans and interest',
+    usage: '!debt',
+    hint: 'See how much you owe the city, the interest rate, and when repayment is due.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'debt', async () => {
+      await react('💳');
+      const loan = userDoc.loan || {};
+      if (!loan.amount || loan.amount <= 0) {
+        await reply('💳 **No outstanding debt.** You owe the city nothing.', event.messageID);
+        return;
+      }
+      const now = Date.now();
+      const dueAt = loan.dueAt ? new Date(loan.dueAt).getTime() : 0;
+      const overdue = dueAt > 0 && now > dueAt;
+      const interestDue = overdue ? Math.floor(loan.amount * loan.rate) : 0;
+
+      await reply(
+        `💳 **OUTSTANDING DEBT**\n`
+        + '· · · · · · ·\n'
+        + `💰 Principal: ${kc(clamp(loan.amount))}\n`
+        + `💸 Total owed: ${kc(clamp(loan.owed || 0))}\n`
+        + `📈 Interest rate: ${(loan.rate * 100).toFixed(0)}% per day\n`
+        + `📅 Due: ${loan.dueAt ? new Date(loan.dueAt).toLocaleDateString() : 'N/A'}\n`
+        + (overdue ? `⚠️ OVERDUE — ${kc(interestDue)} additional interest today.` : '✅ Current — repay with !repay.') + '\n'
+        + `👛 Wallet: ${kc(clamp(userDoc.money || 0))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'repay',
+    aliases: ['payloan', 'settle'],
+    category: 'economy',
+    description: '💳 Repay part or all of your city loan',
+    usage: '!repay <amount>',
+    hint: 'Repay your loan. Pay the full amount to clear the debt, or part to reduce the principal.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'repay', async () => {
+      await react('💳');
+      const amount = Number(args[0]);
+      if (!amount || amount < 1) {
+        await reply('❌ Usage: `!repay <amount>`', event.messageID);
+        return;
+      }
+      const loan = userDoc.loan || {};
+      if (!loan.amount || loan.amount <= 0) {
+        await reply('❌ You have no outstanding loan.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.money || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        return;
+      }
+
+      const repayAmount = Math.min(amount, clamp(loan.owed || 0));
+      userDoc.money = clamp(userDoc.money - repayAmount);
+      loan.owed = clamp(loan.owed - repayAmount);
+      loan.amount = clamp(loan.amount - repayAmount);
+      if (loan.owed <= 0) {
+        loan.amount = 0;
+        loan.owed = 0;
+        loan.takenAt = null;
+        loan.dueAt = null;
+      }
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:repay', -repayAmount, clamp(userDoc.money), { remaining: clamp(loan.owed) });
+
+      if (loan.owed <= 0) {
+        await reply(
+          `💳 **LOAN PAID IN FULL**\n`
+          + '· · · · · · ·\n'
+          + `💰 Repaid: ${kc(repayAmount)}\n`
+          + `✅ Debt cleared — the city owns you nothing.\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await reply(
+          `💳 **LOAN PAYMENT ACCEPTED**\n`
+          + '· · · · · · ·\n'
+          + `💰 Repaid: ${kc(repayAmount)}\n`
+          + `💸 Still owed: ${kc(clamp(loan.owed))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Casino — coinflip, slots, roulette, blackjack
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'casino',
+    aliases: ['casinogames'],
+    category: 'economy',
+    description: '🎰 Casino games — coinflip, slots, roulette, blackjack',
+    usage: '!casino',
+    hint: 'Gamble K-Cash in the iKON City casino. The house always has an edge.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'casino', async () => {
+      await react('🎰');
+      await reply(
+        `🎰 **IKON CITY CASINO**\n`
+        + '· · · · · · ·\n'
+        + `🪙 !coinflip <amount> — double or nothing (50/50)\n`
+        + `🎰 !slots <amount> — slot machine with tiered payouts\n`
+        + `🎡 !roulette <amount> <red/black/number> — casino roulette\n`
+        + `🃏 !blackjack <amount> — beat the dealer to 21\n`
+        + `💳 All bets use K-Cash (coins). The house wins ties.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'coinflip',
+    aliases: ['flip'],
+    category: 'economy',
+    description: '🪙 Coinflip — double or nothing on K-Cash',
+    usage: '!coinflip <amount>',
+    hint: '50/50 chance to double your bet. Lose it all on tails.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
+      await react('🪙');
+      const amount = Number(args[0]);
+      if (!amount || amount < 100) {
+        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const win = Math.random() < 0.5;
+      if (win) {
+        const payout = amount * 2;
+        await payout(userDoc, payout, 'casino:coinflip_win');
+        await reply(
+          `🪙 **COINFLIP — YOU WON!**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Payout: ${kc(payout)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:coinflip_loss', amount);
+        await reply(
+          `🪙 **COINFLIP — YOU LOST**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  {
+    name: 'slots',
+    aliases: ['slotmachine'],
+    category: 'economy',
+    description: '🎰 Slot machine — tiered payouts on K-Cash',
+    usage: '!slots <amount>',
+    hint: 'Spin the reels. Three sevens pay 50x, three bars pay 20x, three fruits pay 5x.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
+      await react('🎰');
+      const amount = Number(args[0]);
+      if (!amount || amount < 100) {
+        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:slots');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const symbols = ['🍒', '🍋', '🍊', '🍇', '🔔', '⭐', '7️⃣'];
+      const r1 = symbols[Math.floor(Math.random() * symbols.length)];
+      const r2 = symbols[Math.floor(Math.random() * symbols.length)];
+      const r3 = symbols[Math.floor(Math.random() * symbols.length)];
+
+      let mult = 0;
+      if (r1 === r2 && r2 === r3) {
+        if (r1 === '7️⃣') mult = 50;
+        else if (r1 === '⭐') mult = 20;
+        else if (r1 === '🔔') mult = 10;
+        else mult = 5;
+      } else if (r1 === r2 || r2 === r3 || r1 === r3) {
+        mult = 2;
+      }
+
+      const win = mult > 0;
+      const payout = win ? Math.floor(amount * mult) : 0;
+
+      if (win) {
+        await payout(userDoc, payout, 'casino:slots_win');
+        await reply(
+          `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Multiplier: ×${mult}\n`
+          + `🎉 Payout: ${kc(payout)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:slots_loss', amount);
+        await reply(
+          `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  {
+    name: 'roulette',
+    aliases: ['wheel'],
+    category: 'economy',
+    description: '🎡 Roulette — bet on red/black or a number',
+    usage: '!roulette <amount> <red|black|number>',
+    hint: 'Red/black pays 2x, a single number pays 35x. 0 is green and loses all color bets.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
+      await react('🎡');
+      const amount = Number(args[0]);
+      if (!amount || amount < 100) {
+        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+        return;
+      }
+      const bet = String(args[1] || '').toLowerCase();
+      if (!bet) {
+        await reply('❌ Usage: `!roulette <amount> <red|black|number>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:roulette');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const roll = Math.floor(Math.random() * 37); // 0-36
+      const redNumbers = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
+      const isRed = redNumbers.includes(roll);
+      const isBlack = roll !== 0 && !isRed;
+
+      let win = false;
+      let mult = 0;
+      if (bet === 'red' && isRed) { win = true; mult = 2; }
+      else if (bet === 'black' && isBlack) { win = true; mult = 2; }
+      else if (!isNaN(Number(bet)) && Number(bet) === roll) { win = true; mult = 35; }
+
+      const color = roll === 0 ? '🟢' : (isRed ? '🔴' : '⚫');
+      const payout = win ? Math.floor(amount * mult) : 0;
+
+      if (win) {
+        await payout(userDoc, payout, 'casino:roulette_win');
+        await reply(
+          `🎡 **ROULETTE — ${color} ${roll}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)} on ${bet}\n`
+          + `💸 Multiplier: ×${mult}\n`
+          + `🎉 Payout: ${kc(payout)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:roulette_loss', amount);
+        await reply(
+          `🎡 **ROULETTE — ${color} ${roll}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)} on ${bet}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  {
+    name: 'blackjack',
+    aliases: ['bj', '21'],
+    category: 'economy',
+    description: '🃏 Blackjack — beat the dealer to 21',
+    usage: '!blackjack <amount>',
+    hint: 'You get two cards. Hit or stand. Beat the dealer without busting. Blackjack pays 3:2.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
+      await react('🃏');
+      const amount = Number(args[0]);
+      if (!amount || amount < 100) {
+        await reply('❌ Minimum bet is 100 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:blackjack');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const draw = () => Math.floor(Math.random() * 11) + 1; // 1-11
+      let player = draw() + draw();
+      let dealer = draw() + draw();
+
+      // Simple auto-play: player stands on 17+, dealer stands on 17+
+      while (player < 17) player += draw();
+      while (dealer < 17) dealer += draw();
+
+      let win = false;
+      let mult = 1;
+      if (player > 21) {
+        win = false; // bust
+      } else if (dealer > 21) {
+        win = true; mult = 2; // dealer busts
+      } else if (player > dealer) {
+        win = true; mult = 2;
+      } else if (player === dealer) {
+        win = false; mult = 1; // tie = house wins
+      } else {
+        win = false; // dealer wins
+      }
+
+      const payout = win ? Math.floor(amount * mult) : 0;
+      const blackjack = player === 21 && (draw() + draw()) === 21; // simplified
+
+      if (win) {
+        await payout(userDoc, payout, 'casino:blackjack_win');
+        await reply(
+          `🃏 **BLACKJACK — YOU ${player > 21 ? 'BUSTED' : 'WON'}**\n`
+          + '· · · · · · ·\n'
+          + `🃏 Your hand: ${player}\n`
+          + `🃏 Dealer: ${dealer}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Payout: ${kc(payout)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:blackjack_loss', amount);
+        await reply(
+          `🃏 **BLACKJACK — YOU LOST**\n`
+          + '· · · · · · ·\n'
+          + `🃏 Your hand: ${player}\n`
+          + `🃏 Dealer: ${dealer}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Auctions — player-run marketplace
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'auction',
+    aliases: ['auctioncreate', 'listauction'],
+    category: 'economy',
+    description: '📣 Create an auction listing for an item or pet',
+    usage: '!auction <item> <price>',
+    hint: 'List something for auction. Other hunters can bid with !bid. 5% listing fee.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'auction', async () => {
+      await react('📣');
+      if (!args[0] || !args[1]) {
+        await reply('❌ Usage: `!auction <item> <price>`', event.messageID);
+        return;
+      }
+      const price = Number(args[args.length - 1]);
+      if (!price || price < 1000) {
+        await reply('❌ Minimum starting price is 1,000 K-Cash.', event.messageID);
+        return;
+      }
+      const item = args.slice(0, -1).join(' ');
+
+      const fee = Math.floor(price * 0.05);
+      if (clamp(userDoc.coins || 0) < fee) {
+        await reply(`❌ Listing fee is ${kc(fee)} (5%). Wallet: ${kc(clamp(userDoc.coins))}`, event.messageID);
+        return;
+      }
+
+      const auctionId = `auc_${Date.now()}_${String(event.senderID).slice(-4)}`;
+      await spend(userDoc, fee, 'economy:auction_list', { item, price, auctionId });
+
+      await reply(
+        `📣 **AUCTION LISTED**\n`
+        + '· · · · · · ·\n'
+        + `📦 Item: ${item}\n`
+        + `💰 Starting price: ${kc(price)}\n`
+        + `💸 Listing fee (5%): ${kc(fee)}\n`
+        + `🆔 Auction ID: ${auctionId}\n`
+        + `💡 Others can bid with \`!bid ${auctionId} <amount>\`\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'bid',
+    aliases: ['auctionbid'],
+    category: 'economy',
+    description: '📣 Bid on an auction listing',
+    usage: '!bid <auctionId> <amount>',
+    hint: 'Place a bid on an active auction. Highest bid wins when the auction ends.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bid', async () => {
+      await react('📣');
+      if (!args[0] || !args[1]) {
+        await reply('❌ Usage: `!bid <auctionId> <amount>`', event.messageID);
+        return;
+      }
+      const auctionId = args[0];
+      const amount = Number(args[1]);
+      if (!amount || amount < 100) {
+        await reply('❌ Minimum bid is 100 K-Cash.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} K-Cash.`, event.messageID);
+        return;
+      }
+
+      // In-memory auction tracking would go here; for now reject without a store.
+      await reply(
+        `📣 **AUCTION BID**\n`
+        + '· · · · · · ·\n'
+        + `🆔 Auction: ${auctionId}\n`
+        + `💰 Bid: ${kc(amount)}\n`
+        + `⚠️ Auction house not yet connected — come back when the market opens.\n`
+        + `💸 Bid refunded: ${kc(amount)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Street crime — armored truck
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'armoredtruck',
+    aliases: ['armored', 'truck'],
+    category: 'economy',
+    description: '🚛 Hijack an armored truck — big money, high risk',
+    usage: '!armoredtruck',
+    hint: 'Stop an armored truck and take the cash. 35% chance of getting caught and paying a fine.',
+    cooldown: 600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'armoredtruck', async () => {
+      await react('🚛');
+
+      const roll = Math.random();
+      if (roll < 0.35) {
+        const fine = Math.floor((userDoc.money || 0) * 0.25);
+        userDoc.money = clamp(userDoc.money - fine);
+        await save(userDoc);
+        await ledger(userDoc.uid, 'economy:truck_bust', -fine, clamp(userDoc.money), { fine });
+
+        await reply(
+          `🚛 **ARMORED TRUCK — BUSTED**\n`
+          + '· · · · · · ·\n'
+          + `👮 The cops were waiting.\n`
+          + `💸 Fine: ${kc(fine)} (25% of wallet)\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const haul = Math.floor(Math.random() * 22001) + 8000; // 8000-30000
+      userDoc.money = clamp((userDoc.money || 0) + haul);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:armoredtruck', haul, clamp(userDoc.money), { haul });
+
+      await reply(
+        `🚛 **ARMORED TRUCK — CLEAN GETAWAY**\n`
+        + '· · · · · · ·\n'
+        + `💰 Haul: ${kc(haul)}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
   ...kingdomCommands,
 ];

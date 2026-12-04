@@ -2005,10 +2005,10 @@ const commands = [];
 
   commands.push({
     name: 'gtabankrob',
-    aliases: ['gtabank', 'gtaheistbank'],
+    aliases: ['gtabank', 'gtaheistbank', 'bankrob'],
     category: 'gta',
     description: '🏦 Rob a bank — heavy heat either way, one good payout if it holds',
-    usage: '!gtabankrob',
+    usage: '!bankrob [!gtabankrob]',
     hint: 'Rob a bank. Heavy heat either way, and one good payout if it holds together.',
     cooldown: 300,
     permission: 'all',
@@ -2097,10 +2097,10 @@ const commands = [];
 
   commands.push({
     name: 'gtaheist',
-    aliases: ['gtajob', 'gtathejob'],
+    aliases: ['gtajob', 'gtathejob', 'heist'],
     category: 'gta',
     description: '🎩 The big heist — once a day, 40% bust rate, huge payout',
-    usage: '!gtaheist',
+    usage: '!heist [!gtaheist]',
     hint: 'The big one: once a day, a 40% bust rate and a payout that makes the risk worth it.',
     cooldown: 600,
     permission: 'all',
@@ -2192,10 +2192,10 @@ const commands = [];
 
   commands.push({
     name: 'gtarobstore',
-    aliases: ['gtashop', 'gtashoplift'],
+    aliases: ['gtashop', 'gtashoplift', 'rob'],
     category: 'gta',
     description: '🏪 Rob a corner store — small money, small risk, always available',
-    usage: '!gtarobstore',
+    usage: '!rob [!gtarobstore]',
     hint: 'A corner store. Small money, small risk, and it is always available.',
     cooldown: 300,
     permission: 'all',
@@ -2274,10 +2274,10 @@ const commands = [];
 
   commands.push({
     name: 'gtawork',
-    aliases: ['gtajobshift', 'gtashift'],
+    aliases: ['gtajobshift', 'gtashift', 'work'],
     category: 'gta',
     description: '🔧 A legal shift at the chop shop. Small money, zero heat',
-    usage: '!gtawork',
+    usage: '!work [!gtawork]',
     hint: 'A legal shift at the chop shop. Small money, and not one star of heat.',
     cooldown: 900,
     permission: 'all',
@@ -2313,10 +2313,10 @@ const commands = [];
 
   commands.push({
     name: 'gtadaily',
-    aliases: ['gtaclaim', 'gtabonus'],
+    aliases: ['gtaclaim', 'gtabonus', 'daily'],
     category: 'gta',
     description: '🎁 Daily payout. Scales with your level, so it matters later',
-    usage: '!gtadaily',
+    usage: '!daily [!gtadaily]',
     hint: 'The daily payout. It scales with your level, so it is worth more later than it is now.',
     cooldown: 300,
     permission: 'all',
@@ -3286,6 +3286,370 @@ const commands = [];
         + '⭐ +15 XP\n'
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '📖 You do not look back at it. That is how this works.',
+        event.messageID,
+      );
+    }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // GTA businesses — buy, resupply, collect passive income
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'business',
+    aliases: ['biz', 'businesses'],
+    category: 'gta',
+    description: '🏢 Buy and manage criminal businesses — passive income empire',
+    usage: '!business [buy <type> | resupply | collect | list]',
+    hint: 'Buy a business, resupply it, and collect passive income. Businesses: nightclub, garage, warehouse, bunker.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'business', async () => {
+      await react('🏢');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      const sub = String(args[0] || 'list').toLowerCase();
+
+      const BIZ_TYPES = {
+        nightclub: { price: 50000, income: 2500, name: 'Nightclub', emoji: '💃' },
+        garage: { price: 75000, income: 4000, name: 'Chop Shop Garage', emoji: '🔧' },
+        warehouse: { price: 150000, income: 8000, name: 'Warehouse', emoji: '🏭' },
+        bunker: { price: 300000, income: 15000, name: 'Bunker', emoji: '🛖' },
+      };
+
+      if (sub === 'list') {
+        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
+        if (!owned.length) {
+          await reply(
+            `🏢 **BUSINESSES**\n`
+            + '· · · · · · ·\n'
+            + `💰 Wallet: ${kc(clamp(userDoc.money || 0))}\n`
+            + `🚗 GTA purse: ${kc(clamp(t.money))}\n`
+            + `📭 You own no businesses yet.\n`
+            + `💡 Buy one with \`!business buy <type>\` — nightclub, garage, warehouse, bunker.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        const lines = owned.map((b) => {
+          const ready = Date.now() - (b.lastCollect || 0) >= 3600000
+            ? ` 💰 ${kc(clamp(b.income || 0))} ready`
+            : ` ⏳ ${Math.ceil((3600000 - (Date.now() - (b.lastCollect || 0))) / 60000)}m`;
+          return `${b.emoji || '🏢'} ${b.name} — ${kc(clamp(b.income || 0))}/hr${ready}`;
+        }).join('\n');
+        await reply(
+          `🏢 **YOUR BUSINESSES**\n`
+          + '· · · · · · ·\n'
+          + `${lines}\n`
+          + `📖 Use \`!business resupply\` to restock and \`!business collect\` to claim income.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'buy') {
+        const type = String(args[1] || '').toLowerCase();
+        const spec = BIZ_TYPES[type];
+        if (!spec) {
+          await reply(
+            `❌ Unknown business type.\n`
+            + `💡 Available: nightclub ${kc(50000)}, garage ${kc(75000)}, warehouse ${kc(150000)}, bunker ${kc(300000)}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (clamp(userDoc.money || 0) < spec.price) {
+          await reply(`❌ You need ${kc(spec.price)} to buy a ${spec.name}. Wallet: ${kc(clamp(userDoc.money || 0))}`, event.messageID);
+          return;
+        }
+        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
+        if (owned.some((b) => b.id === type)) {
+          await reply(`❌ You already own a ${spec.name}.`, event.messageID);
+          return;
+        }
+        userDoc.money = clamp(userDoc.money - spec.price);
+        owned.push({
+          id: type,
+          name: spec.name,
+          emoji: spec.emoji,
+          level: 1,
+          income: spec.income,
+          lastCollect: 0,
+          upgrades: [],
+        });
+        if (!userDoc.business) userDoc.business = { owned: [] };
+        userDoc.business.owned = owned;
+        await save(userDoc);
+        await ledger(userDoc.uid, 'gta:business_buy', -spec.price, clamp(userDoc.money), { type, name: spec.name });
+
+        await reply(
+          `🏢 **BOUGHT ${spec.name.toUpperCase()}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Cost: ${kc(spec.price)}\n`
+          + `📈 Income: ${kc(spec.income)} / hour\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `📖 Collect with \`!business collect\`. Resupply with \`!business resupply\`.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'resupply') {
+        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
+        if (!owned.length) {
+          await reply('❌ You own no businesses. Buy one with `!business buy <type>`.', event.messageID);
+          return;
+        }
+        const cost = 5000;
+        if (clamp(userDoc.money || 0) < cost) {
+          await reply(`❌ Resupply costs ${kc(cost)}. Wallet: ${kc(clamp(userDoc.money || 0))}`, event.messageID);
+          return;
+        }
+        userDoc.money = clamp(userDoc.money - cost);
+        await save(userDoc);
+        await ledger(userDoc.uid, 'gta:business_resupply', -cost, clamp(userDoc.money), { businesses: owned.length });
+
+        await reply(
+          `📦 **BUSINESSES RESUPPLIED**\n`
+          + '· · · · · · ·\n'
+          + `💸 Cost: ${kc(cost)}\n`
+          + `🏢 ${num(owned.length)} business(es) restocked\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `📖 Income will flow again. Collect with \`!business collect\`.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'collect') {
+        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
+        if (!owned.length) {
+          await reply('❌ You own no businesses. Buy one with `!business buy <type>`.', event.messageID);
+          return;
+        }
+        const now = Date.now();
+        let total = 0;
+        let collected = 0;
+        for (const b of owned) {
+          const income = clamp(b.income || 0);
+          const last = b.lastCollect || 0;
+          if (now - last >= 3600000) {
+            total += income;
+            b.lastCollect = now;
+            collected += 1;
+          }
+        }
+        if (total <= 0) {
+          await reply('🏢 No business income ready yet. Come back in an hour.', event.messageID);
+          return;
+        }
+        userDoc.money = clamp((userDoc.money || 0) + total);
+        await save(userDoc);
+        await ledger(userDoc.uid, 'gta:business_collect', total, clamp(userDoc.money), { collected });
+
+        await reply(
+          `🏢 **BUSINESS INCOME COLLECTED**\n`
+          + '· · · · · · ·\n'
+          + `🏢 Businesses: ${num(collected)}\n`
+          + `💰 Income: ${kc(total)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await reply(
+        `❌ Unknown subcommand: \`${sub}\`.\n`
+        + `💡 Usage: \`!business [buy <type> | resupply | collect | list]\``,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // GTA vehicle theft — steal and export cars
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'stealcar',
+    aliases: ['boost', 'jack'],
+    category: 'gta',
+    description: '🚗 Steal a vehicle for your garage or export',
+    usage: '!stealcar',
+    hint: 'Boost a car off the street. Store it in your garage or export it for quick cash.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'stealcar', async () => {
+      await react('🚗');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      if (jailed(userDoc)) {
+        await reply(`🔒 You are in the can for ${num(jailLeft(userDoc))} more minute(s).`, event.messageID);
+        return;
+      }
+      if (!t.weapons.length) {
+        await reply('❌ You need a weapon to boost a car. `!gtabuyweapon` first.', event.messageID);
+        return;
+      }
+
+      const CARS = [
+        { id: 'sentinel', name: 'Sentinel', emoji: '🚗', base: 4000 },
+        { id: 'infernus', name: 'Infernus', emoji: '🏎️', base: 12000 },
+        { id: 'bulletgt', name: 'Bullet GT', emoji: '🏁', base: 25000 },
+        { id: 'supergt', name: 'Super GT', emoji: '🚓', base: 50000 },
+      ];
+      const car = CARS[Math.floor(Math.random() * CARS.length)];
+
+      const roll = Math.random();
+      if (roll < 0.30) {
+        await addWanted(userDoc, 1);
+        await reply(
+          `🚗 **CAR BOOST — BUSTED**\n`
+          + '· · · · · · ·\n'
+          + `👮 The owner had an alarm.\n`
+          + `⭐ Wanted: ${stars(t.wanted)}${Math.min(5, t.wanted + 1)}/5\n`
+          + `📖 The car got away.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (t.cars.length >= 10) {
+        await reply('🚗 **Garage full.** Sell or scrap a car first.', event.messageID);
+        return;
+      }
+
+      t.cars.push({
+        id: car.id,
+        name: car.name,
+        emoji: car.emoji,
+        fuel: 100,
+        nitro: false,
+        color: 'stock',
+        tuned: false,
+        crashed: false,
+        value: car.base,
+      });
+      await save(userDoc);
+      await grantXp(userDoc, 50);
+
+      await reply(
+        `🚗 **CAR BOOSTED**\n`
+        + '· · · · · · ·\n'
+        + `${car.emoji} ${car.name}\n`
+        + `💰 Street value: ${kc(car.base)}\n`
+        + `🏁 Stored in garage (${num(t.cars.length)}/10)\n`
+        + `💡 Export with \`!exportcar ${car.id}\` or keep it.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'exportcar',
+    aliases: ['sellcar', 'export'],
+    category: 'gta',
+    description: '🚛 Export a stolen vehicle for quick cash',
+    usage: '!exportcar <vehicle-id>',
+    hint: 'Export a car from your garage. You lose the vehicle but get 70% of its value instantly.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'exportcar', async () => {
+      await react('🚛');
+      const carId = String(args[0] || '').toLowerCase();
+      if (!carId) {
+        await reply('❌ Usage: `!exportcar <vehicle-id>`', event.messageID);
+        return;
+      }
+      const t = g(userDoc);
+      const idx = t.cars.findIndex((c) => String(c.id).toLowerCase() === carId);
+      if (idx < 0) {
+        await reply('❌ You do not own a vehicle with that ID.', event.messageID);
+        return;
+      }
+      const car = t.cars[idx];
+      const payout = Math.floor(clamp(car.value || 0) * 0.70);
+      t.cars.splice(idx, 1);
+      if (t.activeCar === carId) t.activeCar = '';
+      await save(userDoc);
+      await earn(userDoc, payout, 'gta:exportcar', { car: car.name, payout });
+      await bank(userDoc, payout);
+
+      await reply(
+        `🚛 **CAR EXPORTED**\n`
+        + '· · · · · · ·\n'
+        + `${car.emoji} ${car.name}\n`
+        + `💰 Export value: ${kc(payout)} (70% of ${kc(clamp(car.value || 0))})\n`
+        + `🏦 Banked to GTA purse\n`
+        + `🏁 Garage: ${num(t.cars.length)}/10\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // GTA bounty — place a price on another hunter's head
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'bounty',
+    aliases: ['hit', 'contract'],
+    category: 'gta',
+    description: '🎯 Place a bounty on another hunter — paid to whoever beats them',
+    usage: '!bounty <user> <amount>',
+    hint: 'Put a price on someone\u2019s head. The bounty is paid to any hunter who defeats them in a pet battle.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bounty', async () => {
+      await react('🎯');
+      if (!args[0] || !args[1]) {
+        await reply('❌ Usage: `!bounty <user> <amount>`', event.messageID);
+        return;
+      }
+      const amount = Number(args[args.length - 1]);
+      if (!amount || amount < 1000) {
+        await reply('❌ Minimum bounty is 1,000 K-Cash.', event.messageID);
+        return;
+      }
+      const targetRef = args.slice(0, -1).join(' ');
+
+      const target = await targetOr(reply, event.messageID, targetRef, event, 'bounty', api);
+      if (!target) return;
+      if (String(target.uid) === String(event.senderID)) {
+        await reply('❌ You cannot place a bounty on yourself.', event.messageID);
+        return;
+      }
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} K-Cash.`, event.messageID);
+        return;
+      }
+
+      if (!userDoc.bounties) userDoc.bounties = [];
+      if (!target.bounties) target.bounties = [];
+      userDoc.bounties.push({ target: String(target.uid), amount, placedBy: String(userDoc.uid), placedAt: new Date() });
+      target.bounties.push({ hunter: String(userDoc.uid), amount, placedBy: String(userDoc.uid), placedAt: new Date() });
+
+      await spend(userDoc, amount, 'gta:bounty', { target: String(target.uid), amount });
+      await save(userDoc);
+      await save(target);
+      await ledger(userDoc.uid, 'gta:bounty_placed', -amount, clamp(userDoc.coins), { target: String(target.uid) });
+      await ledger(String(target.uid), 'gta:bounty_on_head', amount, clamp(target.coins || 0), { from: String(userDoc.uid) });
+
+      await reply(
+        `🎯 **BOUNTY PLACED**\n`
+        + '· · · · · · ·\n'
+        + `🎯 Target: ${target.name}\n`
+        + `💰 Bounty: ${kc(amount)}\n`
+        + `💸 Paid from your K-Cash wallet\n`
+        + `💡 Paid to whoever defeats them in a pet battle.\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
