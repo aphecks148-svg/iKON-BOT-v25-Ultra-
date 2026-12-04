@@ -2259,7 +2259,7 @@ module.exports = [
         await save(hatching);
 
         await reply(
-          `🥚💥 **THE EGG HATCHED**\n`
+          `🥚💥 **THE EGG HATCHED** · CHAPTER 1: BORN FROM EGG\n`
           + '· · · · · · ·\n'
           + `${spec.emoji} **${spec.name}** ⚡${num(powerOf(hatching))}\n`
           + `📖 "${spec.lore}"\n`
