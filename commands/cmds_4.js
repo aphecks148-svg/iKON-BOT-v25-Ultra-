@@ -2996,7 +2996,7 @@ module.exports = [
       if (existing) {
         const owner = await User.findOne({ uid: existing.ownerUid });
         await reply(
-          `👑 **THE iKON TITAN PRIME IS ALREADY SUMMONED.**\n`
+          `👑 **THE iKON TITAN PRIME IS ALREADY SUMMONED.** · CHAPTER 3: TITAN AWAKENS\n`
           + '· · · · · · ·\n'
           + `🐾 ${existing.name} serves ${owner ? owner.name : 'someone'}.\n`
           + `😈 Only one exists per bot. Owner Aphecks does not allow exceptions.`,
