@@ -1205,7 +1205,7 @@ const commands = [];
         const bill = clamp(Math.floor(500 + pwr * 0.4));
         const paid = await spend(userDoc, bill, 'gta:crash_bill', { car: rec.id });
         await reply(
-          `💥 **YOU CRASHED.**\n`
+          `💥 **YOU CRASHED.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
           + `🚙 The ${base.name} is on a lift.\n`
           + `🔧 Repair bill: ${kc(bill)}${paid.ok ? ' — paid' : ' — you cannot pay it'}\n`
