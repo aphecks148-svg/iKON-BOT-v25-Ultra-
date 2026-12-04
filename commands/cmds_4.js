@@ -2792,7 +2792,7 @@ module.exports = [
       await ledger(userDoc.uid, 'pet:prestige', 0, userDoc.coins, { pet: pet.name, prestige: pet.prestige });
 
       await reply(
-        `♻️ **${pet.name} REBORN**\n`
+        `♻️ **${pet.name} REBORN** · CHAPTER 6: DEATH & LEGENDS\n`
         + '· · · · · · ·\n'
         + `📉 Level ${oldLevel} → 1\n`
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+50 prestige)\n`
