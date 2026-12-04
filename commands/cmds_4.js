@@ -2389,7 +2389,7 @@ module.exports = [
         const levels = pb.grantXp(pet, xpGained);
         const evolved = pb.evolveIfReady(pet);
 
-        let msg = `🗡️ **Hunt complete!** ${didCatch ? 'CAUGHT ' + wild.emoji + ' ' + wild.name + '!' : wild.emoji + ' ' + wild.name + ' escaped.'}\n`;
+        let msg = `🗡️ **Hunt complete!** CHAPTER 2: GRIND ${didCatch ? 'CAUGHT ' + wild.emoji + ' ' + wild.name + '!' : wild.emoji + ' ' + wild.name + ' escaped.'}\n`;
         msg += '· · · · · · ·\n';
         msg += `✨ +${num(xpGained)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`;
         if (evolved) msg += `🔮 **${pet.name} evolved!**\n`;
