@@ -3560,7 +3560,7 @@ module.exports = [
       });
 
       await reply(
-        `📜 **${pet.emoji || '🐉'} ${pet.name}**'s Combat Skills\n`
+        `📜 **${pet.emoji || '🐉'} ${pet.name}**'s Combat Skills · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `🔮 Element: ${pb.elementLabel(elem)}\n`
         + `⚔️ Tier: ${tierLabel} (×${tierMult.toFixed(1)} damage)\n`
