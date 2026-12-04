@@ -1445,83 +1445,99 @@ module.exports = [
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
       await react('💣');
-      // !heist join — join a pending heist in this thread.
+      const thread = String(event.threadID);
+      const now = Date.now();
+
       if (String(args[0] || '').toLowerCase() === 'join') {
-        await reply('💣 Joining is not a separate step — tag your crew: `!heist @user1 @user2`. The haul splits evenly.', event.messageID);
-        return;
-      }
-      if ((userDoc.coins || 0) < PAYOUT.heistLoss) {
-        await reply(`❌ A failed heist costs ${kc(PAYOUT.heistLoss)}. Fund the crew first.`, event.messageID);
-        return;
-      }
-
-      // Who is in the crew. Names typed after the command come first (a name
-      // can hold a space, so the resolver reports how many tokens it ate), then
-      // anybody tagged on the message who was not named in words. You are always
-      // in the crew, and the haul is split evenly between everyone in it.
-      const seen = new Set([String(userDoc.uid || event.senderID)]);
-      const crew = [];
-      const take = (doc) => {
-        const uid = String(doc.uid);
-        if (seen.has(uid)) return;
-        seen.add(uid);
-        crew.push(doc);
-      };
-      let pool = args.slice();
-      while (pool.length && crew.length < 4) {
-        // eslint-disable-next-line no-await-in-loop
-        const { target, consumed } = await userTarget.resolveArgs(pool, event, api, { doc: true, max: 3 });
-        if (!target || !consumed) break;
-        take(target);
-        pool = pool.slice(consumed);
-      }
-      for (const uid of Object.keys((event && event.mentions) || {})) {
-        if (crew.length >= 4) break;
-        // eslint-disable-next-line no-await-in-loop
-        const doc = await userTarget.userDoc(uid, event, api);
-        if (doc) take(doc);
-      }
-
-      await reply(`💣 Crew is in position. Locks are hot. Hold breath…`, event.messageID);
-
-      if (Math.random() < 0.4) {
-        const haul = rand(PAYOUT.heist[0], PAYOUT.heist[1]);
-        const share = Math.floor(haul / (crew.length + 1));
-        const lines = [];
-        // Every crew member is paid their own share — not just the ringleader.
-        for (const c of crew) {
-          await credit(c, share, 'heist_share', { from: String(userDoc.uid || event.senderID) });
-          lines.push(`• ${c.name}: ${kc(share)}`);
+        const p = heistPending.get(thread);
+        if (!p || p.expires < now) {
+          await reply('💣 No pending heist in this chat. Start one with !heist.', event.messageID);
+          return;
         }
-        // You take the last share, plus whatever the even split rounded away.
-        const mine = haul - share * crew.length;
-        await credit(userDoc, mine, 'heist', { haul, crew: crew.map((c) => String(c.uid)) });
+        const uid = String(userDoc.uid || event.senderID);
+        if (p.crew.includes(uid)) {
+          await reply('💣 You are already in the crew.', event.messageID);
+          return;
+        }
+        p.crew.push(uid);
+        await reply('💣 Joined the crew. ' + p.crew.length + ' member(s). Hold tight.', event.messageID);
+        return;
+      }
+
+      const existing = heistPending.get(thread);
+      if (existing && existing.expires > now) {
+        await reply('💣 A heist is already pending. Type !heist join to join it.', event.messageID);
+        return;
+      }
+
+      if ((userDoc.coins || 0) < PAYOUT.heistLoss) {
+        await reply('❌ A failed heist costs ' + kc(PAYOUT.heistLoss) + '. Fund the crew first.', event.messageID);
+        return;
+      }
+
+      const crew = [String(userDoc.uid || event.senderID)];
+      const pending = { leader: String(userDoc.uid || event.senderID), crew, expires: now + 15000 };
+      heistPending.set(thread, pending);
+      await reply('💣 Heist started! Type !heist join within 15 seconds to join the crew.', event.messageID);
+
+      setTimeout(async () => {
+        const p = heistPending.get(thread);
+        if (!p) return;
+        heistPending.delete(thread);
+        const uids = p.crew;
+        const docs = [];
+        for (const uid of uids) {
+          try {
+            const d = await userTarget.userDoc(uid, event, api);
+            if (d) docs.push(d);
+          } catch {}
+        }
+        if (docs.length === 0) return;
+        const leader = docs[0];
+        const crewDocs = docs.slice(1);
+
+        if ((leader.coins || 0) < PAYOUT.heistLoss) {
+          await reply('💣 Heist aborted — leader broke.', event.messageID);
+          return;
+        }
+
+        await reply('💣 Crew is in position. Locks are hot. Hold breath…', event.messageID);
+
+        if (Math.random() < 0.4) {
+          const haul = rand(PAYOUT.heist[0], PAYOUT.heist[1]);
+          const share = Math.floor(haul / docs.length);
+          const lines = [];
+          for (const c of crewDocs) {
+            await credit(c, share, 'heist_share', { from: String(leader.uid) });
+            lines.push('• ' + c.name + ': ' + kc(share));
+          }
+          const mine = haul - share * crewDocs.length;
+          await credit(leader, mine, 'heist', { haul, crew: crewDocs.map((c) => String(c.uid)) });
+          await reply(
+            '💣 THE HEIST WORKED\n'
+            + '· · · · · · ·\n'
+            + '💰 Crew split: ' + kc(haul) + '\n'
+            + (lines.length ? lines.join('\n') + '\n' : '')
+            + '• Leader: ' + kc(mine) + '\n'
+            + '👛 Wallet: ' + kc(leader.coins) + '\n'
+            + '🚗 Three getaway cars, one working radio.\n'
+            + '📖 ' + story(),
+            event.messageID,
+          );
+          return;
+        }
+
+        await debit(leader, PAYOUT.heistLoss, 'heist_loss', { crewBusted: true });
         await reply(
-          `💣 THE HEIST WORKED\n`
+          '💥 THE HEIST FAILED\n'
           + '· · · · · · ·\n'
-          + `💰 Crew split: ${kc(haul)}\n`
-          + (lines.length ? `${lines.join('\n')}\n` : '')
-          + `• You: ${kc(mine)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + '🚗 Three getaway cars, one working radio.\n'
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          + 'The crew got rolled up. Loss: ' + kc(PAYOUT.heistLoss) + '.\n'
+          + '👛 Wallet: ' + kc(leader.coins) + '\n'
+          + '🚔 Owner Aphecks posted your bail. He was not amused.\n'
+          + '📖 ' + story(),
           event.messageID,
         );
-        return;
-      }
-
-      await debit(userDoc, PAYOUT.heistLoss, 'heist_loss', { crewBusted: true });
-      await reply(
-        `💥 THE HEIST FAILED\n`
-        + '· · · · · · ·\n'
-        + `The crew got rolled up. Loss: ${kc(PAYOUT.heistLoss)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + '🚔 Owner Aphecks posted your bail. He was not amused.\n'
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
+      }, 15000);
     }),
   },
 
