@@ -3417,7 +3417,7 @@ module.exports = [
       const reaped = await reapGraves(userDoc.uid);
 
       await reply(
-        `🎒 **${userDoc.name || 'Hunter'}'S PET REGISTRY**\n`
+        `🎒 **${userDoc.name || 'Hunter'}'S PET REGISTRY** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
         + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
