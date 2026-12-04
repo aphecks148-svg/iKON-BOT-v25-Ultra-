@@ -1609,6 +1609,7 @@ module.exports = [
         + `👑 Prestige: ${clamp(userDoc.prestige)} (+${Math.round((prestigeBonus(userDoc) - 1) * 100)}% income)\n`
         + `${data.bio ? `📝 "${data.bio}"\n` : ''}`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2578,6 +2579,7 @@ module.exports = [
           + `💰 +${kc(stake * 2)} pot taken\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2599,6 +2601,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `🩸 Duel record: ${num(data.stats.duelsWon)}W / ${num(data.stats.duelsLost)}L\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2761,6 +2764,7 @@ module.exports = [
           + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2781,6 +2785,7 @@ module.exports = [
         + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
         + `🛡️ Gear and levels win hunts.\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2953,6 +2958,7 @@ module.exports = [
           + '· · · · · · ·\n'
           + 'The city grid is down right now.\n'
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;

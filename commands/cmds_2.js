@@ -566,6 +566,7 @@ module.exports = [
           + `💎 Net worth: ${kc(coins + bank)}\n`
           + `${tier} · Level ${userDoc.level || 1}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
       }
@@ -608,6 +609,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `🔐 Vault: ${kc(userDoc.bank)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -650,6 +652,7 @@ module.exports = [
         + `🔐 Vault: ${kc(userDoc.bank)}\n`
         + `⚠️ Loose cash CAN be robbed. Spend wisely.\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -689,6 +692,7 @@ module.exports = [
           + `• monthly — ${kc(PAYOUT.monthly)} every month\n`
           + `${savage()}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -750,6 +754,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `⭐ XP: +50 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -777,6 +782,7 @@ module.exports = [
           + 'You held out your hat for an hour. A security guard walked past without looking.\n'
           + '💸 0 K-Cash. The city is cruel tonight.\n'
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -796,6 +802,7 @@ module.exports = [
         + `💰 +${kc(amount)}. Somebody actually pitied you.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -843,6 +850,7 @@ module.exports = [
         + `👛 Your wallet: ${kc(userDoc.coins)}\n`
         + '💛 Crew looks loyal.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -954,6 +962,7 @@ module.exports = [
           + `🎰 Paid ${kc(win)} (stake ${kc(bet)} back with it)\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -966,6 +975,7 @@ module.exports = [
         + `💸 Lost ${kc(bet)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1115,6 +1125,7 @@ module.exports = [
         + `${lines.join('\n')}\n`
         + `💵 Total on display: ${kc(total)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1233,6 +1244,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🎒 Check it with `!inventory`\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1282,6 +1294,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🧾 "Come back tomorrow, prices go up."\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1311,6 +1324,7 @@ module.exports = [
           + 'Your backpack is empty.\n'
           + '🛒 Load up at the black market: `!shop`\n'
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1331,6 +1345,7 @@ module.exports = [
         + `💎 Gear value: ${kc(total)} (resale ${kc(Math.floor(total / 2))})\n`
         + '⚔️ RPG battles in cmds_3 will read this list.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1365,6 +1380,7 @@ module.exports = [
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + '🔦 The streetlight above you is definitely broken.\n'
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1378,6 +1394,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '📋 File opened under your name. Try again later.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1452,6 +1469,7 @@ module.exports = [
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + '🚗 Three getaway cars, one working radio.\n'
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1465,6 +1483,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🚔 Owner Aphecks posted your bail. He was not amused.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1502,6 +1521,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🧘 No sirens on the lake. Almost peaceful.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1543,6 +1563,7 @@ module.exports = [
         + `⭐ XP: +25 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1581,6 +1602,7 @@ module.exports = [
         + `⭐ XP: +20 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1622,6 +1644,7 @@ module.exports = [
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `🎉 Owner Aphecks would call that a good decision.\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1633,6 +1656,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `🕯️ The candle on your desk burns lower.\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1686,6 +1710,7 @@ module.exports = [
           + `💰 Paid ${kc(win)} (your ${kc(bet)} stake rides again)\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1701,6 +1726,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🎡 The table goes quiet for exactly one second.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1810,6 +1836,7 @@ module.exports = [
         + `🔐 Your vault: ${kc(userDoc.bank)}\n`
         + '🛡️ Bank-to-bank, robbers can\'t skim it.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2030,6 +2057,7 @@ module.exports = [
         + `📊 Average net worth: ${kc(avg)}\n`
         + `👑 Tycoons (100k+): ${Number(row.rich).toLocaleString('en-US')}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2129,6 +2157,7 @@ module.exports = [
         + `Tier: ${tier} · Level ${Number(userDoc.level || 1)}\n`
         + `💠 Total: ${kc(total)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2214,6 +2243,7 @@ module.exports = [
             + `💰 Pot: ${kc(result.pot)}\n`
             + `${won ? '🏆 YOU WON ' + kc(result.pot) : '🏆 ' + result.winName + ' won the ' + kc(result.pot) + ' pot.'}\n`
             + `📖 ${story()}`,
+            + `🔫 _In iKON City, a pet is family — and family fights back._`,
             event.messageID,
           );
         } else {
@@ -2224,6 +2254,7 @@ module.exports = [
             + `💰 Pot: ${kc(lot.pot)}\n`
             + `🎟️ Your tickets: ${mineCount}\n`
             + `📖 ${story()}`,
+            + `🔫 _In iKON City, a pet is family — and family fights back._`,
             event.messageID,
           );
         }
@@ -2323,6 +2354,7 @@ module.exports = [
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `🎒 Check it with \`${config.PREFIX}inventory\`\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2428,6 +2460,7 @@ module.exports = [
         + `• You: ${kc(share)}${rounding ? ` — and you covered the ${kc(rounding)} rounding` : ''}\n`
         + `👛 Your wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2489,6 +2522,7 @@ module.exports = [
         + `🔐 Vault: ${kc(vault)} → ${kc(userDoc.bank)}\n`
         + '📖 Back tomorrow for another 2%.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2549,6 +2583,7 @@ module.exports = [
           + `👛 Your wallet: ${kc(userDoc.coins)}\n`
           + `💸 Their wallet: ${kc(victim.coins)}\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2569,6 +2604,7 @@ module.exports = [
         + `👛 Your wallet: ${kc(userDoc.coins)}\n`
         + `🔐 Their vault stayed safe.\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2988,6 +3024,7 @@ module.exports = [
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + '✅ You are debt-free.\n'
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -3003,6 +3040,7 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '📖 Keep paying to reduce daily interest.\n'
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),

@@ -1415,6 +1415,7 @@ const commands = [];
         + `🚪 Lockdown: off\n⚔️ Warzone: off\n🛡️ Anti-raid: off\n👑 Domination: revoked\n`
         + `🔇 Mutes cleared: ${num(mutes)}\n🚫 Bans cleared: ${num(bans)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1804,6 +1805,7 @@ const commands = [];
           + `🏆 Most invites wins ${kc(PRIZE)}.\n`
           + `📮 Join with \`!invitewar join\` after you add somebody.\n`
           + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1878,6 +1880,7 @@ const commands = [];
         + `💬 Lifetime messages: ${num(cfg.msgs)}\n`
         + (nextAt ? `🎯 Level ${cfg.level + 1} at ${num(nextAt)} messages\n` : '👑 Maximum level. The chat has peaked.\n')
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1940,6 +1943,7 @@ const commands = [];
         + `💸 Fines paid\n${top('gc.fines', 'fine')}\n\n`
         + `📈 Chat level ${cfg.level} · ${num(cfg.msgs)} messages\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2061,6 +2065,7 @@ const commands = [];
         + `⚔️ Warzone ${yesNo(!!cfg.warzone.on)} · 🔒 Lockdown ${yesNo(!!cfg.lockdown.on)}\n`
         + `👑 Dominated: ${yesNo(!!cfg.dominated)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2102,6 +2107,7 @@ const commands = [];
         + `${question}\n\n`
         + `${userDoc.name}, you were handed it. There is no appeal.\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2143,6 +2149,7 @@ const commands = [];
         + `> ${text}\n\n`
         + `— anonymous, ${cfg.confessions.length} on the wall\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),

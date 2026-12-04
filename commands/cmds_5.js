@@ -2126,6 +2126,7 @@ const commands = [];
         + `🃏 Dealer: ${label(dealer[0])} ?\n`
         + `💵 Pot: ${kc(bet * 2)}\n`
         + `📖 ${story()}`,
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
 
