@@ -2473,7 +2473,7 @@ const commands = [];
           await reply('⏳ **NO PENDING CHATS**\n· · · · · · ·\nNothing is waiting for a decision.', event.messageID);
           return;
         }
-        const lines = await Promise.all(rows.slice(0, 20).map(async (row, i) => {
+        const lines = await Promise.all(rows.map(async (row, i) => {
           const here = String(row.tid) === String(event.threadID) ? ' ← this chat' : '';
           const live = await realPendingLabel(row, api);
           const who = `added by \`${live.addedBy}\``;
@@ -2483,7 +2483,6 @@ const commands = [];
           `⏳ **PENDING APPROVAL** (${rows.length})\n`
           + '· · · · · · ·\n'
           + `${lines.join('\n')}\n`
-          + (rows.length > 20 ? `…and ${rows.length - 20} more.\n` : '')
           + `Approve with ${config.PREFIX}approve <tid> · ${config.PREFIX}approve all`,
           event.messageID,
         );
