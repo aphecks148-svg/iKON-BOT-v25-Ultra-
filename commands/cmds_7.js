@@ -2503,7 +2503,7 @@ const commands = [];
       rec.ammo = clamp(rec.ammo) - 1;
       await save(userDoc);
 
-      await reply(`🔫 **PVP**\n· · · · · · ·\n🎯 Your ${myDmg} dmg vs their ${theirDmg} dmg\n📖 No weapons on the ground.`, event.messageID);
+      await reply(`🔫 **PVP** · CHAPTER 4: SAVAGE MODE\n· · · · · · ·\n🎯 Your ${myDmg} dmg vs their ${theirDmg} dmg\n📖 No weapons on the ground.`, event.messageID);
       await sleep(800);
 
       const total = myDmg + theirDmg || 1;
