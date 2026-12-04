@@ -1565,7 +1565,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `🐾 ${myPet.emoji || '🐉'} ${myPet.name} ⚡${num(powerOf(myPet))} ${pb.elementLabel(myPet.element)}\n`
         + `🎯 vs ${theirPet.emoji || '🐉'} ${theirPet.name} ⚡${num(powerOf(theirPet))} ${pb.elementLabel(theirPet.element)}\n`
-        + `⏳ ${target.name} has **2 minutes** to answer with \`!petaccept\` or \`!petdeny\`.\n`
+        + `⏳ ${target.name} has **2 minutes** to answer with \`!petaccept\` or \`!petdeny\` · CHAPTER 4: SAVAGE WAR.\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
