@@ -913,6 +913,15 @@ const commands = [];
         return;
       }
 
+      if (!t.cars.length || !t.weapons.length) {
+        await reply('❌ You need a car and a weapon for the vault coup. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
+        return;
+      }
+      if (!await mainPet(userDoc.uid)) {
+        await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
+        return;
+      }
+
       // The gates are checked before the roll, so a player without the hardware
       // is told exactly what to buy instead of watching a 60% bust.
       const power = carPower(userDoc);
