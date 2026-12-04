@@ -1388,7 +1388,7 @@ module.exports = [
       const next = EVOLUTIONS.find((e) => (Number(pet.level) || 1) < e.level);
 
       await reply(
-        `💎 **${pet.name}'S STONES**\n`
+        `💎 **${pet.name}'S STONES** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
         + (next
