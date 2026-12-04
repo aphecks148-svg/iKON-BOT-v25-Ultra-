@@ -943,7 +943,7 @@ module.exports = [
           basePower: 100, level: 1, hunger: 100, isSafe: true,
         });
         await reply(
-          `🥚 You adopted **${pet.name}** 🐉 for ${kc(cost)}.\n`
+          `🥚 You adopted **${pet.name}** 🐉 for ${kc(cost)}. CHAPTER 1: BORN FROM EGG\n`
           + `⚡ Power: ${num(powerOf(pet))}\n`
           + `🛡️ Safe mode ON — protect it with \`!petsafe\`, or go feral with \`!petsafe off\`.\n`
           + `📖 ${story()}`,
