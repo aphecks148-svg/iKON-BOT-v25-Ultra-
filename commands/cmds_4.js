@@ -1926,7 +1926,7 @@ module.exports = [
         : `🗑️ You cannot afford feed. You scraped scraps off the alley floor for free.`;
 
       await reply(
-        `${line}\n`
+        `${line} · CHAPTER 2: GRIND\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
         + stamLine
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
