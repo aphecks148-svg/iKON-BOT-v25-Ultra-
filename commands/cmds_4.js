@@ -3470,7 +3470,7 @@ module.exports = [
 
       const elem = pet.element || pb.elementFor(pet.type);
       await reply(
-        `🎯 **${pet.emoji || '🐉'} ${pet.name} equipped!**\n`
+        `🎯 **${pet.emoji || '🐉'} ${pet.name} equipped!** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `⚔️ Active in \`!petbattle\`, \`!petarena\`, \`!pethunt\` and \`!petgym\`.\n`
         + `⚡ Power: ${num(powerOf(pet))}  ${pb.elementLabel(elem)}\n`
