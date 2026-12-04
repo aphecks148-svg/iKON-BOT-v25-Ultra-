@@ -1759,7 +1759,7 @@ const commands = [];
       if (wanted >= 5) heatLines.push('💀 Five stars and a bust puts you in the cell for 10 minutes.');
 
       await reply(
-        `⭐ **WANTED ${stars(wanted)}**\n`
+        `⭐ **WANTED ${stars(wanted)}** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `${wanted}/5 · ${status}\n`
         + (collected ? `${collected}\n` : '')
