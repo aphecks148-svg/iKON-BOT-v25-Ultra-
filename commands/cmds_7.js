@@ -3823,4 +3823,672 @@ const commands = [];
     }),
   });
 
+
+// ───────────────────────────────────────────────────────────
+// THE KINGDOM COMMANDS
+// ───────────────────────────────────────────────────────────
+
+commands.push({
+  name: 'kingdom',
+  aliases: [],
+  category: 'kingdom',
+  description: '🏰 Your kingdom — view it, found one, or disband it',
+  usage: '!kingdom [create <name>|disband|open|close]',
+  hint: 'Your kingdom, and the crown over it. Founding one is a decision; the monarch can invite, kick and declare war.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdom', async () => {
+    await react('🏰');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+
+    const sub = (args[0] || '').toLowerCase();
+
+    // ── found a kingdom ──────────────────────────────
+    if (sub === 'create') {
+      const name = args.slice(1).join(' ').trim().replace(/\s+/g, ' ');
+      if (!name) {
+        await reply('❌ Usage: `!kingdom create <name>` — name your kingdom.', event.messageID);
+        return;
+      }
+      if (name.length > 24) {
+        await reply('❌ A kingdom name is 24 characters at most. Shorter is mightier.', event.messageID);
+        return;
+      }
+      if (userDoc.kingdom) {
+        await reply(`❌ You already march under **${userDoc.kingdom}**. Leave it first (\`!kingdomleave\`).`, event.messageID);
+        return;
+      }
+      if (await kingdomOf(name)) {
+        await reply(`❌ A kingdom called **${name}** already holds that land. Pick another name.`, event.messageID);
+        return;
+      }
+
+      const paid = await fee(userDoc, FOUND_COST, 'kingdom:found');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      const k = new Kingdom({
+        name,
+        leaderUid: String(userDoc.uid),
+        leaderName: userDoc.name,
+        members: [{ uid: String(userDoc.uid), name: userDoc.name, donated: 0, joinedAt: new Date() }],
+        treasury: FOUND_COST,
+        xp: 0,
+        open: true,
+      });
+      await save(k);
+
+      userDoc.kingdom = name;
+      await save(userDoc);
+
+      await react('👑');
+      await reply(
+        `🏰 **KINGDOM FOUNDED: ${name}**\n`
+        + '· · · · · · ·\n'
+        + `👑 You are the monarch, and the first soldier.\n`
+        + `💰 Treasury: ${kc(FOUND_COST)} (your founding gift)\n`
+        + `🚪 Open — anybody may join with \`!kingdomjoin ${name}\`\n`
+        + `📖 Invite your hunters. A kingdom of one is a hermitage.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // ── disband ──────────────────────────────────────
+    if (sub === 'disband') {
+      const k = await myKingdom(userDoc);
+      if (!k) {
+        await reply('❌ You are not in a kingdom. Found one with `!kingdom create <name>`.', event.messageID);
+        return;
+      }
+      if (String(k.leaderUid) !== String(userDoc.uid)) {
+        await reply(`❌ Only the monarch of **${k.name}** can disband it. ${k.leaderName} holds the crown.`, event.messageID);
+        return;
+      }
+      const treasury = k.treasury;
+      await Kingdom.deleteOne({ _id: k._id }).catch(() => null);
+      // Every member's field is cleared, so nobody is left pointing
+      // at a kingdom that no longer exists.
+      for (const m of k.members || []) {
+        const doc = await User.findOne({ uid: String(m.uid) }).catch(() => null);
+        if (doc && doc.kingdom === k.name) {
+          doc.kingdom = '';
+          await save(doc);
+        }
+      }
+      await reply(
+        `🔥 **${k.name} HAS FALLEN**\n`
+        + '· · · · · · ·\n'
+        + `💰 The treasury of ${kc(treasury)} was destroyed with it.\n`
+        + `👥 ${num((k.members || []).length)} member(s) are independent again.\n`
+        + `📖 There is no ruin left to visit.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // ── open / close ─────────────────────────────────
+    if (sub === 'open' || sub === 'close') {
+      const k = await myKingdom(userDoc);
+      if (!k) {
+        await reply('❌ You are not in a kingdom. Found one with `!kingdom create <name>`.', event.messageID);
+        return;
+      }
+      if (String(k.leaderUid) !== String(userDoc.uid)) {
+        await reply(`❌ Only the monarch of **${k.name}** decides who may join.`, event.messageID);
+        return;
+      }
+      k.open = sub === 'open';
+      await save(k);
+      await reply(
+        `🚪 **${k.name} is now ${k.open ? 'OPEN' : 'CLOSED'}**\n`
+        + '· · · · · · ·\n'
+        + (k.open
+          ? `Anybody may join with \`!kingdomjoin ${k.name}\`.\n`
+          : `Only an invite from the monarch will bring somebody in.\n`)
+        + `📖 Toggle it again with \`!kingdom ${sub === 'open' ? 'close' : 'open'}\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // ── view yours ───────────────────────────────────
+    const k = await myKingdom(userDoc);
+    if (!k) {
+      await reply(
+        `🏰 **YOU ARE INDEPENDENT**\n`
+        + '· · · · · · ·\n'
+        + `No kingdom flies your flag.\n`
+        + `👑 Found one with \`!kingdom create <name>\` — ${kc(FOUND_COST)}, and you are the monarch.\n`
+        + `📖 Or join somebody else's with \`!kingdomjoin <name>\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const me = memberRow(k, userDoc.uid);
+    const lvl = levelOf(k);
+    await reply(
+      `${cardLines(k).join('\n')}\n`
+      + `⚔️ Wars: ${num(k.stats.warsWon)} won / ${num(k.stats.warsLost)} lost\n`
+      + `🎖️ Your rank: ${rankOf(me, userDoc.uid, k.leaderUid)}${me ? ` (${num(clamp(me.donated))} donated)` : ''}\n`
+      + `📖 \`!kingdommembers\` for the roster, \`!kingdomwar <name>\` to fight.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdomjoin',
+  aliases: ['kjoin'],
+  category: 'kingdom',
+  description: '🚪 Join an open kingdom by name',
+  usage: '!kingdomjoin <name>',
+  hint: 'Joins an open kingdom by name. A closed one will not take you, whatever your reputation.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdomjoin', async () => {
+    await react('🚪');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const name = args.join(' ').trim();
+    if (!name) {
+      await reply('❌ Usage: `!kingdomjoin <name>` — which kingdom?', event.messageID);
+      return;
+    }
+    if (userDoc.kingdom) {
+      await reply(`❌ You already march under **${userDoc.kingdom}**. Leave it first (\`!kingdomleave\`).`, event.messageID);
+      return;
+    }
+    const k = await kingdomOf(name);
+    if (!k) {
+      await reply(`❌ No kingdom called **${name}** holds that land. Found it with \`!kingdom create ${name}\`.`, event.messageID);
+      return;
+    }
+    if (!k.open) {
+      await reply(`❌ **${k.name}** is closed. Only the monarch can bring somebody in.`, event.messageID);
+      return;
+    }
+    if ((k.members || []).length >= MAX_MEMBERS) {
+      await reply(`❌ **${k.name}** is at full strength (${num(MAX_MEMBERS)}). It takes no more soldiers.`, event.messageID);
+      return;
+    }
+
+    k.members.push({ uid: String(userDoc.uid), name: userDoc.name, donated: 0, joinedAt: new Date() });
+    await save(k);
+    userDoc.kingdom = k.name;
+    await save(userDoc);
+
+    await react('⚔️');
+    await reply(
+      `⚔️ **WELCOME TO ${k.name}**\n`
+      + '· · · · · · ·\n'
+      + `👑 Monarch: ${k.leaderName}\n`
+      + `👥 You are member ${num(k.members.length)}/${num(MAX_MEMBERS)} — a peasant, for now.\n`
+      + `💰 Treasury: ${kc(k.treasury)}\n`
+      + `📖 Donate with \`!kingdomdonate\` to become a knight (${kc(KNIGHT_DONATION)} lifetime).`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdomleave',
+  aliases: ['kleave'],
+  category: 'kingdom',
+  description: '🚶 Leave your kingdom — the monarch must disband instead',
+  usage: '!kingdomleave',
+  hint: 'You can walk out any time. The monarch cannot — a kingdom does not abandon its own people.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdomleave', async () => {
+    await react('🚶');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const k = await myKingdom(userDoc);
+    if (!k) {
+      await reply('❌ You are not in a kingdom.', event.messageID);
+      return;
+    }
+    if (String(k.leaderUid) === String(userDoc.uid)) {
+      await reply(
+        `❌ You are the monarch of **${k.name}** — a kingdom cannot outlive its crown.\n`
+        + `📖 Disband it with \`!kingdom disband\`, or pass the crown by handing the kingdom to a knight first.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    k.members = (k.members || []).filter((m) => String(m.uid) !== String(userDoc.uid));
+    await save(k);
+    userDoc.kingdom = '';
+    await save(userDoc);
+
+    await react('🌾');
+    await reply(
+      `🚶 **YOU LEFT ${k.name}**\n`
+      + '· · · · · · ·\n'
+      + `👥 ${num(k.members.length)} member(s) remain.\n`
+      + `📖 You are independent. Join another with \`!kingdomjoin <name>\`, or found your own.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdominvite',
+  aliases: ['kinvite'],
+  category: 'kingdom',
+  description: '🤝 The monarch brings somebody into the kingdom',
+  usage: '!kingdominvite @user',
+  hint: 'The monarch pulls somebody in. It is the only way in besides joining an open kingdom yourself.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdominvite', async () => {
+    await react('🤝');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const k = await myKingdom(userDoc);
+    if (!k) {
+      await reply('❌ You are not in a kingdom. Found one with `!kingdom create <name>`.', event.messageID);
+      return;
+    }
+    if (String(k.leaderUid) !== String(userDoc.uid)) {
+      await reply(`❌ Only the monarch of **${k.name}** may invite. ${k.leaderName} holds the crown.`, event.messageID);
+      return;
+    }
+    const found = await resolvePerson(args, event, api);
+    if (!found) {
+      await reply('❌ Usage: `!kingdominvite @user` — tag somebody in this chat.', event.messageID);
+      return;
+    }
+    const person = found.person;
+    if (String(person.uid) === String(userDoc.uid)) {
+      await reply('🙃 You are already in your own kingdom. That is the whole point of founding it.', event.messageID);
+      return;
+    }
+    if (person.kingdom) {
+      await reply(`❌ **${person.name}** already marches under **${person.kingdom}**. They must leave it first.`, event.messageID);
+      return;
+    }
+    if ((k.members || []).length >= MAX_MEMBERS) {
+      await reply(`❌ **${k.name}** is at full strength (${num(MAX_MEMBERS)}). It takes no more soldiers.`, event.messageID);
+      return;
+    }
+
+    k.members.push({ uid: String(person.uid), name: person.name, donated: 0, joinedAt: new Date() });
+    await save(k);
+    person.kingdom = k.name;
+    await save(person);
+
+    await react('⚔️');
+    await reply(
+      `🤝 **${person.name} JOINS ${k.name}**\n`
+      + '· · · · · · ·\n'
+      + `👑 Brought in by ${userDoc.name}, the monarch.\n`
+      + `👥 ${num(k.members.length)}/${num(MAX_MEMBERS)} members now.\n`
+      + `📖 Welcome to the kingdom, ${person.name}.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdomkick',
+  aliases: ['kkick'],
+  category: 'kingdom',
+  description: '🦵 The monarch removes a member from the kingdom',
+  usage: '!kingdomkick @user',
+  hint: 'The monarch removes a member. It costs nothing, and it is not a small thing to do to somebody.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdomkick', async () => {
+    await react('🦵');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const k = await myKingdom(userDoc);
+    if (!k) {
+      await reply('❌ You are not in a kingdom. Found one with `!kingdom create <name>`.', event.messageID);
+      return;
+    }
+    if (String(k.leaderUid) !== String(userDoc.uid)) {
+      await reply(`❌ Only the monarch of **${k.name}** may kick. ${k.leaderName} holds the crown.`, event.messageID);
+      return;
+    }
+    const found = await resolvePerson(args, event, api);
+    if (!found) {
+      await reply('❌ Usage: `!kingdomkick @user` — tag somebody in this chat.', event.messageID);
+      return;
+    }
+    const person = found.person;
+    if (String(person.uid) === String(userDoc.uid)) {
+      await reply('❌ You cannot kick yourself out of your own kingdom. Disband it instead.', event.messageID);
+      return;
+    }
+    if (!memberRow(k, person.uid)) {
+      await reply(`❌ **${person.name}** is not a member of **${k.name}**.`, event.messageID);
+      return;
+    }
+
+    k.members = (k.members || []).filter((m) => String(m.uid) !== String(person.uid));
+    await save(k);
+    if (person.kingdom === k.name) {
+      person.kingdom = '';
+      await save(person);
+    }
+
+    await react('🌾');
+    await reply(
+      `🦵 **${person.name} WAS REMOVED FROM ${k.name}**\n`
+      + '· · · · · · ·\n'
+      + `👑 Removed by ${userDoc.name}, the monarch.\n`
+      + `👥 ${num(k.members.length)} member(s) remain.\n`
+      + `📖 ${person.name} is independent again.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdominfo',
+  aliases: ['kinfo'],
+  category: 'kingdom',
+  description: '🔍 Read a kingdom\'s card — its crown, treasury and wars',
+  usage: '!kingdominfo [name]',
+  hint: 'One kingdom in full: the crown, the treasury and the wars it has fought.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdominfo', async () => {
+    await react('🔍');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const k = await kingdomOf(args.join(' ').trim()) || await myKingdom(userDoc);
+    if (!k) {
+      await reply('❌ Usage: `!kingdominfo <name>` — which kingdom? (Or run it with no name for your own.)', event.messageID);
+      return;
+    }
+
+    const knights = (k.members || []).filter((m) => clamp(m.donated) >= KNIGHT_DONATION).length;
+    await react('🏰');
+    await reply(
+      `${cardLines(k).join('\n')}\n`
+      + `⚔️ Wars: ${num(k.stats.warsWon)} won / ${num(k.stats.warsLost)} lost\n`
+      + `⚔️ Knights: ${num(knights)} · 🌾 Peasants: ${num((k.members || []).length - knights)}\n`
+      + `💰 Lifetime donations: ${kc(k.stats.donations)}\n`
+      + `📖 \`!kingdommembers ${k.name}\` for the roster.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdomdonate',
+  aliases: ['kdonate'],
+  category: 'kingdom',
+  description: '💰 Pay coins into your kingdom\'s treasury',
+  usage: '!kingdomdonate <amount>',
+  hint: 'Coins into the kingdom treasury. The board is ranked by what is in the pot, so it counts.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdomdonate', async () => {
+    await react('💰');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const k = await myKingdom(userDoc);
+    if (!k) {
+      await reply('❌ You are not in a kingdom. Found one with `!kingdom create <name>`.', event.messageID);
+      return;
+    }
+    const want = clamp(parseInt(args[0], 10));
+    if (!want) {
+      await reply('❌ Usage: `!kingdomdonate <amount>` — how many coins?', event.messageID);
+      return;
+    }
+
+    const paid = await fee(userDoc, want, 'kingdom:donate');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+
+    const me = memberRow(k, userDoc.uid);
+    if (me) me.donated = clamp(me.donated) + paid.took;
+    k.treasury = clamp(k.treasury) + paid.took;
+    k.stats.donations = clamp(k.stats.donations) + paid.took;
+    await save(k);
+    await save(userDoc);
+
+    const levelled = await addXp(k, Math.floor(paid.took / 10));
+    await react('🏦');
+    await reply(
+      `💰 **DONATION TO ${k.name}**\n`
+      + '· · · · · · ·\n'
+      + `💸 You gave ${kc(paid.took)} to the treasury.\n`
+      + `🏦 Treasury: ${kc(k.treasury)}\n`
+      + `⭐ Level ${levelOf(k)}${levelled ? ' — LEVEL UP!' : ''}\n`
+      + `🎖️ Your rank: ${rankOf(me, userDoc.uid, k.leaderUid)}\n`
+      + `📖 A knight is ${kc(KNIGHT_DONATION)} donated, lifetime.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdommembers',
+  aliases: ['kmembers'],
+  category: 'kingdom',
+  description: '👥 The kingdom roster, ranked by donations',
+  usage: '!kingdommembers [name]',
+  hint: 'The roster, ranked by what they have donated. Loyalty and money, in that order.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdommembers', async () => {
+    await react('👥');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const k = await kingdomOf(args.join(' ').trim()) || await myKingdom(userDoc);
+    if (!k) {
+      await reply('❌ Usage: `!kingdommembers <name>` — which kingdom? (Or run it with no name for your own.)', event.messageID);
+      return;
+    }
+
+    const rows = (k.members || [])
+      .slice()
+      .sort((a, b) => clamp(b.donated) - clamp(a.donated))
+      .map((m, i) => `${num(i + 1)}. ${m.name || `Hunter ${String(m.uid).slice(-4)}`} — ${rankOf(m, m.uid, k.leaderUid)} (${num(clamp(m.donated))} donated)`)
+      .join('\n');
+
+    await react('📜');
+    await reply(
+      `👥 **THE ROSTER OF ${k.name}**\n`
+      + '· · · · · · ·\n'
+      + `${rows || '👥 Empty. A kingdom with nobody in it.'}\n\n`
+      + `👑 Monarch: ${k.leaderName}\n`
+      + `💰 Treasury: ${kc(k.treasury)}\n`
+      + `📖 ${num((k.members || []).length)}/${num(MAX_MEMBERS)} members.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdomwar',
+  aliases: ['kwar'],
+  category: 'kingdom',
+  description: '⚔️ Wager your treasury against another kingdom',
+  usage: '!kingdomwar <name>',
+  hint: 'The treasury against another kingdom\'s. The winner takes the pot, and no coin is printed along the way.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdomwar', async () => {
+    await react('⚔️');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const mine = await myKingdom(userDoc);
+    if (!mine) {
+      await reply('❌ You are not in a kingdom. Found one with `!kingdom create <name>`.', event.messageID);
+      return;
+    }
+    if (String(mine.leaderUid) !== String(userDoc.uid)) {
+      await reply(`❌ Only the monarch of **${mine.name}** may declare war. ${mine.leaderName} holds the crown.`, event.messageID);
+      return;
+    }
+    const targetName = args.join(' ').trim();
+    if (!targetName) {
+      await reply('❌ Usage: `!kingdomwar <name>` — which kingdom are you fighting?', event.messageID);
+      return;
+    }
+    const theirs = await kingdomOf(targetName);
+    if (!theirs) {
+      await reply(`❌ No kingdom called **${targetName}** holds that land.`, event.messageID);
+      return;
+    }
+    if (theirs.name === mine.name) {
+      await reply('🙃 A kingdom cannot war itself. That is a civil war with nobody to fight.', event.messageID);
+      return;
+    }
+
+    // One war an hour, per kingdom. The cooldown is on the kingdom,
+    // not the monarch, so passing the crown does not reset it.
+    const since = Date.now() - (mine.lastWarAt ? new Date(mine.lastWarAt).getTime() : 0);
+    if (since < WAR_COOLDOWN) {
+      const left = Math.ceil((WAR_COOLDOWN - since) / 60000);
+      await reply(`⏳ **${mine.name}** is licking its wounds. It may war again in ${num(left)} minute(s).`, event.messageID);
+      return;
+    }
+    const sinceTheirs = Date.now() - (theirs.lastWarAt ? new Date(theirs.lastWarAt).getTime() : 0);
+    if (sinceTheirs < WAR_COOLDOWN) {
+      const left = Math.ceil((WAR_COOLDOWN - sinceTheirs) / 60000);
+      await reply(`⏳ **${theirs.name}** is licking its wounds. It may be warred against again in ${num(left)} minute(s).`, event.messageID);
+      return;
+    }
+
+    // Each side wagers up to the stake, but never more than it has,
+    // and never less than the minimum — a war over nothing is a
+    // parade, not a war.
+    const myWager = Math.max(WAR_MIN, Math.min(WAR_STAKE, clamp(mine.treasury)));
+    const theirWager = Math.max(WAR_MIN, Math.min(WAR_STAKE, clamp(theirs.treasury)));
+    if (clamp(mine.treasury) < WAR_MIN || clamp(theirs.treasury) < WAR_MIN) {
+      await reply(
+        `❌ Both kingdoms need at least ${kc(WAR_MIN)} in the treasury to make a war worth fighting.\n`
+        + `**${mine.name}** has ${kc(mine.treasury)}; **${theirs.name}** has ${kc(theirs.treasury)}.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // Power: numbers, level and coffers all count, so a rich but
+    // tiny kingdom is not unbeatable and a huge poor one is not
+    // invincible either.
+    const power = (k) => (k.members || []).length * 10 + levelOf(k) * 25 + Math.min(clamp(k.treasury), 5000) / 100;
+    const myPower = power(mine);
+    const theirPower = power(theirs);
+    const chance = Math.max(0.05, Math.min(0.95, myPower / (myPower + theirPower)));
+    const won = Math.random() < chance;
+
+    // Move the pot first, so the reply can never report a treasury
+    // the war did not actually pay out.
+    mine.treasury = clamp(mine.treasury) - myWager;
+    theirs.treasury = clamp(theirs.treasury) - theirWager;
+    const pot = myWager + theirWager;
+    mine.lastWarAt = new Date();
+    theirs.lastWarAt = new Date();
+
+    let winner, loser, wonWager, lostWager;
+    if (won) {
+      winner = mine; loser = theirs; wonWager = myWager; lostWager = theirWager;
+      mine.treasury = clamp(mine.treasury) + pot;
+      mine.stats.warsWon = clamp(mine.stats.warsWon) + 1;
+      theirs.stats.warsLost = clamp(theirs.stats.warsLost) + 1;
+    } else {
+      winner = theirs; loser = mine; wonWager = theirWager; lostWager = myWager;
+      theirs.treasury = clamp(theirs.treasury) + pot;
+      theirs.stats.warsWon = clamp(theirs.stats.warsWon) + 1;
+      mine.stats.warsLost = clamp(mine.stats.warsLost) + 1;
+    }
+    await save(mine);
+    await save(theirs);
+
+    await addXp(winner, 250);
+    await addXp(loser, 50);
+
+    await react(won ? '🏆' : '💀');
+    await reply(
+      `${won ? '🏆' : '💀'} **WAR: ${mine.name} vs ${theirs.name}**\n`
+      + '· · · · · · ·\n'
+      + `🏟️ ${mine.name}: ${num(mine.members.length)} soldiers, level ${levelOf(mine)} — ${Math.round(chance * 100)}% to win\n`
+      + `🏟️ ${theirs.name}: ${num(theirs.members.length)} soldiers, level ${levelOf(theirs)}\n`
+      + `💰 Pot: ${kc(pot)} (${kc(myWager)} vs ${kc(theirWager)})\n`
+      + `${won ? `🏆 **${mine.name} WINS** and takes the pot.` : `💀 **${theirs.name} WINS** and takes the pot.`}\n`
+      + `👑 ${winner.leaderName} pockets ${kc(pot)} for the treasury.\n`
+      + `📖 ${loser.name} lost ${kc(lostWager)}. There is no rematch for an hour.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'kingdoms',
+  aliases: ['kings', 'kleaderboard', 'kingdomsboard', 'kboard', 'topkingdoms'],
+  category: 'kingdom',
+  description: '🏆 The kingdom board, ranked by treasury',
+  usage: '!kingdoms',
+  hint: 'Every kingdom, ranked by treasury. The one at the top has the most money, which is not the same as the best.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'kingdoms', async () => {
+    await react('🏆');
+    if (!mongo.isReady()) {
+      await reply('🏰 The kingdoms are asleep. Adopt a database.', event.messageID);
+      return;
+    }
+    const top = await Kingdom.find({}).sort({ treasury: -1 }).limit(10).catch(() => null);
+    if (!top || !top.length) {
+      await reply(
+        `🏆 **THE KINGDOM BOARD IS EMPTY**\n`
+        + '· · · · · · ·\n'
+        + `No kingdom has been founded yet.\n`
+        + `👑 Be the first: \`!kingdom create <name>\` — ${kc(FOUND_COST)}.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const rows = top
+      .map((k, i) => `${num(i + 1)}. ${k.emoji || '🏰'} **${k.name}** — ${kc(k.treasury)} · level ${levelOf(k)} · ${num((k.members || []).length)} members`)
+      .join('\n');
+
+    await react('📜');
+    await reply(
+      `🏆 **THE KINGDOM BOARD**\n`
+      + '· · · · · · ·\n'
+      + `${rows}\n\n`
+      + `📖 Ranked by treasury. \`!kingdominfo <name>\` reads a kingdom's card.`,
+      event.messageID,
+    );
+  }),
+});
+
+
   module.exports = commands;
