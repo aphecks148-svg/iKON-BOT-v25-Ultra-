@@ -2629,7 +2629,7 @@ module.exports = [
         `🎾 ${miracle ? '🌟 **A BONDING MIRACLE**' : 'You played fetch.'}\n`
         + '· · · · · · ·\n'
         + `${pick([
-          'Your pet brought back the exact stick you threw. Twice.',
+          'Your pet brought back the exact stick you threw. Twice. CHAPTER 2: GRIND',
           'It rolled over. Voluntarily. Historic.',
           'It chased its own tail and made it look intentional.',
           'Somebody in the academy was visibly moved.',
