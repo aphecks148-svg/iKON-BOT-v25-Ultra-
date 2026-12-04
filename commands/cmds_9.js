@@ -1522,9 +1522,9 @@ const commands = [];
     name: 'pair',
     aliases: ['pairup', 'matchmake', 'shipme', 'pairme', 'pair2'],
     category: 'fun',
-    description: "💘 Let the matchmaker pair two people in this chat — it picks, you find out",
+    description: "💘 Let the matchmaker pair YOU with someone in this chat — never the same gender",
     usage: '!pair',
-    hint: "Needs a group with two members other than the matchmaker. The pair it makes is a real `!ship`, so `!couple` shows it.",
+    hint: "Pairs you with an opposite-gender member of this chat. The pair it makes is a real `!ship`, so `!couple` shows it.",
     cooldown: 20,
     permission: 'all',
     execute: async ({ api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pair', async () => {
@@ -1559,14 +1559,41 @@ const commands = [];
         return;
       }
 
-      // A real ship, not a throwaway: it goes into this chat's scoreboard, so the
-      // pair it makes is one `!ship` later adds to and `!couple` will show.
-      const shuffled = pool.slice();
+      // The matchmaker pairs the caller with a match: one side is always the
+      // person who ran the command, the other is someone from the chat. Same
+      // gender is never paired — the gender is read from Facebook and any
+      // candidate of the same gender is skipped.
+      const aUid = String(userDoc.uid);
+      const candidates = pool.filter((uid) => uid !== aUid);
+      const shuffled = candidates.slice();
       for (let i = shuffled.length - 1; i > 0; i -= 1) {
         const j = rand(0, i);
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
-      const [aUid, bUid] = shuffled;
+      const aInfo = await api.getUserInfo(aUid, false).catch(() => null);
+      const aRaw = Array.isArray(aInfo) ? aInfo[0] : aInfo;
+      const aGender = (aRaw && aRaw.gender) ? String(aRaw.gender).toLowerCase() : '';
+
+      let bUid = null;
+      const toCheck = shuffled.slice(0, 20);
+      const infos = await Promise.all(toCheck.map((uid) => api.getUserInfo(uid, false).catch(() => null)));
+      for (let i = 0; i < toCheck.length; i++) {
+        const raw = Array.isArray(infos[i]) ? infos[i][0] : infos[i];
+        const g = (raw && raw.gender) ? String(raw.gender).toLowerCase() : '';
+        if (aGender && g && aGender === g) continue; // never pair same gender
+        bUid = toCheck[i];
+        break;
+      }
+      if (!bUid) {
+        await reply(
+          `💘 **NO MATCH FOUND.**\n`
+          + '· · · · · · ·\n'
+          + `Couldn't find an opposite-gender match for you in this chat.\n`
+          + 'Get more people in here, or tag them yourself with `!ship @a @b`.',
+          event.messageID,
+        );
+        return;
+      }
 
       // Both faces, both names — the same resolution every other social command
       // does, so the card and the reply agree.
