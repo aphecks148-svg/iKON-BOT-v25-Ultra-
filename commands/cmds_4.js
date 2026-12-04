@@ -503,6 +503,16 @@ async function getPet(uid, name) {
     }
   }
   const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
+  // Starvation: a pet left unfed for 24 hours dies.
+  const now = Date.now();
+  for (const p of pets) {
+    if (p.isDead) continue;
+    if (clamp(p.hunger) <= 0 && p.lastFeed && now - new Date(p.lastFeed).getTime() > 24 * 3600 * 1000) {
+      p.isDead = true;
+      p.diedAt = new Date();
+      await p.save();
+    }
+  }
   const living = pets.filter((p) => !p.isDead);
   if (!living.length) return null;
   if (living.length === 1) return living[0];
