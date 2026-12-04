@@ -2019,11 +2019,17 @@ const commands = [];
       await addWanted(userDoc, 2);
       if (Math.random() < risk) {
         await jail(userDoc, 5, 'gta:jail_bank');
+        t.cars = [];
+        t.weapons = [];
+        t.activeCar = '';
+        t.activeWeapon = '';
+        await save(userDoc);
         await reply(
           `🚔 **YOU GOT THE DOOR BUT NOT THE STREET.**\n`
           + '· · · · · · ·\n'
           + `🔒 5 minutes in the cell.\n`
           + `💸 Nothing taken.\n`
+          + `📉 Confiscated: car + weapon.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
