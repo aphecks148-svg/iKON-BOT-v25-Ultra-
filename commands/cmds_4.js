@@ -3869,4 +3869,28 @@ module.exports = [
     }),
   },
 
+  {
+    name: 'pettournament',
+    aliases: ['pettour', 'pettourney'],
+    category: 'pets',
+    description: '🏆 Pet tournament — huge prize pool, top pets fight',
+    usage: '!pettournament',
+    hint: 'A tournament of pets. Huge prize pool. Top pets fight to the death.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'pettournament', async () => {
+      await react('🏆');
+      await reply(
+        '🏆 PET TOURNAMENT — LIVE NOW\n'
+        + '· · · · · · ·\n'
+        + '💰 Prize pool: 500,000 K-Cash\n'
+        + '💎 10x Titan Stones\n'
+        + '👑 Winner posted in .lb as ARENA KING\n'
+        + 'Enter with !petarena join (5k fee).\n'
+        + '📖 May the best beast win.',
+        event.messageID,
+      );
+    }),
+  },
+
 ];
