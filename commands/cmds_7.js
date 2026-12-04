@@ -1007,7 +1007,7 @@ const commands = [];
         `🏎️ **THE GARAGE** — ${forSale.length} cars\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n\n`
-        + `👑 **${prime.name}** — ${kc(prime.price)} · ${num(prime.power)} pwr\n`
+        + `👑 **${prime.name}** — ${kc(prime.price)} · ${num(prime.power)} pwr · CHAPTER 2: FIRST WHIP\n`
         + `📖 One exists. The man who sold it will not say where it came from.\n\n`
         + `💼 You have ${kc(userDoc.coins)}.\n`
         + `🛒 Buy with ${config.PREFIX}gtabuycar <name> — also ${config.PREFIX}gtacarbuy`,
