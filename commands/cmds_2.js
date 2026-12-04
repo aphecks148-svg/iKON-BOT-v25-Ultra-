@@ -1,5 +1,7 @@
 'use strict';
 
+const heistPending = new Map();
+
 /**
  * MODULE 2 — ECONOMY & TREASURY (38 commands)
  *
