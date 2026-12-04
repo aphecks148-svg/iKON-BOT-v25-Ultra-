@@ -1056,7 +1056,7 @@ module.exports = [
       const stats = pet.stats || {};
 
       await reply(
-        `🔢 **POWER BREAKDOWN — ${pet.name}**\n`
+        `🔢 **POWER BREAKDOWN — ${pet.name}** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `🧬 Base power: ${num(base)}\n`
         + `📊 Level: ${level} → +${num(level * 10)}\n`
