@@ -1897,6 +1897,43 @@ module.exports = [
         `💸 Owner Aphecks blessed ${target.name} with ${kc(amount)}.\n`
         + `👛 New wallet: ${kc(target.coins)}\n`
         + `💛 "Don't waste it, hunter."`,
+  // ─────────────────────────────────────────────────────────
+  // 33b — OWNER SELF-BLESS
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'addself',
+    aliases: ['selfmoney', 'adminmoney', 'addtome'],
+    category: 'economy',
+    description: '💸 [OWNER] Add K-Cash to your own wallet',
+    usage: '!addself <amount>',
+    hint: 'Owner only. Credits your own wallet directly. No target needed.',
+    cooldown: 5,
+    permission: 'owner',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'addself', async () => {
+      await react('💸');
+      const amount = amountArg(args, 0);
+      if (amount <= 0) {
+        await reply('❌ Usage: `!addself <amount>`', event.messageID);
+        return;
+      }
+
+      userDoc.coins = clamp((userDoc.coins || 0) + amount);
+      if (!userDoc.transient) {
+        try {
+          await userDoc.save();
+          await ledger(userDoc.uid, 'addself', amount, userDoc.coins, { owner: String(event.senderID) });
+        } catch { /* blessing still applied in memory */ }
+      }
+
+      await reply(
+        `💸 Added ${kc(amount)} to your wallet.\n`
+        + `👛 New wallet: ${kc(userDoc.coins)}\n`
+        + `💛 "Don't waste it, hunter."`,
+        event.messageID,
+      );
+    }),
+  },
+
         event.messageID,
       );
     }),
