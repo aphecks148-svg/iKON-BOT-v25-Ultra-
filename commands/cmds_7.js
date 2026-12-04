@@ -1411,7 +1411,7 @@ const commands = [];
       await save(userDoc);
 
       await reply(
-        `🔧 **TUNED.**\n`
+        `🔧 **TUNED.** · CHAPTER 2: FIRST WHIP\n`
         + '· · · · · · ·\n'
         + `🚙 ${base.name}: ${num(base.power)} → **${num(base.power + 20)} pwr**\n`
         + `💸 -10,000\n`
