@@ -2736,7 +2736,7 @@ module.exports = [
       });
 
       await reply(
-        `📊 **${userDoc.name || 'Hunter'}'S MENAGERIE**\n`
+        + `📊 **${userDoc.name || 'Hunter'}'S MENAGERIE** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
         + `🐾 Pets: ${num(pets.length)} (${num(pets.filter((p) => p.isDead).length)} dead)\n`
