@@ -2333,6 +2333,15 @@ const commands = [];
         return;
       }
 
+      if (!t.weapons.length) {
+        await reply('❌ You need a weapon to race for stakes. `!gtabuyweapon` first.', event.messageID);
+        return;
+      }
+      if (!await mainPet(userDoc.uid)) {
+        await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
+        return;
+      }
+
       const rec = ownedCar(userDoc);
       if (!rec) {
         await reply('🔑 No active car. `!gtagarage <name>` to pick one.', event.messageID);
