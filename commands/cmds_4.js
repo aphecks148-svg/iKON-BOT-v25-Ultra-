@@ -3844,7 +3844,7 @@ module.exports = [
       const next = 25 * (bond + 1);
 
       await reply(
-        `💘 **THE BOND LEDGER — ${pet.name}**\n`
+        `💘 **THE BOND LEDGER — ${pet.name}** · CHAPTER 5: LOVE & BABY TITANS\n`
         + '· · · · · · ·\n'
         + `🤝 Bond points: ${bond}\n`
         + `⚡ Power bought with bond: +${num(bought)}\n`
