@@ -936,12 +936,22 @@ const commands = [];
         rightUid: who.uid,
         leftName: userDoc.name,
         rightName: who.name,
+        lovePercent,
         api,
       });
 
       const sent = !!kissPng;
       if (kissPng) {
-        await reply({ attachment: { type: 'image', data: { url: kissPng } } }, event.messageID);
+        await reply({
+          body:
+            `💋 **${userDoc.name} KISSED ${who.name}**\n`
+            + `· · · · · · ·\n`
+            + `LOVE METER - ${lovePercent}%\n`
+            + `${petLine}\n`
+            + `👛 Your wallet: ${kc(userDoc.coins)} K-Cash\n`
+            + `📖 _Nothing about this changes your status._`,
+          attachment: { type: 'image', data: { url: kissPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(

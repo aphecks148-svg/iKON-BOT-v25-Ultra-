@@ -2604,7 +2604,7 @@ async function kissCard(opts) {
     ctx.globalAlpha = 1;
 
     // ── LOVE METER (glass panel) ──
-    const lovePercent = Math.floor(Math.random() * 81) + 20; // 20-100
+    const lovePercent = (o.lovePercent != null) ? Number(o.lovePercent) : (Math.floor(Math.random() * 81) + 20); // 20-100
     glassPanel(ctx, 200, 430, W - 400, 72, 20, {
       fill: 'rgba(255, 255, 255, 0.08)',
       stroke: 'rgba(255, 255, 255, 0.14)',
