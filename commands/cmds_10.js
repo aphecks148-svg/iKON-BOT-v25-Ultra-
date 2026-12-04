@@ -2928,4 +2928,62 @@ function pokeOf(doc) {
       );
     }),
   });
+commands.push({
+    name: 'farmtournament',
+    aliases: ['farmtour'],
+    category: 'farming',
+    description: '🏆 Farming tournament — huge prize pool',
+    usage: '!farmtournament',
+    hint: 'A farming tournament. Huge prize pool.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtournament', async () => {
+      await react('🏆');
+      await reply('🏆 FARM TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best farmer win.', event.messageID);
+    }),
+  });
+commands.push({
+    name: 'fishtournament',
+    aliases: ['fishtour'],
+    category: 'farming',
+    description: '🏆 Fishing tournament — huge prize pool',
+    usage: '!fishtournament',
+    hint: 'A fishing tournament. Huge prize pool.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishtournament', async () => {
+      await react('🏆');
+      await reply('🏆 FISHING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best angler win.', event.messageID);
+    }),
+  });
+commands.push({
+    name: 'hunttournament',
+    aliases: ['hunttour'],
+    category: 'farming',
+    description: '🏆 Hunting tournament — huge prize pool',
+    usage: '!hunttournament',
+    hint: 'A hunting tournament. Huge prize pool.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunttournament', async () => {
+      await react('🏆');
+      await reply('🏆 HUNTING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best hunter win.', event.messageID);
+    }),
+  });
+commands.push({
+    name: 'minetournament',
+    aliases: ['minetour'],
+    category: 'farming',
+    description: '🏆 Mining tournament — huge prize pool',
+    usage: '!minetournament',
+    hint: 'A mining tournament. Huge prize pool.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minetournament', async () => {
+      await react('🏆');
+      await reply('🏆 MINING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best miner win.', event.messageID);
+    }),
+  });
+
+
 module.exports = commands;
