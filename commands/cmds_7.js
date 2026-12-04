@@ -2723,7 +2723,7 @@ const commands = [];
       await save(userDoc);
       await ledger(userDoc.uid, 'gta:cartel_found', 0, userDoc.coins, { cartel: name });
       await reply(
-        `💀 **CARTEL FOUNDED: ${name.toUpperCase()}**\n` + '· · · · · · ·\n'
+        `💀 **CARTEL FOUNDED: ${name.toUpperCase()}** · CHAPTER 4: SAVAGE MODE\n` + '· · · · · · ·\n'
         + `👑 Founder: ${userDoc.name}\n`
         + `👥 Members: 1\n`
         + `🏦 Vault: 0 K-Cash\n`
