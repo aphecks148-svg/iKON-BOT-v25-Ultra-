@@ -2057,10 +2057,10 @@ commands.push({
       return;
     }
 
-    st.fish.rod = { id: want.id, dur: want.dur };
+    st.fish.rod = { id: want.id, dur: 3 };
     await save(userDoc);
 
-    await reply(`🪝 Bought the **${want.label}** for ${kc(want.price)}. Durability \`${want.dur}/${want.dur}\`.\nCast away: \`!fishing\`.`, event.messageID);
+    await reply(`🪝 Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Better rods catch rarer fish.\nCast away: \`!fishing\`.`, event.messageID);
   }),
 });
 
