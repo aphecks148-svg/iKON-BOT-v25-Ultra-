@@ -1596,7 +1596,7 @@ const commands = [];
       await save(userDoc);
 
       await reply(
-        `🛒 **${gun.name.toUpperCase()} ACQUIRED.**\n`
+        `🛒 **${gun.name.toUpperCase()} ACQUIRED.** · CHAPTER 3: GET ARMED\n`
         + '· · · · · · ·\n'
         + `💸 -${kc(gun.price)}\n`
         + `🎯 ${num(gun.dmg)} damage · ${num(gun.ammo)} rounds\n`
