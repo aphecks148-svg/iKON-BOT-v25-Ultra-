@@ -2188,11 +2188,18 @@ const commands = [];
       if (Math.random() < 0.20) {
         await jail(userDoc, 3, 'gta:jail_store');
         await addWanted(userDoc, 1);
+        // Confiscated on bust.
+        t.cars = [];
+        t.weapons = [];
+        t.activeCar = '';
+        t.activeWeapon = '';
+        await save(userDoc);
         await reply(
           `🚔 **SOMEONE IN THE BACK CALLED IT IN.**\n`
           + '· · · · · · ·\n'
           + `🔒 3 minutes in the cell.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
+          + `📉 Confiscated: car + weapon.\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
