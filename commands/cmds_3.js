@@ -1249,14 +1249,25 @@ module.exports = [
     name: 'battle',
     aliases: ['fight'],
     category: 'rpg',
-    description: '⚔️ Battle wild monster - Win coins + XP, lose -100 coins',
+    description: '⚔️ Battle wild monster - Costs 1 stamina, win coins + XP',
     usage: '!battle',
-    hint: 'A wild monster, picked to be roughly your level. Win and you are paid; lose and it costs you 100.',
+    hint: 'A wild monster, picked to be roughly your level. Costs 1 stamina. Win and you are paid; lose and it costs you 100.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'battle', async () => {
       await react('⚔️');
       const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      data.stamina -= 1;
       const pool = MONSTERS.filter((m) => m.level <= (userDoc.level || 1) + 3);
       const monster = pool.length ? pick(pool) : MONSTERS[0];
 
@@ -1307,14 +1318,25 @@ module.exports = [
     name: 'attack',
     aliases: ['at'],
     category: 'rpg',
-    description: '🗡️ Quick attack - 70% hit chance',
+    description: '🗡️ Quick attack - Costs 1 stamina, 70% hit chance',
     usage: '!attack',
-    hint: '70% to land it. The cheapest damage in the game, and it never misses twice in a row.',
+    hint: 'Costs 1 stamina. 70% to land it. The cheapest damage in the game, and it never misses twice in a row.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'attack', async () => {
       await react('🗡️');
       const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      data.stamina -= 1;
       let chance = 0.7;
       if (hasEquipped(userDoc, 'sword')) chance += 0.1;
       if (hasSkill(userDoc, 'powerstrike')) chance += 0.1;
@@ -1416,6 +1438,7 @@ module.exports = [
 
       data.stats.heals += 1;
       data.defending = null;
+      data.stamina = Math.min(10, data.stamina + 1);
       const xp = xpReward(userDoc, 10);
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
@@ -1872,6 +1895,10 @@ module.exports = [
         await reply('❌ Dueling yourself is a strong sign. Seek help at the academy clinic.', event.messageID);
         return;
       }
+      if (!data.className) {
+        await reply('❌ Pick a class with `!selectclass` before dueling.', event.messageID);
+        return;
+      }
 
       const stake = 1000;
       if ((userDoc.coins || 0) < stake || (target.coins || 0) < stake) {
@@ -1931,90 +1958,6 @@ module.exports = [
         + `🩸 Duel record: ${num(data.stats.duelsWon)}W / ${num(data.stats.duelsLost)}L\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 25
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'pvp',
-    aliases: ['arena'],
-    category: 'rpg',
-    description: '⚔️ Arena fight - 200 entry, winner takes the purse',
-    usage: '!pvp <user>',
-    hint: 'Both fighters need 200 to enter. Victory pays a 600 purse; a defeat costs 400. Different stakes and odds from `!duel`.',
-    cooldown: 300,
-    permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pvp', async () => {
-      await react('⚔️');
-      const data = rpg(userDoc);
-      const target = await targetOr(reply, event.messageID, args[0], event, 'pvp', api);
-      if (!target) return;
-      if (String(target.uid) === String(event.senderID)) {
-        await reply('❌ The arena does not accept fights against yourself.', event.messageID);
-        return;
-      }
-
-      // The arena is a coin-flip with the loser paying a 200 entry fee.
-      const entry = 200;
-      if ((userDoc.coins || 0) < entry || (target.coins || 0) < entry) {
-        await reply(`❌ Both fighters need ${kc(entry)} to enter the arena.`, event.messageID);
-        return;
-      }
-
-      // Both sides stake before the result is known.
-      const a = await wager(userDoc, entry, 'game:pvp_entry');
-      if (!a.ok) { await reply(a.reason, event.messageID); return; }
-      const b = await wager(target, entry, 'game:pvp_entry');
-      if (!b.ok) {
-        await wager(userDoc, entry, 'game:pvp_refund');
-        await reply(b.reason, event.messageID);
-        return;
-      }
-
-      const chance = Math.max(0.25, Math.min(0.8, winChance(userDoc)));
-      data.stats.battles += 1;
-
-      const roll = Math.random() < chance;
-      if (roll) {
-        const purse = entry * 2;
-        data.stats.wins += 1;
-        data.stats.duelsWon += 1;
-        data.defending = null;
-        await payout(userDoc, purse, 'game:pvp_win', { target: target.name });
-        await save(userDoc);
-        await recordLoss(target, 'game:pvp_loss', entry);
-
-        await reply(
-          `⚔️ **ARENA VICTORY** vs ${target.name}\n`
-          + '· · · · · · ·\n'
-          + `🏟️ Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(purse)} purse\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 The crowd does not cheer for you. ${story()}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      const loss = lossPenalty(userDoc, entry * 2);
-      data.stats.losses += 1;
-      data.stats.duelsLost += 1;
-      data.defending = null;
-      await payout(target, purse, 'game:pvp_win', { target: userDoc.name });
-      await save(userDoc);
-      await recordLoss(userDoc, 'game:pvp_loss', entry);
-
-      await reply(
-        `🩸 **ARENA DEFEAT** vs ${target.name}\n`
-        + '· · · · · · ·\n'
-        + `🏟️ Win chance ${Math.round(chance * 100)}%\n`
-        + `💸 -${kc(loss)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 The sand absorbs the blood and the crowd moves on. ${story()}`,
         event.messageID,
       );
     }),
@@ -2150,6 +2093,7 @@ module.exports = [
       const data = rpg(userDoc);
       data.stats.heals += 1;
       data.defending = null;
+      data.stamina = Math.min(10, data.stamina + 1);
       await save(userDoc);
 
       await reply(
@@ -2637,4 +2581,239 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       );
     }),
   },
-]
+
+  // ─────────────────────────────────────────────────────────
+  // RPG quick reference — starter guide and status at a glance
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'rpg',
+    aliases: ['academy', 'hunter'],
+    category: 'rpg',
+    description: '🎯 RPG quick reference — stamina, class, next steps',
+    usage: '!rpg',
+    hint: 'Your academy status in one glance: stamina, class, equipped gear, and what to do next. `!help rpg` lists every academy command.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rpg', async () => {
+      await react('🎯');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      const cls = CLASSES[data.className];
+      const level = Math.max(1, Number(userDoc.level) || 1);
+      const needed = xpNeeded(level);
+      const xp = clamp(userDoc.xp || 0);
+      const remaining = xpToNext(level, xp);
+      const pct = Math.min(100, Math.floor((xp / needed) * 100));
+      const equipped = Object.entries(data.equipped || {}).map(([id, item]) => `${item.emoji || '⚙️'} ${item.name}`).join(', ') || 'Nothing';
+      const skills = data.skills.length ? data.skills.join(', ') : 'None';
+      const nextSteps = [];
+      if (!data.className) nextSteps.push(`🎭 Pick a class with \`!selectclass\``);
+      if (data.stamina < 10) nextSteps.push(`⚡ Stamina is ${data.stamina}/10 — it refills every 10 minutes`);
+      if (!hasEquipped(userDoc, 'sword')) nextSteps.push(`⚔️ Buy a sword with \`!buy potion\` then \`!equip\` it`);
+      if (nextSteps.length === 0) nextSteps.push(`⚔️ Try \`!battle\` or \`!attack\` to start fighting`);
+      await reply(
+        `🎯 **ACADEMY STATUS** — ${userDoc.name || 'Hunter'}\n`
+        + '· · · · · · ·\n'
+        + `📊 Level ${level} · ${pct}% to next (${remaining}/${needed} XP)\n`
+        + `⚡ Stamina: ${data.stamina}/10\n`
+        + `🎭 Class: ${cls ? `${cls.emoji} ${cls.name}` : 'Unchosen'}\n`
+        + `⚙️ Equipped: ${equipped}\n`
+        + `📜 Skills: ${skills}\n`
+        + `💰 Wallet: ${kc(userDoc.coins)}\n`
+        + '· · · · · · ·\n'
+        + `Next: ${nextSteps[0]}\n`
+        + `📖 \`!help rpg\` — every academy command`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // RPG tournament — bracketed competition with a prize pool
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'tournament',
+    aliases: ['tourney'],
+    category: 'rpg',
+    description: '🏆 RPG tournament — enter for a share of the prize pool',
+    usage: '!tournament [join|leave|status]',
+    hint: 'Join the tournament with 500 K-Cash entry. Every hour the top hunter by battles won takes the purse. Use without args to see status.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'tournament', async () => {
+      await react('🏆');
+      if (!userDoc.tournament) userDoc.tournament = { joined: false, wins: 0, enteredAt: 0 };
+      const sub = String(args[0] || '').toLowerCase();
+
+      if (sub === 'join') {
+        if (userDoc.tournament.joined) {
+          await reply('🏆 You are already in the tournament.', event.messageID);
+          return;
+        }
+        if ((userDoc.coins || 0) < 500) {
+          await reply('❌ Entry costs 500 K-Cash.', event.messageID);
+          return;
+        }
+        userDoc.coins = clamp((userDoc.coins || 0) - 500);
+        userDoc.tournament.joined = true;
+        userDoc.tournament.enteredAt = Date.now();
+        await save(userDoc);
+        await reply(
+          `🏆 TOURNAMENT JOINED\n`
+          + '· · · · · · ·\n'
+          + `💸 Entry: 500 K-Cash\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `📖 Win battles to climb the leaderboard.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'leave') {
+        if (!userDoc.tournament.joined) {
+          await reply('🏆 You are not in the tournament.', event.messageID);
+          return;
+        }
+        userDoc.tournament.joined = false;
+        await save(userDoc);
+        await reply('🏆 You left the tournament.', event.messageID);
+        return;
+      }
+
+      // status (default)
+      const data = rpg(userDoc);
+      await reply(
+        `🏆 TOURNAMENT STATUS\n`
+        + '· · · · · · ·\n'
+        + `🎟️ Joined: ${userDoc.tournament.joined ? 'Yes' : 'No'}\n`
+        + `⚔️ Battles: ${data.stats.battles}\n`
+        + `🏆 Wins: ${data.stats.wins}\n`
+        + `💰 Entry: 500 K-Cash\n`
+        + `📖 \`!tournament join\` to enter, \`!tournament leave\` to exit.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Craft items from inventory resources
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'craft',
+    aliases: ['forge', 'build'],
+    category: 'rpg',
+    description: '🔨 Craft gear — sword, shield, potion from materials',
+    usage: '!craft <item>',
+    hint: 'Craft an iKON Sword (2 potions), Vault Shield (3 potions), or Healing Potion (1 K-Crystal Diamond). Materials come from monster drops.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'craft', async () => {
+      await react('🔨');
+      const item = String(args[0] || '').toLowerCase();
+      const inv = await getInv(userDoc.uid);
+
+      const recipes = {
+        sword: { cost: { potion: 2 }, result: { id: 'sword', emoji: '⚔️', name: 'iKON Sword' } },
+        shield: { cost: { potion: 3 }, result: { id: 'shield', emoji: '🛡️', name: 'Vault Shield' } },
+        potion: { cost: { diamond: 1 }, result: { id: 'potion', emoji: '🧪', name: 'iKON Potion' } },
+      };
+
+      const recipe = recipes[item];
+      if (!recipe) {
+        await reply(
+          `🔨 CRAFTING\n`
+          + '· · · · · · ·\n'
+          + `Available: \`!craft sword\` (2 potions), \`!craft shield\` (3 potions), \`!craft potion\` (1 diamond)\n`
+          + `📖 Materials drop from monsters in \`!battle\`.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      for (const [matId, need] of Object.entries(recipe.cost)) {
+        const has = inv.items.filter((i) => i.id === matId).length;
+        if (has < need) {
+          await reply(`❌ Not enough ${matId}. Have ${has}, need ${need}.`, event.messageID);
+          return;
+        }
+      }
+
+      // Consume materials
+      for (const [matId, need] of Object.entries(recipe.cost)) {
+        let removed = 0;
+        inv.items = inv.items.filter((i) => { if (i.id === matId && removed < need) { removed += 1; return false; } return true; });
+      }
+      await inv.save();
+
+      // Add result to equipped/inventory
+      if (!userDoc.rpg.equipped) userDoc.rpg.equipped = {};
+      userDoc.rpg.equipped[recipe.result.id] = recipe.result;
+      await save(userDoc);
+
+      await reply(
+        `🔨 CRAFTED\n`
+        + '· · · · · · ·\n'
+        + `${recipe.result.emoji} ${recipe.result.name} added to your gear.\n`
+        + `📖 \`!equip ${recipe.result.id}\` to equip it.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Salvage items for materials
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'salvage',
+    aliases: ['scrap', 'dismantle'],
+    category: 'rpg',
+    description: '🗑️ Salvage gear — break down equipped items for materials',
+    usage: '!salvage <item>',
+    hint: 'Salvage an equipped item to recover crafting materials. Sword returns 1 potion, shield returns 2 potions, potion returns 0.5 diamond (rounded down).',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'salvage', async () => {
+      await react('🗑️');
+      const item = String(args[0] || '').toLowerCase();
+      const equipped = rpg(userDoc).equipped || {};
+
+      const returns = {
+        sword: { potion: 1 },
+        shield: { potion: 2 },
+        potion: { diamond: 0 },
+      };
+
+      const ret = returns[item];
+      if (!ret || !equipped[item]) {
+        await reply(
+          `🗑️ SALVAGE\n`
+          + '· · · · · · ·\n'
+          + `Salvage: \`!salvage sword\`, \`!salvage shield\`, \`!salvage potion\`\n`
+          + `Equipped: ${Object.keys(equipped).join(', ') || 'nothing'}\n`,
+          event.messageID,
+        );
+        return;
+      }
+
+      delete equipped[item];
+      await save(userDoc);
+
+      const inv = await getInv(userDoc.uid);
+      for (const [matId, qty] of Object.entries(ret)) {
+        if (qty > 0) {
+          for (let i = 0; i < qty; i++) inv.items.push({ id: matId, qty: 1 });
+        }
+      }
+      await inv.save();
+
+      const gained = Object.entries(ret).filter(([_, q]) => q > 0).map(([id, q]) => `${q}x ${id}`).join(', ') || 'nothing';
+      await reply(
+        `🗑️ SALVAGED\n`
+        + '· · · · · · ·\n'
+        + `${item} broken down.\n📦 Recovered: ${gained}\n`,
+        event.messageID,
+      );
+    }),
+  },
+
+];
