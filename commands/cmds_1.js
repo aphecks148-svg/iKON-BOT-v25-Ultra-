@@ -1932,7 +1932,7 @@ module.exports = [
     await react('📋');
 
     // List all saved items
-    const savedItems = Array.from(userDoc.saved.entries());
+    const savedItems = Array.from((userDoc.saved || new Map()).entries());
     
     if (savedItems.length === 0) {
       await reply('📭 You have no saved items yet. Use `!save <name> <text>` to start saving.', event.messageID);
