@@ -744,7 +744,7 @@ const commands = [];
       await bank(userDoc, 0);
 
       await reply(
-        `🚗 **YOU ARE IN THE LIFE.**\n`
+        `🚗 **YOU ARE IN THE LIFE.** · CHAPTER 1: START\n`
         + '· · · · · · ·\n'
         + `🎖️ Level 1 · ⭐ ${stars(0)}\n`
         + `🚙 You are handed a Sultan RS and a Pistol.\n`
