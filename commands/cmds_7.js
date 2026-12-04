@@ -1505,7 +1505,7 @@ const commands = [];
       await save(userDoc);
 
       await reply(
-        `💨 **NITRO ARMED.**\n`
+        `💨 **NITRO ARMED.** · CHAPTER 2: FIRST WHIP\n`
         + '· · · · · · ·\n'
         + `🚙 ${base.name}\n`
         + `💸 -5,000\n`
