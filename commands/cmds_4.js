@@ -2808,14 +2808,19 @@ module.exports = [
         return;
       }
 
-      // args[0] is the pet name (or #number), args[1:] is the new name.
-      const pet = await getPet(userDoc.uid, args[0]);
+      // All args except the last form the pet name; the last arg is the new name.
+      // `!petrename tiny dragon danger` renames pet "tiny dragon" to "danger".
+      // `!petrename #2 danger` renames pet number 2 to "danger".
+      const petName = args.slice(0, -1).join(' ');
+      const newName = args[args.length - 1];
+
+      const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
-        await reply(`🐾 You have no pet named \`${args[0]}\`.`, event.messageID);
+        await reply(`🐾 You have no pet named \`${petName}\`.`, event.messageID);
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args[0]));
+        await reply(ambiguousPetList(pet, petName));
         return;
       }
       if (pet.isDead) {
@@ -2823,7 +2828,6 @@ module.exports = [
         return;
       }
 
-      const newName = args.slice(1).join(' ');
       if (newName.length < 1 || newName.length > 30) {
         await reply('❌ Pet name must be between 1 and 30 characters.', event.messageID);
         return;
