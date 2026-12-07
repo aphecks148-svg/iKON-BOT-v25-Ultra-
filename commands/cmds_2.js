@@ -2666,26 +2666,26 @@ module.exports = [
         return;
       }
       const cost = amount * 10000;
-      if (clamp(userDoc.money || 0) < cost) {
+      if (clamp(userDoc.coins || 0) < cost) {
         await reply(
-          `💸 Buying ${amount} coin${amount > 1 ? 's' : ''} costs ${kc(cost)} money.\n`
-          + `👛 You have ${kc(clamp(userDoc.money || 0))}.\n`
-          + `💡 Short ${kc(clamp(cost - (userDoc.money || 0)))}.\n`,
+          `💸 Buying ${amount} coin${amount > 1 ? 's' : ''} costs ${kc(cost)} K-Cash.\n`
+          + `👛 You have ${kc(clamp(userDoc.coins || 0))}.\n`
+          + `💡 Short ${kc(clamp(cost - (userDoc.coins || 0)))}.\n`,
           event.messageID,
         );
         return;
       }
-      userDoc.money = clamp(userDoc.money || 0) - cost;
+      userDoc.coins = clamp((userDoc.coins || 0) - cost);
       userDoc.coin = clamp((userDoc.coin || 0) + amount);
       await save(userDoc);
-      await ledger(userDoc.uid, 'coin:buy', -cost, userDoc.money, { coins: amount, rate: 10000 });
-      await ledger(userDoc.uid, 'coin:acquire', amount, userDoc.coin, { money: cost });
+      await ledger(userDoc.uid, 'coin:buy', -cost, clamp(userDoc.coins), { coins: amount, rate: 10000 });
+      await ledger(userDoc.uid, 'coin:acquire', amount, clamp(userDoc.coin), { money: cost });
 
       await reply(
         `💱 **Bought ${amount} coin${amount > 1 ? 's' : ''}!**\n`
         + '· · · · · · ·\n'
         + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
-        + `💰 Money: ${kc(clamp(userDoc.money))}\n`
+        + `💰 K-Cash: ${kc(clamp(userDoc.coins))}\n`
         + `💸 Spent: ${kc(cost)}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2719,16 +2719,16 @@ module.exports = [
       }
       const gain = amount * 10000;
       userDoc.coin = clamp(userDoc.coin || 0) - amount;
-      userDoc.money = clamp(userDoc.money || 0) + gain;
+      userDoc.coins = clamp((userDoc.coins || 0) + gain);
       await save(userDoc);
       await ledger(userDoc.uid, 'coin:sell', amount, userDoc.coin, { money: gain, rate: 10000 });
-      await ledger(userDoc.uid, 'coin:redeem', gain, userDoc.money, { coins: amount });
+      await ledger(userDoc.uid, 'coin:redeem', gain, clamp(userDoc.coins), { coins: amount });
 
       await reply(
         `💱 **Sold ${amount} coin${amount > 1 ? 's' : ''}!**\n`
         + '· · · · · · ·\n'
         + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
-        + `💰 Money: ${kc(clamp(userDoc.money))}\n`
+        + `💰 K-Cash: ${kc(clamp(userDoc.coins))}\n`
         + `💰 Gained: ${kc(gain)}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2961,22 +2961,22 @@ module.exports = [
           event.messageID,
         );
       } else {
-        if (clamp(userDoc.money || 0) < amount) {
-          await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+        if (clamp(userDoc.coins || 0) < amount) {
+          await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
           return;
         }
-        userDoc.money = clamp(userDoc.money - amount);
-        target.money = clamp((target.money || 0) + amount);
+        userDoc.coins = clamp(userDoc.coins - amount);
+        target.coins = clamp((target.coins || 0) + amount);
         await save(userDoc);
         await save(target);
-        await ledger(userDoc.uid, 'economy:pay', -amount, clamp(userDoc.money), { to: String(target.uid) });
-        await ledger(String(target.uid), 'economy:receive', amount, clamp(target.money), { from: String(userDoc.uid) });
+        await ledger(userDoc.uid, 'economy:pay', -amount, clamp(userDoc.coins), { to: String(target.uid) });
+        await ledger(String(target.uid), 'economy:receive', amount, clamp(target.coins), { from: String(userDoc.uid) });
 
         await reply(
           `💸 **Sent ${kc(amount)} to ${target.name}!**\n`
           + '· · · · · · ·\n'
-          + `💰 Your wallet: ${kc(clamp(userDoc.money))}\n`
-          + `💰 ${target.name}'s wallet: ${kc(clamp(target.money))}\n`
+          + `💰 Your wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `💰 ${target.name}'s wallet: ${kc(clamp(target.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
         );
