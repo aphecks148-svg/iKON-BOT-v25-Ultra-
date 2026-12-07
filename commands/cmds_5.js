@@ -581,7 +581,7 @@ const commands = [];
     category: 'games',
     description: '🧮 Math duel @user — first correct answer takes the pot',
     usage: '!mathduel <user> <amount>',
-    hint: 'A question and a pot. The first correct answer takes all of it, and the clock is sixty seconds.',
+    hint: 'A question and a pot. The first correct answer takes all of it, and the clock is sixty seconds. The target answers with `!mathaccept` to take it, or `!mathaccept no` to duck.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'mathduel', async () => {
@@ -631,6 +631,7 @@ const commands = [];
     hint: 'Takes the duel and shows the question. Sixty seconds, and the pot goes to the first right answer.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'mathaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🧮');
@@ -983,7 +984,7 @@ const commands = [];
     category: 'games',
     description: '⭕ Tic-tac-toe @user — first to a line takes the pot',
     usage: '!tictactoe <user> <amount>',
-    hint: 'Nine squares and a pot. First to a line takes it, and the other person is told to wait for their turn.',
+    hint: 'Nine squares and a pot. First to a line takes it, and the other person is told to wait for their turn. The target answers with `!tttaccept` to take it, or `!tttaccept no` to duck.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tictactoe', async () => {
@@ -1033,6 +1034,7 @@ const commands = [];
     hint: 'Take the duel and pick your first square, 1 to 9. The board is numbered in a row and the picture is above it.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tttaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('⭕');
@@ -1300,7 +1302,7 @@ const commands = [];
     category: 'games',
     description: '♟️ Four-square chess duel @user — one message per move, no clock',
     usage: '!chessmini <user> <amount>',
-    hint: 'Four squares a side, one message a move, no clock. Simple enough to learn in a single duel.',
+    hint: 'Four squares a side, one message a move, no clock. Simple enough to learn in a single duel. The target answers with `!chessaccept` to take it, or `!chessaccept no` to duck.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'chessmini', async () => {
@@ -1350,6 +1352,7 @@ const commands = [];
     hint: 'Take the duel and take the white pieces. White moves first.',
     cooldown: 60,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'chessaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('♟️');
@@ -1549,7 +1552,7 @@ const commands = [];
     category: 'games',
     description: '🪙 Coin flip duel @user — winner takes the doubled pot',
     usage: '!coinflipduel <user> <amount>',
-    hint: 'A coin, a pot and a winner. The pot is doubled and the flip is not rigged.',
+    hint: 'A coin, a pot and a winner. The pot is doubled and the flip is not rigged. The target answers with `!cfaccept` to take it, or `!cfaccept no` to duck.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'coinflipduel', async () => {
@@ -1594,6 +1597,7 @@ const commands = [];
     hint: 'Take the duel and flip the coin. The winner takes all of it.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'cfaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🪙');
@@ -1654,7 +1658,7 @@ const commands = [];
     category: 'games',
     description: '🎲 Dice war @user — highest roll wins the pot',
     usage: '!dicewar <user> <amount>',
-    hint: 'Both roll and the higher number takes the pot. A tie goes back to the roll.',
+    hint: 'Both roll and the higher number takes the pot. A tie goes back to the roll. The target answers with `!dicewaraccept` to take it, or `!dicewaraccept no` to duck.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'dicewar', async () => {
@@ -1698,6 +1702,7 @@ const commands = [];
     hint: 'Take the duel and roll. The higher number takes the pot.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'dicewaraccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🎲');
@@ -1755,7 +1760,7 @@ const commands = [];
     category: 'games',
     description: '✊ Rock paper scissors duel @user — best of one, pot doubles',
     usage: '!rpsduel <user> <amount>',
-    hint: 'One round of rock, paper or scissors. The pot doubles on the result.',
+    hint: 'One round of rock, paper or scissors. The pot doubles on the result. The target answers with `!rpsaccept rock|paper|scissors` to take it, or `!rpsaccept no` to duck.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'rpsduel', async () => {
@@ -1799,6 +1804,7 @@ const commands = [];
     hint: 'Take the duel and throw your hand: rock, paper or scissors.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'rpsaccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✊');
@@ -1884,7 +1890,7 @@ const commands = [];
     category: 'games',
     description: '🃏 Five card draw duel @user — best hand takes the pot',
     usage: '!pokerduel <user> <amount>',
-    hint: 'Five cards, best hand wins. The usual rules, and none of the usual shame.',
+    hint: 'Five cards, best hand wins. The usual rules, and none of the usual shame. The target answers with `!pokeraccept` to take it, or `!pokeraccept no` to duck.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pokerduel', async () => {
@@ -1928,6 +1934,7 @@ const commands = [];
     hint: 'Sit down and take five cards. The best hand at the end takes the pot.',
     cooldown: 60,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'pokeraccept', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🃏');

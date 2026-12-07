@@ -1561,7 +1561,7 @@ module.exports = [
     category: 'pets',
     description: '⚔️ Challenge a hunter — turn-by-turn 5-turn fight, pet skills decide, winner takes 20% + 100 XP',
     usage: '!petbattle <user>',
-    hint: '5-turn battle, each pet uses its element skills. Winner takes 20% of loser coins + 100 XP. Feed your pet first — it needs stamina.',
+    hint: '5-turn battle, each pet uses its element skills. Winner takes 20% of loser coins + 100 XP. Feed your pet first — it needs stamina. The target answers with `!petaccept` to take it, or `!petdeny` to refuse.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petbattle', async () => {
@@ -1645,6 +1645,7 @@ module.exports = [
     hint: 'Takes the challenge and starts a turn-by-turn fight. The other hunter is waiting.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ event, userDoc, reply, react }) => guard(reply, event.messageID, 'petaccept', async () => {
       await react('✅');
       if (!mongo.isReady()) {
@@ -1703,6 +1704,7 @@ module.exports = [
     hint: 'No shame and no loss. Refusing is a strategy, not an insult.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ event, userDoc, reply, react }) => guard(reply, event.messageID, 'petdeny', async () => {
       await react('🚫');
       const challenge = cache.getPendingBattle(event.threadID, String(event.senderID));

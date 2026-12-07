@@ -276,6 +276,9 @@ function group(commands) {
   const out = new Map();
   for (const key of ORDER) out.set(key, []);
   for (const cmd of commands) {
+    // Commands flagged hiddenFromMenu (accept/deny subcommands) stay in the
+    // registry so `!help <name>` still works, but they are kept out of menus.
+    if (cmd.hiddenFromMenu) continue;
     const key = resolve(cmd.category);
     if (!out.has(key)) out.set(key, []);
     out.get(key).push(cmd);
