@@ -850,17 +850,67 @@ module.exports = [
     name: 'pet',
     aliases: ['mypet'],
     category: 'pets',
-    description: '🐾 Your pet card - power, level, hunger, safe status, stones',
-    usage: '!pet [name | #number]',
-    hint: 'Your active pet: power, level, hunger and whether it is safe. Give a name (or a pet\'s #number) to pick one of several with the same name.',
+    description: '🐾 Your pets — list them all, or view one in detail',
+    usage: '!pet | !pet <name> | !pet #<number>',
+    hint: 'With no args, lists every pet you own with a number. Use `!pet <name>` or `!pet #<number>` to view one pet in detail. Use `!petequip <name>` to set your active battle pet.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pet', async () => {
       await react('🐾');
+
+      // ── no args: list every pet with a number ─────────────────
+      if (!args || !args.length) {
+        if (!mongo.isReady()) {
+          await reply('💾 The pet registry is offline.', event.messageID);
+          return;
+        }
+        const pets = await Pet.find({ ownerUid: String(userDoc.uid), isDead: false }).sort({ equipped: -1, basePower: -1, level: -1 });
+        if (!pets.length) {
+          await reply(
+            `🐾 You have no pet in iKON City.\n`
+            + `🥚 Hatch one with \`!petegg\`, or buy a dangerous one with \`!adopt <id>\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+
+        // Assign sequential display numbers. Duplicate base names get #N suffixes
+        // stored on the pet, so `!pet #2` always resolves to exactly one pet.
+        const lines = [];
+        let dupCount = {};
+        for (let i = 0; i < pets.length; i++) {
+          const p = pets[i];
+          const base = p.name.replace(/ #\d+$/, '');
+          dupCount[base] = (dupCount[base] || 0) + 1;
+          const displayName = dupCount[base] > 1 ? `${p.name}` : p.name;
+          const mark = p.equipped ? '🎯' : '🐾';
+          const power = powerOf(p);
+          const stam = `${'⚡'.repeat(pb.staminaOf(p))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(p))}`;
+          lines.push(`  ${i + 1}. ${mark} ${p.emoji || '🐉'} **${displayName}** Lv ${p.level} ⚡${num(power)} ${stam} (${pb.staminaOf(p)}/${pb.STAMINA_MAX})`);
+        }
+
+        const equippedCount = pets.filter((p) => p.equipped).length;
+        await reply(
+          `🐾 **${userDoc.name || 'Hunter'}'S PETS** · CHAPTER 3: TITAN AWAKENS\n`
+          + '· · · · · · ·\n'
+          + `${lines.join('\n')}\n`
+          + `· · · · · · ·\n`
+          + `🐾 Total: ${num(pets.length)} · Active: ${equippedCount}\n`
+          + `🎯 = equipped (fights in battles/gym) · 🐾 = roster\n`
+          + `🔍 View details: \`!pet <name>\` or \`!pet #<number>\`\n`
+          + `⚔️ Set active: \`!petequip <name>\` or \`!petequip #<number>\`\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // ── with args: view one pet in detail ─────────────────────
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply(
-          `🐾 You have no pet in iKON City.\n`
+          `🐾 You have no pet matching \`${args.join(' ')}\`.\n`
           + `🥚 Hatch one with \`!petegg\`, or buy a dangerous one with \`!adopt <id>\`.\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2748,7 +2798,7 @@ module.exports = [
     category: 'pets',
     description: '📛 Rename one of your pets — 500 K-Cash',
     usage: '!petrename <name> <new name>',
-    hint: 'Costs 500 K-Cash. Cannot rename dead pets.',
+    hint: 'Costs 500 K-Cash. Cannot rename dead pets. `!petrename #2 NewName` renames pet number 2.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrename', async () => {
@@ -2757,13 +2807,15 @@ module.exports = [
         await reply('❌ Usage: `!petrename <name> <new name>`', event.messageID);
         return;
       }
-      const pet = await getPet(userDoc.uid, args);
+
+      // args[0] is the pet name (or #number), args[1:] is the new name.
+      const pet = await getPet(userDoc.uid, args[0]);
       if (!pet) {
-        await reply(`🐾 You have no pet named \`${args.join(' ')}\`.`, event.messageID);
+        await reply(`🐾 You have no pet named \`${args[0]}\`.`, event.messageID);
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
+        await reply(ambiguousPetList(pet, args[0]));
         return;
       }
       if (pet.isDead) {
