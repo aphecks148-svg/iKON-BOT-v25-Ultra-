@@ -3325,7 +3325,7 @@ const commands = [];
           await reply(
             `🏢 **BUSINESSES**\n`
             + '· · · · · · ·\n'
-            + `💰 Wallet: ${kc(clamp(userDoc.money || 0))}\n`
+            + `💰 Wallet: ${kc(clamp(userDoc.coins || 0))}\n`
             + `🚗 GTA purse: ${kc(clamp(t.money))}\n`
             + `📭 You own no businesses yet.\n`
             + `💡 Buy one with \`!business buy <type>\` — nightclub, garage, warehouse, bunker.\n`
@@ -3361,8 +3361,8 @@ const commands = [];
           );
           return;
         }
-        if (clamp(userDoc.money || 0) < spec.price) {
-          await reply(`❌ You need ${kc(spec.price)} to buy a ${spec.name}. Wallet: ${kc(clamp(userDoc.money || 0))}`, event.messageID);
+        if (clamp(userDoc.coins || 0) < spec.price) {
+          await reply(`❌ You need ${kc(spec.price)} to buy a ${spec.name}. Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
           return;
         }
         const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
@@ -3370,7 +3370,7 @@ const commands = [];
           await reply(`❌ You already own a ${spec.name}.`, event.messageID);
           return;
         }
-        userDoc.money = clamp(userDoc.money - spec.price);
+        userDoc.coins = clamp(userDoc.coins - spec.price);
         owned.push({
           id: type,
           name: spec.name,
@@ -3383,14 +3383,14 @@ const commands = [];
         if (!userDoc.business) userDoc.business = { owned: [] };
         userDoc.business.owned = owned;
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_buy', -spec.price, clamp(userDoc.money), { type, name: spec.name });
+        await ledger(userDoc.uid, 'gta:business_buy', -spec.price, clamp(userDoc.coins), { type, name: spec.name });
 
         await reply(
           `🏢 **BOUGHT ${spec.name.toUpperCase()}**\n`
           + '· · · · · · ·\n'
           + `💰 Cost: ${kc(spec.price)}\n`
           + `📈 Income: ${kc(spec.income)} / hour\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 Collect with \`!business collect\`. Resupply with \`!business resupply\`.`,
           event.messageID,
         );
@@ -3404,20 +3404,20 @@ const commands = [];
           return;
         }
         const cost = 5000;
-        if (clamp(userDoc.money || 0) < cost) {
-          await reply(`❌ Resupply costs ${kc(cost)}. Wallet: ${kc(clamp(userDoc.money || 0))}`, event.messageID);
+        if (clamp(userDoc.coins || 0) < cost) {
+          await reply(`❌ Resupply costs ${kc(cost)}. Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
           return;
         }
-        userDoc.money = clamp(userDoc.money - cost);
+        userDoc.coins = clamp(userDoc.coins - cost);
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_resupply', -cost, clamp(userDoc.money), { businesses: owned.length });
+        await ledger(userDoc.uid, 'gta:business_resupply', -cost, clamp(userDoc.coins), { businesses: owned.length });
 
         await reply(
           `📦 **BUSINESSES RESUPPLIED**\n`
           + '· · · · · · ·\n'
           + `💸 Cost: ${kc(cost)}\n`
           + `🏢 ${num(owned.length)} business(es) restocked\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 Income will flow again. Collect with \`!business collect\`.`,
           event.messageID,
         );
@@ -3446,16 +3446,16 @@ const commands = [];
           await reply('🏢 No business income ready yet. Come back in an hour.', event.messageID);
           return;
         }
-        userDoc.money = clamp((userDoc.money || 0) + total);
+        userDoc.coins = clamp((userDoc.coins || 0) + total);
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_collect', total, clamp(userDoc.money), { collected });
+        await ledger(userDoc.uid, 'gta:business_collect', total, clamp(userDoc.coins), { collected });
 
         await reply(
           `🏢 **BUSINESS INCOME COLLECTED**\n`
           + '· · · · · · ·\n'
           + `🏢 Businesses: ${num(collected)}\n`
           + `💰 Income: ${kc(total)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
         );

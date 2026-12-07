@@ -3009,9 +3009,9 @@ module.exports = [
         total += income;
       }
 
-      userDoc.money = clamp((userDoc.money || 0) + total);
+      userDoc.coins = clamp((userDoc.coins || 0) + total);
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:payday', total, clamp(userDoc.money), { businesses: bizs.length, properties: props.length });
+      await ledger(userDoc.uid, 'economy:payday', total, clamp(userDoc.coins), { businesses: bizs.length, properties: props.length });
 
       await reply(
         `📅 **PAYDAY CLAIMED**\n`
@@ -3019,7 +3019,7 @@ module.exports = [
         + `🏢 Businesses: ${num(bizs.length)}\n`
         + `🏠 Properties: ${num(props.length)}\n`
         + `💰 Income: ${kc(total)}\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -3060,9 +3060,9 @@ module.exports = [
       userDoc.loan.rate = rate;
       userDoc.loan.takenAt = new Date();
       userDoc.loan.dueAt = dueAt;
-      userDoc.money = clamp((userDoc.money || 0) + amount);
+      userDoc.coins = clamp((userDoc.coins || 0) + amount);
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:loan', amount, clamp(userDoc.money), { owed, dueAt });
+      await ledger(userDoc.uid, 'economy:loan', amount, clamp(userDoc.coins), { owed, dueAt });
 
       await reply(
         `💳 **LOAN APPROVED**\n`
@@ -3071,7 +3071,7 @@ module.exports = [
         + `📈 Interest: ${kc(Math.floor(amount * rate))} / day (5%)\n`
         + `💸 Total owed: ${kc(owed)}\n`
         + `📅 Due: ${dueAt.toLocaleDateString()}\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 Repay with !repay before the due date or the city takes what it is owed.`,
         event.messageID,
       );
@@ -3107,7 +3107,7 @@ module.exports = [
         + `📈 Interest rate: ${(loan.rate * 100).toFixed(0)}% per day\n`
         + `📅 Due: ${loan.dueAt ? new Date(loan.dueAt).toLocaleDateString() : 'N/A'}\n`
         + (overdue ? `⚠️ OVERDUE — ${kc(interestDue)} additional interest today.` : '✅ Current — repay with !repay.') + '\n'
-        + `👛 Wallet: ${kc(clamp(userDoc.money || 0))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins || 0))}\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -3135,13 +3135,13 @@ module.exports = [
         await reply('❌ You have no outstanding loan.', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
 
       const repayAmount = Math.min(amount, clamp(loan.owed || 0));
-      userDoc.money = clamp(userDoc.money - repayAmount);
+      userDoc.coins = clamp(userDoc.coins - repayAmount);
       loan.owed = clamp(loan.owed - repayAmount);
       loan.amount = clamp(loan.amount - repayAmount);
       if (loan.owed <= 0) {
@@ -3151,7 +3151,7 @@ module.exports = [
         loan.dueAt = null;
       }
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:repay', -repayAmount, clamp(userDoc.money), { remaining: clamp(loan.owed) });
+      await ledger(userDoc.uid, 'economy:repay', -repayAmount, clamp(userDoc.coins), { remaining: clamp(loan.owed) });
 
       if (loan.owed <= 0) {
         await reply(
@@ -3159,7 +3159,7 @@ module.exports = [
           + '· · · · · · ·\n'
           + `💰 Repaid: ${kc(repayAmount)}\n`
           + `✅ Debt cleared — the city owns you nothing.\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
         );
@@ -3169,7 +3169,7 @@ module.exports = [
           + '· · · · · · ·\n'
           + `💰 Repaid: ${kc(repayAmount)}\n`
           + `💸 Still owed: ${kc(clamp(loan.owed))}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
         );
@@ -3458,17 +3458,17 @@ module.exports = [
 
       const roll = Math.random();
       if (roll < 0.35) {
-        const fine = Math.floor((userDoc.money || 0) * 0.25);
-        userDoc.money = clamp(userDoc.money - fine);
+        const fine = Math.floor((userDoc.coins || 0) * 0.25);
+        userDoc.coins = clamp(userDoc.coins - fine);
         await save(userDoc);
-        await ledger(userDoc.uid, 'economy:truck_bust', -fine, clamp(userDoc.money), { fine });
+        await ledger(userDoc.uid, 'economy:truck_bust', -fine, clamp(userDoc.coins), { fine });
 
         await reply(
           `🚛 **ARMORED TRUCK — BUSTED**\n`
           + '· · · · · · ·\n'
           + `👮 The cops were waiting.\n`
           + `💸 Fine: ${kc(fine)} (25% of wallet)\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
         );
@@ -3476,15 +3476,15 @@ module.exports = [
       }
 
       const haul = Math.floor(Math.random() * 22001) + 8000; // 8000-30000
-      userDoc.money = clamp((userDoc.money || 0) + haul);
+      userDoc.coins = clamp((userDoc.coins || 0) + haul);
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:armoredtruck', haul, clamp(userDoc.money), { haul });
+      await ledger(userDoc.uid, 'economy:armoredtruck', haul, clamp(userDoc.coins), { haul });
 
       await reply(
         `🚛 **ARMORED TRUCK — CLEAN GETAWAY**\n`
         + '· · · · · · ·\n'
         + `💰 Haul: ${kc(haul)}\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -3510,22 +3510,22 @@ module.exports = [
         await reply('❌ Minimum insurance is 1,000 K-Cash.', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
       const premium = Math.floor(amount * 0.10);
-      if (clamp(userDoc.money || 0) < amount + premium) {
-        await reply(`❌ You need ${kc(amount + premium)} (amount + 10% premium). Wallet: ${kc(clamp(userDoc.money || 0))}`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount + premium) {
+        await reply(`❌ You need ${kc(amount + premium)} (amount + 10% premium). Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
         return;
       }
 
-      userDoc.money = clamp(userDoc.money - amount - premium);
+      userDoc.coins = clamp(userDoc.coins - amount - premium);
       if (!userDoc.insurance) userDoc.insurance = { covered: 0, expiresAt: 0 };
       userDoc.insurance.covered = amount;
       userDoc.insurance.expiresAt = Date.now() + 86400000; // 24 hours
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:insurance', -(amount + premium), clamp(userDoc.money), { covered: amount, premium });
+      await ledger(userDoc.uid, 'economy:insurance', -(amount + premium), clamp(userDoc.coins), { covered: amount, premium });
 
       await reply(
         `🛡️ **INSURANCE ACTIVE**\n`
@@ -3533,7 +3533,7 @@ module.exports = [
         + `💰 Covered: ${kc(amount)}\n`
         + `💸 Premium: ${kc(premium)} (10%)\n`
         + `⏳ Expires: 24 hours\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 If robbed, the covered amount is returned to you.`,
         event.messageID,
       );
@@ -3556,18 +3556,18 @@ module.exports = [
         await reply('❌ Minimum pension contribution is 5,000 K-Cash.', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
 
-      userDoc.money = clamp(userDoc.money - amount);
+      userDoc.coins = clamp(userDoc.coins - amount);
       if (!userDoc.pension) userDoc.pension = { balance: 0, lastInterest: 0, contributed: 0 };
       userDoc.pension.balance = clamp(userDoc.pension.balance + amount);
       userDoc.pension.contributed = clamp(userDoc.pension.contributed + amount);
       userDoc.pension.lastInterest = Date.now();
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:pension', -amount, clamp(userDoc.money), { pensionBalance: userDoc.pension.balance });
+      await ledger(userDoc.uid, 'economy:pension', -amount, clamp(userDoc.coins), { pensionBalance: userDoc.pension.balance });
 
       await reply(
         `🏛️ **PENSION CONTRIBUTION**\n`
@@ -3575,7 +3575,7 @@ module.exports = [
         + `💰 Contributed: ${kc(amount)}\n`
         + `🏛️ Pension balance: ${kc(userDoc.pension.balance)}\n`
         + `📈 Interest: 5% daily compound\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 Withdraw early (before 30 days) = 20% penalty.`,
         event.messageID,
       );
@@ -3598,16 +3598,16 @@ module.exports = [
         await reply('❌ Minimum donation is 1,000 K-Cash.', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
 
       const repGain = Math.floor(amount / 10000);
-      userDoc.money = clamp(userDoc.money - amount);
+      userDoc.coins = clamp(userDoc.coins - amount);
       userDoc.reputation = clamp((userDoc.reputation || 0) + repGain);
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:charity', -amount, clamp(userDoc.money), { reputationGain: repGain });
+      await ledger(userDoc.uid, 'economy:charity', -amount, clamp(userDoc.coins), { reputationGain: repGain });
 
       await reply(
         `🤲 **CHARITY DONATION**\n`
@@ -3615,7 +3615,7 @@ module.exports = [
         + `💰 Donated: ${kc(amount)}\n`
         + `⭐ Reputation gained: +${repGain}\n`
         + `🏆 Total reputation: ${clamp(userDoc.reputation || 0)}\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 The city remembers those who give.`,
         event.messageID,
       );
@@ -3638,8 +3638,8 @@ module.exports = [
         await reply('❌ Minimum investment is 10,000 K-Cash.', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
       if (userDoc.investment && userDoc.investment.active && Date.now() < userDoc.investment.expiresAt) {
@@ -3647,7 +3647,7 @@ module.exports = [
         return;
       }
 
-      userDoc.money = clamp(userDoc.money - amount);
+      userDoc.coins = clamp(userDoc.coins - amount);
       const roll = Math.random();
       let mult = 1;
       let outcome = 'broke even';
@@ -3670,7 +3670,7 @@ module.exports = [
         result: outcome,
       };
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:invest', -amount, clamp(userDoc.money), { payout, mult });
+      await ledger(userDoc.uid, 'economy:invest', -amount, clamp(userDoc.coins), { payout, mult });
 
       await reply(
         `📊 **INVESTMENT PLACED**\n`
@@ -3700,10 +3700,10 @@ module.exports = [
         return;
       }
 
-      userDoc.money = clamp((userDoc.money || 0) + inv.payout);
+      userDoc.coins = clamp((userDoc.coins || 0) + inv.payout);
       userDoc.investment.active = false;
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:invest_claim', inv.payout, clamp(userDoc.money), { originalAmount: inv.amount, result: inv.result });
+      await ledger(userDoc.uid, 'economy:invest_claim', inv.payout, clamp(userDoc.coins), { originalAmount: inv.amount, result: inv.result });
 
       await reply(
         `📊 **INVESTMENT MATURED**\n`
@@ -3711,7 +3711,7 @@ module.exports = [
         + `💰 Original: ${kc(inv.amount)}\n`
         + `💸 Payout: ${kc(inv.payout)}\n`
         + `📈 Result: ${inv.result}\n`
-        + `👛 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 ${story()}`,
         event.messageID,
       );

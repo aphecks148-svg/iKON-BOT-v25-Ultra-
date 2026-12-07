@@ -931,7 +931,7 @@ module.exports = [
         + `🎯 ${num(remaining)} XP to Level ${level + 1}\n`
         + (nextTitle ? `🏷️ Next title: ${nextTitle.title} at Lv ${nextTitle.level}\n` : '👑 You have every title.\n')
         + `💰 Money: ${kc(userDoc.coins)}\n`
-        + `🌱 Starting allowance: ${kc(userDoc.money ?? cache.STARTING_MONEY)}\n`
+        + `🌱 Starting allowance: ${kc(cache.STARTING_MONEY)}\n`
         + `🎭 Class: ${cls ? `${cls.emoji} ${cls.name}` : 'Unchosen'}\n`
         + `🏷️ Titles: ${titles}\n`
         + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n`
