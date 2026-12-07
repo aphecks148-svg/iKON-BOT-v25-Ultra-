@@ -2812,7 +2812,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'bank',
-    aliases: ['vault', 'balance'],
+    aliases: ['vault'],
     category: 'economy',
     description: '🏦 View your bank vault — robbers cannot touch what is inside',
     usage: '!bank',
@@ -2825,10 +2825,10 @@ module.exports = [
       await reply(
         `🏦 **BANK VAULT**\n`
         + '· · · · · · ·\n'
-        + `💰 Wallet money: ${kc(clamp(userDoc.money || 0))}\n`
+        + `💰 Wallet money: ${kc(clamp(userDoc.coins || 0))}\n`
         + `🏦 Bank vault: ${kc(clamp(userDoc.bank || 0))}\n`
         + `🚗 GTA purse: ${kc(gtaMoney)}\n`
-        + `💸 Total: ${kc(clamp(userDoc.money || 0) + clamp(userDoc.bank || 0) + gtaMoney)}\n`
+        + `💸 Total: ${kc(clamp(userDoc.coins || 0) + clamp(userDoc.bank || 0) + gtaMoney)}\n`
         + `🪙 Premium coins: ${num(clamp(userDoc.coin || 0))}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2853,19 +2853,19 @@ module.exports = [
         await reply('❌ Usage: `!deposit <amount>`', event.messageID);
         return;
       }
-      if (clamp(userDoc.money || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.money || 0))} in your wallet.`, event.messageID);
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
-      userDoc.money = clamp(userDoc.money - amount);
+      userDoc.coins = clamp(userDoc.coins - amount);
       userDoc.bank = clamp(userDoc.bank || 0) + amount;
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:deposit', -amount, clamp(userDoc.money), { to: 'bank' });
+      await ledger(userDoc.uid, 'economy:deposit', -amount, clamp(userDoc.coins), { to: 'bank' });
 
       await reply(
         `🏦 **Deposited ${kc(amount)} into your bank vault.**\n`
         + '· · · · · · ·\n'
-        + `💰 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `💰 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `🏦 Bank: ${kc(clamp(userDoc.bank))}\n`
         + `📖 ${story()}`,
         event.messageID,
@@ -2894,14 +2894,14 @@ module.exports = [
         return;
       }
       userDoc.bank = clamp(userDoc.bank - amount);
-      userDoc.money = clamp(userDoc.money || 0) + amount;
+      userDoc.coins = clamp((userDoc.coins || 0) + amount);
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:withdraw', amount, clamp(userDoc.money), { from: 'bank' });
+      await ledger(userDoc.uid, 'economy:withdraw', amount, clamp(userDoc.coins), { from: 'bank' });
 
       await reply(
         `🏦 **Withdrew ${kc(amount)} from your bank vault.**\n`
         + '· · · · · · ·\n'
-        + `💰 Wallet: ${kc(clamp(userDoc.money))}\n`
+        + `💰 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `🏦 Bank: ${kc(clamp(userDoc.bank))}\n`
         + `📖 ${story()}`,
         event.messageID,
