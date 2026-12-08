@@ -540,7 +540,7 @@ async function realNameOf(userDoc, uid, api) {
   // minutes instead of three times per call — twice for the name and once
   // more for the picture.
   try {
-    const live = await realProfile.fetchRealName(uid || (userDoc && userDoc.uid), api);
+    const live = await realProfile.fetchRealName(uid || (userDoc && userDoc.uid), api, { force: true });
     if (!live || realProfile.isPlaceholderName(live)) return fallback;
     return String(live).trim();
   } catch {

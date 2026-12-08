@@ -539,12 +539,13 @@ module.exports = [
         : coins + bank >= 250000 ? 'TYCOON'
           : coins + bank >= 50000 ? 'ELITE' : 'STREET';
 
-      // Fetch real Facebook profile picture
+      // Fetch real Facebook profile picture and name
       const profile = require('../bot/profile');
       const fbPic = await profile.picture(userDoc.uid, api);
+      const fbName = await cards.realName({ uid: userDoc.uid, name: userDoc.name }, api);
 
       const bankPng = await cards.bankCard({
-          name: userDoc.name,
+          name: fbName || userDoc.name || 'Hunter',
           uid: userDoc.uid,
           pic: fbPic,
           wallet: coins.toLocaleString(),
@@ -561,7 +562,7 @@ module.exports = [
         await reply({ attachment: { type: 'image', data: { url: bankPng } } }, event.messageID);
       } else {
         await reply(
-          `💳 **${userDoc.name || 'Hunter'}**\n`
+          `💳 **${fbName || userDoc.name || 'Hunter'}**\n`
           + '· · · · · · ·\n'
           + `👛 Wallet: ${kc(coins)}\n`
           + `🏦 Vault: ${kc(bank)}\n`

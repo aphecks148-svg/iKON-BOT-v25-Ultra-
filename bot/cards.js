@@ -434,7 +434,7 @@ function fit(ctx, text, maxWidth) {
  * @returns {Promise<string>}
  */
 async function realName(row, api) {
-  const live = await profile.fetchRealName(row.uid, api);
+  const live = await profile.fetchRealName(row.uid, api, { force: true });
   if (live) return live;
   const stored = row.name;
   if (stored && !profile.isPlaceholderName(stored)) return stored;

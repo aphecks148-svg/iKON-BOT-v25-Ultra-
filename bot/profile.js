@@ -165,6 +165,35 @@ async function fetchPicture(uid, api) {
   const hit = picCache.get(id);
   if (hit) return hit;
 
+  // Try thumbSrc from getUserInfo first — a direct CDN URL to the real
+  // Facebook profile picture that needs no access_token. This is the most
+  // reliable source: Graph API picture endpoints are often blocked or
+  // require auth cookies the bot doesn't have, and when they fail the card
+  // falls back to a generated avatar showing the user's UID digits instead
+  // of their real photo.
+  if (api && typeof api.getUserInfo === 'function') {
+    try {
+      const info = await api.getUserInfo(id);
+      const thumbSrc = info && info.thumbSrc;
+      if (thumbSrc) {
+        const axios = require('axios');
+        const res = await axios.get(thumbSrc, {
+          responseType: 'arraybuffer',
+          timeout: 10000,
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+        });
+        const buf = Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data || []);
+        if (buf.length >= 512) {
+          picCache.set(id, buf);
+          return buf;
+        }
+      }
+    } catch (err) {
+      error(`[PROFILE] thumbSrc fetch failed for ${id}: ${err.message}`);
+    }
+  }
+
+  // Try Graph API with access_token
   const url = await fetchPictureUrl(uid, api);
   if (!url) return null;
 
