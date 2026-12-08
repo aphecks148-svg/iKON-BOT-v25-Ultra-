@@ -887,7 +887,7 @@ module.exports = [
           await reply('💾 The pet registry is offline.', event.messageID);
           return;
         }
-        const pets = await Pet.find({ ownerUid: String(userDoc.uid), isDead: false }).sort({ equipped: -1, basePower: -1, level: -1 });
+        const pets = await Pet.find({ ownerUid: String(userDoc.uid) }).sort({ equipped: -1, basePower: -1, level: -1 });
         if (!pets.length) {
           await reply(
             `🐾 You have no pet in iKON City.\n`
@@ -907,20 +907,21 @@ module.exports = [
           const base = p.name.replace(/ #\d+$/, '');
           dupCount[base] = (dupCount[base] || 0) + 1;
           const displayName = dupCount[base] > 1 ? `${p.name}` : p.name;
-          const mark = p.equipped ? '🎯' : '🐾';
+          const mark = p.isDead ? '💀' : (p.equipped ? '🎯' : '🐾');
           const power = powerOf(p);
           const stam = `${'⚡'.repeat(pb.staminaOf(p))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(p))}`;
           lines.push(`  ${i + 1}. ${mark} ${p.emoji || '🐉'} **${displayName}** Lv ${p.level} ⚡${num(power)} ${stam} (${pb.staminaOf(p)}/${pb.STAMINA_MAX})`);
         }
 
         const equippedCount = pets.filter((p) => p.equipped).length;
+        const deadCount = pets.filter((p) => p.isDead).length;
         await reply(
           `🐾 **${userDoc.name || 'Hunter'}'S PETS** · CHAPTER 3: TITAN AWAKENS\n`
           + '· · · · · · ·\n'
           + `${lines.join('\n')}\n`
           + `· · · · · · ·\n`
-          + `🐾 Total: ${num(pets.length)} · Active: ${equippedCount}\n`
-          + `🎯 = equipped (fights in battles/gym) · 🐾 = roster\n`
+          + `🐾 Total: ${num(pets.length)} · Active: ${equippedCount} · Dead: ${deadCount}\n`
+          + `💀 = dead · 🎯 = equipped (fights in battles/gym) · 🐾 = roster\n`
           + `🔍 View details: \`!pet <name>\` or \`!pet #<number>\`\n`
           + `⚔️ Set active: \`!petequip <name>\` or \`!petequip #<number>\`\n`
           + `📖 ${story()}`,
@@ -1446,51 +1447,6 @@ module.exports = [
 
   // ─────────────────────────────────────────────────────────
   // 7
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'petstones',
-    aliases: [],
-    category: 'pets',
-    description: '💎 Your evolution stone inventory, held by your pet',
-    usage: '!petstones [name]',
-    hint: 'The stones your pet is holding, and which evolution each one is for.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petstones', async () => {
-      await react('💎');
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply('🐾 No living pet holds stones. Adopt one with `!adopt`.', event.messageID);
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-
-      const lines = Object.keys(STONES).map((id) => {
-        const have = clamp(pet.stones[id]);
-        return `${STONES[id].emoji} **${STONES[id].name}** x${have} ${have > 0 ? '✅' : '— empty'}`;
-      });
-      const next = EVOLUTIONS.find((e) => (Number(pet.level) || 1) < e.level);
-
-      await reply(
-        `💎 **${pet.name}'S STONES** · CHAPTER 3: TITAN AWAKENS\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + (next
-          ? `🔥 Next evolution: Level ${next.level}${next.stone ? ` + 1x ${STONES[next.stone].name}` : ' (final tier)'}\n`
-          : '👑 Fully evolved. No stones required.\n')
-        + `🛒 Buy more with \`!petshop\`.\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 8
   // ─────────────────────────────────────────────────────────
   {
     name: 'petexplore',
@@ -3337,40 +3293,51 @@ module.exports = [
         return;
       }
 
-      // No name → career stats for the whole menagerie.
+      // No name → show your equipped (active) pet's detailed battle sheet.
       if (!args[0]) {
-        const pets = await Pet.find({ ownerUid: String(userDoc.uid) });
-        if (!pets.length) {
-          await reply('📊 No pets on record. Adopt one with `!adopt`.', event.messageID);
+        const equipped = await Pet.findOne({ ownerUid: String(userDoc.uid), equipped: true }).sort({ basePower: -1, level: -1 });
+        if (!equipped) {
+          await reply(
+            `📊 You have no equipped pet.\n`
+            + `🎯 Equip one with \`!petequip <name>\` from \`!petinventory\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
           return;
         }
+        const pet = equipped;
+        const power = powerOf(pet);
+        const elem = pet.element || pb.elementFor(pet.type);
+        const stats = pet.stats || {};
+        const battles = clamp(stats.battles || 0);
+        const wins = clamp(stats.wins || 0);
+        const losses = clamp(stats.losses || 0);
+        const kills = clamp(stats.kills || 0);
+        const winRate = battles > 0 ? Math.round((wins / battles) * 100) : 0;
+        const stam = `${'⚡'.repeat(pb.staminaOf(pet))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(pet))}`;
+        const skills = pb.skillList(pet);
+        const skillStr = skills.map((s) => `${s.emoji}${s.name}`).join(' / ');
+        const evo = pet.form >= 1 ? ' 🔮 EVOLVED' : '';
 
-        const s = (p) => p.stats || {};
-        const total = pets.reduce((acc, p) => ({
-          battles: acc.battles + clamp(s(p).battles),
-          wins: acc.wins + clamp(s(p).wins),
-          losses: acc.losses + clamp(s(p).losses),
-          kills: acc.kills + clamp(s(p).kills),
-          explores: acc.explores + clamp(s(p).explores),
-        }), { battles: 0, wins: 0, losses: 0, kills: 0, explores: 0 });
-        const rate = total.battles ? Math.round((total.wins / total.battles) * 100) : 0;
-
-        const lines = pets.map((p) => {
-          const mark = p.isDead ? '💀' : (p.isSafe ? '🛡️' : '⚠️');
-          const elem = p.element || pb.elementFor(p.type);
-          const stam = `${'⚡'.repeat(pb.staminaOf(p))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(p))}`;
-          const evo = p.form >= 1 ? '🔮' : '';
-          const tier = p.skillTier > 0 ? `+${p.skillTier}` : '';
-          return `${mark} ${p.emoji || '🐉'} ${p.name} Lv ${p.level} ${pb.ELEMENT_EMOJI[elem] || '❓'} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stam} ${evo}${tier}`;
-        });
+        const xpNeededForLevel = (Number(pet.level) || 1) * 120;
+        const xpPct = xpNeededForLevel > 0 ? Math.round(((pet.xp || 0) / xpNeededForLevel) * 100) : 0;
+        const hungerPct = clamp(pet.hunger);
 
         await reply(
-          `📊 **${userDoc.name || 'Hunter'}'S MENAGERIE** · CHAPTER 3: TITAN AWAKENS\n`
+          `📊 **${pet.emoji || '🐉'} ${pet.name}**${evo} — ACTIVE PET Battle Sheet\n`
           + '· · · · · · ·\n'
-          + `${lines.join('\n')}\n`
-          + `🐾 Pets: ${num(pets.length)} (${num(pets.filter((p) => p.isDead).length)} dead)\n`
-          + `⚔️ Battles: ${num(total.battles)} · ${rate}% win rate\n`
-          + `👾 Kills: ${num(total.kills)} · Explores: ${num(total.explores)}\n`
+          + `⚡ Power: ${num(power)}\n`
+          + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n${progressBar(xpPct)} ${xpPct}% to next level\n`
+          + `🔮 Element: ${pb.elementLabel(elem)}\n`
+          + `🍖 Hunger: ${hungerPct}/100\n${progressBar(hungerPct)}\n`
+          + `⚡ Stamina: ${stam} (${pb.staminaOf(pet)}/${pb.STAMINA_MAX})\n`
+          + `🛡️ Safe: ${pet.isSafe ? 'ON ✅' : 'OFF ⚠️'}\n`
+          + `💀 State: ${pet.isDead ? 'DEAD' : 'alive'}\n`
+          + `⚔️ Battles: ${battles} (${wins}W / ${losses}L) — ${winRate}% win rate\n`
+          + `💀 Kills: ${kills}\n`
+          + `🔮 Tier: ${pet.skillTier || 0} (×${pb.skillTierMult(pet.skillTier || 0).toFixed(1)})\n`
+          + `⚔️ Skills: ${skillStr}\n`
+          + `💎 Bond: ${clamp(pet.bond || 0)}\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
@@ -4123,10 +4090,13 @@ module.exports = [
       }
 
       const lines = pets.map((p) => {
-        const mark = p.isDead ? '💀' : (p.isSafe ? '🛡️' : '⚠️');
+        const mark = p.isDead ? '💀' : (p.equipped ? '🎯' : (p.isSafe ? '🛡️' : '⚠️'));
         const shortId = String(p._id).slice(-6);
-        const stoneCount = Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0);
-        const stones = stoneCount ? `💎${stoneCount}` : '💎0';
+        const held = Object.keys(STONES)
+          .filter((id) => clamp(p.stones[id]) > 0)
+          .map((id) => `${STONES[id].emoji}x${clamp(p.stones[id])}`)
+          .join(' ');
+        const stones = held ? held : '💎0';
         return `${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stones} (id: ${shortId})`;
       });
       const reaped = await reapGraves(userDoc.uid);
@@ -4137,7 +4107,8 @@ module.exports = [
         + `${lines.join('\n')}\n`
         + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
         + (reaped.length ? `🪦 Deleted past 48h: ${reaped.join(', ')}\n` : '')
-        + `⚠️ = unsafe pet · 🛡️ = safe · 💀 = dead\n`
+        + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
+        + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
