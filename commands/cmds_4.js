@@ -490,36 +490,20 @@ async function ownerLabel(pet, api) {
  * apart. A plain name matches both the full name and its base (ignoring a
  * trailing ` #N`), so `!pet Tiny Dragon` still finds every `Tiny Dragon #N`.
  */
-async function getPet(uid, name) {
-  if (!mongo.isReady()) return null;
-  const raw = Array.isArray(name) ? name.join(' ') : name;
-  const key = String(raw == null ? '' : raw).trim();
-  let filter = { ownerUid: String(uid) };
-  if (key) {
-    if (/^[0-9a-fA-F]{24}$/.test(key)) {
-      filter._id = key;
-    } else if (/^[0-9a-fA-F]{6,}$/.test(key) && key.length < 24) {
-      filter._id = new RegExp(`^${key}`, 'i');
-    } else if (/^#?\d+$/.test(key)) {
-      // Unique per-owner pet number: "#2" or "2".
-      filter.name = new RegExp(`#${key.replace(/^#/, '')}$`);
-    } else {
-      const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      // Full name (with any trailing " #N") or the base name.
-      filter.name = new RegExp(`^(?:${esc})(?: #\\d+)?$`, 'i');
-    }
-  }
-  const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
-  // Starvation: hunger decays over time when a pet is not fed, and a pet at
-  // hunger 0 dies. Decay runs here so a neglected pet dies even when its owner
-  // never opens !pet — the check is not only on interaction.
+/** Apply hunger decay to every living pet and return the survivors.
+ *
+ * Hunger decays 4 pts/hour since last feed. Pets at hunger 0 die.
+ * Runs on every pet lookup so neglected pets die even when the owner
+ * never opens !pet.
+ */
+async function applyHungerDecay(pets) {
   const now = Date.now();
   const HUNGER_DECAY_PER_HOUR = 4; // 100 hunger / 24 hours ≈ 4 per hour
   for (const p of pets) {
     if (p.isDead) continue;
 
-    // Apply hunger decay based on time since last fed.
-    const lastFeed = p.lastFeed ? new Date(p.lastFeed).getTime() : p.createdAt ? new Date(p.createdAt).getTime() : now;
+    const lastFeed = p.lastFeed ? new Date(p.lastFeed).getTime()
+      : p.createdAt ? new Date(p.createdAt).getTime() : now;
     const hoursIdle = Math.max(0, (now - lastFeed) / (60 * 60 * 1000));
     const decay = Math.floor(hoursIdle * HUNGER_DECAY_PER_HOUR);
     if (decay > 0) {
@@ -533,10 +517,52 @@ async function getPet(uid, name) {
       p.isDead = true;
       p.diedAt = new Date();
       await p.save();
-      continue;
     }
   }
-  const living = pets.filter((p) => !p.isDead);
+  return pets.filter((p) => !p.isDead);
+}
+
+/** Find one pet for an owner.
+ *
+ * Accepts a name (exact or with trailing " #N"), a short Mongo id, or a
+ * sequential position from the `!pet` list (`#2` or `2` means the 2nd pet).
+ * Returns null when no living pet matches, a single pet document, or an
+ * array when several pets share the name (caller must disambiguate).
+ */
+async function getPet(uid, name) {
+  if (!mongo.isReady()) return null;
+  const raw = Array.isArray(name) ? name.join(' ') : name;
+  const key = String(raw == null ? '' : raw).trim();
+
+  // ── numeric index lookup (from !pet list) ─────────────────
+  // "#2" or "2" means the pet at that sequential position in the !pet list
+  // sort order (equipped first, then by power, then level). Dead pets count
+  // in the position so the number matches what !pet shows.
+  if (/^#?\d+$/.test(key)) {
+    const index = Number(key.replace(/^#/, ''));
+    if (index < 1) return null;
+    const allPets = await Pet.find({ ownerUid: String(uid) })
+      .sort({ equipped: -1, basePower: -1, level: -1 });
+    await applyHungerDecay(allPets); // mutates: may mark neglected pets dead
+    if (!allPets.length || index > allPets.length) return null;
+    return allPets[index - 1]; // may be dead — caller checks isDead
+  }
+
+  // ── name / id lookup ──────────────────────────────────────
+  let filter = { ownerUid: String(uid) };
+  if (key) {
+    if (/^[0-9a-fA-F]{24}$/.test(key)) {
+      filter._id = key;
+    } else if (/^[0-9a-fA-F]{6,}$/.test(key) && key.length < 24) {
+      filter._id = new RegExp(`^${key}`, 'i');
+    } else {
+      const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // Full name (with any trailing " #N") or the base name.
+      filter.name = new RegExp(`^(?:${esc})(?: #\\d+)?$`, 'i');
+    }
+  }
+  const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
+  const living = await applyHungerDecay(pets);
   if (!living.length) return null;
   if (living.length === 1) return living[0];
   return living; // ambiguous: caller must disambiguate
@@ -572,7 +598,7 @@ function ambiguousPetList(pets, name) {
     const shortId = String(p._id).slice(-6);
     return `  ${i + 1}. ${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} (id: ${shortId})`;
   });
-  return `⚠️ You have multiple pets named **${name}**.\n` + lines.join('\n') + '\n🔍 Pick one with `!pet #<number>` (the number beside each pet) or `!pet <id>` (the short id shown above).';
+  return `⚠️ You have multiple pets named **${name}**.\n` + lines.join('\n') + '\n🔍 Pick one with `!pet <exact name>` (e.g. `!pet Dragon #2`) or `!pet <id>` (the short id shown above).';
 }
 
 /** Debit a wallet and record it. */
@@ -4059,6 +4085,11 @@ module.exports = [
       }
       if (Array.isArray(pet)) {
         await reply(ambiguousPetList(pet, args.join(' ')));
+        return;
+      }
+
+      if (pet.isDead) {
+        await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\` before equipping.`, event.messageID);
         return;
       }
 
