@@ -906,7 +906,7 @@ module.exports = [
           const p = pets[i];
           const base = p.name.replace(/ #\d+$/, '');
           dupCount[base] = (dupCount[base] || 0) + 1;
-          const displayName = dupCount[base] > 1 ? `${p.name}` : p.name;
+          const displayName = dupCount[base] > 1 ? `${base} #${dupCount[base]}` : p.name;
           const mark = p.isDead ? '💀' : (p.equipped ? '🎯' : '🐾');
           const power = powerOf(p);
           const stam = `${'⚡'.repeat(pb.staminaOf(p))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(p))}`;
@@ -3825,89 +3825,6 @@ module.exports = [
 
   // ─────────────────────────────────────────────────────────
   // 32
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'petnickname',
-    // The usage line documents `!petnickname`; `!petrename` is its own command.
-    aliases: [],
-    category: 'pets',
-    description: '✏️ Rename a pet — power, level and stones are untouched',
-    usage: '!petnickname <name> <new name>',
-    hint: 'A new name and nothing else. Power, level, stones and the bond all carry over untouched.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petnickname', async () => {
-      await react('✏️');
-      if (!args || !args.length) {
-        await reply('❌ Usage: `!petnickname <name> <new name>`', event.messageID);
-        return;
-      }
-      // The old name may itself contain spaces ("Tiny Dragon #2"), so we cannot
-      // just take the first token. Try the longest prefix of the arguments that
-      // names an existing pet; everything after it is the new name.
-      let pet = null;
-      let oldTokens = [];
-      let newName = '';
-      let ambiguous = null;
-      let ambiguousOld = '';
-      for (let i = args.length - 1; i >= 1; i--) {
-        const candidateOld = args.slice(0, i);
-        const candidateNew = args.slice(i).join(' ').trim();
-        if (!candidateNew) continue;
-        const found = await getPet(userDoc.uid, candidateOld);
-        if (Array.isArray(found)) {
-          if (!ambiguous) { ambiguous = found; ambiguousOld = candidateOld.join(' '); }
-          continue;
-        }
-        if (found) {
-          pet = found;
-          oldTokens = candidateOld;
-          newName = candidateNew;
-          break;
-        }
-      }
-      const oldName = oldTokens.join(' ');
-      if (!pet && ambiguous) {
-        await reply(ambiguousPetList(ambiguous, ambiguousOld));
-        return;
-      }
-      if (!pet || !newName) {
-        await reply('❌ Usage: `!petnickname <name> <new name>`\nTip: with two same-named pets, pick the one you mean with `!petnickname #2 NewName`.', event.messageID);
-        return;
-      }
-      if (newName.length > 32) {
-        await reply(`❌ Too long (${newName.length}/32).`, event.messageID);
-        return;
-      }
-
-      if (!pet) {
-        await reply(`🐾 No living pet called \`${oldName}\`. Check \`!pet\`.`, event.messageID);
-        return;
-      }
-
-      const taken = await Pet.countDocuments({
-        ownerUid: String(userDoc.uid),
-        _id: { $ne: pet._id },
-        name: new RegExp(`^${newName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-      });
-      if (taken) {
-        await reply('❌ You already have a pet with that name. Pick another.', event.messageID);
-        return;
-      }
-
-      const before = pet.name;
-      pet.name = newName;
-      await save(pet);
-
-      await reply(
-        `✏️ Renamed **${before}** → **${newName}**\n`
-        + `⚡ Power unchanged: ${num(powerOf(pet))}\n`
-        + `📖 It answers to its new name. Slowly. ${story()} · CHAPTER 1: BORN FROM EGG`,
-        event.messageID,
-      );
-    }),
-  },
-
   // ─────────────────────────────────────────────────────────
   // 33 — petrelease (release to wild, 50% back) / petfree (permanent delete)
   // ─────────────────────────────────────────────────────────
