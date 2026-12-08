@@ -2640,6 +2640,11 @@ module.exports = [
         { ticker: 'PET', name: 'Pet Syndicate', price: 50 },
         { ticker: 'GTA', name: 'GTA Motors', price: 75 },
         { ticker: 'MINE', name: 'MineCo', price: 30 },
+         { ticker: 'BANK', name: 'Vault Bank', price: 120 },
+         { ticker: 'CAS', name: 'Casino Inc', price: 90 },
+         { ticker: 'FOOD', name: 'Street Eats', price: 40 },
+         { ticker: 'TECH', name: 'Tech Hub', price: 150 },
+         { ticker: 'REAL', name: 'Real Estate Co', price: 200 },
       ];
       const cmd = String(args[0] || '').toLowerCase();
       if (!cmd || cmd === 'list') {
