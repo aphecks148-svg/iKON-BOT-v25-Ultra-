@@ -331,7 +331,8 @@ async function attemptCatch(api, event, deps = {}) {
     saveUser = async (u) => { if (!u.transient) await u.save(); },
   } = deps;
 
-  const parent = event && event.messageReply && event.messageReply.messageID;
+  const mr = event && event.messageReply;
+  const parent = mr && (mr.messageID || mr.mid || mr.message_id || mr.id);
   if (!parent || !event.threadID || !event.senderID) return null;
   if (!String(event.body || '').trim()) return null;
   if (!mongo.isReady()) return null;
