@@ -2380,6 +2380,82 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
   },
 
   // ─────────────────────────────────────────────────────────
+  // 35 · POKEMON CATCH
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'catch',
+    aliases: ['pokecatch'],
+    category: 'rpg',
+    description: '🎯 Catch the live Pokemon in this group by name',
+    usage: '!catch <name>',
+    hint: 'Names the Pokemon currently spawned in this chat. Reply to its message with the name, or use this command. First to name it wins.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'catch', async () => {
+      await react('🎯');
+      if (!event.isGroup) {
+        await reply('❌ Pokemon only spawn in group chats.', event.messageID);
+        return;
+      }
+      const name = args.join(' ');
+      if (!name) {
+        await reply('❌ Usage: `!catch <name>` — name the Pokemon currently out.', event.messageID);
+        return;
+      }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.pokemon || group.pokemon.enabled !== true) {
+        await reply('❌ Pokemon are off here. Turn them on with `!pokemon on`.', event.messageID);
+        return;
+      }
+      if (!pokemonSpawn.mayPost(group)) {
+        await reply('❌ Catches are paused in this chat.', event.messageID);
+        return;
+      }
+      const cur = group.pokemon.current;
+      if (!cur || !cur.messageID || cur.caughtBy) {
+        await reply('ℹ️ There is no live Pokemon to catch right now.', event.messageID);
+        return;
+      }
+      if (cur.expiresAt && new Date(cur.expiresAt).getTime() < Date.now()) {
+        await reply('⏳ That Pokemon already got away. Wait for the next spawn.', event.messageID);
+        return;
+      }
+      const p = dex.find(name);
+      if (!p || p.id !== Number(cur.id)) {
+        await reply(`❌ That is not the Pokemon out there now.`, event.messageID);
+        return;
+      }
+      // Claim it — same path as a reply catch.
+      cur.caughtBy = String(event.senderID);
+      try { await group.save(); } catch (err) {
+        await reply('⚠️ Catch failed — try again.', event.messageID);
+        return;
+      }
+      userDoc = await cache.getOrCreateUser(String(event.senderID), api);
+      if (!userDoc) return;
+      const already = Array.isArray(userDoc.dex) && userDoc.dex.includes(p.id);
+      const isNew = !already;
+      if (!already) {
+        if (!Array.isArray(userDoc.dex)) userDoc.dex = [];
+        userDoc.dex.push(p.id);
+      }
+      userDoc.pokemonCaught = (userDoc.pokemonCaught || 0) + 1;
+      const reward = dex.bounty(p);
+      userDoc.coins = (userDoc.coins || 0) + reward.coins;
+      userDoc.xp = (userDoc.xp || 0) + reward.xp;
+      try { await userDoc.save(); } catch { /* best effort */ }
+      await reply(
+        `🎉 **${userDoc.name || 'Hunter'} caught ${p.name}!**\n`
+        + '· · · · · · ·\n'
+        + `${dex.tier(p).symbol} ${dex.tier(p).label} · ${dex.typeLabel(p)}\n`
+        + `💰 ${reward.coins.toLocaleString('en-US')} K-Cash · ✨ ${reward.xp.toLocaleString('en-US')} XP\n`
+        + `📖 **${isNew ? 'New to your dex!' : 'Another one for the collection.'}**`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
   // 36 · POKEMON DEX
   // ─────────────────────────────────────────────────────────
   {

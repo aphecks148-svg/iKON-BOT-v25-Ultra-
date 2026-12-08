@@ -2688,12 +2688,36 @@ module.exports = [
   // Premium coin — money exchange
   // ─────────────────────────────────────────────────────────
   {
+    name: 'coin',
+    aliases: ['coinbal', 'premium'],
+    category: 'economy',
+    description: '🪙 Check your premium coin balance and K-Cash wallet',
+    usage: '!coin',
+    hint: 'Shows how many premium coins you own and your K-Cash wallet. Buy more with !coinbuy, sell with !coinsell.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'coin', async () => {
+      await react('🪙');
+      await reply(
+        `🪙 **PREMIUM COINS**\n`
+        + '· · · · · · ·\n'
+        + `🪙 Premium coins: ${num(clamp(userDoc.coin || 0))}\n`
+        + `💰 K-Cash wallet: ${kc(clamp(userDoc.coins || 0))}\n`
+        + `💱 Buy: \`!coinbuy <amount>\` (1 coin = 10,000 K-Cash)\n`
+        + `💱 Sell: \`!coinsell <amount>\` (1 coin = 10,000 K-Cash)\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
     name: 'coinbuy',
     aliases: ['buycoin'],
     category: 'economy',
-    description: '💱 Buy premium coins with money — 10,000 money per coin',
+    description: '💱 Buy premium coins with K-Cash — 10,000 K-Cash per coin',
     usage: '!coinbuy <amount>',
-    hint: 'Spend money to buy premium coins. 1 coin costs 10,000 money. Minimum 1 coin.',
+    hint: 'Spend K-Cash to buy premium coins. 1 coin costs 10,000 K-Cash. Minimum 1 coin.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinbuy', async () => {
