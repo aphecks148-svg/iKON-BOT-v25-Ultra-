@@ -730,7 +730,7 @@ module.exports = [
           + '· · · · · · ·\n'
           + 'You held out your hat for an hour. A security guard walked past without looking.\n'
           + '💸 0 K-Cash. The city is cruel tonight.\n'
-          + `📖 ${story()}`,
+          + `📖 ${story()}\n`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
