@@ -485,6 +485,65 @@ function carPower(userDoc) {
   return clamp(base.power) + (rec.tuned ? 20 : 0);
 }
 
+/** Resolve a car race lobby after the 10-second join window closes. */
+async function resolveCarRace(event, lobby, reply) {
+  const { participants, threadID } = lobby;
+  if (participants.length < 1) return;
+
+  // Winner by weighted random: car power is the weight, luck still matters.
+  const totalPower = participants.reduce((s, p) => s + Math.max(1, p.power), 0);
+  let roll = Math.random() * totalPower;
+  let winnerIdx = 0;
+  for (let i = 0; i < participants.length; i += 1) {
+    roll -= Math.max(1, participants[i].power);
+    if (roll <= 0) { winnerIdx = i; break; }
+  }
+  const winner = participants[winnerIdx];
+
+  // Prize: 200 per racer, minimum 500.
+  const prize = Math.max(500, participants.length * 200);
+
+  // Resolve each participant's userDoc to award the winner and grant XP.
+  for (let i = 0; i < participants.length; i += 1) {
+    const p = participants[i];
+    const doc = await User.findOne({ uid: p.uid }).catch(() => null);
+    if (!doc) continue;
+    const t = g(doc);
+    if (String(p.uid) === String(winner.uid)) {
+      t.racesWon = clamp(t.racesWon) + 1;
+      await earn(doc, prize, 'gta:carrace_win', { prize, racers: participants.length });
+      await bank(doc, prize);
+      await grantXp(doc, 150);
+      await addWanted(doc, 1);
+    } else {
+      t.racesLost = clamp(t.racesLost) + 1;
+      await grantXp(doc, 50);
+    }
+    await save(doc);
+  }
+
+  const winPwr = participants[winnerIdx].power;
+  const winBase = CAR_BY_ID.get(participants[winnerIdx].id);
+  const lines = participants
+    .map((p, i) => {
+      const mark = i === winnerIdx ? '🏆' : '🏁';
+      return `  ${mark} ${p.name} — ${CAR_BY_ID.get(p.id)?.name || p.id} (${num(p.power)} pwr)`;
+    })
+    .join('\n');
+
+  await reply(
+    `🏁 **RACE FINISHED** · CHAPTER 4: SAVAGE MODE\n`
+    + '· · · · · · ·\n'
+    + `${lines}\n`
+    + '· · · · · · ·\n'
+    + `🏆 ${winner.name} takes it in the ${winBase?.name ?? 'mystery car'}!\n`
+    + `💰 +${kc(prize)} to the winner\n`
+    + `👥 ${participants.length} racers, 10 seconds flat.\n`
+    + `📖 ${story()}`,
+    event.messageID,
+  );
+}
+
 /** The player's weapon record, or null when the armoury is empty. */
 function ownedWeapon(userDoc, id) {
   const t = g(userDoc);
@@ -2447,6 +2506,115 @@ const commands = [];
         + `💸 -${kc(stake)}${paid.ok ? '' : ' (you could not cover it)'}\n`
         + `🏁 Record: ${t.racesWon}W/${t.racesLost}L\n`
         + `📖 The other car did not have a working brake light either.`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // MULTIPLAYER STREET RACE — lobby opens, 10s join window, then green light
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'carrace',
+    aliases: ['race', 'streetrace'],
+    category: 'gta',
+    description: '🏁 Street race lobby — anyone with a usable car can join, starts in 10 seconds',
+    usage: '!carrace | !carrace join',
+    hint: 'Start a lobby with `!carrace`. Others join with `!carrace join`. After 10 seconds the race resolves — higher power wins more often, but luck matters. Free entry, car required.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'carrace', async () => {
+      await react('🏁');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      const rec = ownedCar(userDoc);
+      if (!rec || rec.crashed) {
+        await reply('🔑 You need a usable car. `!gtagarage` to pick one, `!gtarepair` if it is crashed.', event.messageID);
+        return;
+      }
+      const base = CAR_BY_ID.get(rec.id);
+      if (!base) {
+        await reply('🔑 That car is not in the registry.', event.messageID);
+        return;
+      }
+
+      const existing = cache.getPendingGame('carrace', event.threadID, 'lobby');
+
+      // ── no lobby: open one ───────────────────────────────────
+      if (!existing) {
+        const lobby = {
+          initiator: String(userDoc.uid),
+          initiatorName: userDoc.name,
+          threadID: event.threadID,
+          participants: [{
+            uid: String(userDoc.uid),
+            name: userDoc.name,
+            id: rec.id,
+            power: carPower(userDoc),
+          }],
+          createdAt: Date.now(),
+          expiresAt: Date.now() + 10 * 1000,
+          resolved: false,
+        };
+        cache.putPendingGame('carrace', event.threadID, 'lobby', {
+          ...lobby,
+          expires: lobby.expiresAt,
+        });
+
+        // Resolve after 10 seconds.
+        setTimeout(async () => {
+          const live = cache.getPendingGame('carrace', event.threadID, 'lobby');
+          if (!live || live.resolved) return;
+          live.resolved = true;
+          await resolveCarRace(event, live, reply);
+          cache.takePendingGame('carrace', event.threadID, 'lobby');
+        }, 10 * 1000);
+
+        await reply(
+          `🏁 **STREET RACE LOBBY OPEN**\n`
+          + '· · · · · · ·\n'
+          + `🚙 Host: ${userDoc.name} — ${base.name} (${num(carPower(userDoc))} pwr)\n`
+          + `⏳ Joins for 10 seconds. Type \`!carrace join\` to enter.\n`
+          + `🚗 You need a usable car to join. Free entry.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // ── lobby exists: join it ────────────────────────────────
+      const lobby = existing;
+      if (Date.now() >= lobby.expiresAt || lobby.resolved) {
+        cache.takePendingGame('carrace', event.threadID, 'lobby');
+        await reply('⏳ That race already started or is over. Start a new one with `!carrace`.', event.messageID);
+        return;
+      }
+      if (lobby.participants.some((p) => String(p.uid) === String(userDoc.uid))) {
+        await reply('🏁 You are already in that race.', event.messageID);
+        return;
+      }
+
+      lobby.participants.push({
+        uid: String(userDoc.uid),
+        name: userDoc.name,
+        id: rec.id,
+        power: carPower(userDoc),
+      });
+      cache.putPendingGame('carrace', event.threadID, 'lobby', {
+        ...lobby,
+        expires: lobby.expiresAt,
+      });
+
+      await reply(
+        `🏁 **JOINED THE RACE**\n`
+        + '· · · · · · ·\n'
+        + `🚙 ${userDoc.name} — ${base.name} (${num(carPower(userDoc))} pwr)\n`
+        + `👥 ${lobby.participants.length} racers so far\n`
+        + `⏳ Starts in ${Math.ceil((lobby.expiresAt - Date.now()) / 1000)}s\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
