@@ -323,6 +323,13 @@ const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 
+/** Visual bar: █ filled, ░ empty. pct is 0–100. */
+const progressBar = (pct, cells = 14) => {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const filled = Math.round((p / 100) * cells);
+  return `${'█'.repeat(filled)}${'░'.repeat(Math.max(0, cells - filled))}`;
+};
+
 /** Small story line so replies feel like a city, not a spreadsheet. */
 const story = () => pick([
   'The iKON streetlights hum one octave lower tonight.',
@@ -503,14 +510,30 @@ async function getPet(uid, name) {
     }
   }
   const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
-  // Starvation: a pet left unfed for 24 hours dies.
+  // Starvation: hunger decays over time when a pet is not fed, and a pet at
+  // hunger 0 dies. Decay runs here so a neglected pet dies even when its owner
+  // never opens !pet — the check is not only on interaction.
   const now = Date.now();
+  const HUNGER_DECAY_PER_HOUR = 4; // 100 hunger / 24 hours ≈ 4 per hour
   for (const p of pets) {
     if (p.isDead) continue;
-    if (clamp(p.hunger) <= 0 && p.lastFeed && now - new Date(p.lastFeed).getTime() > 24 * 3600 * 1000) {
+
+    // Apply hunger decay based on time since last fed.
+    const lastFeed = p.lastFeed ? new Date(p.lastFeed).getTime() : p.createdAt ? new Date(p.createdAt).getTime() : now;
+    const hoursIdle = Math.max(0, (now - lastFeed) / (60 * 60 * 1000));
+    const decay = Math.floor(hoursIdle * HUNGER_DECAY_PER_HOUR);
+    if (decay > 0) {
+      p.hunger = Math.max(0, clamp(p.hunger) - decay);
+      p.lastFeed = new Date(now);
+      p.markModified('hunger');
+      await p.save();
+    }
+
+    if (clamp(p.hunger) <= 0) {
       p.isDead = true;
       p.diedAt = new Date();
       await p.save();
+      continue;
     }
   }
   const living = pets.filter((p) => !p.isDead);
@@ -934,12 +957,16 @@ module.exports = [
         .map((id) => `${STONES[id].emoji} ${clamp(pet.stones[id])}`)
         .join(' ') || 'none';
 
+      const xpNeededForLevel = (Number(pet.level) || 1) * 120;
+      const xpPct = xpNeededForLevel > 0 ? Math.round(((pet.xp || 0) / xpNeededForLevel) * 100) : 0;
+      const hungerPct = clamp(pet.hunger);
+
       await reply(
         `🐾 **${pet.emoji || '🐉'} ${pet.name}**${evo}\n`
         + '· · · · · · ·\n'
         + `⚡ Power: ${num(power)}\n`
-        + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n`
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n${progressBar(xpPct)} ${xpPct}% to next level\n`
+        + `🍖 Hunger: ${hungerPct}/100\n${progressBar(hungerPct)}\n`
         + `🔮 Element: ${pb.elementLabel(elem)}\n`
         + `⚡ Stamina: ${stam} (${pb.staminaOf(pet)}/${pb.STAMINA_MAX})\n`
         + `⚔️ Skills: ${skillStr}\n`
@@ -2548,7 +2575,7 @@ module.exports = [
           `💀 ${pet.emoji || '🐉'} ${pet.name} was bested by ${wild.emoji} ${wild.name}!\n`
           + '· · · · · · ·\n'
           + `💰 Scrounged ${kc(loot)} from the fight.\n`
-          + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+          + `🍖 Hunger: ${clamp(pet.hunger)}/100\n${progressBar(clamp(pet.hunger))}\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
@@ -3282,7 +3309,7 @@ module.exports = [
       await reply(
         `😴 **${pet.name} curled up and slept** · CHAPTER 2: GRIND\n`
         + '· · · · · · ·\n'
-        + `🍖 Hunger: +${gain} → ${clamp(pet.hunger)}/100\n`
+        + `🍖 Hunger: +${gain} → ${clamp(pet.hunger)}/100\n${progressBar(clamp(pet.hunger))}\n`
         + `${rested ? '😌 It had been a long day. Proper rest kicked in.' : '💤 A short nap. Nothing heroic.'}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -3375,13 +3402,17 @@ module.exports = [
       const skillStr = skills.map((s) => `${s.emoji}${s.name}`).join(' / ');
       const evo = pet.form >= 1 ? ' 🔮 EVOLVED' : '';
 
+      const xpNeededForLevel = (Number(pet.level) || 1) * 120;
+      const xpPct = xpNeededForLevel > 0 ? Math.round(((pet.xp || 0) / xpNeededForLevel) * 100) : 0;
+      const hungerPct = clamp(pet.hunger);
+
       await reply(
         `📊 **${pet.emoji || '🐉'} ${pet.name}**${evo} — Battle Sheet\n`
         + '· · · · · · ·\n'
         + `⚡ Power: ${num(power)}\n`
-        + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n`
+        + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n${progressBar(xpPct)} ${xpPct}% to next level\n`
         + `🔮 Element: ${pb.elementLabel(elem)}\n`
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        + `🍖 Hunger: ${hungerPct}/100\n${progressBar(hungerPct)}\n`
         + `⚡ Stamina: ${stam} (${pb.staminaOf(pet)}/${pb.STAMINA_MAX})\n`
         + `🛡️ Safe: ${pet.isSafe ? 'ON ✅' : 'OFF ⚠️'}\n`
         + `💀 State: ${pet.isDead ? 'DEAD' : 'alive'}\n`

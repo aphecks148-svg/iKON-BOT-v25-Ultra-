@@ -934,7 +934,7 @@ module.exports = [
         + `🌱 Starting allowance: ${kc(cache.STARTING_MONEY)}\n`
         + `🎭 Class: ${cls ? `${cls.emoji} ${cls.name}` : 'Unchosen'}\n`
         + `🏷️ Titles: ${titles}\n`
-        + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n`
+        + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10} ${'▰'.repeat(data.stamina)}${'▱'.repeat(Math.max(0, (hasSkill(userDoc, 'swiftfoot') ? 11 : 10) - data.stamina))}\n`
         + `👑 Prestige: ${clamp(userDoc.prestige)} (+${Math.round((prestigeBonus(userDoc) - 1) * 100)}% income)\n`
         + `${data.bio ? `📝 "${data.bio}"\n` : ''}`
         + `📖 ${story()}`,
