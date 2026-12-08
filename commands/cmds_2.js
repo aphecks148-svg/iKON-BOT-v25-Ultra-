@@ -1120,7 +1120,7 @@ module.exports = [
   {
     name: 'crime',
     aliases: [],
-    category: 'economy',
+    category: 'gta',
     description: '🦹 Commit crime in dark alley - 60% success 500-4500, 40% pay fine 1000',
     usage: '!crime',
     hint: '60% of 500-4,500, and a 1,000 fine when it goes wrong. Better odds than robbery, smaller stakes.',
@@ -1169,7 +1169,7 @@ module.exports = [
   {
     name: 'heist',
     aliases: [],
-    category: 'economy',
+    category: 'gta',
     description: '💣 Bank heist with crew - 40% win 5k-15k, 60% lose 3k - The ultimate risk',
     usage: '!heist [user...]',
     hint: 'The big one: 5,000-15,000 on a 40% win, 3,000 lost on the other 60%. Tag your crew and the haul splits evenly between everyone in it — bring money you can afford to lose.',
@@ -1279,7 +1279,7 @@ module.exports = [
   {
     name: 'fish',
     aliases: [],
-    category: 'economy',
+    category: 'farming',
     description: '🎣 Fish at iKON Lake - Peaceful 200-1000, relax and earn',
     usage: '!fish',
     hint: 'The calm one. Same money as hunting, none of the energy cost.',
@@ -1317,7 +1317,7 @@ module.exports = [
   {
     name: 'hunt',
     aliases: [],
-    category: 'economy',
+    category: 'farming',
     description: '🏹 Hunt monsters outside city - 300-1300 bounty per kill',
     usage: '!hunt',
     hint: '300-1,300 bounty per kill, but it costs energy. Farming earns that energy back.',
@@ -1359,7 +1359,7 @@ module.exports = [
   {
     name: 'mine',
     aliases: [],
-    category: 'economy',
+    category: 'farming',
     description: '⛏️ Mine K-Crystals in caves - 200-1100 per ore',
     usage: '!mine',
     hint: '200-1,100 per ore. The variance is wide, so mine several times before judging it.',
@@ -1452,7 +1452,7 @@ module.exports = [
   {
     name: 'dice',
     aliases: [],
-    category: 'economy',
+    category: 'games',
     description: '🎲 Roll 2 dice - Sum >=9 wins, ancient iKON game',
     usage: '!dice <amount>',
     hint: 'Two dice, and nine or more wins. The oldest game in the city and the least predictable.',
@@ -3182,7 +3182,7 @@ module.exports = [
   {
     name: 'coinflip',
     aliases: ['flip'],
-    category: 'economy',
+    category: 'games',
     description: '🪙 Coinflip — double or nothing on K-Cash',
     usage: '!coinflip <amount>',
     hint: '50/50 chance to double your bet. Lose it all on tails.',
@@ -3232,7 +3232,7 @@ module.exports = [
   {
     name: 'slots',
     aliases: ['slotmachine'],
-    category: 'economy',
+    category: 'games',
     description: '🎰 Slot machine — tiered payouts on K-Cash',
     usage: '!slots <amount>',
     hint: 'Spin the reels. Three sevens pay 50x, three bars pay 20x, three fruits pay 5x.',
