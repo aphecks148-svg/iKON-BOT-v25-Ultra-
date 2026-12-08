@@ -978,8 +978,8 @@ async function repliedImage(api, event) {
 async function repliedText(api, event) {
   if (!event || !event.messageReply || !event.messageReply.messageID) return null;
   try {
-    const info = await api.getThreadInfo(event.threadID);
-    const list = (info && (info.messageList || info.messages)) || [];
+    const history = await api.getThreadHistory(event.threadID, 50);
+    const list = Array.isArray(history) ? history : [];
     const msg = list.find((m) => String(m.messageID) === String(event.messageReply.messageID));
     return msg && (msg.body || msg.text || '');
   } catch {
