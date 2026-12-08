@@ -689,6 +689,7 @@ const commands = [];
 
       settings.welcome = on;
       if (on && !settings.welcomeMsg) settings.welcomeMsg = DEFAULT_WELCOME;
+      group.markModified('settings');
       const saved = await save(group);
       await reply(
         on
@@ -738,6 +739,7 @@ const commands = [];
 
       settings.goodbye = on;
       if (on && !settings.goodbyeMsg) settings.goodbyeMsg = DEFAULT_GOODBYE;
+      group.markModified('settings');
       const saved = await save(group);
       await reply(
         on
@@ -781,6 +783,7 @@ const commands = [];
 
       group.settings.welcomeMsg = msg;
       group.settings.welcome = true;
+      group.markModified('settings');
       await save(group);
       // Preview with the real chat name, so what the admin reads here is what
       // the next arrival actually sees.
@@ -826,6 +829,7 @@ const commands = [];
 
       group.settings.goodbyeMsg = msg;
       group.settings.goodbye = true;
+      group.markModified('settings');
       await save(group);
       const name = await groupName(api, event);
       await reply(
