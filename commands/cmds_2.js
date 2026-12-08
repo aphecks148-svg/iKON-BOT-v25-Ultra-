@@ -187,6 +187,32 @@ async function debit(userDoc, amount, action, metadata) {
   return userDoc.coins;
 }
 
+/** Wager coins: deducts the bet, returns {ok, reason}. */
+async function wager(userDoc, amount, action) {
+  amount = clamp(amount);
+  if ((userDoc.coins || 0) < amount) {
+    return { ok: false, reason: `💸 You need ${kc(amount)} and have ${kc(userDoc.coins)}.` };
+  }
+  userDoc.coins = clamp((userDoc.coins || 0) - amount);
+  await save(userDoc);
+  await ledger(userDoc.uid, action, -amount, userDoc.coins, { bet: amount });
+  return { ok: true };
+}
+
+/** Pay a winner. Returns the new wallet. */
+async function payout(userDoc, amount, action, metadata = {}) {
+  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await save(userDoc);
+  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
+  return userDoc.coins;
+}
+
+/** Record a loss. The coins were already taken by wager(). */
+async function recordLoss(userDoc, action, amount = 0) {
+  await save(userDoc);
+  await ledger(userDoc.uid, action, 0, userDoc.coins, { lost: true, amount });
+}
+
 /** Milliseconds until a claim timer frees up (0 when ready). */
 function claimLeft(userDoc, field, periodMs) {
   const last = userDoc.timers && userDoc.timers[field] ? new Date(userDoc.timers[field]).getTime() : 0;
