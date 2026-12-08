@@ -460,7 +460,12 @@ function initBiz(userDoc) {
 /** Find a business by id in the user's owned list. */
 function findBiz(userDoc, id) {
   const b = initBiz(userDoc);
-  return b.owned.find((x) => String(x.id) === String(id));
+  const q = String(id || '').toLowerCase();
+  return b.owned.find((x) => {
+    const data = BUSINESSES[x.id];
+    const name = data ? String(data.name).toLowerCase() : '';
+    return String(x.id).toLowerCase() === q || name === q || name.includes(q);
+  });
 }
 
 /** Collect income from all ready businesses. Returns total collected. */
