@@ -599,7 +599,7 @@ module.exports = [
           + `🏦 Vault: ${kc(bank)}\n`
           + `💎 Net worth: ${kc(coins + bank)}\n`
           + `${tier} · Level ${userDoc.level || 1}\n`
-          + `📖 ${story()}` + "\n",
+          + `📖 ${story()}` + "\n"
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
