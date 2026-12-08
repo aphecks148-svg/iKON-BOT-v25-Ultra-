@@ -581,7 +581,7 @@ const commands = [];
     category: 'games',
     description: '🧮 Math duel @user — first correct answer takes the pot',
     usage: '!mathduel <user> <amount>',
-    hint: 'A question and a pot. The first correct answer takes all of it, and the clock is sixty seconds. The target answers with `!mathaccept` to take it, or `!mathaccept no` to duck.',
+    hint: 'A question and a pot. The first correct answer takes all of it, and the clock is sixty seconds. The target answers with `!mathaccept` to take it, or `!mathaccept no` to duck. The acceptor answers with `!mathsolve <number>`.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'mathduel', async () => {
@@ -693,6 +693,7 @@ const commands = [];
     hint: 'Your answer to the open question. The first correct one takes the pot, whatever anybody else says.',
     cooldown: 5,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'mathsolve', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('✅');
@@ -984,7 +985,7 @@ const commands = [];
     category: 'games',
     description: '⭕ Tic-tac-toe @user — first to a line takes the pot',
     usage: '!tictactoe <user> <amount>',
-    hint: 'Nine squares and a pot. First to a line takes it, and the other person is told to wait for their turn. The target answers with `!tttaccept` to take it, or `!tttaccept no` to duck.',
+    hint: 'Nine squares and a pot. First to a line takes it, and the other person is told to wait for their turn. The target answers with `!tttaccept` to take it, or `!tttaccept no` to duck. Play moves with `!tttplay <1-9>`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tictactoe', async () => {
@@ -1218,6 +1219,7 @@ const commands = [];
     hint: 'Play on an open board with a square from 1 to 9. It is your move or it is refused.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'tttplay', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
 
@@ -1302,7 +1304,7 @@ const commands = [];
     category: 'games',
     description: '♟️ Four-square chess duel @user — one message per move, no clock',
     usage: '!chessmini <user> <amount>',
-    hint: 'Four squares a side, one message a move, no clock. Simple enough to learn in a single duel. The target answers with `!chessaccept` to take it, or `!chessaccept no` to duck.',
+    hint: 'Four squares a side, one message a move, no clock. Simple enough to learn in a single duel. The target answers with `!chessaccept` to take it, or `!chessaccept no` to duck. Move with `!chessplay <square>`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'chessmini', async () => {
@@ -1410,6 +1412,7 @@ const commands = [];
     hint: 'A move as two squares, e.g. `a1a2`. Eight moves each, and then the board decides.',
     cooldown: 30,
     permission: 'all',
+    hiddenFromMenu: true,
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'chessplay', async () => {
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('♟️');
