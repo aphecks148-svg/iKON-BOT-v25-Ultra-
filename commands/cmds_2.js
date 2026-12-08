@@ -1001,7 +1001,8 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'buy', async () => {
       await react('🛍️');
-      const itemId = String(args[0] || '').toLowerCase();
+       const raw = String(args[0] || '').toLowerCase();
+       const itemId = Object.keys(SHOP_ITEMS).find((k) => k === raw || String(SHOP_ITEMS[k].name || '').toLowerCase() === raw) || raw;
       const item = SHOP_ITEMS[itemId];
       if (!item) {
         await reply(
