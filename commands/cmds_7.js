@@ -23,8 +23,17 @@
  */
 
 const User = require('../models/User');
+async function mainPet(uid) {
+  if (!mongo.isReady()) return null;
+  const filter = { ownerUid: String(uid), isDead: false };
+  const equipped = await Pet.findOne({ ...filter, equipped: true }).sort({ basePower: -1, level: -1 });
+  if (equipped) return equipped;
+  const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
+  return pets[0] || null;
+}
 const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
+const Pet = require('../models/Pet');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
