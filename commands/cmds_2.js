@@ -155,6 +155,155 @@ const story = () => pick([
   'Somewhere, a vault door slams.',
 ]);
 
+// ─────────────────────────────────────────────────────────
+// Stock market — module-level state and helpers
+// ─────────────────────────────────────────────────────────
+const STONKS = [
+  { ticker: 'IKON', name: 'iKON Corp', price: 100 },
+  { ticker: 'PET', name: 'Pet Syndicate', price: 50 },
+  { ticker: 'GTA', name: 'GTA Motors', price: 75 },
+  { ticker: 'MINE', name: 'MineCo', price: 30 },
+  { ticker: 'BANK', name: 'Vault Bank', price: 120 },
+  { ticker: 'CAS', name: 'Casino Inc', price: 90 },
+  { ticker: 'FOOD', name: 'Street Eats', price: 40 },
+  { ticker: 'TECH', name: 'Tech Hub', price: 150 },
+  { ticker: 'REAL', name: 'Real Estate Co', price: 200 },
+];
+const stockPrices = new Map();
+let stockUpdatedAt = 0;
+const STOCK_DRIFT = 0.05; // ±5% per hour
+
+function stockBasePrice(ticker) {
+  const s = STONKS.find((x) => x.ticker === ticker);
+  return s ? s.price : 0;
+}
+
+// Apply a ±5% random drift once per hour; seed from the base price.
+function currentStockPrice(ticker) {
+  const base = stockBasePrice(ticker);
+  if (!base) return 0;
+  const now = Date.now();
+  if (!stockPrices.has(ticker) || now - stockUpdatedAt >= 3600000) {
+    let price = stockPrices.get(ticker) || base;
+    const drift = 1 + (Math.random() * 2 - 1) * STOCK_DRIFT;
+    price = clamp(Math.round(price * drift));
+    if (price < 1) price = 1;
+    stockPrices.set(ticker, price);
+    stockUpdatedAt = now;
+  }
+  return stockPrices.get(ticker) || base;
+}
+
+async function stockList(reply, messageID) {
+  const lines = STONKS.map((s) => `${s.ticker} — ${s.name}: ${kc(currentStockPrice(s.ticker))}`).join('\n');
+  await reply(
+    '📈 **STOCK MARKET** — prices drift every hour\n'
+    + '· · · · · · ·\n'
+    + lines + '\n'
+    + '· · · · · · ·\n'
+    + 'Buy: `!stock buy IKON 5` · Sell: `!stock sell IKON 5`\n'
+    + 'Holdings: `!stock portfolio`',
+    messageID,
+  );
+}
+
+async function stockBuy(userDoc, ticker, qty, reply, messageID) {
+  if (!ticker || qty < 1) {
+    await reply('❌ Usage: `!stock buy <ticker> <qty>`', messageID);
+    return;
+  }
+  const price = currentStockPrice(ticker);
+  if (!price) {
+    await reply(`❌ Unknown ticker \`${ticker}\`. Use \`!stock list\`.`, messageID);
+    return;
+  }
+  const cost = price * qty;
+  if ((userDoc.coins || 0) < cost) {
+    await reply(`❌ Buying ${qty} × ${ticker} costs ${kc(cost)}. You have ${kc(userDoc.coins)}.`, messageID);
+    return;
+  }
+  await debit(userDoc, cost, 'stock:buy', { ticker, qty, price });
+  const portfolio = userDoc.stocks || [];
+  const existing = portfolio.find((s) => s.ticker === ticker);
+  if (existing) {
+    const totalQty = existing.qty + qty;
+    existing.avgPrice = Math.round(((existing.avgPrice * existing.qty) + (price * qty)) / totalQty);
+    existing.qty = totalQty;
+  } else {
+    portfolio.push({ ticker, qty, avgPrice: price, boughtAt: new Date() });
+  }
+  userDoc.stocks = portfolio;
+  await save(userDoc);
+  await reply(
+    `📈 **BOUGHT** ${qty} × ${ticker} @ ${kc(price)}\n`
+    + `💸 Cost: ${kc(cost)}\n`
+    + `👛 Wallet: ${kc(userDoc.coins)}\n`
+    + `📖 ${story()}`,
+    messageID,
+  );
+}
+
+async function stockSell(userDoc, ticker, qty, reply, messageID) {
+  if (!ticker || qty < 1) {
+    await reply('❌ Usage: `!stock sell <ticker> <qty>`', messageID);
+    return;
+  }
+  const portfolio = userDoc.stocks || [];
+  const existing = portfolio.find((s) => s.ticker === ticker);
+  if (!existing || existing.qty < qty) {
+    await reply(`❌ You don't own ${qty} × ${ticker} (you hold ${existing ? existing.qty : 0}).`, messageID);
+    return;
+  }
+  const price = currentStockPrice(ticker);
+  const proceeds = price * qty;
+  await credit(userDoc, proceeds, 'stock:sell', { ticker, qty, price });
+  existing.qty -= qty;
+  if (existing.qty <= 0) {
+    userDoc.stocks = portfolio.filter((s) => s.ticker !== ticker);
+  } else {
+    userDoc.stocks = portfolio;
+  }
+  await save(userDoc);
+  await reply(
+    `📉 **SOLD** ${qty} × ${ticker} @ ${kc(price)}\n`
+    + `💰 Proceeds: ${kc(proceeds)}\n`
+    + `👛 Wallet: ${kc(userDoc.coins)}\n`
+    + `📖 ${story()}`,
+    messageID,
+  );
+}
+
+async function stockPortfolio(reply, userDoc, messageID) {
+  const portfolio = userDoc.stocks || [];
+  if (!portfolio.length) {
+    await reply('📭 You own no stocks yet. `!stock buy <ticker> <qty>` to start.', messageID);
+    return;
+  }
+  let totalValue = 0;
+  let totalCost = 0;
+  const lines = portfolio.map((s) => {
+    const price = currentStockPrice(s.ticker);
+    const value = price * s.qty;
+    const cost = s.avgPrice * s.qty;
+    totalValue += value;
+    totalCost += cost;
+    const pct = cost ? ((value - cost) / cost * 100) : 0;
+    return `${s.ticker} ×${s.qty} @ ${kc(s.avgPrice)} → ${kc(price)}  ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%  ${kc(value)}`;
+  }).join('\n');
+  const pct = totalCost ? ((totalValue - totalCost) / totalCost * 100) : 0;
+  await reply(
+    `📊 **YOUR PORTFOLIO**\n`
+    + '· · · · · · ·\n'
+    + lines + '\n'
+    + '· · · · · · ·\n'
+    + `💰 Market value: ${kc(totalValue)}\n`
+    + `💵 Cost basis: ${kc(totalCost)}\n`
+    + `📈 P/L: ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%\n`
+    + `📖 ${story()}`,
+    messageID,
+  );
+}
+
 /** Persist a profile, tolerating the in-memory (DB offline) profile. */
 async function save(userDoc) {
   if (!userDoc || userDoc.transient) return;
@@ -1672,6 +1821,11 @@ module.exports = [
         `💸 Owner Aphecks blessed ${target.name} with ${kc(amount)}.\n`
         + `👛 New wallet: ${kc(target.coins)}\n`
         + `💛 "Don't waste it, hunter."`,
+        event.messageID,
+      );
+    }),
+  },
+
   // ─────────────────────────────────────────────────────────
   // 33b — OWNER SELF-BLESS
   // ─────────────────────────────────────────────────────────
@@ -1704,11 +1858,6 @@ module.exports = [
         `💸 Added ${kc(amount)} to your wallet.\n`
         + `👛 New wallet: ${kc(userDoc.coins)}\n`
         + `💛 "Don't waste it, hunter."`,
-        event.messageID,
-      );
-    }),
-  },
-
         event.messageID,
       );
     }),
@@ -2635,29 +2784,29 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'stock', async () => {
       await react('📈');
-      const STONKS = [
-        { ticker: 'IKON', name: 'iKON Corp', price: 100 },
-        { ticker: 'PET', name: 'Pet Syndicate', price: 50 },
-        { ticker: 'GTA', name: 'GTA Motors', price: 75 },
-        { ticker: 'MINE', name: 'MineCo', price: 30 },
-         { ticker: 'BANK', name: 'Vault Bank', price: 120 },
-         { ticker: 'CAS', name: 'Casino Inc', price: 90 },
-         { ticker: 'FOOD', name: 'Street Eats', price: 40 },
-         { ticker: 'TECH', name: 'Tech Hub', price: 150 },
-         { ticker: 'REAL', name: 'Real Estate Co', price: 200 },
-      ];
       const cmd = String(args[0] || '').toLowerCase();
+      const ticker = String(args[1] || '').toUpperCase();
+      const qty = amountArg(args.slice(2), 1);
       if (!cmd || cmd === 'list') {
-        await reply(
-          '📈 **STOCK MARKET**\\n'
-          + '· · · · · · ·\\n'
-          + STONKS.map((s) => `${s.ticker} — ${s.name}: ${kc(s.price)}`).join('\\n') + '\\n'
-          + 'Buy: `!stock buy IKON 5` · Sell: `!stock sell IKON 5`',
-          event.messageID,
-        );
+        await stockList(reply, event.messageID);
         return;
       }
-      await reply('📈 Stock trading coming soon. Use `!stock list` for now.', event.messageID);
+      if (cmd === 'portfolio' || cmd === 'holdings') {
+        await stockPortfolio(reply, userDoc, event.messageID);
+        return;
+      }
+      if (cmd === 'buy') {
+        await stockBuy(userDoc, ticker, qty, reply, event.messageID);
+        return;
+      }
+      if (cmd === 'sell') {
+        await stockSell(userDoc, ticker, qty, reply, event.messageID);
+        return;
+      }
+      await reply(
+        '❌ Usage: `!stock list` · `!stock portfolio` · `!stock buy <ticker> <qty>` · `!stock sell <ticker> <qty>`',
+        event.messageID,
+      );
     }),
   },
 

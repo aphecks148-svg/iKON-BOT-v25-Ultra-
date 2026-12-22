@@ -283,6 +283,8 @@ const UserSchema = new mongoose.Schema(
       takenAt: { type: Date, default: null },          // when the loan was taken
       dueAt: { type: Date, default: null },            // when it must be repaid
     },
+    // module 2 — stock portfolio. { ticker, qty, avgPrice, boughtAt }.
+    stocks: { type: [Object], default: [] },
 
     lastSeen: { type: Date, default: Date.now },
   },
