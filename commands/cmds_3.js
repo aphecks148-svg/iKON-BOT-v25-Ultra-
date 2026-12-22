@@ -2441,9 +2441,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       }
       userDoc.pokemonCaught = (userDoc.pokemonCaught || 0) + 1;
       const reward = dex.bounty(p);
-      userDoc.coins = (userDoc.coins || 0) + reward.coins;
-      userDoc.xp = (userDoc.xp || 0) + reward.xp;
-      try { await userDoc.save(); } catch { /* best effort */ }
+      await credit(userDoc, reward.coins, 'game:catch_reward', { pokemon: p.id, name: p.name });
+      await grantXp(userDoc, reward.xp);
+      await save(userDoc);
       await reply(
         `🎉 **${userDoc.name || 'Hunter'} caught ${p.name}!**\n`
         + '· · · · · · ·\n'
@@ -2726,11 +2726,11 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
           await reply('🏆 You are already in the tournament.', event.messageID);
           return;
         }
-        if ((userDoc.coins || 0) < 500) {
-          await reply('❌ Entry costs 500 K-Cash.', event.messageID);
+        const paid = await wager(userDoc, 500, 'game:tournament_entry');
+        if (!paid.ok) {
+          await reply(paid.reason, event.messageID);
           return;
         }
-        userDoc.coins = clamp((userDoc.coins || 0) - 500);
         userDoc.tournament.joined = true;
         userDoc.tournament.enteredAt = Date.now();
         await save(userDoc);
@@ -2807,18 +2807,27 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       }
 
       for (const [matId, need] of Object.entries(recipe.cost)) {
-        const has = inv.items.filter((i) => i.id === matId).length;
+        const has = inv.items
+          .filter((i) => i.itemId === matId)
+          .reduce((s, i) => s + Number(i.qty || 0), 0);
         if (has < need) {
           await reply(`❌ Not enough ${matId}. Have ${has}, need ${need}.`, event.messageID);
           return;
         }
       }
 
-      // Consume materials
+      // Consume materials — decrement qty, drop empty stacks
       for (const [matId, need] of Object.entries(recipe.cost)) {
-        let removed = 0;
-        inv.items = inv.items.filter((i) => { if (i.id === matId && removed < need) { removed += 1; return false; } return true; });
+        let stillNeed = need;
+        for (const stack of inv.items) {
+          if (stack.itemId !== matId) continue;
+          const take = Math.min(Number(stack.qty || 0), stillNeed);
+          stack.qty = clamp((stack.qty || 0) - take);
+          stillNeed -= take;
+          if (stillNeed <= 0) break;
+        }
       }
+      inv.items = inv.items.filter((i) => Number(i.qty || 0) > 0);
       await inv.save();
 
       // Add result to equipped/inventory
@@ -2876,9 +2885,10 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
 
       const inv = await getInv(userDoc.uid);
       for (const [matId, qty] of Object.entries(ret)) {
-        if (qty > 0) {
-          for (let i = 0; i < qty; i++) inv.items.push({ id: matId, qty: 1 });
-        }
+        if (qty <= 0) continue;
+        const stack = inv.items.find((i) => i.itemId === matId);
+        if (stack) stack.qty = clamp((stack.qty || 0) + qty);
+        else inv.items.push({ itemId: matId, qty });
       }
       await inv.save();
 

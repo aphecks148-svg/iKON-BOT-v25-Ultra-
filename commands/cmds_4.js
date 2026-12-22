@@ -2639,11 +2639,8 @@ module.exports = [
       const shareB = haul - mine - shareA;
 
       await earn(userDoc, mine, 'pet:heist', { tier, haul, crew: [a.uid, b.uid] });
-      await bank(userDoc, mine);
       await earn(a, shareA, 'pet:heist_share', { from: String(event.senderID), crew: [String(b.uid)] });
-      await bank(a, shareA);
       await earn(b, shareB, 'pet:heist_share', { from: String(event.senderID), crew: [String(a.uid)] });
-      await bank(b, shareB);
 
       pet.stats.kills = clamp(pet.stats.kills) + 1;
       await save(pet);
@@ -3108,9 +3105,7 @@ module.exports = [
       await spend(userDoc, price, 'pet:market_buy', { pet: listed.name, from: String(listed.saleListedBy) });
       const seller = await User.findOne({ uid: String(listed.saleListedBy) });
       if (seller) {
-        seller.coins = clamp((seller.coins || 0) + sellerPayout);
-        await save(seller);
-        await ledger(String(listed.saleListedBy), 'pet:market_sold', sellerPayout, seller.coins, { pet: listed.name, to: String(userDoc.uid) });
+        await earn(seller, sellerPayout, 'pet:market_sold', { pet: listed.name, to: String(userDoc.uid) });
       }
 
       listed.forSale = false;
@@ -4738,8 +4733,7 @@ module.exports = [
       const winner = contenders[0];
       const owner = await User.findOne({ uid: winner.ownerUid });
       if (owner) {
-        owner.coins = clamp((owner.coins || 0) + 500000);
-        try { await owner.save(); } catch {}
+        await earn(owner, 500000, 'pet:tournament_prize', { pet: winner.name, champion: winner.ownerUid });
       }
       await reply(
         '🏆 **PET TOURNAMENT — CHAMPION**\n'

@@ -2834,8 +2834,6 @@ const commands = [];
   });
 
 
-  commands.push();
-
   // ── LEAVE A GROUP CHAT ──────────────────────────────────────
   // The one thing `!gclist` always promised and never delivered: a way to
   // remove the bot from a chat without opening it. An owner who found the bot

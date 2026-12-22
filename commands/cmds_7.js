@@ -389,6 +389,20 @@ async function earn(userDoc, amount, action, metadata = {}) {
   return { ok: true };
 }
 
+/** Take coins and report what was paid, so kingdom commands can say `paid.took`. */
+async function fee(userDoc, amount, action, metadata = {}) {
+  const cost = clamp(amount);
+  if (cost <= 0) return { ok: true, took: 0 };
+  if ((userDoc.coins || 0) < cost) {
+    return { ok: false, reason: `💸 **Not enough.** You need ${kc(cost)} and you have ${kc(userDoc.coins)}.` };
+  }
+  userDoc.coins = clamp(userDoc.coins - cost);
+  g(userDoc).spent += cost;
+  await save(userDoc);
+  await ledger(userDoc.uid, action, -cost, userDoc.coins, metadata);
+  return { ok: true, took: cost };
+}
+
 /** Bank winnings into the GTA purse as well as the wallet. */
 async function bank(userDoc, amount) {
   const t = g(userDoc);
@@ -457,9 +471,7 @@ async function settleHunt(userDoc) {
   t.copsHuntUntil = null;
   const due = Math.floor(clamp(userDoc.coins) * 0.5);
   if (due > 0) {
-    userDoc.coins = clamp(userDoc.coins - due);
-    await save(userDoc);
-    await ledger(userDoc.uid, 'gta:cops_theft', -due, userDoc.coins, { stolen: due });
+    await spend(userDoc, due, 'gta:cops_theft', { stolen: due });
   }
   // The hunt is over either way. The stars are not: they cool down on their own
   // or by bribe, which is the whole reason gtawanted tells you to sit still.
@@ -641,9 +653,7 @@ async function resolveWar(group) {
     try {
       const winnerDoc = await User.findOne({ uid: win.uid });
       if (winnerDoc) {
-        winnerDoc.coins = clamp((winnerDoc.coins || 0) + payout);
-        await save(winnerDoc);
-        await ledger(winnerDoc.uid, 'gta:war_win', payout, winnerDoc.coins, { cartel: cartel.name, payout });
+        await earn(winnerDoc, payout, 'gta:war_win', { cartel: cartel.name, payout });
       }
     } catch { /* the result still reports */ }
   }
@@ -3055,50 +3065,7 @@ const commands = [];
         { to: 'the old warehouse', pay: 2100, tip: 0 },
         { to: 'the stadium', pay: 1500, tip: 800 },
         { to: 'the Klerk building', pay: 3000, tip: 0 },
-        {
-    name: 'gtatournament',
-    aliases: ['gtatour', 'gtatourney'],
-    category: 'gta',
-    description: '🏆 GTA tournament — huge prize pool, top drivers',
-    usage: '!gtatournament',
-    hint: 'A tournament of drivers. Huge prize pool. Top drivers race.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtatournament', async () => {
-      await react('🏆');
-      if (!mongo.isReady()) { await reply('💾 Tournament offline.', event.messageID); return; }
-      const users = await User.find({ 'gta.started': true }).sort({ 'gta.level': -1, 'gta.money': -1 }).limit(8);
-      if (users.length < 2) { await reply('🏆 Not enough drivers.', event.messageID); return; }
-      let contenders = users.slice();
-      const rounds = [];
-      while (contenders.length > 1) {
-        const next = [];
-        for (let i = 0; i < contenders.length; i += 2) {
-          if (i + 1 >= contenders.length) { next.push(contenders[i]); continue; }
-          const a = contenders[i], b = contenders[i+1];
-          const wa = (a.gta.level||0) >= (b.gta.level||0) ? a : b;
-          next.push(wa);
-          rounds.push(`${a.name} vs ${b.name} → ${wa.name}`);
-        }
-        contenders = next;
-      }
-      const winner = contenders[0];
-      winner.coins = (winner.coins || 0) + 1000000;
-      try { await winner.save(); } catch {}
-      await reply(
-        '🏆 **GTA TOURNAMENT — CHAMPION**\n'
-        + '· · · · · · ·\n'
-        + rounds.join('\n') + '\n'
-        + '· · · · · · ·\n'
-        + `👑 Winner: ${winner.name}\n`
-        + '💰 Prize: 1,000,000 K-Cash + Carbon RS\n'
-        + '📖 May the fastest win.',
-        event.messageID,
-      );
-    }),
-  },
-
-];
+      ];
       const fare = pick(fares);
       const trouble = Math.random() < 0.1;
 
@@ -3138,6 +3105,52 @@ const commands = [];
         + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5) — unchanged\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '📖 The meter clicked over. That is the whole job.',
+        event.messageID,
+      );
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
+  // GTA TOURNAMENT
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'gtatournament',
+    aliases: ['gtatour', 'gtatourney'],
+    category: 'gta',
+    description: '🏆 GTA tournament — huge prize pool, top drivers',
+    usage: '!gtatournament',
+    hint: 'A tournament of drivers. Huge prize pool. Top drivers race.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtatournament', async () => {
+      await react('🏆');
+      if (!mongo.isReady()) { await reply('💾 Tournament offline.', event.messageID); return; }
+      const users = await User.find({ 'gta.started': true }).sort({ 'gta.level': -1, 'gta.money': -1 }).limit(8);
+      if (users.length < 2) { await reply('🏆 Not enough drivers.', event.messageID); return; }
+      let contenders = users.slice();
+      const rounds = [];
+      while (contenders.length > 1) {
+        const next = [];
+        for (let i = 0; i < contenders.length; i += 2) {
+          if (i + 1 >= contenders.length) { next.push(contenders[i]); continue; }
+          const a = contenders[i], b = contenders[i+1];
+          const wa = (a.gta.level||0) >= (b.gta.level||0) ? a : b;
+          next.push(wa);
+          rounds.push(`${a.name} vs ${b.name} → ${wa.name}`);
+        }
+        contenders = next;
+      }
+      const winner = contenders[0];
+      await earn(winner, 1000000, 'gta:tournament', { winner: String(winner.uid) });
+      await bank(winner, 1000000);
+      await reply(
+        '🏆 **GTA TOURNAMENT — CHAMPION**\n'
+        + '· · · · · · ·\n'
+        + rounds.join('\n') + '\n'
+        + '· · · · · · ·\n'
+        + `👑 Winner: ${winner.name}\n`
+        + '💰 Prize: 1,000,000 K-Cash + Carbon RS\n'
+        + '📖 May the fastest win.',
         event.messageID,
       );
     }),
@@ -3297,7 +3310,11 @@ const commands = [];
           await reply(`❌ You already own a ${spec.name}.`, event.messageID);
           return;
         }
-        userDoc.coins = clamp(userDoc.coins - spec.price);
+        const paid = await spend(userDoc, spec.price, 'gta:business_buy', { type, name: spec.name });
+        if (!paid.ok) {
+          await reply(paid.reason, event.messageID);
+          return;
+        }
         owned.push({
           id: type,
           name: spec.name,
@@ -3310,7 +3327,6 @@ const commands = [];
         if (!userDoc.business) userDoc.business = { owned: [] };
         userDoc.business.owned = owned;
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_buy', -spec.price, clamp(userDoc.coins), { type, name: spec.name });
 
         await reply(
           `🏢 **BOUGHT ${spec.name.toUpperCase()}**\n`
@@ -3335,9 +3351,12 @@ const commands = [];
           await reply(`❌ Resupply costs ${kc(cost)}. Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
           return;
         }
-        userDoc.coins = clamp(userDoc.coins - cost);
+        const paid = await spend(userDoc, cost, 'gta:business_resupply', { businesses: owned.length });
+        if (!paid.ok) {
+          await reply(paid.reason, event.messageID);
+          return;
+        }
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_resupply', -cost, clamp(userDoc.coins), { businesses: owned.length });
 
         await reply(
           `📦 **BUSINESSES RESUPPLIED**\n`
@@ -3373,9 +3392,7 @@ const commands = [];
           await reply('🏢 No business income ready yet. Come back in an hour.', event.messageID);
           return;
         }
-        userDoc.coins = clamp((userDoc.coins || 0) + total);
-        await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_collect', total, clamp(userDoc.coins), { collected });
+        await earn(userDoc, total, 'gta:business_collect', { collected });
 
         await reply(
           `🏢 **BUSINESS INCOME COLLECTED**\n`
@@ -3614,10 +3631,9 @@ const commands = [];
       const roll = Math.random();
       if (roll < 0.20) {
         // Caught — lose the money
-        userDoc.coins = clamp(userDoc.coins - amount);
+        await spend(userDoc, amount, 'gta:launder_bust', { amount });
         await save(userDoc);
         await addWanted(userDoc, 1);
-        await ledger(userDoc.uid, 'gta:launder_bust', -amount, clamp(userDoc.coins), { amount });
 
         await reply(
           `🧼 **MONEY LAUNDERING — BUSTED**\n`
@@ -3635,10 +3651,8 @@ const commands = [];
       // Success — clean 70% of the money
       const fee = Math.floor(amount * 0.30);
       const clean = amount - fee;
-      userDoc.coins = clamp(userDoc.coins - amount);
-      t.money = clamp(t.money + clean);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'gta:launder', -amount, clamp(userDoc.coins), { clean, fee });
+      await spend(userDoc, amount, 'gta:launder', { clean, fee });
+      await bank(userDoc, clean);
 
       await reply(
         `🧼 **MONEY LAUNDERED**\n`
@@ -3733,10 +3747,13 @@ const commands = [];
         return;
       }
 
-      userDoc.coins = clamp(userDoc.coins - cost);
+      const paid = await spend(userDoc, cost, 'gta:protection', { cost });
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
       userDoc.protectedUntil = Date.now() + 86400000; // 24 hours
       await save(userDoc);
-      await ledger(userDoc.uid, 'gta:protection', -cost, clamp(userDoc.coins), { cost });
 
       await reply(
         `🤝 **PROTECTION BOUGHT**\n`
