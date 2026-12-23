@@ -1011,6 +1011,27 @@ commands.push({
     await react('🌾');
     const fm = s(userDoc).farm;
     const sub = String((args && args[0]) || '').toLowerCase();
+    if (sub === 'raid') {
+      const target = await userTarget.userDoc((args || [])[1], event, api);
+      if (!target) { await reply('❌ Usage: `!farm raid @user`', event.messageID); return; }
+      const their = s(target).farm;
+      const stocked = Object.keys(their.crops || {}).filter((k) => clamp(their.crops[k]) > 0);
+      if (!stocked.length) { await reply(`🌾 ${target.name}'s barn is empty. Nothing to raid.`, event.messageID); return; }
+      if (Math.random() < 0.4) {
+        await reply(`🚨 **RAID FAILED** — ${target.name}'s farmhands caught you. You lost 500 K-Cash in fines.`, event.messageID);
+        await spend(userDoc, 500, 'farm:raid_fail', { target: target.uid });
+        return;
+      }
+      const key = pick1(stocked);
+      const crop = row(CROPS, key);
+      const amount = Math.max(1, Math.floor(clamp(their.crops[key]) / 3));
+      their.crops[key] = clamp(their.crops[key]) - amount;
+      fm.crops[key] = clamp(fm.crops[key]) + amount;
+      await save(target);
+      await save(userDoc);
+      await reply(`🥷 **RAID SUCCESS** — you stole ${num(amount)}x ${crop ? crop[4] : ''} ${crop ? crop[1] : key} from ${target.name}'s barn.`, event.messageID);
+      return;
+    }
     if (sub === 'stats') {
       const harvested = clamp(fm.totalHarvest || 0);
       const sold = clamp(fm.totalSold || 0);
