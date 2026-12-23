@@ -4000,7 +4000,32 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pension', async () => {
       await react('🏛️');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'withdraw') {
+        const amt = Number(args[1]);
+        if (!userDoc.pension || (userDoc.pension.balance || 0) <= 0) { await reply('🏛️ No pension balance to withdraw.', event.messageID); return; }
+        const bal = clamp(userDoc.pension.balance || 0);
+        const take = amt > 0 ? Math.min(amt, bal) : bal;
+        const daysSince = (Date.now() - (userDoc.pension.lastInterest || Date.now())) / 86400000;
+        const penalty = daysSince < 30 ? Math.floor(take * 0.20) : 0;
+        const payout = take - penalty;
+        userDoc.pension.balance = clamp(bal - take);
+        userDoc.coins = clamp((userDoc.coins || 0) + payout);
+        await save(userDoc);
+        await reply('🏛️ **PENSION WITHDRAWAL**\\n· · · · · · ·\\nWithdrew: ' + kc(take) + (penalty ? '\\nPenalty (early): ' + kc(penalty) : '') + '\\nPaid out: ' + kc(payout) + '\\nWallet: ' + kc(userDoc.coins) + '\\nRemaining: ' + kc(userDoc.pension.balance), event.messageID);
+        return;
+      }
+      if (sub === 'status') {
+        const bal = clamp((userDoc.pension && userDoc.pension.balance) || 0);
+        const contrib = clamp((userDoc.pension && userDoc.pension.contributed) || 0);
+        await reply('🏛️ **PENSION STATUS**\\n· · · · · · ·\\nBalance: ' + kc(bal) + '\\nContributed: ' + kc(contrib) + '\\nInterest: 5% daily compound\\nWithdraw early = 20% penalty', event.messageID);
+        return;
+      }
       const amount = Number(args[0]);
+      if (sub && !Number(args[0])) {
+        await reply('❌ Usage: `!pension <amount>` to contribute, `!pension withdraw [amount]`, or `!pension status`.', event.messageID);
+        return;
+      }
       if (!amount || amount < 5000) {
         await reply('❌ Minimum pension contribution is 5,000 K-Cash.', event.messageID);
         return;
