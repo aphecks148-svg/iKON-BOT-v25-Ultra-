@@ -2805,14 +2805,14 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizbuy', async () => {
       await react('🏢');
       await collectBiz(userDoc);
-      const id = String(args[0] || '').toLowerCase();
+      const id = args.slice(0).join(' ').toLowerCase();
       const biz = BUSINESSES[id];
       if (!biz) {
         await reply(`❌ No such business. \`!bizlist\` to see what's for sale.`, event.messageID);
         return;
       }
       if (findBiz(userDoc, id)) {
-        await reply(`🏢 You already own the ${biz.name}. Upgrade it with !bizupgrade ${id}.`, event.messageID);
+        await reply(`🏢 You already own the ${biz.name}. Upgrade it with !bizupgrade "${id}".`, event.messageID);
         return;
       }
       const price = clamp(biz.price);
@@ -2875,19 +2875,46 @@ module.exports = [
     aliases: ['collectbiz'],
     category: 'economy',
     description: '💰 Collect income from your businesses',
-    usage: '!bizcollect',
-    hint: 'Pick up all ready business income. Each business pays every 4 hours.',
+    usage: '!bizcollect [name]',
+    hint: 'Pick up ready business income. Without a name, collects from all businesses. With a name, collects from that business only.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizcollect', async () => {
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizcollect', async () => {
       await react('💰');
-      const total = await collectBiz(userDoc);
+      const b = initBiz(userDoc);
+      if (!b.owned.length) {
+        await reply('🏢 You own no businesses yet. \`!bizlist\` to buy one.', event.messageID);
+        return;
+      }
+      const now = Date.now();
+      let total = 0;
+      let collected = 0;
+      const targets = args.length
+        ? [findBiz(userDoc, args.slice(0).join(' ').toLowerCase())].filter(Boolean)
+        : b.owned;
+      for (const biz of targets) {
+        const data = BUSINESSES[biz.id];
+        if (!data) continue;
+        const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
+        const cycleMs = data.cycleHours * 60 * 60 * 1000;
+        if (now - last < cycleMs) continue;
+        const levelMult = 1 + (biz.level - 1) * 0.2;
+        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
+        const income = Math.floor(data.income * levelMult * upgradeMult);
+        biz.lastCollect = new Date();
+        total += income;
+        collected += 1;
+      }
       if (total <= 0) {
         await reply('💰 Nothing ready to collect yet. Your businesses are still cooking.', event.messageID);
         return;
       }
+      userDoc.coins = clamp((userDoc.coins || 0) + total);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'biz_income', total, userDoc.coins, { source: 'businesses', collected });
       await reply(
         `💰 **Business income collected: ${kc(total)}**\n` + '· · · · · · ·\n'
+        + `🏢 Businesses: ${num(collected)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n` + `📖 ${story()}`,
         event.messageID,
       );
@@ -2905,7 +2932,16 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizupgrade', async () => {
       await react('🔧');
       await collectBiz(userDoc);
-      const id = String(args[0] || '').toLowerCase();
+      // Last arg may be an upgrade type (security/marketing/equipment); everything
+      // before it is the (possibly multi-word) business name/id.
+      const upgradeTypes = Object.keys(BIZ_UPGRADES);
+      let requestedUpgrade = null;
+      let nameArgs = args;
+      if (args.length > 0 && upgradeTypes.includes(String(args[args.length - 1]).toLowerCase())) {
+        requestedUpgrade = String(args[args.length - 1]).toLowerCase();
+        nameArgs = args.slice(0, -1);
+      }
+      const id = nameArgs.slice(0).join(' ').toLowerCase();
       const biz = findBiz(userDoc, id);
       if (!biz) {
         await reply(`❌ You don't own a ${id}. \`!bizinfo\` to see what you own.`, event.messageID);
@@ -2913,11 +2949,20 @@ module.exports = [
       }
       const data = BUSINESSES[biz.id];
       const current = biz.upgrades || [];
-      if (current.length >= Object.keys(BIZ_UPGRADES).length) {
+      if (current.length >= upgradeTypes.length) {
         await reply(`🏢 The ${data.name} is fully upgraded.`, event.messageID);
         return;
       }
-      const next = Object.keys(BIZ_UPGRADES).find((u) => !current.includes(u));
+      let next;
+      if (requestedUpgrade) {
+        if (current.includes(requestedUpgrade)) {
+          await reply(`🏢 The ${data.name} already has ${BIZ_UPGRADES[requestedUpgrade].name}.\n💡 Available upgrades: ${upgradeTypes.filter((u) => !current.includes(u)).map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
+          return;
+        }
+        next = requestedUpgrade;
+      } else {
+        next = upgradeTypes.find((u) => !current.includes(u));
+      }
       const up = BIZ_UPGRADES[next];
       const cost = Math.floor(data.price * Math.pow(up.costMult, biz.level));
       if ((userDoc.coins || 0) < cost) {
@@ -2988,7 +3033,7 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propbuy', async () => {
       await react('🏠');
       await collectProp(userDoc);
-      const id = String(args[0] || '').toLowerCase();
+      const id = args.slice(0).join(' ').toLowerCase();
       const props = {
         apartment: { emoji: '🏢', name: 'Apartment', price: k(25000), income: 1000 },
         storefront: { emoji: '🏪', name: 'Storefront', price: k(50000), income: 2500 },
@@ -3034,20 +3079,104 @@ module.exports = [
     aliases: ['collectprop'],
     category: 'economy',
     description: '💰 Collect income from your properties',
-    usage: '!propcollect',
-    hint: 'Pick up all ready property income. Each property pays daily.',
+    usage: '!propcollect [name]',
+    hint: 'Pick up ready property income. Without a name, collects from all properties. With a name, collects from that property only.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'propcollect', async () => {
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propcollect', async () => {
       await react('💰');
-      const total = await collectProp(userDoc);
+      const p = initProp(userDoc);
+      if (!p.owned.length) {
+        await reply('🏠 You own no properties yet. \`!proplist\` to buy one.', event.messageID);
+        return;
+      }
+      const now = Date.now();
+      let total = 0;
+      let collected = 0;
+      const targets = args.length
+        ? [findProp(userDoc, args.slice(0).join(' ').toLowerCase())].filter(Boolean)
+        : p.owned;
+      for (const prop of targets) {
+        const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
+        const cycleMs = 24 * 60 * 60 * 1000; // properties pay daily
+        if (now - last < cycleMs) continue;
+        const levelMult = 1 + (prop.level - 1) * 0.2;
+        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
+        const income = Math.floor(prop.income * levelMult * upgradeMult);
+        prop.lastCollect = new Date();
+        total += income;
+        collected += 1;
+      }
       if (total <= 0) {
         await reply('💰 Nothing ready to collect yet. Your properties are still earning.', event.messageID);
         return;
       }
+      userDoc.coins = clamp((userDoc.coins || 0) + total);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'prop_income', total, userDoc.coins, { source: 'properties', collected });
       await reply(
         `💰 **Property income collected: ${kc(total)}**\n` + '· · · · · · ·\n'
+        + `🏠 Properties: ${num(collected)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n` + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+  {
+    name: 'propupgrade',
+    aliases: ['upgradeprop'],
+    category: 'economy',
+    description: '🔧 Upgrade a property — more income per day',
+    usage: '!propupgrade <name> [type]',
+    hint: 'Pick Security, Marketing or Equipment. Each raises income and costs more each time. Use !propinfo to see what you own.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propupgrade', async () => {
+      await react('🔧');
+      await collectProp(userDoc);
+      const upgradeTypes = Object.keys(BIZ_UPGRADES);
+      let requestedUpgrade = null;
+      let nameArgs = args;
+      if (args.length > 0 && upgradeTypes.includes(String(args[args.length - 1]).toLowerCase())) {
+        requestedUpgrade = String(args[args.length - 1]).toLowerCase();
+        nameArgs = args.slice(0, -1);
+      }
+      const id = nameArgs.slice(0).join(' ').toLowerCase();
+      const prop = findProp(userDoc, id);
+      if (!prop) {
+        await reply(`❌ You don't own a ${id}. \`!propinfo\` to see what you own.`, event.messageID);
+        return;
+      }
+      const current = prop.upgrades || [];
+      if (current.length >= upgradeTypes.length) {
+        await reply(`🏠 The ${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} is fully upgraded.`, event.messageID);
+        return;
+      }
+      let next;
+      if (requestedUpgrade) {
+        if (current.includes(requestedUpgrade)) {
+          await reply(`🏠 The ${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} already has ${BIZ_UPGRADES[requestedUpgrade].name}.\n💡 Available upgrades: ${upgradeTypes.filter((u) => !current.includes(u)).map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
+          return;
+        }
+        next = requestedUpgrade;
+      } else {
+        next = upgradeTypes.find((u) => !current.includes(u));
+      }
+      const up = BIZ_UPGRADES[next];
+      const cost = Math.floor(prop.income * 10 * Math.pow(up.costMult, prop.level));
+      if ((userDoc.coins || 0) < cost) {
+        await reply(`❌ Upgrading to ${up.name} costs ${kc(cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      await debit(userDoc, cost, 'prop_upgrade', { prop: id, upgrade: next });
+      prop.upgrades = current.concat([next]);
+      prop.level += 1;
+      await save(userDoc);
+      await reply(
+        `🔧 **${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)}** upgraded — ${up.emoji} ${up.name}!\n` + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(cost)}\n`
+        + `📈 Now Level ${prop.level}\n`
+        + `💰 Income multiplier: +${Math.floor((up.incomeMult - 1) * 100)}%`,
         event.messageID,
       );
     }),
