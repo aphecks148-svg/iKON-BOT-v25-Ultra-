@@ -1410,10 +1410,38 @@ const commands = [];
         if (current) {
           current.spouse = '';
           current.marriedAt = null;
+          // Close the old marriage on both sides so history stays honest.
+          const now = new Date();
+          const close = (doc, partnerUid) => {
+            const entry = (doc.coupleHistory || []).find(
+              (e) => String(e.partnerUid) === String(partnerUid) && e.status === 'married',
+            );
+            if (entry) { entry.divorcedAt = now; entry.status = 'divorced'; }
+          };
+          close(userDoc, String(current.uid));
+          close(current, String(userDoc.uid));
           await save(current);
         }
+        const now = new Date();
         userDoc.spouse = who.uid;
-        userDoc.marriedAt = new Date();
+        userDoc.marriedAt = now;
+
+        // Record the new marriage on both sides.
+        userDoc.coupleHistory.push({
+          partnerUid: String(who.uid),
+          partnerName: who.name,
+          marriedAt: now,
+          divorcedAt: null,
+          status: 'married',
+        });
+        who.coupleHistory.push({
+          partnerUid: String(userDoc.uid),
+          partnerName: userDoc.name,
+          marriedAt: now,
+          divorcedAt: null,
+          status: 'married',
+        });
+
         await save(userDoc);
         await reply(
           `💍 **DIVORCE. MARRIAGE. ALL IN ONE NIGHT.**\n`
@@ -1445,10 +1473,28 @@ const commands = [];
         return;
       }
 
+      const now = new Date();
       userDoc.spouse = who.uid;
-      userDoc.marriedAt = new Date();
+      userDoc.marriedAt = now;
       who.spouse = userDoc.uid;
-      who.marriedAt = userDoc.marriedAt;
+      who.marriedAt = now;
+
+      // Record the marriage on both sides so !couplehistory can show it.
+      userDoc.coupleHistory.push({
+        partnerUid: String(who.uid),
+        partnerName: who.name,
+        marriedAt: now,
+        divorcedAt: null,
+        status: 'married',
+      });
+      who.coupleHistory.push({
+        partnerUid: String(userDoc.uid),
+        partnerName: userDoc.name,
+        marriedAt: now,
+        divorcedAt: null,
+        status: 'married',
+      });
+
       t.shipped += 1;
       await save(userDoc);
       await save(who);
@@ -1526,6 +1572,15 @@ const commands = [];
       const years = userDoc.marriedAt
         ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000))
         : 0;
+      const now = new Date();
+      const close = (doc, partnerUid) => {
+        const entry = (doc.coupleHistory || []).find(
+          (e) => String(e.partnerUid) === String(partnerUid) && e.status === 'married',
+        );
+        if (entry) { entry.divorcedAt = now; entry.status = 'divorced'; }
+      };
+      close(userDoc, String(who.uid));
+      close(who, String(userDoc.uid));
       userDoc.spouse = '';
       userDoc.marriedAt = null;
       who.spouse = '';
@@ -2537,10 +2592,13 @@ commands.push({
           profile.fetchPictureUrl(userDoc.uid, api),
           profile.fetchPictureUrl(spouseUid, api)
         ]);
+        const marriedDays = userDoc.marriedAt
+          ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000))
+          : 0;
         card = await cards.duoCard({
           title: '💍 YOUR MARRIAGE',
           subtitle: `${myName} + ${spouseName}`,
-          body: `Married for ${userDoc.marriedAt ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000)) : 0} day(s)`,
+          body: `Married ${marriedDays} day(s) · ❤️ till death do us part · 💍`,
           footer: 'MADE OFFICIAL BY THE MATCHMAKER',
           api,
           left: { uid: userDoc.uid, name: myName, thumbSrc: myPic || '' },
@@ -2597,6 +2655,78 @@ commands.push({
         event.messageID,
       );
     }),
+  });
+
+commands.push(    // ─────────────────────────────────────────────────────────
+    // 40$ — your relationship history
+    // ─────────────────────────────────────────────────────────
+    {
+      name: 'couplehistory',
+      aliases: ['exes', 'couplelog', 'relationshiphistory'],
+      category: 'fun',
+      description: '📜 Your couple history — every marriage and divorce on record',
+      usage: '!couplehistory',
+      hint: 'The matchmaker keeps a ledger: who you married, when, and whether it ended.',
+      cooldown: 10,
+      permission: 'all',
+      execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'couplehistory', async () => {
+        await react('📜');
+        const history = (userDoc && userDoc.coupleHistory) || [];
+        if (!history.length) {
+          await reply(
+            '📜 **YOUR COUPLE HISTORY**\n'
+            + '· · · · · · ·\n'
+            + 'No marriages on record yet.\n'
+            + `💘 \`!marry @user\` starts one, \`!divorce @user\` ends one.\n`,
+            event.messageID,
+          );
+          return;
+        }
+
+        const started = (d) => (d ? new Date(d).toLocaleDateString() : '—');
+        const now = Date.now();
+        const lines = history.map((e) => {
+          const startedStr = e.marriedAt ? new Date(e.marriedAt).toLocaleDateString() : '—';
+          const ended = e.divorcedAt ? ` · ended ${new Date(e.divorcedAt).toLocaleDateString()}` : '';
+          const status = e.status === 'divorced' ? '💔 divorced' : '💍 married';
+          return `${status} — ${e.partnerName || 'somebody'} (${e.partnerUid.slice(-4)}) · ${startedStr}${ended}`;
+        });
+
+        let card = null;
+        const latest = history[history.length - 1];
+        if (latest && latest.status === 'married' && latest.partnerUid) {
+          const [myPic, partnerPic] = await Promise.all([
+            profile.fetchPictureUrl(userDoc.uid, api),
+            profile.fetchPictureUrl(latest.partnerUid, api),
+          ]);
+          card = await cards.duoCard({
+            title: '💘 CURRENT PARTNER',
+            subtitle: `${userDoc.name} + ${latest.partnerName}`,
+            body: `Married since ${started(latest.marriedAt)}`,
+            footer: 'YOUR COUPLE HISTORY — SCROLL FOR THE FULL LEDGER',
+            api,
+            left: { uid: userDoc.uid, name: userDoc.name, thumbSrc: myPic || '' },
+            right: { uid: latest.partnerUid, name: latest.partnerName, thumbSrc: partnerPic || '' },
+            design: { bg1: '#1a0a1a', bg2: '#2a0f2a', accent: '#ff4d94', accent2: '#ffb3e6', border: '#ff4d94' },
+          });
+        }
+
+        const text = [
+          `📜 **YOUR COUPLE HISTORY** (${history.length})`,
+          '· · · · · · ·',
+          ...lines.map((l) => `  ${l}`),
+          '',
+          `💬 Current spouse: ${userDoc.spouse ? (await nameOf(String(userDoc.spouse), api)) : 'nobody'}`,
+        ];
+        if (card) {
+          await reply({
+            body: text.join('\n'),
+            attachment: { type: 'image', data: { url: card } },
+          }, event.messageID);
+        } else {
+          await reply(text.join('\n'), event.messageID);
+        }
+      }),
   });
 
 commands.push(    // ─────────────────────────────────────────────────────────

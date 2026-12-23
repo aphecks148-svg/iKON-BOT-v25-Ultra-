@@ -108,6 +108,18 @@ const UserSchema = new mongoose.Schema(
     // it is obvious which fields the fun commands own.
     spouse: { type: String, default: '' },
     marriedAt: { type: Date, default: null },
+    // A relationship ledger: every marriage and divorce this hunter has been
+    // part of, kept so !couplehistory can show who they were with and when.
+    coupleHistory: {
+      type: [{
+        partnerUid: { type: String, default: '' },
+        partnerName: { type: String, default: '' },
+        marriedAt: { type: Date, default: null },
+        divorcedAt: { type: Date, default: null },
+        status: { type: String, default: 'married' },
+      }],
+      default: [],
+    },
     fun: {
       hugs: { type: Number, default: 0, min: 0 },
       slaps: { type: Number, default: 0, min: 0 },

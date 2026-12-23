@@ -1574,7 +1574,7 @@ function query(doc) {
     // auramax/simpmeter/susmeter with the other cosmetic verbs. A count here is
     // a change-detector: a command added on purpose should be the only thing
     // that moves it, and adding one silently should fail.
-    assert.strictEqual(c9.length, 27, 'cmds_9 should hold 27 commands after the retirements');
+    assert.strictEqual(c9.length, 28, 'cmds_9 should hold 28 commands after the retirements');
 
     const dirty = c9.filter((c) => /ultra/i.test(c.name) || (c.aliases || []).some((a) => /ultra/i.test(a)));
     assert.deepStrictEqual(dirty.map((c) => c.name), [], 'these still say ultra');
@@ -6291,6 +6291,7 @@ const PIKACHU = dex.find('pikachu');
       // The worst case: a lookup that failed once and wrote the failure down.
       name: 'Facebook User',
       coins: 90000, bank: 0, level: 5, spouse: '', marriedAt: null, transient: false,
+      coupleHistory: [],
       fun: {
         shipped: 0, hugs: 0, slaps: 0, kills: 0, giftsIn: 0, giftsOut: 0,
         besties: [], enemies: [], ships: [], hugsMap: {},
