@@ -10,6 +10,9 @@ const DAILY = [
   { id: 'd_petbattle', label: 'Win 1 pet battle', cat: 'pets', stat: 'rpg.stats.petWins', target: 1, reward: 2000 },
   { id: 'd_trivia', label: 'Win 1 trivia', cat: 'games', stat: 'rpg.stats.triviaWins', target: 1, reward: 1500 },
   { id: 'd_gamble', label: 'Gamble 3 times', cat: 'economy', stat: 'rpg.stats.gambleCount', target: 3, reward: 1000 },
+  { id: 'd_beg', label: 'Beg 3 times', cat: 'economy', stat: 'rpg.stats.begCount', target: 3, reward: 800 },
+  { id: 'd_rob', label: 'Rob 2 times', cat: 'economy', stat: 'rpg.stats.robCount', target: 2, reward: 1200 },
+  { id: 'd_double', label: 'Double 2 times', cat: 'economy', stat: 'rpg.stats.doubleCount', target: 2, reward: 1200 },
 ];
 
 const WEEKLY = [
@@ -21,6 +24,12 @@ const WEEKLY = [
   { id: 'w_trivia', label: 'Win 5 trivia', cat: 'games', stat: 'rpg.stats.triviaWins', target: 5, reward: 10000 },
   { id: 'w_gta', label: 'Complete 3 GTA missions', cat: 'gta', stat: 'gta.missions', target: 3, reward: 20000 },
   { id: 'w_level', label: 'Gain 3 levels', cat: 'rpg', stat: 'level', target: 3, reward: 15000 },
+  { id: 'w_beg', label: 'Beg 15 times', cat: 'economy', stat: 'rpg.stats.begCount', target: 15, reward: 8000 },
+  { id: 'w_rob', label: 'Rob 10 times', cat: 'economy', stat: 'rpg.stats.robCount', target: 10, reward: 12000 },
+  { id: 'w_gamble', label: 'Gamble 20 times', cat: 'economy', stat: 'rpg.stats.gambleCount', target: 20, reward: 10000 },
+  { id: 'w_double', label: 'Double 10 times', cat: 'economy', stat: 'rpg.stats.doubleCount', target: 10, reward: 12000 },
+  { id: 'w_harvest2', label: 'Harvest 60 crops', cat: 'farming', stat: 'farm.totalHarvest', target: 60, reward: 25000 },
+  { id: 'w_fish2', label: 'Catch 40 fish', cat: 'economy', stat: 'rpg.stats.fishCount', target: 40, reward: 18000 },
 ];
 
 const MONTHLY = [
@@ -30,6 +39,12 @@ const MONTHLY = [
   { id: 'm_married', label: 'Get married', cat: 'fun', stat: 'spouse', target: 1, reward: 25000, absolute: true, bool: true },
   { id: 'm_gta10', label: 'Reach GTA level 10', cat: 'gta', stat: 'gta.level', target: 10, reward: 40000, absolute: true },
   { id: 'm_farm50', label: 'Harvest 100 crops', cat: 'farming', stat: 'farm.totalHarvest', target: 100, reward: 60000, absolute: true },
+  { id: 'm_fish100', label: 'Catch 100 fish', cat: 'economy', stat: 'rpg.stats.fishCount', target: 100, reward: 70000, absolute: true },
+  { id: 'm_mine100', label: 'Mine 100 ores', cat: 'economy', stat: 'rpg.stats.mineCount', target: 100, reward: 70000, absolute: true },
+  { id: 'm_hunt50', label: 'Hunt 50 animals', cat: 'farming', stat: 'rpg.stats.huntCount', target: 50, reward: 60000, absolute: true },
+  { id: 'm_petwins25', label: 'Win 25 pet battles', cat: 'pets', stat: 'rpg.stats.petWins', target: 25, reward: 80000, absolute: true },
+  { id: 'm_trivia25', label: 'Win 25 trivia', cat: 'games', stat: 'rpg.stats.triviaWins', target: 25, reward: 70000, absolute: true },
+  { id: 'm_level50', label: 'Reach level 50', cat: 'rpg', stat: 'level', target: 50, reward: 200000, absolute: true },
 ];
 
 function getStat(userDoc, path) {
