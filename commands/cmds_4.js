@@ -1592,6 +1592,13 @@ module.exports = [
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petbattle', async () => {
       await react('⚔️');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'history') {
+        const pets = await Pet.find({ ownerUid: String(userDoc.uid) });
+        const lines = pets.map((p) => `🐾 **${p.name}** — W:${clamp(p.stats.wins)} L:${clamp(p.stats.losses)} K:${clamp(p.stats.kills)}`);
+        await reply('⚔️ **BATTLE HISTORY**\\n· · · · · · ·\\n' + (lines.length ? lines.join('\\n') : 'No battles yet.'), event.messageID);
+        return;
+      }
       if (!mongo.isReady()) {
         await reply('💾 The pet arena is closed — The city grid is down right now.', event.messageID);
         return;
