@@ -2482,6 +2482,221 @@ async function petLeaderboardCard(opts) {
 }
 
 /**
+ * Most Wanted card. 1000x1400, savage red/black treatment: fire particles, a
+ * neon grid, a three-wide podium for the top three and numbered rows after it.
+ * Every row carries a wanted-star count and a bounty, so the board reads as a
+ * police bulletins rather than a generic leaderboard.
+ *
+ * Rows: { rank, uid, name, stars (0-5), bounty (number), since (string) }
+ */
+async function mostWantedCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 1400;
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // Blood/black gradient background.
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#14040a');
+    bg.addColorStop(0.35, '#3b0a12');
+    bg.addColorStop(0.7, '#24060c');
+    bg.addColorStop(1, '#0d0205');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Fire sparks.
+    const sparks = ['🔥', '💀', '🚨', '⭐', '⚔️'];
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 137 + (i % 7) * 23) % W;
+      const y = (i * 89 + (i % 5) * 17) % H;
+      ctx.font = `${14 + (i % 4) * 6}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(sparks[i % sparks.length], x, y);
+    }
+
+    // Neon grid.
+    ctx.strokeStyle = 'rgba(255,45,85,0.07)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 45) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 45) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Header.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#ff2d55';
+    ctx.shadowBlur = 26;
+    ctx.font = 'bold 60px serif';
+    ctx.fillStyle = '#ff4d6d';
+    ctx.fillText('⚠ MOST WANTED ⚠', W / 2, 78);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '24px serif';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('iKON CITY POLICE BULLETIN — Top 10 Most Hunted', W / 2, 118);
+
+    const hg = ctx.createLinearGradient(120, 140, 880, 140);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#ff2d55'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(120, 142); ctx.lineTo(880, 142); ctx.stroke();
+
+    // Resolve names and photos together, once, in parallel.
+    const rows = (o.rows || []).slice(0, 10);
+    const pics = o.api ? await Promise.all(rows.map((r) => profile.fetchPicture(r.uid, o.api))) : rows.map(() => null);
+    const ownerNames = await Promise.all(rows.map((r) => realName(r, o.api)));
+
+    const starsOf = (n) => '⭐'.repeat(Math.max(0, Math.min(5, Number(n) || 0))) + ' ▫️'.repeat(Math.max(0, 5 - Number(n || 0)));
+
+    // ========== TOP 3 - PODIUM ==========
+    const top3 = rows.slice(0, 3);
+    const podiumPositions = [
+      { x: 500, y: 290, radius: 96, ring: '#ffd700', glow: 36, medal: '👑', label: 'MOST WANTED', podiumY: 480, podiumH: 66 },
+      { x: 262, y: 344, radius: 82, ring: '#c0c0c0', glow: 28, medal: '🥈', label: 'SECOND', podiumY: 500, podiumH: 58 },
+      { x: 738, y: 344, radius: 82, ring: '#cd7f32', glow: 28, medal: '🥉', label: 'THIRD', podiumY: 500, podiumH: 58 },
+    ];
+
+    for (let i = 0; i < 3; i++) {
+      const row = top3[i];
+      if (!row) continue;
+      const pos = podiumPositions[i];
+
+      ctx.font = '64px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(row.stars >= 5 ? '🚨' : '⭐', pos.x, pos.y - pos.radius - 62);
+
+      ctx.save();
+      ctx.shadowColor = pos.ring; ctx.shadowBlur = pos.glow;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, pos.radius + 12, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${hexToRgb(pos.ring)},0.14)`;
+      ctx.fill();
+      ctx.restore();
+
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, null);
+
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 8;
+      ctx.fillText(ownerNames[i] || `Hunter ${String(row.uid || '').slice(-4)}`, pos.x, pos.y + pos.radius + 40);
+      ctx.shadowBlur = 0;
+
+      ctx.font = 'bold 22px serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(`${starsOf(row.stars)}`, pos.x, pos.y + pos.radius + 74);
+
+      ctx.font = '18px sans-serif';
+      ctx.fillStyle = '#ffb3c0';
+      ctx.fillText(`💰 bounty ${Number(row.bounty || 0).toLocaleString('en-US')}`, pos.x, pos.y + pos.radius + 104);
+
+      ctx.font = '40px sans-serif';
+      ctx.fillText(pos.medal, pos.x, pos.y - pos.radius - 18);
+
+      ctx.fillStyle = pos.ring;
+      const podiumW = 250;
+      const podiumX = pos.x - podiumW / 2;
+      ctx.beginPath(); ctx.roundRect(podiumX, pos.podiumY, podiumW, pos.podiumH, 14); ctx.fill();
+      ctx.fillStyle = '#14040a';
+      ctx.font = 'bold 20px serif';
+      ctx.fillText(pos.label, pos.x, pos.podiumY + pos.podiumH / 2);
+    }
+
+    // ========== RANKS 4-10 - LIST ROWS ==========
+    const ranks = rows.slice(3, 10);
+    let rowY = 592;
+    const rowHeight = 78;
+    const rowGap = 14;
+
+    const dg = ctx.createLinearGradient(100, rowY - 12, 900, rowY - 12);
+    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#ff2d55'); dg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = dg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(100, rowY - 8); ctx.lineTo(900, rowY - 8); ctx.stroke();
+
+    ctx.font = 'bold 22px serif';
+    ctx.fillStyle = '#ff4d6d';
+    ctx.textAlign = 'left';
+    ctx.fillText('🔎 RANKS 4–10', 60, rowY - 4);
+
+    for (let i = 0; i < ranks.length; i++) {
+      const row = ranks[i];
+      const y = rowY + i * (rowHeight + rowGap);
+
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.02)';
+      ctx.beginPath();
+      ctx.moveTo(60 + 16, y);
+      ctx.lineTo(940 - 16, y);
+      ctx.quadraticCurveTo(940, y, 940, y + 16);
+      ctx.lineTo(940, y + rowHeight - 16);
+      ctx.quadraticCurveTo(940, y + rowHeight, 940 - 16, y + rowHeight);
+      ctx.lineTo(76, y + rowHeight);
+      ctx.quadraticCurveTo(60, y + rowHeight, 60, y + rowHeight - 16);
+      ctx.lineTo(60, y + 16);
+      ctx.quadraticCurveTo(60, y, 76, y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,45,85,0.16)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = 'bold 28px serif';
+      ctx.fillStyle = i < 2 ? '#ffd700' : '#ff4d6d';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(row.rank), 112, y + rowHeight / 2);
+
+      await drawAvatar(ctx, pics[3 + i], 196, y + rowHeight / 2, 54, null);
+
+      ctx.font = '28px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.fillText('🚨', 268, y + rowHeight / 2 - 2);
+
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(ownerNames[3 + i] || `Hunter ${String(row.uid || '').slice(-4)}`, 306, y + rowHeight / 2 - 6);
+
+      ctx.font = '16px sans-serif';
+      ctx.fillStyle = '#c9a0a8';
+      ctx.fillText(`stars ${starsOf(row.stars)}`, 306, y + rowHeight / 2 + 16);
+
+      ctx.font = 'bold 20px serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'right';
+      ctx.fillText(`💰 ${Number(row.bounty || 0).toLocaleString('en-US')}`, 930, y + rowHeight / 2 - 4);
+
+      ctx.font = '15px sans-serif';
+      ctx.fillStyle = '#c9a0a8';
+      ctx.fillText(`since ${row.since || '—'}`, 930, y + rowHeight / 2 + 16);
+    }
+
+    // ========== FOOTER ==========
+    const fy = H - 46;
+    const fdg = ctx.createLinearGradient(200, fy - 20, 800, fy - 20);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ff2d55'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+
+    ctx.font = '16px serif';
+    ctx.fillStyle = '#c9a0a8';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚨 Ten hunts deep and the whole city is watching • Sit still, or pay the bribe', W / 2, fy + 14);
+
+    return cv.canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] mostWantedCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
  * Coin leaderboard card. 1000x1400, premium gold aesthetic.
  * Top 10 premium coin holders with owner avatars, coin emojis and balances.
  * Rows: { rank, uid, name, coin }
@@ -4970,6 +5185,7 @@ module.exports = {
   leaderboardCard,
   richestCard,
   petLeaderboardCard,
+  mostWantedCard,
   coinLeaderboardCard,
   bankCard,
   profileCard,

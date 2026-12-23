@@ -675,6 +675,73 @@ async function settleHunt(userDoc) {
   return due > 0 ? `👮 The hunt ran out. They took ${kc(due)} — half of what you were carrying.` : '';
 }
 
+const WANTED_DECAY_CHARGE = 1000;
+
+/**
+ * Cool wanted down one star per minute, charging 1,000 per minute of heat,
+ * until the player is clear. There is no global timer in the bot, so this is
+ * applied lazily the next time the player touches the heat (a command or the
+ * board) — it reads the wall clock and removes a star per elapsed minute, so a
+ * player who checks after ten minutes still gets ten minutes of cooling. It
+ * must not run from g(), which is a pure backfill.
+ *
+ * Returns { charge, removed } or null when nothing cooled.
+ */
+async function applyWantedDecay(userDoc) {
+  const t = g(userDoc);
+  if (clamp(t.wanted) <= 0) return null;
+  const since = t.wantedAt ? new Date(t.wantedAt).getTime() : 0;
+  if (!since) return null;
+  const elapsed = Math.floor((Date.now() - since) / 60000);
+  if (elapsed < 1) return null;
+
+  const minutes = Math.min(elapsed, clamp(t.wanted));
+  let charge = 0;
+  let removed = 0;
+  for (let i = 0; i < minutes; i += 1) {
+    if (clamp(t.wanted) <= 0) break;
+    const pay = Math.min(WANTED_DECAY_CHARGE, clamp(userDoc.coins || 0));
+    if (pay > 0) {
+      userDoc.coins = clamp(userDoc.coins) - pay;
+      charge += pay;
+    }
+    t.wanted = clamp(t.wanted) - 1;
+    removed += 1;
+  }
+
+  if (t.wanted === 0) t.wantedAt = null;
+  else t.wantedAt = new Date(); // restart the per-minute clock for the remainder
+  if (removed > 0) await save(userDoc);
+  return { charge, removed };
+}
+
+/** Settle an expired hunt, then cool the stars. Returns lines to show. */
+async function refreshHeat(userDoc) {
+  const lines = [];
+  const settled = await settleHunt(userDoc);
+  if (settled) lines.push(settled);
+  const decay = await applyWantedDecay(userDoc);
+  if (decay && decay.removed > 0) {
+    lines.push(`🌡️ The heat cooled: -${decay.removed} star(s)${decay.charge ? `, -${kc(decay.charge)}` : ''}.`);
+  }
+  return lines;
+}
+
+/**
+ * A cut of the wallet when a job goes wrong. A failed mission, heist, bank
+ * robbery or escape is not free: the player pays a cleanup penalty on top of
+ * whatever else the failure costs (confiscation, jail, lost stake). Returns the
+ * amount taken, or 0 when the wallet is empty.
+ */
+async function failLoss(userDoc, action, { pct = 0.15, floor = 1000 } = {}) {
+  const wallet = clamp(userDoc.coins || 0);
+  if (wallet <= 0) return 0;
+  const amount = Math.min(wallet, Math.max(floor, Math.floor(wallet * pct)));
+  if (amount <= 0) return 0;
+  const paid = await spend(userDoc, amount, action, { penalty: true });
+  return paid.ok ? amount : 0;
+}
+
 async function jail(userDoc, minutes, action) {
   const t = g(userDoc);
   t.jailedUntil = new Date(Date.now() + minutes * 60000);
@@ -1229,7 +1296,9 @@ const commands = [];
         return;
       }
       // A mission is a car job: it burns fuel and every third mission is when
-      // the repair/nitro/tune check fires.
+      // the repair/nitro/tune check fires. Cool the stars first so the run
+      // prices the heat the player is actually carrying.
+      await refreshHeat(userDoc);
       const fuel = drainFuel(userDoc, 'mission');
       if (!fuel.ok) {
         await reply(`${fuel.reason} 📖 ${story()}`, event.messageID);
@@ -1280,6 +1349,7 @@ const commands = [];
 
       if (failed) {
         const stars2 = await addWanted(userDoc, m.wanted);
+        const loss = await failLoss(userDoc, 'gta:mission_fail');
         t.cars = [];
         t.weapons = [];
         t.activeCar = '';
@@ -1291,7 +1361,7 @@ const commands = [];
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
           + `📉 Confiscated: car + weapon.\n`
-          + `💸 Nothing paid. The car is scratched.\n`
+          + `💸 Nothing paid.${loss ? ` -${kc(loss)} cleanup fee.` : ' The car is scratched.'}\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
@@ -1400,6 +1470,7 @@ const commands = [];
 
       if (Math.random() < HARD_MISSION.risk) {
         const stars2 = await addWanted(userDoc, 5);
+        const loss = await failLoss(userDoc, 'gta:mission_hard_fail');
         t.copsHuntUntil = new Date(Date.now() + 10 * 60 * 1000);
         t.cars = [];
         t.weapons = [];
@@ -1411,6 +1482,7 @@ const commands = [];
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(stars2)} (5/5)\n`
           + `📉 Confiscated: car + weapon.\n`
+          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
           + `👮 They will take half your coins unless you bribe or run.\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2114,7 +2186,7 @@ const commands = [];
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtawanted', async () => {
       await react('⭐');
       const t = g(userDoc);
-      const collected = await settleHunt(userDoc);
+      const decayLines = await refreshHeat(userDoc);
       const wanted = clamp(t.wanted);
       const hunting = t.copsHuntUntil && new Date(t.copsHuntUntil).getTime() > Date.now();
       const jailedNow = jailed(userDoc);
@@ -2140,10 +2212,89 @@ const commands = [];
         `⭐ **WANTED ${stars(wanted)}** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
         + `${wanted}/5 · ${status}\n`
-        + (collected ? `${collected}\n` : '')
+        + (decayLines.length ? `${decayLines.join('\n')}\n` : '')
         + (heatLines.length ? `${heatLines.join('\n')}\n` : '')
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + (wanted > 0 ? '📖 Hold still long enough and the heat cools on its own.' : '📖 Nobody is looking. Keep it that way.'),
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'mostwanted',
+    aliases: ['gtamostwanted', 'mostwantedlist', 'topwanted', 'gtaheatboard'],
+    category: 'gta',
+    description: '🚨 Most Wanted — top 10 hunters by stars, with a savage canvas card',
+    usage: '!mostwanted',
+    hint: 'The ten most hunted people in iKON City, with a bounty and a canvas bulletin. Heat cools one star a minute; bribe it off all at once with `!gtabribe`.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mostwanted', async () => {
+      await react('🚨');
+      if (!mongo.isReady()) {
+        await reply('💾 The bulletin board is down right now. Try again in a minute.', event.messageID);
+        return;
+      }
+      const hunters = await User.find({ 'gta.wanted': { $gt: 0 } })
+        .sort({ 'gta.wanted': -1, 'gta.level': -1 })
+        .limit(10)
+        .lean();
+
+      if (!hunters.length) {
+        await reply(
+          `🚨 **MOST WANTED** · CHAPTER 4: SAVAGE MODE\n`
+          + '· · · · · · ·\n'
+          + '🟢 The board is clear. Nobody is wanted right now.\n'
+          + '📖 Go and start something.',
+          event.messageID,
+        );
+        return;
+      }
+
+      const nameOf = (u) => (u.name && String(u.name).trim() ? u.name : `Hunter ${String(u.uid).slice(-4)}`);
+      const rows = hunters.map((u, i) => {
+        const w = g(u);
+        const bounty = (clamp(w.wanted) || 0) * 150000 + (Number(u.level) || 1) * 5000;
+        return {
+          rank: i + 1,
+          uid: String(u.uid),
+          name: nameOf(u),
+          stars: clamp(w.wanted),
+          bounty,
+          since: w.wantedAt ? new Date(w.wantedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—',
+        };
+      });
+
+      const card = await cards.mostWantedCard({ rows, api });
+      const top = rows[0];
+      if (card) {
+        await reply(
+          {
+            body: `🚨 **MOST WANTED — TOP 10**\n`
+            + '· · · · · · ·\n'
+            + `👑 ${top.name} is the most hunted · ${stars(top.stars)} · 💰 ${kc(top.bounty)} bounty\n`
+            + '📖 Heat cools one star a minute. Bribe it off all at once with `!gtabribe`.\n'
+            + `📖 ${story()}`,
+            attachment: { type: 'image', data: { url: card } },
+          },
+          event.messageID,
+        );
+        return;
+      }
+
+      // Text fallback when the canvas binary is unavailable.
+      const medals = ['🥇', '🥈', '🥉'];
+      const lines = rows.map((r, i) => {
+        const medal = medals[i] || `🏅${i - 2}`;
+        return `${medal} **${r.name}** — ${stars(r.stars)} · 💰 ${kc(r.bounty)} bounty · since ${r.since}`;
+      });
+      await reply(
+        `🚨 **MOST WANTED — TOP 10** · CHAPTER 4: SAVAGE MODE\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + '\n📖 Heat cools one star a minute. Bribe it off all at once with `!gtabribe`.\n'
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -2161,6 +2312,7 @@ const commands = [];
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtabribe', async () => {
       await react('🛡️');
       const t = g(userDoc);
+      const decayLines = await refreshHeat(userDoc);
       if (jailed(userDoc)) {
         await reply(`🔒 **Bribery does not work through bars.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
         return;
@@ -2191,6 +2343,7 @@ const commands = [];
       await reply(
         `🛡️ **THE HUNT IS OFF.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
+        + (decayLines.length ? `${decayLines.join('\n')}\n` : '')
         + `💸 -${kc(price)}\n`
         + `⭐ Wanted ${stars(0)} (0/5)\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
@@ -2216,6 +2369,7 @@ const commands = [];
         await reply(`🔒 **You are not going anywhere.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
         return;
       }
+      await refreshHeat(userDoc); // cool the stars by elapsed minutes before the chase
       const hunting = t.copsHuntUntil && new Date(t.copsHuntUntil).getTime() > Date.now();
       if (clamp(t.wanted) < 5 && !hunting) {
         await reply(`🏃 Nobody is chasing you. Go and start something.`, event.messageID);
@@ -2284,6 +2438,7 @@ const commands = [];
 
       // Caught, not busted: the sentence is what a failed escape buys.
       await jail(userDoc, 10, 'gta:jail_escape');
+      const loss = await failLoss(userDoc, 'gta:escape_fail');
       t.wanted = 0;
       t.wantedAt = null;
       t.copsHuntUntil = null;
@@ -2292,6 +2447,7 @@ const commands = [];
         `🚔 **BOXED IN ON WHEELER AVENUE.**\n`
         + '· · · · · · ·\n'
         + `🔒 10 minutes in the cell.\n`
+        + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
         + `⭐ The heat is off your record.\n`
         + (rec && !rec.crashed ? '' : '🕳️ You had nothing fast to run in.\n')
         + `📖 ${story()}`,
@@ -2372,6 +2528,7 @@ const commands = [];
       await addWanted(userDoc, 2);
       if (Math.random() < risk) {
         await jail(userDoc, 5, 'gta:jail_bank');
+        const loss = await failLoss(userDoc, 'gta:bankrob_fail');
         t.cars = [];
         t.weapons = [];
         t.activeCar = '';
@@ -2382,6 +2539,7 @@ const commands = [];
           + '· · · · · · ·\n'
           + `🔒 5 minutes in the cell.\n`
           + `💸 Nothing taken.\n`
+          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
           + `📉 Confiscated: car + weapon.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
@@ -2498,6 +2656,7 @@ const commands = [];
       if (Math.random() < risk) {
         await jail(userDoc, 15, 'gta:jail_heist');
         await addWanted(userDoc, 3);
+        const loss = await failLoss(userDoc, 'gta:heist_fail');
         t.cars = [];
         t.weapons = [];
         t.activeCar = '';
@@ -2509,6 +2668,7 @@ const commands = [];
           + '· · · · · · ·\n'
           + `🔒 15 minutes in the cell.\n`
           + `📉 Confiscated: car + weapon.\n`
+          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
