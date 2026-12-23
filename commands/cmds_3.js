@@ -830,8 +830,34 @@ module.exports = [
     hint: 'Your hunter card: rank, level bar, XP banked and lifetime. Also answers to `!level` and `!xp`.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'profile', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'profile', async () => {
       await react('🧬');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'title') {
+        const t = (args || []).slice(1).join(' ').trim();
+        if (!t) {
+          const data = rpg(userDoc);
+          await reply('🧬 **TITLES**\\n· · · · · · ·\\n' + 'Unlocked: ' + (data.titles.length ? data.titles.join(', ') : 'none yet') + '\\n📖 `!profile title <title>` to set your display title.', event.messageID);
+          return;
+        }
+        const data = rpg(userDoc);
+        if (!data.titles.includes(t)) {
+          await reply('❌ You have not unlocked that title. `!profile title` to list.', event.messageID);
+          return;
+        }
+        userDoc.title = t;
+        await userDoc.save();
+        await reply('🧬 Title set to **' + t + '**.', event.messageID);
+        return;
+      }
+      if (sub === 'compare') {
+        const target = await resolveTarget((args || [])[1], event, api);
+        if (!target) { await reply('❌ Usage: `!profile compare @user`', event.messageID); return; }
+        const tLevel = Math.max(1, Number(target.level) || 1);
+        const uLevel = Math.max(1, Number(userDoc.level) || 1);
+        await reply('🧬 **COMPARE**\\n· · · · · · ·\\nYou: Lv ' + uLevel + ' · ' + kc(userDoc.coins) + '\\n' + (target.name || target.uid) + ': Lv ' + tLevel + ' · ' + kc(target.coins), event.messageID);
+        return;
+      }
 
       // The engine handed us a profile already — cache.getOrCreateUser creates
       // one for a first-time user and falls back to memory when Mongo is down,
