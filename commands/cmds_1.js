@@ -1770,6 +1770,47 @@ module.exports = [
       }
     }),
   },
+  {
+    name: 'achievements',
+    aliases: ['badges', 'ach'],
+    category: 'system',
+    description: '🏅 Your cross-category achievement badges',
+    usage: '!achievements',
+    hint: 'Badges earned across farming, pets, RPG, GTA and games.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => {
+      await react('🏅');
+      const badges = [];
+      const lvl = userDoc.level || 1;
+      if (lvl >= 5) badges.push('⭐ Level 5 — Hunter');
+      if (lvl >= 10) badges.push('⭐ Level 10 — Veteran');
+      if (lvl >= 25) badges.push('⭐ Level 25 — Legend');
+      const rpg = userDoc.rpg || {};
+      const stats = rpg.stats || {};
+      if ((stats.fishCount || 0) >= 10) badges.push('🎣 Angler (10 fish)');
+      if ((stats.mineCount || 0) >= 10) badges.push('⛏️ Miner (10 ores)');
+      if ((stats.huntCount || 0) >= 10) badges.push('🏹 Hunter (10 kills)');
+      if ((stats.begCount || 0) >= 10) badges.push('🥺 Beggar (10 begs)');
+      if ((stats.robCount || 0) >= 5) badges.push('🔪 Robber (5 robs)');
+      if ((stats.gambleCount || 0) >= 10) badges.push('🎰 Gambler (10 gambles)');
+      if ((stats.doubleCount || 0) >= 5) badges.push('🔥 Risk-taker (5 doubles)');
+      const farm = (userDoc.farmState && userDoc.farmState.farm) || {};
+      if ((farm.totalHarvest || 0) >= 50) badges.push('🌾 Farmer (50 harvests)');
+      const gta = (userDoc.gta && userDoc.gta.started) ? userDoc.gta : null;
+      if (gta && gta.level >= 5) badges.push('🚗 GTA Level 5');
+      const pets = userDoc.pets || [];
+      if (pets.length >= 3) badges.push('🐾 Pet Collector (3 pets)');
+      const spouse = userDoc.spouse;
+      if (spouse) badges.push('💍 Married');
+      await reply(
+        '🏅 **ACHIEVEMENTS**\\n· · · · · · ·\\n'
+        + (badges.length ? badges.map((b) => '• ' + b).join('\\n') : 'No badges yet. Keep playing!')
+        + '\\n\\n📖 Earn more by playing across categories.',
+        event.messageID,
+      );
+    },
+  },
 ];
 
 // ───────────────────────────────────────────────────────────
