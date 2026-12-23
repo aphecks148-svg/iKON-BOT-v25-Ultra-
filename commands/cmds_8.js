@@ -58,6 +58,7 @@ const choices = require('../bot/choices');
 const config = require('../config');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
+const xp = require('../bot/xp');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';
@@ -2145,6 +2146,7 @@ const commands = [];
         messageID: event.messageID,
       });
       if (!answer) return;
+      await xp.grantXp(userDoc, 5);
       const body = `⚡ **PRO MODE**\n· · · · · · ·\n${answer}\n💸 ${kc(FEES.ai)}`;
       await reply(body, event.messageID);
     }),
