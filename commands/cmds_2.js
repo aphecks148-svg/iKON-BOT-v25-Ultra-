@@ -2324,10 +2324,10 @@ module.exports = [
         await reply('📖 The city grid is down right now — the lottery board is unavailable.', event.messageID);
         return;
       }
-      const group = await Group.findOne({ tid: String(event.threadID) });
+      let group = await Group.findOne({ tid: String(event.threadID) });
       if (!group) {
-        await reply('❌ No arcade record for this chat yet.', event.messageID);
-        return;
+        try { group = await Group.create({ tid: String(event.threadID) }); }
+        catch (e) { await reply('❌ No arcade record for this chat yet.', event.messageID); return; }
       }
 
       const sub = (args[0] || '').toLowerCase();
