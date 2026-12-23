@@ -1706,8 +1706,14 @@ module.exports = [
     hint: '200-1,100 per ore. The variance is wide, so mine several times before judging it.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mine', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'mine', async () => {
       await react('⛏️');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('⛏️ **MINING STATS**\\n· · · · · · ·\\nOres mined: ' + (userDoc.rpg.stats.mineCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const ore = rand(PAYOUT.mine[0], PAYOUT.mine[1]);
       const rock = pick(['K-Crystal', 'Neon Ore', 'Vault Slag', 'Glowstone', 'Klerk Iron']);
       const caveLine = pick([
@@ -1717,6 +1723,7 @@ module.exports = [
       ]);
 
       userDoc.xp = clamp((userDoc.xp || 0) + 20);
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.mineCount = (userDoc.rpg.stats.mineCount || 0) + 1;
       await credit(userDoc, ore, 'mine', { xp: 20, rock });
 
       await reply(
