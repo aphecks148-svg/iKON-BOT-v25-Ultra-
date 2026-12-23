@@ -1914,6 +1914,12 @@ module.exports = [
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'duel', async () => {
       await react('🤺');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'history' || sub === 'stats') {
+        const data = rpg(userDoc);
+        await reply('🤺 **DUEL RECORD**\\n· · · · · · ·\\nWins: ' + num(data.stats.duelsWon) + '\\nLosses: ' + num(data.stats.duelsLost) + '\\nWin rate: ' + (data.stats.duelsWon + data.stats.duelsLost > 0 ? Math.round(data.stats.duelsWon / (data.stats.duelsWon + data.stats.duelsLost) * 100) + '%' : '—') + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const data = rpg(userDoc);
       const target = await targetOr(reply, event.messageID, args[0], event, 'duel', api);
       if (!target) return;
