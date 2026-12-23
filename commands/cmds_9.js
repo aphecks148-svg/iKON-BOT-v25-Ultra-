@@ -2260,6 +2260,17 @@ const commands = [];
 
       // "question | a | b" — the bar is the separator. A pipe typed with no
       // spaces around it still works.
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'close') {
+        const group = await groupOf(event);
+        if (!group || !group.fun || !group.fun.poll || !group.fun.poll.question) { await reply('🗳️ No poll is open.', event.messageID); return; }
+        const poll = group.fun.poll;
+        const winner = poll.options.reduce((a, b) => (b.votes > a.votes ? b : a), poll.options[0]);
+        await reply('🗳️ **POLL CLOSED**\\n· · · · · · ·\\nQ: ' + poll.question + '\\n🏆 Winner: ' + winner.text + ' (' + winner.votes + ' votes)\\n' + poll.options.map((o, i) => `${i + 1}. ${o.text} — ${o.votes}`).join('\\n'), event.messageID);
+        group.fun.poll = {};
+        try { await group.save(); } catch {}
+        return;
+      }
       const parts = args.join(' ').split('|').map((p) => p.trim()).filter(Boolean);
       if (!parts.length) {
         if (!poll.question) {
