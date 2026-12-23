@@ -2008,7 +2008,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'transfer',
-    aliases: ['trans'],
+    aliases: ['wire', 'xfer'],
     category: 'economy',
     description: '🏦 Vault-to-vault wire — send K-Cash to another hunter, safe from robbers.',
     usage: '!transfer <user> <amount>',

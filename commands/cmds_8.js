@@ -142,6 +142,24 @@ function languageName(code) {
 }
 
 /**
+ * Resolve a language argument to its two-letter code.
+ *
+ * Accepts a code (`fr`) or a name (`french`, case-insensitive). Returns ''
+ * when the token is not a language the bot lists, so the caller can treat it
+ * as text instead of silently translating the wrong thing.
+ *
+ * @param {string} token
+ * @returns {string} two-letter code, or '' when it is not a language
+ */
+function languageTarget(token) {
+  const t = String(token || '').trim().toLowerCase();
+  if (!t) return '';
+  if (LANG_NAMES[t]) return t;
+  const hit = Object.entries(LANG_NAMES).find(([, name]) => name.toLowerCase() === t);
+  return hit ? hit[0] : '';
+}
+
+/**
  * The AI's answer, or nothing.
  *
  * askGroq() always answers something — a real answer or an honest placeholder.
@@ -2298,47 +2316,63 @@ const commands = [];
 
   commands.push({
     name: 'translate',
-    aliases: ['tr'],
+    aliases: ['tr', 'trans'],
     category: 'downloader',
-    description: '🌐 Translate anything and keep the slang intact',
-    usage: '!translate <lang> <text> | reply to a message with !translate <lang>',
-    hint: 'Fifty coins, and the slang survives the trip. Reply to any message with `!translate hi` to translate it, or give the text inline.',
+    description: '🌐 Translate and simplify any message into plain, short language',
+    usage: '!translate <lang> <text> | !trans <lang> <text> | reply to a message with !translate [lang]',
+    hint: 'Fifty coins. `trans en` means translate to English; reply with `!trans` and it uses your language, simple and short. Name any language: `!trans fr bonjour`.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'translate', async () => {
       await react('🌐');
-      const parts = args.slice();
-      const lang = (parts.shift() || '').toLowerCase();
-      let text = parts.join(' ').trim();
 
-      if (!text && api && event) {
-        text = String(await repliedText(api, event) || '').trim();
+      // The quoted message is the point of the reply: `!translate` with no
+      // text translates what was replied to, into the language the hunter
+      // set with !setlang. A named language wins when one is given.
+      const quoted = api && event ? String(await repliedText(api, event) || '').trim() : '';
+      const first = String(args[0] || '').trim();
+      const target = languageTarget(first);
+
+      let text;
+      if (target) {
+        text = args.slice(1).join(' ').trim();
+      } else if (quoted && (args.length === 0 || args.length === 1)) {
+        // A bare reply, or a single word that is not a language while
+        // replying: the reply is the text, not the word.
+        text = quoted;
+      } else {
+        text = args.join(' ').trim();
       }
+      if (!text) text = quoted;
 
       if (!text) {
         await reply(
           `❌ No text to translate.\n`
           + '· · · · · · ·\n'
           + 'Two ways to use this:\n'
-          + '  `!translate hi hello there` — text right in the command\n'
-          + '  Reply to any message with `!translate hi` to translate it\n'
+          + '  Reply to any message with `!translate` — it uses your language\n'
+          + '  `!translate fr hello there` — name the language and the text\n'
           + '📖 `!translatelang` — every language the bot knows',
           event.messageID,
         );
         return;
       }
-      if (!lang) {
-        await reply('❌ Usage: `!translate <lang> <text>`\nExample: `!translate hi hello there`\nOr reply to a message with `!translate hi`\nOr `!translatelang` for the full list.', event.messageID);
-        return;
-      }
+
+      const lang = target || userDoc.lang || 'en';
+      // languageName('en') is intentionally empty (the system prompt does not
+      // need to say "answer in English"), but the translate prompt does: it
+      // has to name the target language explicitly.
+      const langName = languageName(lang) || (lang === 'en' ? 'English' : lang.toUpperCase());
 
       const out = await aiPaid({
         userDoc,
-        prompt: `Translate this into ${lang}. Keep slang, tone and insult intact — do not clean it up. `
-          + `Show only the translation, then one line explaining any phrase that had no direct equivalent. `
+        prompt: `Translate the text into ${langName} and rewrite it in simple, short form. `
+          + `Use plain everyday words and short sentences. Keep every key fact, name and number. `
+          + `Cut filler, repetition and long wind-up. Keep slang only when it carries the meaning. `
+          + `Output only the rewritten text — no preamble, no notes, no word count. `
           + `Text: "${text}"`,
-        style: 'Style: a good translator who also knows the vibe.',
-        lang: userDoc.lang || 'en',
+        style: 'Style: a clear editor who makes language simpler without making it stupid.',
+        lang,
         cost: FEES.translate,
         action: 'downloader:translate',
         reply,
@@ -2346,7 +2380,7 @@ const commands = [];
       });
       if (!out) return;
 
-      const body = `🌐 **${lang.toUpperCase()}**\n\n${out}\n💸 ${kc(FEES.translate)}`;
+      const body = `🌐 **${langName.toUpperCase()} · SIMPLE**\n\n${out}\n💸 ${kc(FEES.translate)}`;
       await reply(body, event.messageID);
     }),
   });

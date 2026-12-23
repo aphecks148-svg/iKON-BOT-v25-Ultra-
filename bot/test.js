@@ -5503,6 +5503,65 @@ const PIKACHU = dex.find('pikachu');
     return 'the list is a list — instant, free, and there when Groq is not';
   });
 
+  await step('!translate replies to a message and rewrites it simple and short', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const realAsk = groq.ask;
+    let captured = null;
+    try {
+      groq.ask = async (text, opts) => { captured = { text, opts }; return 'SHORT VERSION'; };
+
+      const userDoc = { uid: 'u_tr', name: 'Tester', coins: 100000, lang: 'fr', transient: true };
+      const out = [];
+      await loaded.registry.get('translate').execute({
+        api: {
+          async getThreadHistory() {
+            return [{ messageID: 'REPLY_1', body: 'A very long winded sentence that says the same thing twice and could be much shorter.' }];
+          },
+        },
+        args: [],
+        event: { threadID: 't1', messageID: 'm1', messageReply: { messageID: 'REPLY_1' }, senderID: 'u_tr', isGroup: false },
+        config,
+        reply: async (t) => { out.push(t); },
+        react: async () => true,
+        userDoc,
+      });
+
+      assert.ok(captured, 'the model was called');
+      assert.ok(/simple, short form/.test(captured.text), 'it asks for a simple short rewrite');
+      assert.ok(/A very long winded sentence/.test(captured.text), 'it reads the replied message');
+      assert.ok(/into French/.test(captured.text), 'it uses the user language by default');
+      assert.ok(/Answer in French/.test(captured.opts.style), 'the model is told the target language');
+      assert.ok(/FRENCH · SIMPLE/.test(out.join('\n')), 'the reply is labelled simple');
+      assert.strictEqual(userDoc.coins, 100000 - 50, 'the fee is taken once');
+
+      // The shorthand: `trans en` on a reply targets English, not the user's
+      // language (the user here is French, so this proves the argument wins).
+      captured = null;
+      const enDoc = { uid: 'u_tr2', name: 'Tester', coins: 100000, lang: 'fr', transient: true };
+      const enOut = [];
+      await loader.findCommand('trans', loaded.registry, loaded.aliases).execute({
+        api: {
+          async getThreadHistory() {
+            return [{ messageID: 'REPLY_1', body: 'The quick brown fox jumps over the lazy dog.' }];
+          },
+        },
+        args: ['en'],
+        event: { threadID: 't1', messageID: 'm2', messageReply: { messageID: 'REPLY_1' }, senderID: 'u_tr2', isGroup: false },
+        config,
+        reply: async (t) => { enOut.push(t); },
+        react: async () => true,
+        userDoc: enDoc,
+      });
+      assert.ok(captured, 'the shorthand called the model');
+      assert.ok(/into English/.test(captured.text), '`trans en` targets English');
+      assert.ok(/ENGLISH · SIMPLE/.test(enOut.join('\n')), 'the shorthand reply is labelled English');
+      assert.strictEqual(enDoc.coins, 100000 - 50, 'the shorthand charges once');
+    } finally {
+      groq.ask = realAsk;
+    }
+    return 'a reply becomes a plain, short translation in the user language';
+  });
+
   await step('an AI command that gets no answer charges nothing', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
     const realAsk = groq.ask;
