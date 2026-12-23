@@ -2119,7 +2119,7 @@ async function richestCard(opts) {
     // concurrently, so each avatar is a real photo on Messenger instead of a
     // blank box. global.access_token is never set, so the old graph-URL path
     // never drew anything.
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.uid, o.api))) : o.rows.map(() => null);
 
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
@@ -2310,7 +2310,7 @@ async function petLeaderboardCard(opts) {
     ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
 
     // Fetch owner avatars and names
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.ownerUid, o.api))) : o.rows.map(() => null);
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.ownerUid, o.api))) : o.rows.map(() => null);
     const ownerNames = await Promise.all(o.rows.map((row) => realName({ uid: row.ownerUid, name: row.ownerName || '' }, o.api)));
 
     // ========== TOP 3 - PODIUM ==========
@@ -2341,7 +2341,7 @@ async function petLeaderboardCard(opts) {
       ctx.fill();
       ctx.restore();
 
-      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, row.ownerUid);
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, null);
 
       // Pet name
       ctx.font = 'bold 28px sans-serif';
@@ -2430,7 +2430,7 @@ async function petLeaderboardCard(opts) {
 
       // Small avatar
       const avatarX = 195, avatarY = y + rh / 2, avatarDia = 52;
-      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, row.ownerUid);
+      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, null);
 
       // Pet emoji
       ctx.font = '28px sans-serif';
@@ -2549,7 +2549,7 @@ async function coinLeaderboardCard(opts) {
     ctx.beginPath(); ctx.moveTo(200, 146); ctx.lineTo(800, 146); ctx.stroke();
 
     // Fetch avatars
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.uid, o.api))) : o.rows.map(() => null);
 
     // ========== TOP 3 - PODIUM ==========
     const top3 = o.rows.slice(0, 3);
@@ -2579,7 +2579,7 @@ async function coinLeaderboardCard(opts) {
       ctx.fill();
       ctx.restore();
 
-      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, row.uid);
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, null);
 
       // Name
       ctx.font = 'bold 30px sans-serif';
@@ -2661,7 +2661,7 @@ async function coinLeaderboardCard(opts) {
 
       // Small avatar
       const avatarX = 195, avatarY = y + rh / 2, avatarDia = 52;
-      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, row.uid);
+      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, null);
 
       // Coin emoji
       ctx.font = '28px sans-serif';
@@ -2896,7 +2896,7 @@ async function lbCard(opts) {
     // concurrently, so each avatar is a real photo on Messenger instead of a
     // blank box. global.access_token is never set, so the old graph-URL path
     // never drew anything.
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.uid, o.api))) : o.rows.map(() => null);
 
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
