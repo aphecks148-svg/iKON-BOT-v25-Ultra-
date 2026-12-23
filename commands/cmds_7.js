@@ -187,89 +187,89 @@ const MISSIONS = [
   // wanted level rises with it — a five-star job pays enough to matter and
   // gets you noticed enough to matter.
   {
-    id: 'newscart', name: 'News Cart Run', rarity: 'common', level: 1, risk: 0.10, reward: [k(400), k(1200)], wanted: 0,
+    id: 'newscart', name: 'News Cart Run', rarity: 'common', level: 1, risk: 0.10, reward: [k(800), k(2400)], wanted: 0,
     steps: ['Pushing the cart...', 'Half the papers are still wet...', 'Home before the block turns...'],
   },
   {
-    id: 'dougrun', name: 'Courier Run', rarity: 'common', level: 2, risk: 0.15, reward: [k(800), k(2000)], wanted: 0,
+    id: 'dougrun', name: 'Courier Run', rarity: 'common', level: 2, risk: 0.15, reward: [k(1600), k(4000)], wanted: 0,
     steps: ['Package in the satchel...', 'Taking the long way...', 'Delivered, unsealed, unbothered...'],
   },
   {
-    id: 'washes', name: 'Laundry Detour', rarity: 'common', level: 3, risk: 0.12, reward: [k(600), k(1800)], wanted: 0,
+    id: 'washes', name: 'Laundry Detour', rarity: 'common', level: 3, risk: 0.12, reward: [k(1200), k(3600)], wanted: 0,
     steps: ['Bagging the evidence...', 'Somebody is watching the laundromat...', 'Everything back in the bags...'],
   },
   {
-    id: 'towing', name: 'Late Night Tow', rarity: 'common', level: 4, risk: 0.20, reward: [k(1200), k(2800)], wanted: 1,
+    id: 'towing', name: 'Late Night Tow', rarity: 'common', level: 4, risk: 0.20, reward: [k(2400), k(5600)], wanted: 1,
     steps: ['Hooking it up...', 'It is lighter than it looks...', 'Dropped at the impound...'],
   },
   {
-    id: 'parkedin', name: 'Parking Job', rarity: 'common', level: 5, risk: 0.18, reward: [k(1500), k(3200)], wanted: 1,
+    id: 'parkedin', name: 'Parking Job', rarity: 'common', level: 5, risk: 0.18, reward: [k(3000), k(6400)], wanted: 1,
     steps: ['Circling the block...', 'Somebody else wants this space...', 'Reverse, park, leave...'],
   },
   {
-    id: 'errands', name: 'Cross-Town Errands', rarity: 'common', level: 6, risk: 0.15, reward: [k(1800), k(3600)], wanted: 1,
+    id: 'errands', name: 'Cross-Town Errands', rarity: 'common', level: 6, risk: 0.15, reward: [k(3600), k(7200)], wanted: 1,
     steps: ['Nine stops...', 'Six of them are on the wrong side...', 'Nobody opened the last one...'],
   },
   {
-    id: 'drugrun', name: 'Drug Run', rarity: 'uncommon', level: 8, risk: 0.30, reward: [k(1500), k(4000)], wanted: 1,
+    id: 'drugrun', name: 'Drug Run', rarity: 'uncommon', level: 8, risk: 0.30, reward: [k(3000), k(8000)], wanted: 1,
     steps: ['Driving to the drop...', 'Handing over the package...', 'Running the checkpoints...'],
   },
   {
-    id: 'carsteal', name: 'Car Steal', rarity: 'uncommon', level: 10, risk: 0.35, reward: [k(2000), k(5500)], wanted: 1,
+    id: 'carsteal', name: 'Car Steal', rarity: 'uncommon', level: 10, risk: 0.35, reward: [k(4000), k(11000)], wanted: 1,
     steps: ['Breaking into the lock...', 'Ignition. Go...', 'Losing the tail...'],
   },
   {
-    id: 'protection', name: 'Protection Detail', rarity: 'uncommon', level: 12, risk: 0.28, reward: [k(3000), k(7000)], wanted: 1,
+    id: 'protection', name: 'Protection Detail', rarity: 'uncommon', level: 12, risk: 0.28, reward: [k(6000), k(14000)], wanted: 1,
     steps: ['Outside the door...', 'Nobody came...', 'Paid anyway...'],
   },
   {
-    id: 'smuggle', name: 'Dock Smuggle', rarity: 'uncommon', level: 14, risk: 0.38, reward: [k(4000), k(9000)], wanted: 2,
+    id: 'smuggle', name: 'Dock Smuggle', rarity: 'uncommon', level: 14, risk: 0.38, reward: [k(8000), k(18000)], wanted: 2,
     steps: ['Counting the crates...', 'One crate is humming...', 'Off the pier before the fog...'],
   },
   {
-    id: 'streetrace', name: 'Street Race', rarity: 'uncommon', level: 16, risk: 0.40, reward: [k(2500), k(8000)], wanted: 1,
+    id: 'streetrace', name: 'Street Race', rarity: 'uncommon', level: 16, risk: 0.40, reward: [k(5000), k(16000)], wanted: 1,
     steps: ['Engine screaming...', 'Third corner...', 'Crossing the line...'],
   },
   {
-    id: 'forgery', name: 'Forgery Job', rarity: 'uncommon', level: 18, risk: 0.33, reward: [k(5000), k(11000)], wanted: 2,
+    id: 'forgery', name: 'Forgery Job', rarity: 'uncommon', level: 18, risk: 0.33, reward: [k(10000), k(22000)], wanted: 2,
     steps: ['The stamp is wrong...', 'Nobody has noticed the stamp is wrong...', 'Filed under plausible...'],
   },
   {
-    id: 'bankjob', name: 'Bank Job', rarity: 'rare', level: 22, risk: 0.45, reward: [k(3000), k(7000)], wanted: 2,
+    id: 'bankjob', name: 'Bank Job', rarity: 'rare', level: 22, risk: 0.45, reward: [k(6000), k(14000)], wanted: 2,
     steps: ['Casing the bank...', 'Inside. Counting seconds...', 'Out through the alley...'],
   },
   {
-    id: 'hitman', name: 'Hitman Contract', rarity: 'rare', level: 26, risk: 0.55, reward: [k(4000), k(9000)], wanted: 3,
+    id: 'hitman', name: 'Hitman Contract', rarity: 'rare', level: 26, risk: 0.55, reward: [k(8000), k(18000)], wanted: 3,
     steps: ['Following the target...', 'The shot...', 'Getting off the street...'],
   },
   {
-    id: 'hostage', name: 'Hostage Negotiation', rarity: 'rare', level: 30, risk: 0.50, reward: [k(8000), k(18000)], wanted: 3,
+    id: 'hostage', name: 'Hostage Negotiation', rarity: 'rare', level: 30, risk: 0.50, reward: [k(16000), k(36000)], wanted: 3,
     steps: ['Talking them down...', 'They want something...', 'Nobody was supposed to pay that...'],
   },
   {
-    id: 'turfwar', name: 'Turf War', rarity: 'rare', level: 34, risk: 0.58, reward: [k(10000), k(22000)], wanted: 3,
+    id: 'turfwar', name: 'Turf War', rarity: 'rare', level: 34, risk: 0.58, reward: [k(20000), k(44000)], wanted: 3,
     steps: ['Marking the line...', 'They marked it back...', 'Holding what is left...'],
   },
   {
-    id: 'heistprep', name: 'Vault Prep', rarity: 'epic', level: 40, risk: 0.42, reward: [k(14000), k(30000)], wanted: 4,
+    id: 'heistprep', name: 'Vault Prep', rarity: 'epic', level: 40, risk: 0.42, reward: [k(28000), k(60000)], wanted: 4,
     steps: ['Reading the plans...', 'The plans are wrong...', 'Redrawing them in the car...'],
   },
   {
-    id: 'cartel', name: 'Cartel Negotiation', rarity: 'epic', level: 48, risk: 0.62, reward: [k(20000), k(45000)], wanted: 4,
+    id: 'cartel', name: 'Cartel Negotiation', rarity: 'epic', level: 48, risk: 0.62, reward: [k(40000), k(90000)], wanted: 4,
     steps: ['Sitting down...', 'Nobody speaks for a long time...', 'Leaving with more than expected...'],
   },
   {
-    id: 'warlord', name: 'Warlord Summons', rarity: 'epic', level: 56, risk: 0.66, reward: [k(30000), k(70000)], wanted: 5,
+    id: 'warlord', name: 'Warlord Summons', rarity: 'epic', level: 56, risk: 0.66, reward: [k(60000), k(140000)], wanted: 5,
     steps: ['Waiting in the cold...', 'A car that has not been seen in years...', 'Terms are non-negotiable...'],
   },
   {
-    id: 'citywide', name: 'City-Wide Sweep', rarity: 'mythic', level: 66, risk: 0.70, reward: [k(50000), k(120000)], wanted: 5,
+    id: 'citywide', name: 'City-Wide Sweep', rarity: 'mythic', level: 66, risk: 0.70, reward: [k(100000), k(240000)], wanted: 5,
     steps: ['Every camera, one at a time...', 'The city is looking the other way...', 'Gone by morning...'],
   },
 ];
 
 const HARD_MISSION = {
-  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(18000), k(24000)], wanted: 5,
+  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(36000), k(48000)], wanted: 5,
   steps: ['Cutting the power...', 'Inside the vault...', 'The alarm. All of it...', 'Running.'],
 };
 
@@ -496,6 +496,20 @@ async function bank(userDoc, amount) {
   await save(userDoc);
 }
 
+/** Spend GTA money (gta purse) instead of K-Cash wallet. */
+async function spendGta(userDoc, amount, action, metadata = {}) {
+  const t = g(userDoc);
+  const cost = clamp(amount);
+  if (cost <= 0) return { ok: true };
+  if ((t.money || 0) < cost) {
+    return { ok: false, reason: `💸 **Not enough GTA cash.** You need ${kc(cost)} and you have ${kc(t.money)}.` };
+  }
+  t.money = clamp(t.money - cost);
+  await save(userDoc);
+  await ledger(userDoc.uid, action, -cost, t.money, metadata);
+  return { ok: true };
+}
+
 /** Award GTA xp and roll any level-ups it earned. */
 async function grantXp(userDoc, amount) {
   const t = g(userDoc);
@@ -667,6 +681,38 @@ function weaponDmg(userDoc) {
   if (!rec) return 0;
   const base = WEAPON_BY_ID.get(rec.id);
   return base ? clamp(base.dmg) : 0;
+}
+
+/** Weapon rarity multiplier applied to damage, hit chance, payouts and success odds. */
+function weaponRarityMult(userDoc) {
+  const rec = ownedWeapon(userDoc);
+  if (!rec) return 1;
+  const base = WEAPON_BY_ID.get(rec.id);
+  if (!base) return 1;
+  const bonus = {
+    common: 1.00,
+    uncommon: 1.05,
+    rare: 1.10,
+    epic: 1.15,
+    legendary: 1.20,
+    mythic: 1.25,
+    divine: 1.50,
+  };
+  return bonus[base.rarity] || 1;
+}
+
+/** Human-readable rarity description for weapon replies. */
+function weaponRarityDesc(rarity) {
+  const desc = {
+    common: 'Standard issue. Gets the job done.',
+    uncommon: 'Better build, slightly deadlier.',
+    rare: 'Military grade. Noticeable edge.',
+    epic: 'Elite hardware. Rare on the street.',
+    legendary: 'Collector\'s piece. Feared by cops.',
+    mythic: 'Almost mythical. Owners rarely lose.',
+    divine: 'One of a kind. Changes the balance.',
+  };
+  return desc[rarity] || '';
 }
 
 /**
@@ -1004,13 +1050,26 @@ const commands = [];
       else if (diff === 'legendary') unlocked = unlocked.filter((j) => (j.risk || 0) >= 0.6);
       if (!unlocked.length) unlocked = MISSIONS.filter((job) => (job.level || 1) <= (Number(userDoc.level) || 1));
       const m = pick(unlocked.length ? unlocked : MISSIONS);
-      const risk = power > 0 ? Math.min(0.85, m.risk + (power < 200 ? 0.10 : 0)) : m.risk + 0.15;
 
-      await reply(`🎯 **${m.name.toUpperCase()}**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}% · Reward ${num(m.reward[0])} - ${num(m.reward[1])} ${CASH}\n📖 ${story()}`, event.messageID);
+      // Weapon rarity effects: better guns lower risk and raise payout.
+      const rarityMult = weaponRarityMult(userDoc);
+      const weaponRec = ownedWeapon(userDoc);
+      const weaponBase = weaponRec ? WEAPON_BY_ID.get(weaponRec.id) : null;
+      const risk = power > 0 ? Math.min(0.85, m.risk + (power < 200 ? 0.10 : 0) - (rarityMult - 1) * 0.5) : m.risk + 0.15;
 
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `🎯 **${m.name.toUpperCase()} — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `📍 Risk ${Math.round(risk * 100)}% · Reward ${num(m.reward[0])} - ${num(m.reward[1])} ${CASH}\n`
+        + (weaponBase ? `🔫 ${weaponBase.name} (${weaponBase.rarity}) — ${weaponRarityDesc(weaponBase.rarity)}\n` : '')
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+
+      // ── Simulate steps (no extra messages, just timing) ─────────────
       for (const step of m.steps) {
         await sleep(700);
-        await reply(`▸ ${step}`);
       }
 
       const failed = Math.random() < risk;
@@ -1024,6 +1083,7 @@ const commands = [];
         t.activeCar = '';
         t.activeWeapon = '';
         await save(userDoc);
+        // ── Message 2: failed outcome ─────────────────────────────────
         await reply(
           `💥 **IT WENT WRONG.**\n`
           + '· · · · · · ·\n'
@@ -1039,12 +1099,12 @@ const commands = [];
 
       const pet = await petBonus(userDoc);
       let reward = rand(m.reward[0], m.reward[1]) * 10;
-      reward = Math.floor(reward * pet.mult);
+      reward = Math.floor(reward * pet.mult * rarityMult);
       const crew = [];
       const crewArgs = (args || []).filter((a) => !['easy', 'hard', 'legendary', 'normal'].includes(String(a).toLowerCase()));
       if (crewArgs.length) {
         for (const ref of crewArgs) {
-          try { const t = await targetOr(reply, event.messageID, ref, event, 'gtamission', api); if (t) crew.push(t); } catch {}
+          try { const tgt = await targetOr(reply, event.messageID, ref, event, 'gtamission', api); if (tgt) crew.push(tgt); } catch {}
         }
       }
       const tax = await cartelTax(userDoc, event, reward);
@@ -1069,7 +1129,7 @@ const commands = [];
       await reply(
         `✅ **CLEAN GETAWAY.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
-        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
+        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
         + (crew.length ? `👥 Crew split: leader ${kc(perShare + leaderBonus)}, each ${kc(perShare)} x${crew.length}\n` : '')
         + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
         + `🎖️ XP +${num(120 + Math.round(reward / 10))}${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
@@ -1688,7 +1748,7 @@ const commands = [];
         return;
       }
 
-      const paid = await spend(userDoc, gun.price, 'gta:buyWeapon', { weapon: gun.id });
+      const paid = await spendGta(userDoc, gun.price, 'gta:buyWeapon', { weapon: gun.id });
       if (!paid.ok) {
         await reply(paid.reason, event.messageID);
         return;
@@ -1701,9 +1761,11 @@ const commands = [];
       await reply(
         `🛒 **${gun.name.toUpperCase()} ACQUIRED.** · CHAPTER 3: GET ARMED\n`
         + '· · · · · · ·\n'
-        + `💸 -${kc(gun.price)}\n`
-        + `🎯 ${num(gun.dmg)} damage · 3 uses\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}`,
+        + `💸 -${kc(gun.price)} GTA cash\n`
+        + `🎯 ${num(gun.dmg)} damage · 3 uses · ${gun.rarity.charAt(0).toUpperCase() + gun.rarity.slice(1)} grade\n`
+        + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
+        + `🔫 ${weaponRarityDesc(gun.rarity)}\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1787,18 +1849,31 @@ const commands = [];
       }
 
       rec.ammo = clamp(rec.ammo) - 1;
+      const rarityMult = weaponRarityMult(userDoc);
+      const weaponBase = WEAPON_BY_ID.get(rec.id);
+      const hitChance = Math.min(0.95, 0.65 + (rarityMult - 1) * 0.3);
       const stars2 = await addWanted(userDoc, 1);
       const target = args[0] ? await targetOr(reply, event.messageID, args[0], event, 'gtashoot') : null;
 
-      await reply(`💥 **BANG.** · CHAPTER 3: GET ARMED ${base.name}, one round gone. ${num(rec.ammo)} left.`, event.messageID);
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `💥 **SHOOT — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `🔫 ${weaponBase ? weaponBase.name : 'Weapon'} — ${num(rarityMult > 1 ? base.dmg * rarityMult : base.dmg)} effective damage\n`
+        + `📍 Hit chance ${Math.round(hitChance * 100)}%\n`
+        + `🔁 ${num(rec.ammo)} rounds after this shot\n`
+        + `📖 Somebody is supposed to be here.`,
+        event.messageID,
+      );
       await sleep(500);
 
-      const hit = Math.random() < 0.65;
+      const hit = Math.random() < hitChance;
       if (target && hit) {
         // Nothing is deleted. A hit costs them the draft and raises their heat,
         // which is enough of a consequence without touching anyone's account.
         await addWanted(target, 2);
         await save(target);
+        // ── Message 2: hit outcome ───────────────────────────────────
         await reply(
           `🎯 **YOU HIT ${target.name}.**\n`
           + '· · · · · · ·\n'
@@ -1812,13 +1887,15 @@ const commands = [];
       }
 
       if (Math.random() < 0.25) {
-        const loot = rand(100, 600);
+        const loot = rand(100, 600) * rarityMult;
         await earn(userDoc, loot, 'gta:shoot_loot', {});
         await bank(userDoc, loot);
+        // ── Message 2: loot outcome ──────────────────────────────────
         await reply(`💵 Dropped something worth ${kc(loot)}. ⭐ Wanted ${stars(stars2)} (${stars2}/5)`, event.messageID);
         return;
       }
 
+      // ── Message 2: miss outcome ─────────────────────────────────────
       await reply(`💨 **Nothing but noise.** ⭐ Wanted ${stars(stars2)} (${stars2}/5)\n📖 ${story()}`, event.messageID);
     }),
   });
@@ -1947,6 +2024,11 @@ const commands = [];
         return;
       }
 
+      if (!t.weapons.length) {
+        await reply('🔫 You need a weapon to make the police get off your tail. `!gtabuyweapon` first.', event.messageID);
+        return;
+      }
+
       const rec = ownedCar(userDoc);
       if (!rec) {
         await reply('🔑 No car. You cannot outrun a police car on foot. `!gtaescape` needs the garage.', event.messageID);
@@ -1958,12 +2040,25 @@ const commands = [];
       }
 
       const pwr = carPower(userDoc);
+      const rarityMult = weaponRarityMult(userDoc);
+      const weaponRec = ownedWeapon(userDoc);
+      const weaponBase = weaponRec ? WEAPON_BY_ID.get(weaponRec.id) : null;
       // Nitro buys a flat 15 points, tuning 5. At 1500 power with nitro this is
       // close to certain, which is exactly what a million-coin car should feel.
-      const bonus = (rec.nitro ? 15 : 0) + (rec.tuned ? 5 : 0);
+      // Weapon rarity adds up to +15% on top.
+      const bonus = (rec.nitro ? 15 : 0) + (rec.tuned ? 5 : 0) + (rarityMult - 1) * 100;
       const chance = Math.max(0.02, Math.min(0.95, pwr / 1200 + bonus / 100));
 
-      await reply(`🏃 Tearing off from the sirens with the ${CAR_BY_ID.get(rec.id).name}...`, event.messageID);
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `🏃 **ESCAPE — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `🚙 ${CAR_BY_ID.get(rec.id).name} · ${num(pwr)} pwr\n`
+        + `📍 Odds ${Math.round(chance * 100)}%\n`
+        + (weaponBase ? `🔫 ${weaponBase.name} (${weaponBase.rarity}) — ${weaponRarityDesc(weaponBase.rarity)}\n` : '')
+        + `📖 The sirens are already on you.`,
+        event.messageID,
+      );
       await sleep(800);
 
       t.racesLost = clamp(t.racesLost) + (Math.random() < chance ? 0 : 1);
@@ -2035,13 +2130,29 @@ const commands = [];
       }
 
       const pwr = carPower(userDoc);
+      const rarityMult = weaponRarityMult(userDoc);
+      const weaponRec = ownedWeapon(userDoc);
+      const weaponBase = weaponRec ? WEAPON_BY_ID.get(weaponRec.id) : null;
       // Car power scales the take and shrinks the risk. Without a car this is a
       // 65% walk into a bank on foot, which should never be tempting.
-      const risk = Math.max(0.25, Math.min(0.85, 0.65 - pwr / 4000));
-      await reply(`🏦 **THE BANK**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}% · ⭐ +2 stars minimum\n📖 ${story()}`, event.messageID);
+      // Weapon rarity adds up to +20% on top.
+      const risk = Math.max(0.25, Math.min(0.85, 0.65 - pwr / 4000 - (rarityMult - 1) * 0.15));
+      const payout = rand(800000, 2000000) * rarityMult;
+
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `🏦 **THE BANK — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `📍 Risk ${Math.round(risk * 100)}% · ⭐ +2 stars minimum\n`
+        + `💵 Target: ${kc(Math.floor(payout))}\n`
+        + (weaponBase ? `🔫 ${weaponBase.name} (${weaponBase.rarity}) — ${weaponRarityDesc(weaponBase.rarity)}\n` : '')
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+
+      // ── Simulate steps (no extra messages, just timing) ─────────────
       for (const step of ['Case the front...', 'The teller stops talking...', 'Back to the car...', 'Running the checkpoints...']) {
         await sleep(650);
-        await reply(`▸ ${step}`);
       }
 
       await addWanted(userDoc, 2);
@@ -2067,23 +2178,24 @@ const commands = [];
       }
 
       const pet = await petBonus(userDoc);
-      let reward = rand(200000, 600000) + Math.floor(pwr * 4);
-      reward = Math.floor(reward * pet.mult);
+      let reward = Math.floor(payout * pet.mult);
       const tax = await cartelTax(userDoc, event, reward);
       const net = Math.max(0, reward - tax);
 
       await earn(userDoc, net, 'gta:bankrob', { reward: net });
       await bank(userDoc, net);
       await warScore(userDoc, event, net);
-      const ups = await grantXp(userDoc, 600);
+      const ups = await grantXp(userDoc, 1000);
 
+      // ── Message 2: success outcome ──────────────────────────────────
       await reply(
         `💰 **THE VAULT WAS LIGHT.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
-        + `💵 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
+        + `💵 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
         + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
-        + `🎖️ XP +600${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+        + `🎖️ XP +1000${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
         + (pet.note ? `${pet.note}\n` : '')
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2134,11 +2246,24 @@ const commands = [];
       }
 
       const pwr = carPower(userDoc);
-      const risk = Math.max(0.20, Math.min(0.80, 0.40 - pwr / 6000));
-      await reply(`🎩 **THE BIG JOB**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}%\n📖 Everyone gets one good idea a year.`, event.messageID);
+      const rarityMult = weaponRarityMult(userDoc);
+      const weaponRec = ownedWeapon(userDoc);
+      const weaponBase = weaponRec ? WEAPON_BY_ID.get(weaponRec.id) : null;
+      const risk = Math.max(0.15, Math.min(0.75, 0.40 - pwr / 6000 - (rarityMult - 1) * 0.2));
+
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `🎩 **THE BIG JOB — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `📍 Risk ${Math.round(risk * 100)}% · Payout ${kc(1500000)} - ${kc(4000000)}\n`
+        + (weaponBase ? `🔫 ${weaponBase.name} (${weaponBase.rarity}) — ${weaponRarityDesc(weaponBase.rarity)}\n` : '')
+        + `📖 Everyone gets one good idea a year.`,
+        event.messageID,
+      );
+
+      // ── Simulate steps (no extra messages, just timing) ─────────────
       for (const step of ['The plan takes four minutes...', 'The van is loaded...', 'The whole job is on one minute...', 'And it is now that minute.']) {
         await sleep(700);
-        await reply(`▸ ${step}`);
       }
 
       t.lastHeist = new Date();
@@ -2152,6 +2277,7 @@ const commands = [];
         t.activeCar = '';
         t.activeWeapon = '';
         await save(userDoc);
+        // ── Message 2: failed outcome ─────────────────────────────────
         await reply(
           `🚔 **THE JOB WAS A SETUP.**\n`
           + '· · · · · · ·\n'
@@ -2166,22 +2292,24 @@ const commands = [];
       }
 
       const pet = await petBonus(userDoc);
-      let reward = rand(1500000, 4000000);
-      reward = Math.floor(reward * pet.mult);
+      let reward = rand(2500000, 6000000);
+      reward = Math.floor(reward * pet.mult * rarityMult);
       const tax = await cartelTax(userDoc, event, reward);
       const net = Math.max(0, reward - tax);
 
       await earn(userDoc, net, 'gta:heist', { reward: net });
       await bank(userDoc, net);
       await warScore(userDoc, event, net);
-      const ups = await grantXp(userDoc, 1500);
+      const ups = await grantXp(userDoc, 2000);
 
+      // ── Message 2: success outcome ──────────────────────────────────
       await reply(
         `🎩 **CLEAN.** · CHAPTER 4: SAVAGE MODE\n`
         + '· · · · · · ·\n'
-        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
-        + `🎖️ XP +1500${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
+        + `🎖️ XP +2000${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
         + `📅 The van is a write-off. Another one will do.\n`
         + (pet.note ? `${pet.note}\n` : '')
         + `📖 ${story()}`,
@@ -2211,7 +2339,7 @@ const commands = [];
       // The shift pays a flat 2,000 and does nothing else. It exists so that a
       // player who has blown everything on cars is never completely stuck, and
       // it is deliberately worth less than one store robbery.
-      const pay = 2000;
+      const pay = 4000;
       await earn(userDoc, pay, 'gta:work', { pay });
       await bank(userDoc, pay);
       await grantXp(userDoc, 100);
@@ -2256,7 +2384,7 @@ const commands = [];
 
       // 2000 + 500 per level. At level 10 that is a thousand more than the
       // legal shift, which is the reason to keep levelling.
-      const reward = 2000 + clamp(t.level) * 500;
+      const reward = 4000 + clamp(t.level) * 1000;
       t.dailyAt = new Date();
       await save(userDoc);
 
@@ -2328,13 +2456,23 @@ const commands = [];
       }
 
       const pwr = carPower(userDoc);
-      const bonus = (rec.nitro ? 15 : 0) + (rec.tuned ? 5 : 0);
+      const rarityMult = weaponRarityMult(userDoc);
+      const weaponRec = ownedWeapon(userDoc);
+      const weaponBase = weaponRec ? WEAPON_BY_ID.get(weaponRec.id) : null;
+      const nitroBonus = (rec.nitro ? 15 : 0) + (rec.tuned ? 5 : 0);
       // 45% at the bottom of the range, 95% on a maxed Phantom Prime.
-      const chance = Math.max(0.35, Math.min(0.95, 0.45 + (pwr - 300) / 1600 + bonus / 100));
+      const chance = Math.max(0.35, Math.min(0.95, 0.45 + (pwr - 300) / 1600 + nitroBonus / 100 + (rarityMult - 1) * 0.15));
 
-      await reply(`🏁 **STREET RACE**\n· · · · · · ·\n🚙 ${base.name} · ${num(pwr)} pwr\n💰 Staked: ${kc(stake)}\n📖 Two lanes, one working brake light.`, event.messageID);
-      await sleep(700);
-      await reply('▸ Green light...');
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `🏁 **STREET RACE — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `🚙 ${base.name} · ${num(pwr)} pwr\n`
+        + `💰 Staked: ${kc(stake)}\n`
+        + (weaponBase ? `🔫 ${weaponBase.name} (${weaponBase.rarity}) — ${weaponRarityDesc(weaponBase.rarity)}\n` : '')
+        + `📖 Two lanes, one working brake light.`,
+        event.messageID,
+      );
       await sleep(700);
 
       const won = Math.random() < chance;
@@ -2342,16 +2480,19 @@ const commands = [];
         t.racesWon = clamp(t.racesWon) + 1;
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.raceWins = (userDoc.rpg.stats.raceWins || 0) + 1;
         await save(userDoc);
-        await earn(userDoc, stake, 'gta:race_win', { stake });
-        await bank(userDoc, stake);
-        await warScore(userDoc, event, stake);
-        await grantXp(userDoc, 150);
+        const payout = Math.floor(stake * rarityMult);
+        await earn(userDoc, payout, 'gta:race_win', { stake, rarityMult });
+        await bank(userDoc, payout);
+        await warScore(userDoc, event, payout);
+        await grantXp(userDoc, 200);
+        // ── Message 2: win outcome ────────────────────────────────────
         await reply(
           `🏆 **YOU TOOK THE RACE.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
-          + `💰 +${kc(stake)}\n`
+          + `💰 +${kc(payout)}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
           + `🏁 Record: ${t.racesWon}W/${t.racesLost}L\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}`,
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}`,
           event.messageID,
         );
         return;
@@ -2360,6 +2501,7 @@ const commands = [];
       t.racesLost = clamp(t.racesLost) + 1;
       await save(userDoc);
       const paid = await spend(userDoc, stake, 'gta:race_loss', { stake });
+      // ── Message 2: loss outcome ─────────────────────────────────────
       await reply(
         `💥 **YOU LOST THE RACE.**\n`
         + '· · · · · · ·\n'
@@ -2625,18 +2767,32 @@ const commands = [];
       const myDmg = weaponDmg(userDoc);
       const theirRec = ownedWeapon(foe);
       const theirDmg = theirRec ? weaponDmg(foe) : 25; // unarmed is a valid target
+      const myRarity = weaponRarityMult(userDoc);
+      const theirRarity = theirRec ? weaponRarityMult(foe) : 1;
+      // Weapon rarity: better guns deal more damage and take less.
+      const myDmgFinal = Math.floor(myDmg * myRarity);
+      const theirDmgFinal = Math.floor(theirDmg * theirRarity);
       rec.ammo = clamp(rec.ammo) - 1;
       await save(userDoc);
 
-      await reply(`🔫 **PVP** · CHAPTER 4: SAVAGE MODE\n· · · · · · ·\n🎯 Your ${myDmg} dmg vs their ${theirDmg} dmg\n📖 No weapons on the ground.`, event.messageID);
+      // ── Message 1: starting ─────────────────────────────────────────
+      await reply(
+        `🔫 **PVP — STARTING**\n`
+        + '· · · · · · ·\n'
+        + `🎯 Your ${myDmgFinal} dmg vs their ${theirDmgFinal} dmg\n`
+        + `📖 No weapons on the ground.`,
+        event.messageID,
+      );
       await sleep(800);
 
-      const total = myDmg + theirDmg || 1;
-      const won = Math.random() < myDmg / total;
+      const total = myDmgFinal + theirDmgFinal || 1;
+      const won = Math.random() < myDmgFinal / total;
 
       // Winner takes a percentage of the loser's wallet. Capped by what the
       // loser actually has, so the transfer can never mint coins.
-      const taken = won ? Math.floor(clamp(foe.coins) * 0.1) : Math.floor(clamp(userDoc.coins) * 0.1);
+      // Rarity bonus on the payout.
+      const rarityBonus = won ? myRarity : theirRarity;
+      const taken = won ? Math.floor(clamp(foe.coins) * 0.1 * rarityBonus) : Math.floor(clamp(userDoc.coins) * 0.1 * rarityBonus);
       await addWanted(foe, won ? 2 : 0);
       await addWanted(userDoc, won ? 1 : 2);
       await save(foe);
@@ -2647,18 +2803,19 @@ const commands = [];
         await earn(userDoc, taken, 'gta:pvp_win', { from: foe.name });
         await bank(userDoc, taken);
         t.pvpWins = clamp(t.pvpWins) + 1;
-        line = `🏆 **YOU WON THE FIGHT.**\n💰 +${kc(taken)} taken from ${foe.name}${taken ? '' : ' — they had nothing on them'}`;
+        line = `🏆 **YOU WON THE FIGHT.**\n💰 +${kc(taken)} taken from ${foe.name}${taken ? '' : ' — they had nothing on them'}${rarityBonus > 1 ? ` · ${Math.round((rarityBonus - 1) * 100)}% weapon bonus` : ''}`;
       } else {
         const ok = await spend(userDoc, taken, 'gta:pvp_loss', { from: foe.name });
         await earn(foe, taken, 'gta:pvp_win', { from: userDoc.name });
         foe.gta.pvpWins = clamp(foe.gta.pvpWins) + 1;
         await save(foe);
-        line = `💀 **YOU LOST THE FIGHT.**\n💸 -${kc(taken)} to ${foe.name}${taken ? '' : ' — you had nothing on you'}`;
+        line = `💀 **YOU LOST THE FIGHT.**\n💸 -${kc(taken)} to ${foe.name}${taken ? '' : ' — you had nothing on you'}${rarityBonus > 1 ? ` · ${Math.round((rarityBonus - 1) * 100)}% weapon bonus` : ''}`;
       }
       t.pvpLosses = clamp(t.pvpLosses) + (won ? 0 : 1);
       await grantXp(userDoc, 200);
       await save(userDoc);
 
+      // ── Message 2: outcome ──────────────────────────────────────────
       await reply(
         `${line}\n`
         + '· · · · · · ·\n'
