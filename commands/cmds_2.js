@@ -3408,7 +3408,7 @@ module.exports = [
         return;
       }
       const gain = amount * 10000;
-      userDoc.coin = clamp(userDoc.coin || 0) - amount;
+      userDoc.coin = clamp((userDoc.coin || 0) - amount);
       userDoc.coins = clamp((userDoc.coins || 0) + gain);
       await save(userDoc);
       await ledger(userDoc.uid, 'coin:sell', amount, userDoc.coin, { money: gain, rate: 10000 });
@@ -3551,8 +3551,8 @@ module.exports = [
         await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
-      userDoc.coins = clamp(userDoc.coins - amount);
-      userDoc.bank = clamp(userDoc.bank || 0) + amount;
+      userDoc.coins = clamp((userDoc.coins || 0) - amount);
+      userDoc.bank = clamp((userDoc.bank || 0) + amount);
       await save(userDoc);
       await ledger(userDoc.uid, 'economy:deposit', -amount, clamp(userDoc.coins), { to: 'bank' });
 
@@ -3587,7 +3587,7 @@ module.exports = [
         await reply(`❌ You only have ${kc(clamp(userDoc.bank || 0))} in the bank.`, event.messageID);
         return;
       }
-      userDoc.bank = clamp(userDoc.bank - amount);
+      userDoc.bank = clamp((userDoc.bank || 0) - amount);
       userDoc.coins = clamp((userDoc.coins || 0) + amount);
       await save(userDoc);
       await ledger(userDoc.uid, 'economy:withdraw', amount, clamp(userDoc.coins), { from: 'bank' });
