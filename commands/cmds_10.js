@@ -60,6 +60,7 @@ const { isGroupThread } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const profile = require('../bot/profile');
 const { k, ...rarity } = require('../bot/content');
+const xp = require('../bot/xp');
 
 /**
  * Highest column a rarity key can sit in.
@@ -1301,6 +1302,7 @@ commands.push({
     }
 
     const ups = gain(fm, 20 + total * 5);
+    await xp.grantXp(userDoc, 5 + total * 2);
     await save(userDoc);
     await ledger(userDoc.uid, 'farm:harvest', 0, clamp(userDoc.coins), { total, plots: got.length });
 
@@ -1928,6 +1930,7 @@ commands.push({
 
     mi.pick.dur = Math.max(0, clamp(mi.pick.dur) - wear);
     gain(mi, 150);
+    await xp.grantXp(userDoc, 10);
     await save(userDoc);
     await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth });
 
@@ -2005,6 +2008,7 @@ commands.push({
     const catchOne = drawFish(rod);
     fi.catch[catchOne[0]] = clamp(fi.catch[catchOne[0]]) + 1;
     const ups = gain(fi, 15 + Math.round(catchOne[2] / 150));
+    await xp.grantXp(userDoc, 3);
     await save(userDoc);
 
     // 30% is paid immediately and the fish stays in the barn, so a bad cast is
@@ -2372,6 +2376,7 @@ commands.push({
     hu.kills = clamp(hu.kills) + 1;
     if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.rarest)) hu.rarest = shot[0];
     const ups = gain(hu, 25 + Math.round(shot[2] / 100));
+    await xp.grantXp(userDoc, 5);
 
     if (injured) {
       // Too broke to pay is the only way this loop loses you nothing but time.
