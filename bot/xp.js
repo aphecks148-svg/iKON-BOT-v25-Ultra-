@@ -20,4 +20,3 @@ async function grantXp(userDoc, amount) {
 }
 
 module.exports = { xpNeeded, grantXp };
-EOF

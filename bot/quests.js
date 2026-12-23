@@ -103,4 +103,3 @@ function claimable(userDoc) {
 }
 
 module.exports = { DAILY, WEEKLY, MONTHLY, ensureQuestState, progress, ready, claimable, getStat };
-EOF
