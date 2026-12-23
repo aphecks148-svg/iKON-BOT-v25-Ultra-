@@ -33,6 +33,7 @@ const cards = require('../bot/cards');
 const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
 const aifun = require('../bot/aifun');
+const xp = require('../bot/xp');
 
 const CASH = 'K-Cash';
 const ULTRA = 'iKON-BOT v2 Ultra';
@@ -2520,6 +2521,7 @@ const commands = [];
 
       if (right) {
         await payout(userDoc, bet * 2, 'game:trivia_win', { bet });
+        await xp.grantXp(userDoc, 10);
         await sendCard(reply, event, api, userDoc, {
           title: '✅ CORRECT', emoji: '🧠',
           body: `💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
