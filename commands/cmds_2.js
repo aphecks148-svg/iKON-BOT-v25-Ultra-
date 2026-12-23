@@ -1762,6 +1762,12 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'double', async () => {
       await react('🔥');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('🔥 **DOUBLE STATS**\\n· · · · · · ·\\nDoubles: ' + (userDoc.rpg.stats.doubleCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const wallet = userDoc.coins || 0;
       if (wallet <= 0) {
         await reply('❌ Nothing to double. Your wallet is a rumour.', event.messageID);
