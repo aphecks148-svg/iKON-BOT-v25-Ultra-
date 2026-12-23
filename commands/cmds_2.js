@@ -538,67 +538,10 @@ const CRATES = {
 // ─────────────────────────────────────────────────────────
 // BUSINESSES — passive income properties you can buy and upgrade
 // ─────────────────────────────────────────────────────────
+// Shared business catalogue (commands/bizdata.js) — used by both the GTA
+// `!business` command and these `!biz*` commands so one data store drives both.
 
-/** Available businesses to buy. Income is per collection cycle (4 hours). */
-const BUSINESSES = {
-  diner: {
-    emoji: '🍔', name: 'Diner', price: k(10000),
-    income: 1000, cycleHours: 4, level: 1,
-    desc: 'Greasy spoon on the corner. Steady, small money.',
-  },
-  'pawn shop': {
-    emoji: '💎', name: 'Pawn Shop', price: k(25000),
-    income: 2500, cycleHours: 4, level: 1,
-    desc: 'Buy low, sell lower. The streets always need cash fast.',
-  },
-  'gun shop': {
-    emoji: '🔫', name: 'Gun Shop', price: k(50000),
-    income: 5000, cycleHours: 4, level: 1,
-    desc: 'Ammo and hardware. Dangerous but profitable.',
-  },
-  nightclub: {
-    emoji: '🎵', name: 'Nightclub', price: k(100000),
-    income: 10000, cycleHours: 4, level: 1,
-    desc: 'Bottles, beats and backroom deals. Big money.',
-  },
-  casino: {
-    emoji: '🎰', name: 'Casino', price: k(250000),
-    income: 25000, cycleHours: 4, level: 1,
-    desc: 'The house always wins — and the house is you.',
-  },
-  bank: {
-    emoji: '🏦', name: 'Bank', price: k(500000),
-    income: 50000, cycleHours: 4, level: 1,
-    desc: 'Vaults, interest and safe deposit boxes. Print money.',
-  },
-  'shipping company': {
-    emoji: '🚢', name: 'Shipping Company', price: k(1000000),
-    income: 100000, cycleHours: 4, level: 1,
-    desc: 'Containers crossing oceans. Volume is profit.',
-  },
-  'tech corp': {
-    emoji: '💻', name: 'Tech Corp', price: k(2000000),
-    income: 250000, cycleHours: 4, level: 1,
-    desc: 'Code and servers. Scales without sleep.',
-  },
-  'media empire': {
-    emoji: '📺', name: 'Media Empire', price: k(5000000),
-    income: 750000, cycleHours: 4, level: 1,
-    desc: 'Screens in every living room. Attention is currency.',
-  },
-  'luxury hotel chain': {
-    emoji: '🏨', name: 'Luxury Hotel Chain', price: k(10000000),
-    income: 2000000, cycleHours: 4, level: 1,
-    desc: 'Suites for the elite. Opulence pays.',
-  },
-};
-
-/** Upgrades for a business. Each level multiplies income. */
-const BIZ_UPGRADES = {
-  security: { emoji: '🔒', name: 'Security', costMult: 1.5, incomeMult: 1.1, desc: 'Less likely to be robbed.' },
-  marketing: { emoji: '📢', name: 'Marketing', costMult: 1.5, incomeMult: 1.25, desc: 'More customers, more cash.' },
-  equipment: { emoji: '⚙️', name: 'Equipment', costMult: 1.5, incomeMult: 1.4, desc: 'Faster turnover, higher yield.' },
-};
+const { BUSINESSES, BIZ_UPGRADES, bizIncome } = require('./bizdata');
 
 /** Initialize the business subdocument on a user doc. */
 function initBiz(userDoc) {
@@ -4040,7 +3983,7 @@ module.exports = [
 
   {
     name: 'roulette',
-    aliases: ['wheel'],
+    aliases: [],
     category: 'economy',
     description: '🎡 Roulette — bet on red/black or a number',
     usage: '!roulette <amount> <red|black|number>',

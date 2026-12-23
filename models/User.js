@@ -292,6 +292,15 @@ const UserSchema = new mongoose.Schema(
       weapons: { type: [Object], default: [] },
       activeCar: { type: String, default: '' },
       activeWeapon: { type: String, default: '' },
+      // Multi-equip: up to 5 things (cars and/or weapons, repeats allowed).
+      activeWeapons: { type: [String], default: [] },
+      activeCars: { type: [String], default: [] },
+      // Fuel drain bookkeeping: every 3rd car-using GTA command drains fuel and
+      // every 3rd mission/tune/nitro use is when a repair or expiry check fires.
+      fuelDrainCount: { type: Number, default: 0, min: 0 },
+      fuelExhausted: { type: Boolean, default: false },
+      // Car runs since the last nitro/tune expiry (every 3rd run expires them).
+      carUseCount: { type: Number, default: 0, min: 0 },
       // Cartel this player founded or joined.
       cartel: { type: String, default: '' },
       cartelRank: { type: String, default: '' },
