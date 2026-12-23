@@ -214,10 +214,16 @@ const CLASSES = {
 // SKILLS — learned with !learn for 5,000 K-Cash
 // ───────────────────────────────────────────────────────────
 const SKILLS = {
-  powerstrike: { emoji: '💥', name: 'Power Strike', cost: 5000, effect: '+10% battle win chance' },
-  luckycharm: { emoji: '🍀', name: 'Lucky Charm', cost: 5000, effect: '+10% coin rewards' },
-  ironwill: { emoji: '🛡️', name: 'Iron Will', cost: 5000, effect: 'Halve battle losses' },
-  swiftfoot: { emoji: '💨', name: 'Swift Foot', cost: 5000, effect: '+1 max stamina' },
+  powerstrike:  { emoji: '💥', name: 'Power Strike',  cost: 5000, effect: '+10% battle win chance · +15% duel damage' },
+  luckycharm:   { emoji: '🍀', name: 'Lucky Charm',   cost: 5000, effect: '+10% coin rewards · +10% duel coin bonus' },
+  ironwill:     { emoji: '🛡️', name: 'Iron Will',     cost: 5000, effect: 'Halve battle losses · -25% duel damage taken' },
+  swiftfoot:    { emoji: '💨', name: 'Swift Foot',    cost: 5000, effect: '+1 max stamina · +1 duel turn' },
+  shieldwall:   { emoji: '🛡️', name: 'Shield Wall',   cost: 6000, effect: '-30% duel damage taken' },
+  berserk:      { emoji: '⚡', name: 'Berserk',       cost: 6000, effect: '+20% duel damage · +10% damage taken' },
+  meditate:     { emoji: '🧘', name: 'Meditate',      cost: 6000, effect: 'Heal 10 HP each duel turn' },
+  counterstrike:{ emoji: '🔄', name: 'Counterstrike', cost: 7000, effect: '25% chance to reflect duel damage' },
+  focus:        { emoji: '🎯', name: 'Focus',         cost: 7000, effect: '+10% duel hit chance' },
+  vampirism:    { emoji: '🧛', name: 'Vampirism',     cost: 7000, effect: 'Heal 15% of duel damage dealt' },
 };
 
 // ───────────────────────────────────────────────────────────
@@ -1685,6 +1691,39 @@ module.exports = [
   // 20
   // ─────────────────────────────────────────────────────────
   {
+    name: 'skillslist',
+    aliases: ['skilllist', 'allskills'],
+    category: 'rpg',
+    description: '📜 List all skills you can learn',
+    usage: '!skillslist',
+    hint: 'Every skill the academy teaches. Learn one with `!learn <id>`. See your owned skills with `!skill`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'skillslist', async () => {
+      await react('📜');
+      const data = rpg(userDoc);
+      const owned = new Set(data.skills || []);
+
+      const lines = Object.entries(SKILLS).map(([id, s]) => {
+        const have = owned.has(id) ? ' ✅ learned' : ` 💸 ${kc(s.cost)}`;
+        return `${s.emoji} **${s.name}** (\`${id}\`) — ${s.effect}${have}`;
+      });
+
+      await reply(
+        `📜 ACADEMY SKILLS — ALL ${Object.keys(SKILLS).length}\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + '\n\n💡 Learn one: `!learn <id>`\n'
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 20
+  // ─────────────────────────────────────────────────────────
+  {
     name: 'inventoryrpg',
     aliases: ['rpginv'],
     category: 'rpg',
@@ -1930,9 +1969,9 @@ module.exports = [
     name: 'duel',
     aliases: ['du'],
     category: 'rpg',
-    description: '🤺 Duel @user - Winner takes 1k from loser',
+    description: '🤺 Duel @user — turn-by-turn 5-turn fight, skills decide',
     usage: '!duel <user>',
-    hint: 'Winner takes 1,000. Both sides stake before the fight — never after.',
+    hint: '5-turn battle. Both stake 1,000 before the fight. Each turn both sides strike; skills modify damage and defense. Winner takes the pot.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'duel', async () => {
@@ -1954,6 +1993,7 @@ module.exports = [
         await reply('❌ Pick a class with `!selectclass` before dueling.', event.messageID);
         return;
       }
+      const targetData = rpg(target);
 
       const stake = 1000;
       if ((userDoc.coins || 0) < stake || (target.coins || 0) < stake) {
@@ -1971,46 +2011,107 @@ module.exports = [
         return;
       }
 
-      const odds = winChance(userDoc) + (data.stats.duelsWon - data.stats.duelsLost) * 0.02;
-      const chance = Math.max(0.2, Math.min(0.85, odds));
+      // ── Turn-by-turn 5-turn fight ────────────────────────────────────
+      const MAX_TURNS = 5 + (hasSkill(userDoc, 'swiftfoot') ? 1 : 0) + (hasSkill(targetData, 'swiftfoot') ? 1 : 0);
+      const BASE_HP = 100;
+      let ahp = BASE_HP;
+      let bhp = BASE_HP;
+      const log = [];
 
-      data.stats.battles += 1;
-      if (Math.random() < chance) {
-        data.stats.wins += 1;
-        data.stats.duelsWon += 1;
-        data.defending = null;
-        await payout(userDoc, stake * 2, 'game:duel_win', { target: target.name });
-        await save(userDoc);
-        await recordLoss(target, 'game:duel_loss', stake);
+      // Per-fighter skill bonuses
+      const aSkills = new Set(data.skills || []);
+      const bSkills = new Set(targetData.skills || []);
 
-        await reply(
-          `🤺 **YOU WIN** vs ${target.name}!\n`
-          + '· · · · · · ·\n'
-          + `📊 Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(stake * 2)} pot taken\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
+      const dmgMod = (skills) => {
+        let mult = 1;
+        let dmgTakenMult = 1;
+        if (skills.has('powerstrike')) mult += 0.15;
+        if (skills.has('berserk')) { mult += 0.20; dmgTakenMult += 0.10; }
+        if (skills.has('shieldwall')) dmgTakenMult -= 0.30;
+        return { mult, dmgTakenMult };
+      };
+      const aMod = dmgMod(aSkills);
+      const bMod = dmgMod(bSkills);
+
+      const rollHit = (skills) => Math.random() < (0.8 + (skills.has('focus') ? 0.1 : 0));
+
+      for (let turn = 1; turn <= MAX_TURNS && ahp > 0 && bhp > 0; turn++) {
+        // A attacks B
+        let admg = 0;
+        if (rollHit(aSkills)) {
+          admg = Math.floor(rand(12, 22) * aMod.mult * bMod.dmgTakenMult);
+          if (bSkills.has('counterstrike') && Math.random() < 0.25) {
+            admg = Math.floor(admg * 0.5);
+            ahp -= admg;
+            log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} strikes for ${admg} — ${target.name || 'Hunter'} counterstrikes back for ${admg}!`);
+          } else {
+            bhp -= admg;
+            if (aSkills.has('vampirism')) {
+              const heal = Math.floor(admg * 0.15);
+              ahp = Math.min(BASE_HP, ahp + heal);
+              log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} hits ${target.name || 'Hunter'} for ${admg} (vampirism +${heal} HP).`);
+            } else {
+              log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} strikes ${target.name || 'Hunter'} for ${admg} damage.`);
+            }
+          }
+        } else {
+          log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} swings at ${target.name || 'Hunter'} — missed!`);
+        }
+        if (aSkills.has('meditate')) { ahp = Math.min(BASE_HP, ahp + 10); }
+
+        if (bhp <= 0) break;
+
+        // B attacks A
+        let bdmg = 0;
+        if (rollHit(bSkills)) {
+          bdmg = Math.floor(rand(12, 22) * bMod.mult * aMod.dmgTakenMult);
+          if (aSkills.has('counterstrike') && Math.random() < 0.25) {
+            bdmg = Math.floor(bdmg * 0.5);
+            bhp -= bdmg;
+            log.push(`T${turn} 🤺 ${target.name || 'Hunter'} strikes for ${bdmg} — ${userDoc.name || 'Hunter'} counterstrikes back for ${bdmg}!`);
+          } else {
+            ahp -= bdmg;
+            if (bSkills.has('vampirism')) {
+              const heal = Math.floor(bdmg * 0.15);
+              bhp = Math.min(BASE_HP, bhp + heal);
+              log.push(`T${turn} 🤺 ${target.name || 'Hunter'} hits ${userDoc.name || 'Hunter'} for ${bdmg} (vampirism +${heal} HP).`);
+            } else {
+              log.push(`T${turn} 🤺 ${target.name || 'Hunter'} strikes ${userDoc.name || 'Hunter'} for ${bdmg} damage.`);
+            }
+          }
+        } else {
+          log.push(`T${turn} 🤺 ${target.name || 'Hunter'} swings at ${userDoc.name || 'Hunter'} — missed!`);
+        }
+        if (bSkills.has('meditate')) { bhp = Math.min(BASE_HP, bhp + 10); }
       }
 
-      const loss = lossPenalty(userDoc, stake);
-      data.stats.losses += 1;
-      data.stats.duelsLost += 1;
-      data.defending = null;
-      await payout(target, stake * 2, 'game:duel_win', { target: userDoc.name });
-      await save(userDoc);
-      await recordLoss(userDoc, 'game:duel_loss', stake);
+      const aWon = ahp > bhp;
+      const winner = aWon ? userDoc : target;
+      const loser = aWon ? target : userDoc;
+      const wData = aWon ? data : targetData;
+      const lData = aWon ? targetData : data;
+
+      wData.stats.battles += 1;
+      wData.stats.wins += 1;
+      wData.stats.duelsWon += 1;
+      wData.defending = null;
+      await payout(winner, stake * 2, 'game:duel_win', { target: loser.name || 'Hunter' });
+      await save(winner);
+      await recordLoss(loser, 'game:duel_loss', stake);
+
+      const bonus = aSkills.has('luckycharm') || bSkills.has('luckycharm') ? Math.floor(stake * 0.1) : 0;
 
       await reply(
-        `🤺 **YOU LOSE** to ${target.name}.\n`
+        `🤺 **DUEL — ${aWon ? 'VICTORY' : 'DEFEAT'}**\n`
         + '· · · · · · ·\n'
-        + `📊 Win chance ${Math.round(chance * 100)}%\n`
-        + `💸 -${kc(loss)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🩸 Duel record: ${num(data.stats.duelsWon)}W / ${num(data.stats.duelsLost)}L\n`
+        + `vs ${target.name || 'Hunter'}\n`
+        + `${log.join('\n')}\n`
+        + `· · · · · · ·\n`
+        + `🏆 ${winner.name || 'Hunter'}: ${aWon ? ahp : bhp} HP remaining\n`
+        + `💀 ${loser.name || 'Hunter'}: ${aWon ? bhp : ahp} HP remaining\n`
+        + `💰 Pot: ${kc(stake * 2)}${bonus > 0 ? ` + luckycharm bonus ${kc(bonus)}` : ''}\n`
+        + `👛 Your wallet: ${kc(winner.coins)}\n`
+        + `🩸 Duel record: ${num(wData.stats.duelsWon)}W / ${num(wData.stats.duelsLost)}L\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
