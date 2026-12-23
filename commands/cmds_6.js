@@ -653,7 +653,7 @@ const commands = [];
     category: 'group',
     description: '👋 Toggle the welcome message for this chat',
     usage: '!welcome on|off',
-    hint: 'People are welcomed with their real name and profile picture. Use `{mention}` to tag them — that is what actually pings them.',
+    hint: 'groupAdmin only. Arrivals get their real name, profile picture and a `{mention}` ping — that is what actually notifies them. Write the text with `!setwelcome <message>` (under 400 characters). Cross: `!setwelcome`, `!goodbye`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, api, reply, react }) => guard(reply, event.messageID, 'welcome', async () => {
@@ -706,7 +706,7 @@ const commands = [];
     category: 'group',
     description: '🚪 Toggle the goodbye message for this chat',
     usage: '!goodbye on|off',
-    hint: 'Use `{user}` for the name they left with. `{mention}` tags nobody useful here — they are already gone.',
+    hint: 'Departs get `{user}` and the goodbye text; `{mention}` is pointless here — they are already gone. Write it with `!setgoodbye <message>`. Cross: `!setgoodbye`, `!welcome`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, api, reply, react }) => guard(reply, event.messageID, 'goodbye', async () => {
@@ -756,7 +756,7 @@ const commands = [];
     category: 'group',
     description: '✍️ Set the welcome text — {user}, {mention}, {group}, {thread} all work',
     usage: '!setwelcome <message>',
-    hint: 'The line the bot says when somebody joins. `{user}` and `{mention}` fill in the person, `{group}` the chat.',
+    hint: 'Under 400 characters; `{user}`, `{mention}`, `{group}`, `{thread}` and `{uid}` fill in at join time. Turn it on with `!welcome on`. Cross: `!welcome`, `!setgoodbye`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react, api }) => guard(reply, event.messageID, 'setwelcome', async () => {
@@ -802,7 +802,7 @@ const commands = [];
     category: 'group',
     description: '✍️ Set the goodbye text — {user}, {mention}, {group}, {thread} all work',
     usage: '!setgoodbye <message>',
-    hint: 'The line for when somebody leaves, and the same placeholders as the welcome.',
+    hint: 'Same placeholders as `!setwelcome` — `{user}`, `{mention}`, `{group}`, `{thread}` — under 400 characters. Turn it on with `!goodbye on`. Cross: `!goodbye`, `!setwelcome`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react, api }) => guard(reply, event.messageID, 'setgoodbye', async () => {
@@ -846,7 +846,7 @@ const commands = [];
     category: 'group',
     description: '📜 Set or show the rules of this chat',
     usage: '!gcpolicy [rules]',
-    hint: 'The rules of this chat, in the bot\'s own words. No rules set means no policy to lean on.',
+    hint: 'Under 900 characters of house rules, readable with no arguments and set with `!gcpolicy <rules>`. Admin actions like `!kick` and `!gcmute` lean on it when there is no other reason to cite. Cross: `!kick`, `!gcmute`, `!gcsettings`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'gcpolicy', async () => {
@@ -889,7 +889,7 @@ const commands = [];
     category: 'group',
     description: '👢 Remove somebody from this chat and say why',
     usage: '!kick @user [reason]',
-    hint: 'Tag the person — `!kick @Alice`. Typing a name makes the bot guess which member you meant.',
+    hint: 'Tag a hunter — names resolve against this chat\'s roster, and the reason is optional but shown. Thread admins and bot admins are protected: demote them first. Cross: `!gcmute`, `!gcbanlist`, `!gcunmute`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'kick', async () => {
@@ -933,7 +933,7 @@ const commands = [];
     category: 'group',
     description: '⬆️ Make somebody an admin of this chat',
     usage: '!promote @user',
-    hint: 'Gives somebody admin in this chat. It is Facebook\'s admin, not the bot\'s — the bot follows it.',
+    hint: 'Makes the tagged hunter a Facebook admin of this chat; the bot enforces its own moderation on that status. Missing on builds without `setThreadAdmin` — then do it in the Facebook app. Cross: `!demote`.',
     cooldown: 15,
     permission: 'groupAdmin',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'promote', async () => {
@@ -967,7 +967,7 @@ const commands = [];
     category: 'group',
     description: '⬇️ Remove somebody\'s admin rights in this chat',
     usage: '!demote @user',
-    hint: 'Takes admin away again. The person stays in the chat, and the bot stops treating them as an operator.',
+    hint: 'Removes Facebook admin rights from a tagged hunter; they stay in the chat but lose operator treatment. The reverse of `!promote`; missing on builds without the admin endpoint. Cross: `!promote`.',
     cooldown: 15,
     permission: 'groupAdmin',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'demote', async () => {
@@ -1003,7 +1003,7 @@ const commands = [];
     category: 'group',
     description: '🔗 Auto-fine anyone who pastes a link. 500 coins each, plus a roast',
     usage: '!antilink on|off [fine]',
-    hint: 'A fine for every link, 500 by default, and a roast with it. It is per chat and it is meant to sting.',
+    hint: 'Every posted link costs 500 coins by default (settable with `!antilink on [fine]`), taken straight from the wallet — check it with `!bank`. Per chat, and a roast comes with the fine. Cross: `!bank`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'antilink', async () => {
@@ -1046,7 +1046,7 @@ const commands = [];
     category: 'group',
     description: '🛡️ Lock the chat when a burst of joins lands inside 10 seconds',
     usage: '!antiraid on|off [burst]',
-    hint: 'Fires on a burst of joins inside 10 seconds. It is an automatic lock, not a manual one.',
+    hint: 'Default burst is 5 joins inside 10 seconds, which seals the chat automatically. Raise it with `!antiraid on [burst]`. Cross: `!unlockgc`, `!lockdown`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'antiraid', async () => {
@@ -1089,7 +1089,7 @@ const commands = [];
     category: 'group',
     description: '👻 Invisible ban. They still see their own messages. The chat does not',
     usage: '!ghostban @user [minutes]',
-    hint: 'They still see their own messages, and the chat does not. Nothing tells them it happened.',
+    hint: 'Invisible ban: the target keeps seeing their own messages while the chat sees none of them, for 60 minutes by default. Nothing tells them it happened — only `!gcunmute @user` lifts it. Cross: `!gcunmute`, `!gcbanlist`.',
     cooldown: 30,
     permission: 'groupAdmin',
     execute: async ({ api, args, event, reply, react }) => guard(reply, event.messageID, 'ghostban', async () => {
@@ -1144,7 +1144,7 @@ const commands = [];
     category: 'group',
     description: '⚔️ Turn this chat into a warzone — the wealthy pay a tax on every message',
     usage: '!warzone on|off [tax]',
-    hint: 'This chat starts taxing the wealthy on every message. `!unlockgc` is the way out of it.',
+    hint: 'Members holding 1000 coins or more pay 50 coins per message (settable with `!warzone on [tax]`), taken straight from the wallet — check it with `!bank`. Lift it with `!unlockgc`. Cross: `!unlockgc`, `!bank`.',
     cooldown: 15,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'warzone', async () => {
@@ -1187,7 +1187,7 @@ const commands = [];
     category: 'group',
     description: '🔒 Emoji only. One emoji gets through, the rest of the chat is muted',
     usage: '!lockdown [emoji|off]',
-    hint: 'Emoji only. Admins still get through — that is the escape hatch.',
+    hint: 'One emoji only passes through the door; everything else is deleted. Admins still get through, and `!unlockgc` opens the door for good. Cross: `!unlockgc`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'lockdown', async () => {
@@ -1239,7 +1239,7 @@ const commands = [];
     category: 'group',
     description: '🌊 Rate limits — duplicate messages, per-person speed and a chat-wide ceiling',
     usage: '!flood [on|off|set <field> <value>]',
-    hint: 'Bot admins are never rate-limited. That is the escape hatch.',
+    hint: 'Rate limits per chat: duplicates, per-person speed and a chat-wide ceiling — set any field with `!flood set <field> <value>` (duplicateSec, maxPerUser, muteSec, ...). Bot admins are never limited. Cross: `!unlockgc`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'flood', async () => {
@@ -1391,7 +1391,7 @@ const commands = [];
     category: 'group',
     description: '🔓 Lift every lockdown, mute and warzone in this chat at once',
     usage: '!unlockgc',
-    hint: 'Lifts every lockdown, mute and warzone in this chat at once. It is the one command that always works.',
+    hint: 'Lifts lockdown, warzone and anti-raid at once and clears every mute and ban — the emergency reopen button. Cross: `!lockdown`, `!warzone`, `!antiraid`.',
     cooldown: 20,
     permission: 'groupAdmin',
     execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'unlockgc', async () => {
@@ -1533,7 +1533,7 @@ const commands = [];
     category: 'group',
     description: '🔇 Mute somebody — the bot deletes everything they say',
     usage: '!gcmute @user [minutes]',
-    hint: 'The bot deletes everything the muted person says. Admins are never muted.',
+    hint: 'Default ten minutes; the bot deletes everything they say until it expires, and re-muting extends instead of stacking. Thread and bot admins are never muted. Cross: `!gcunmute`, `!gcbanlist`.',
     cooldown: 15,
     permission: 'groupAdmin',
     execute: async ({ api, args, event, reply, react }) => guard(reply, event.messageID, 'gcmute', async () => {
@@ -1579,7 +1579,7 @@ const commands = [];
     category: 'group',
     description: '🤐 Mute everybody except admins for 5 minutes. Total chaos',
     usage: '!gcmuteall [minutes]',
-    hint: 'Mutes everybody except admins, for five minutes. The chaos is the point.',
+    hint: 'Mutes everyone except admins for five minutes (settable with `!gcmuteall [minutes]`); roster listing is build-dependent, so fall back to `!gcmute @user`. Cross: `!gcmute`, `!gcunmute`.',
     cooldown: 60,
     permission: 'groupAdmin',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'gcmuteall', async () => {
@@ -1670,7 +1670,7 @@ const commands = [];
     category: 'group',
     description: '📋 Everyone the bot has locked out of this chat',
     usage: '!gcbanlist',
-    hint: 'Everyone this bot has locked out of this chat, with who did it and when.',
+    hint: 'Bans, ghostbans and mutes with who applied them and time left; expired entries are pruned on read. Nothing here is permanent unless it was set that way. Cross: `!gcunmute`, `!kick`.',
     cooldown: 20,
     permission: 'groupAdmin',
     execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'gcbanlist', async () => {
@@ -1750,7 +1750,7 @@ const commands = [];
     category: 'group',
     description: '🚪 Five minute invite war — whoever pulls in the most people wins 10,000',
     usage: '!invitewar start|join|status|end',
-    hint: 'Five minutes, and whoever pulls in the most people wins 10,000. `start`, `join`, `status` and `end`.',
+    hint: 'Five-minute war; `!invitewar join` after each invite you bring in, and most invites takes 10,000 coins paid straight to the wallet. Stale wars settle themselves on the next call. Cross: `!bank`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'invitewar', async () => {
@@ -1896,7 +1896,7 @@ const commands = [];
     category: 'group',
     description: '🏆 Richest, loudest, most toxic and most ghosted hunters in this chat',
     usage: '!gcstatsultra',
-    hint: 'The four boards of this chat at once: richest, loudest, most toxic and most ghosted.',
+    hint: 'Top 3 at once: richest (coins), loudest (messages), most toxic, most ghosted, plus link offenders and fines paid — hunters whose last chat is this one. Cross: `!bank`, `!gclevel`.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'gcstatsultra', async () => {
@@ -1959,7 +1959,7 @@ const commands = [];
     category: 'group',
     description: '👑 At chat level 50 the bot claims the room, icon and lore included',
     usage: '!ikondomination',
-    hint: 'At chat level 50 the bot claims the room, icon and lore included. It is one threshold and it is permanent.',
+    hint: 'Needs chat level 50 (5,000 messages); claims the room, icon and lore permanently, though `!unlockgc` can take it back. Below 50 it shows how many messages are missing. Cross: `!gclevel`, `!unlockgc`.',
     cooldown: 60,
     permission: 'groupAdmin',
     execute: async ({ api, event, reply, react }) => guard(reply, event.messageID, 'ikondomination', async () => {
@@ -2025,7 +2025,7 @@ const commands = [];
     category: 'group',
     description: '📋 Thread id, level, member count, approval and every toggle',
     usage: '!groupinfo',
-    hint: 'Everything about this chat in one place: the thread id, the level, the member count and every switch.',
+    hint: 'Thread id, level, member count, toggles and approval status in one read — member count reads "not readable" on builds without the roster endpoint. Cross: `!gcsettings`.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ api, event, reply, react }) => guard(reply, event.messageID, 'groupinfo', async () => {
@@ -2091,7 +2091,7 @@ const commands = [];
     category: 'group',
     description: '🎭 Truth or dare for the whole chat — the bot picks, somebody answers',
     usage: '!truthordaregc [truth|dare]',
-    hint: 'Truth or dare for the whole chat. The bot picks, and somebody answers.',
+    hint: 'The bot picks truth or dare, writes it into the chat record until the next pick, and the named hunter answers — there is no appeal.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'truthordaregc', async () => {
@@ -2127,7 +2127,7 @@ const commands = [];
     category: 'group',
     description: '🕯️ Post a confession to the chat wall, anonymously',
     usage: '!confessionwall <confession>',
-    hint: 'A confession on the chat wall, with no name on it. The wall is the only place it is kept.',
+    hint: 'Up to 280 characters, posted anonymously — the uid is stored server-side but never shown. The last 50 confessions stay on the wall.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'confessionwall', async () => {
@@ -2173,7 +2173,7 @@ const commands = [];
     category: 'group',
     description: '⬇️ Give this chat its own command prefix',
     usage: '!setprefixgc <prefix|none>',
-    hint: 'Per-chat prefix. After changing it, help pages pick it up automatically.',
+    hint: 'Up to 4 characters; `none` resets to the global prefix. Help pages and command matching follow this chat\'s prefix from the next message.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, config, event, reply, react }) => guard(reply, event.messageID, 'setprefixgc', async () => {
@@ -2216,7 +2216,7 @@ const commands = [];
     category: 'group',
     description: '💥 Wipe every module 6 setting this chat has accumulated',
     usage: '!resetgroup',
-    hint: 'Wipes every module 6 setting this chat has collected. It is the clean-slate button.',
+    hint: 'Owner only: clears welcome/goodbye, policy, toggles, bans, ghostbans, mutes, level, messages and prefix. `!unlockgc` would not do all of this. Cross: `!unlockgc`.',
     cooldown: 60,
     permission: 'owner',
     execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'resetgroup', async () => {
@@ -2255,7 +2255,7 @@ const commands = [];
     category: 'group',
     description: '📣 Tag this chat\'s admins — with an optional note for them',
     usage: '!calladmin [message]',
-    hint: 'Tags every admin Messenger reports for this chat, so the message actually lands in their inbox.',
+    hint: 'Tags every admin Messenger reports for this chat, with your optional note — the caller and the bot itself are never tagged.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, event, args, userDoc, reply, react }) => guard(reply, event.messageID, 'calladmin', async () => {
@@ -2465,7 +2465,7 @@ const commands = [];
       category: 'group',
       description: '⏳ List the chats waiting for approval',
       usage: '!pending',
-      hint: 'The chats waiting for approval, and how long they have been waiting.',
+      hint: 'Reads both the cache and the on-disk snapshot so pre-restart locks are never hidden, with each chat\'s age since it asked. Cross: `!approve`, `!deny`.',
       cooldown: 20,
       permission: 'owner',
       execute: async ({ event, reply, react, api, config }) => guard(reply, event.messageID, 'pending', async () => {
@@ -2510,7 +2510,7 @@ const commands = [];
       category: 'group',
       description: '✅ Approve this chat and switch the bot on — or `all` of them',
       usage: '!approve [tid | all]',
-      hint: 'Switches the bot on in a chat, or in every waiting chat with `all`. The bot stays out of chats that have not said yes.',
+      hint: 'Sets isEnabled and isApproved on the group record — `!approve <tid>` for one chat, `!approve all` for every waiting chat. Cross: `!pending`, `!deny`.',
       cooldown: 20,
       permission: 'owner',
       execute: async ({ args, event, reply, react, api }) => guard(reply, event.messageID, 'approve', async () => {
@@ -2624,7 +2624,7 @@ const commands = [];
       category: 'group',
       description: '🚫 Refuse this chat and take the bot back out',
       usage: '!deny [tid]',
-      hint: 'Refuses a chat and takes the bot back out of it. The refusal is remembered, so it cannot ask again.',
+      hint: 'Refuses a pending chat and removes the bot from it where the build allows; the denial is remembered so the chat cannot ask again. Cross: `!pending`, `!approve`.',
       cooldown: 20,
       permission: 'owner',
       execute: async ({ args, event, reply, react, api }) => guard(reply, event.messageID, 'deny', async () => {
@@ -2678,7 +2678,7 @@ const commands = [];
     category: 'group',
     description: '⏸️ Switch the bot off in this chat',
     usage: '!pause [reason]',
-    hint: 'Switches the bot off in this chat, with a reason if you give one. The chat is remembered as paused.',
+    hint: 'Sets isEnabled off so the engine stops answering here, with an optional reason stored on the record. Five commands keep working while paused so you are never locked out. Cross: `!unpause`, `!pausedlist`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react, config }) => guard(reply, event.messageID, 'pause', async () => {
@@ -2715,7 +2715,7 @@ const commands = [];
     category: 'group',
     description: '▶️ Switch the bot back on in this chat',
     usage: '!unpause [tid]',
-    hint: 'Switches the bot back on in this chat, or in another one by its id.',
+    hint: 'Switches isEnabled back on for this chat or any chat by id; already-running chats report nothing to do. Cross: `!pause`, `!unpauseall`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'unpause', async () => {
@@ -2755,7 +2755,7 @@ const commands = [];
     category: 'group',
     description: '▶️ Switch the bot back on in every paused chat',
     usage: '!unpauseall',
-    hint: 'Switches the bot back on in every paused chat at once.',
+    hint: 'Owner only: resumes every paused chat in one pass, reporting successes and failures. Use `dry` first to list paused chats without touching anything. Cross: `!pausedlist`, `!unpause`.',
     cooldown: 30,
     permission: 'owner',
     execute: async ({ args, event, reply, react, config }) => guard(reply, event.messageID, 'unpauseall', async () => {
@@ -2811,7 +2811,7 @@ const commands = [];
     category: 'group',
     description: '⏸️ List every chat the bot is switched off in',
     usage: '!pausedlist',
-    hint: 'Every chat the bot is currently switched off in, with the id you need to bring it back.',
+    hint: 'Every paused chat with its id, marking the one you are standing in; empty when every chat is answering. Cross: `!unpause <tid>`, `!unpauseall`.',
     cooldown: 20,
     permission: 'owner',
     execute: async ({ event, reply, react, config }) => guard(reply, event.messageID, 'pausedlist', async () => {
@@ -2953,7 +2953,7 @@ const commands = [];
     category: 'group',
     description: '🪪 Set this bot\'s name in the chat, or show what it is',
     usage: '!botnick <name> | !botnick off',
-    hint: 'What the bot is called in this chat, and the freedom to call it something else.',
+    hint: 'Shows the current nickname with no argument; `off|reset|clear|none` clears it. This build cannot set nicknames without `setNickname` — then change it in the Facebook app.',
     cooldown: 20,
     permission: 'groupAdmin',
     execute: async ({ api, event, args, reply, react }) => guard(reply, event.messageID, 'botnick', async () => {
@@ -3038,7 +3038,7 @@ const commands = [];
     category: 'group',
     description: '🛠️ Every switch this chat has set, in one read',
     usage: '!gcsettings',
-    hint: 'Flood, links, raids, tax, lockdown, filters — what the bot is actually doing here, without hunting for it.',
+    hint: 'Every toggle in one read: flood, anti-link, anti-raid, warzone tax and floor, lockdown emoji, word filter, welcome/goodbye, chat level. Cross: `!groupinfo`.',
     cooldown: 20,
     permission: 'groupAdmin',
     execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'gcsettings', async () => {
@@ -3086,7 +3086,7 @@ const commands = [];
     category: 'group',
     description: '🧹 Filter words out of this chat — `!gcword add <word>`',
     usage: '!gcword [add|remove|clear] [word]',
-    hint: 'A message with a filtered word in it never lands. The word is never named back to the sender, because naming it teaches them to spell around it.',
+    hint: 'Up to 50 words, 40 characters each; filtered messages are dropped silently and the word is never repeated back. `!gcword add <word>` / `remove` / `list` / `clear`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'gcword', async () => {

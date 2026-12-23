@@ -290,7 +290,7 @@ const TOURNAMENT_POT = 10000;
 const HUNT_LICENSE = 1000;
 const PRESTIGE_COINS = 1000000;
 const PRESTIGE_LEVEL = 50;
-const DAILY_COINS = 5000;
+const DAILY_COINS = 6000;
 const DAILY_MS = 24 * 60 * 60 * 1000;
 
 /** What share of a catch is paid out on the spot, the rest stays in the barn. */
@@ -870,7 +870,7 @@ function seedPrice(crop) {
 
 /** Yield for one harvest, including the permanent prestige bonus. */
 function yieldOf(farm) {
-  return Math.max(1, Math.floor(rand(2, 5) * (1 + clamp(farm.prestige) * 0.1)));
+  return Math.max(1, Math.floor(rand(3, 6) * (1 + clamp(farm.prestige) * 0.1)));
 }
 
 /** Absolute time a crop finishes, 20% sooner on a watered plot. */
@@ -970,9 +970,9 @@ commands.push({
   name: 'farmstart',
   aliases: ['startfarm', 'getfarm'],
   category: 'farming',
-  description: '🚜 Claim your farm — 3 plots, free. Start the long game',
+  description: '🚜 Claim your starter farm — 3 plots and 3 wheat seeds, free',
   usage: '!farmstart',
-  hint: 'Three plots and a starter kit, free. It is the long game and it starts here.',
+  hint: 'Three plots and a starter kit, free. The long game starts here — !plant wheat 1 to begin.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmstart', async () => {
@@ -1003,9 +1003,9 @@ commands.push({
   name: 'farm',
   aliases: ['myfarm', 'f'],
   category: 'farming',
-  description: '🌾 Your plots, timers and stores — with a card',
+  description: '🌾 Your plots, timers and barn stores, rendered as a card',
   usage: '!farm',
-  hint: 'Plots, crop timers and stores, rendered as a card. Check it often — crops rot on a timer.',
+  hint: 'Plots, crop timers and stores as a card. Check often; crops rot on a timer. !plant !water !harvest !farmsell',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'farm', async () => {
@@ -1094,7 +1094,7 @@ commands.push({
   category: 'farming',
   description: '🌱 Plant a seed in a plot — !plant wheat 1',
   usage: '!plant <crop> <plot>',
-  hint: 'One seed in one plot. The plot number is the row, and it has to be a plot you own.',
+  hint: 'One seed in one plot. Plot number is the row you own; !farmexpand buys more. !water cuts grow time 20%.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'plant', async () => {
@@ -1151,9 +1151,9 @@ commands.push({
   name: 'water',
   aliases: ['waterplot', 'sprinkler'],
   category: 'farming',
-  description: '💧 Water a plot for 20% faster growth',
+  description: '💧 Water a plot for 20% faster growth, free',
   usage: '!water <plot>',
-  hint: 'Twenty percent faster growth on a plot, and the water is free. The cheapest upgrade in the bot.',
+  hint: 'Twenty percent faster growth on a plot, water is free. Cheapest upgrade in the bot. !harvest when ready.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'water', async () => {
@@ -1193,9 +1193,9 @@ commands.push({
   name: 'farmtend',
   aliases: ['waterall', 'tend'],
   category: 'farming',
-  description: '🚿 Water every growing plot at once',
+  description: '🚿 Water every growing plot at once, free, one cooldown',
   usage: '!farmtend',
-  hint: 'Waters every plot that has a crop growing and is not yet watered. Costs nothing, one cooldown for the whole farm.',
+  hint: 'Waters every growing, unwatered plot at once. Costs nothing; one cooldown for the whole farm. !harvest next.',
   cooldown: 30,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'farmtend', async () => {
@@ -1239,9 +1239,9 @@ commands.push({
   name: 'harvest',
   aliases: ['reap'],
   category: 'farming',
-  description: '🧺 Harvest ready plots into your barn — no number does all of them',
+  description: '🧺 Harvest ready plots into the barn; no number harvests all',
   usage: '!harvest [plot]',
-  hint: 'Picks every ready plot into the barn, or one plot if you name it. No number does all of them at once.',
+  hint: 'Picks every ready plot into the barn, or one plot if named. No number does all at once. Then !farmsell.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'harvest', async () => {
@@ -1319,9 +1319,9 @@ commands.push({
   name: 'farmshop',
   aliases: ['seedshop', 'farmstore'],
   category: 'farming',
-  description: '🛒 Every farm price in one place — seeds and land',
+  description: '🛒 Every farm price — seeds and land — in one list',
   usage: '!farmshop',
-  hint: 'Every farm price in one place — the seeds and the land, and what they run to.',
+  hint: 'Every farm price in one place — seeds and land. !farmbuy !farmsell !farmexpand.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmshop', async () => {
@@ -1345,9 +1345,9 @@ commands.push({
   name: 'farmbuy',
   aliases: ['buyseed', 'farmpurchase'],
   category: 'farming',
-  description: '🛍️ Buy seeds — !farmbuy corn_seed',
+  description: '🛍️ Buy seeds — !farmbuy corn_seed [qty]',
   usage: '!farmbuy <crop>_seed [qty]',
-  hint: 'Buys seeds for a crop. `!farmbuy corn_seed` is the shortest form that works.',
+  hint: 'Buys seeds for a crop. !farmbuy corn_seed is the shortest form that works. Then !plant.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'farmbuy', async () => {
@@ -1391,9 +1391,9 @@ commands.push({
   name: 'farmsell',
   aliases: ['sellcrop', 'farmmarket'],
   category: 'farming',
-  description: '💰 Sell crops — !farmsell wheat 10 (no quantity sells all)',
+  description: '💰 Sell crops — !farmsell wheat 10 (no qty sells all)',
   usage: '!farmsell <crop> [qty]',
-  hint: 'Sells crops. Leave the quantity off and it sells all of them, which is usually what you want.',
+  hint: 'Sells crops. Leave quantity off to sell all, usually what you want. !farmshop for prices.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'farmsell', async () => {
@@ -1435,9 +1435,9 @@ commands.push({
   name: 'barn',
   aliases: ['invfarm', 'storage'],
   category: 'farming',
-  description: '🏚️ Everything you have stored — crops, fish, ores, meat, skins',
+  description: '🏚️ Everything stored — crops, fish, ores, meat, skins',
   usage: '!barn',
-  hint: 'Everything you have stored — crops, fish, ores, meat and skins, in one list.',
+  hint: 'Everything stored — crops, fish, ores, meat, skins — in one list. !farmsell !minesell !fishsell !huntsell.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'barn', async () => {
@@ -1469,7 +1469,7 @@ commands.push({
   category: 'farming',
   description: '📐 Buy another plot — 10k each, 10 max',
   usage: '!farmexpand',
-  hint: 'Another plot for 10,000, ten plots at the most. The land is the only real upgrade.',
+  hint: 'Another plot for 10,000, ten plots max. Land is the only real upgrade. !plant to fill it.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmexpand', async () => {
@@ -1504,9 +1504,9 @@ commands.push({
   name: 'farmsteal',
   aliases: ['stealfarm', 'croptheft'],
   category: 'farming',
-  description: '🥷 Steal crops — 30% works, otherwise a 500 fine and a bad story',
+  description: '🥷 Steal crops — 30% works, else 500 fine',
   usage: '!farmsteal @user',
-  hint: 'Thirty percent of the time it works. Otherwise it is a 500 fine and a bad story about you.',
+  hint: '30% of the time it works. Otherwise a 500 fine and a bad story. !farm to check their barn first.',
   cooldown: 30,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'farmsteal', async () => {
@@ -1561,9 +1561,9 @@ commands.push({
   name: 'dailyfarm',
   aliases: ['dailyharvest', 'farmdaily'],
   category: 'farming',
-  description: '📅 Daily: free seeds, tool refills and 5k coins',
+  description: '📅 Daily: free seeds, tool refills and 6k coins',
   usage: '!dailyfarm',
-  hint: 'Free seeds, refilled tools and 5,000 coins. It is the daily, for the farm instead of the wallet.',
+  hint: 'Free seeds, refilled tools and 6,000 coins. The daily, for the farm instead of the wallet. !farm !daily.',
   cooldown: 10,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'dailyfarm', async () => {
@@ -1619,9 +1619,9 @@ commands.push({
   name: 'farmprestige',
   aliases: ['farmreset', 'prestigefarm'],
   category: 'farming',
-  description: '♻️ Reset at level 50 for +10% yield forever and an evolution stone',
+  description: '♻️ Reset at level 50 for +10% yield forever + evolution stone',
   usage: '!farmprestige',
-  hint: 'Level 50 resets the farm for +10% yield forever, and hands back an evolution stone.',
+  hint: 'Level 50 resets the farm for +10% yield forever and an evolution stone. !farm to track level.',
   cooldown: 30,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmprestige', async () => {
@@ -1678,9 +1678,9 @@ commands.push({
   name: 'mineultra',
   aliases: ['m', 'dig'],
   category: 'farming',
-  description: '⛏️ Swing for ore. Costs 1 durability, better picks find rarer stone',
+  description: '⛏️ Swing for ore; 1 durability, better picks find rarer stone',
   usage: '!mineultra',
-  hint: 'One swing, one durability. A better pick finds rarer stone and a worse one finds nothing.',
+  hint: 'One swing, one durability. Better pick finds rarer stone; worse finds nothing. !minesell to cash out.',
   cooldown: 300,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mineultra', async () => {
@@ -1726,7 +1726,7 @@ commands.push({
   category: 'farming',
   description: '🛠️ Pickaxes — the only thing between you and a cave',
   usage: '!mineshop',
-  hint: 'The pickaxes, and what they cost. This is the only thing standing between you and a cave.',
+  hint: 'The pickaxes and their cost. Only thing between you and a cave. !minebuy to equip.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mineshop', async () => {
@@ -1755,7 +1755,7 @@ commands.push({
   category: 'farming',
   description: '🛠️ Buy or replace a pickaxe — !minebuy diamond_pick',
   usage: '!minebuy <pick>',
-  hint: 'Buys or replaces your pickaxe. The good ones are the difference between ore and gravel.',
+  hint: 'Buys or replaces your pickaxe. Good ones mean ore not gravel. !mineultra to swing.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'minebuy', async () => {
@@ -1813,7 +1813,7 @@ commands.push({
   category: 'farming',
   description: '🪨 Ore in your pack and what it is worth',
   usage: '!mineinventory',
-  hint: 'The ore in your pack and what it is worth if you sold it today.',
+  hint: 'Ore in your pack and its value if sold today. !minesell to cash out.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mineinventory', async () => {
@@ -1834,9 +1834,9 @@ commands.push({
   name: 'minesell',
   aliases: ['sellore', 'oremarket'],
   category: 'farming',
-  description: '💎 Sell ore — !minesell diamond 5',
+  description: '💎 Sell ore — !minesell diamond 5 (no qty sells all)',
   usage: '!minesell <ore> [qty]',
-  hint: 'Sells ore. Leave the quantity off and it sells the lot.',
+  hint: 'Sells ore. Leave quantity off to sell the lot. !mineshop for prices.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'minesell', async () => {
@@ -1877,9 +1877,9 @@ commands.push({
   name: 'minedig',
   aliases: ['deepdig', 'digdeep'],
   category: 'farming',
-  description: '🕳️ Hourly deep dig, big haul — 20% chance the cave comes down on your pickaxe',
+  description: '🕳️ Hourly deep dig, big haul; 20% cave-in risk',
   usage: '!minedig',
-  hint: 'Once an hour, a big haul, and a 20% chance the cave comes down on your pickaxe.',
+  hint: 'Once an hour, a big haul, 20% chance the cave comes down on your pickaxe. !minesell after.',
   cooldown: 3600,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'minedig', async () => {
@@ -1949,9 +1949,9 @@ commands.push({
   name: 'fishstart',
   aliases: ['startfish', 'getrod'],
   category: 'farming',
-  description: '🎣 Get your first rod — free. The friendliest grind in the bot',
+  description: '🎣 Get your first rod free — the friendliest grind',
   usage: '!fishstart',
-  hint: 'Your first rod, free. The friendliest grind in the bot and the one nobody complains about.',
+  hint: 'Your first rod, free. Friendliest grind in the bot; nobody complains. !fishultra to cast.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishstart', async () => {
@@ -1984,9 +1984,9 @@ commands.push({
   name: 'fishultra',
   aliases: ['fishing', 'fish2'],
   category: 'farming',
-  description: '🎣 Cast a line. Costs 1 durability, better rods catch rarer fish',
+  description: '🎣 Cast a line; 1 durability, better rods catch rarer fish',
   usage: '!fishultra',
-  hint: 'One cast, one durability. A better rod catches the rarer fish, and the sea is not generous.',
+  hint: 'One cast, one durability. Better rod catches rarer fish; the sea is not generous. !fishsell to cash out.',
   cooldown: 180,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'fishultra', async () => {
@@ -2040,7 +2040,7 @@ commands.push({
   category: 'farming',
   description: '🪝 Rods — cheap, and the only reason to ever be broke',
   usage: '!fishshop',
-  hint: 'The rods and the prices. The cheap ones exist, and they are the reason to be broke anyway.',
+  hint: 'Rods and prices. Cheap ones exist and are why to be broke. !fishbuy to equip.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishshop', async () => {
@@ -2069,7 +2069,7 @@ commands.push({
   category: 'farming',
   description: '🪝 Buy or replace a rod — !fishbuy pro_rod',
   usage: '!fishbuy <rod>',
-  hint: 'Buys or replaces your rod. `!fishbuy pro_rod` is the one worth having.',
+  hint: 'Buys or replaces your rod. !fishbuy pro_rod is the one worth having. !fishultra to cast.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'fishbuy', async () => {
@@ -2116,9 +2116,9 @@ commands.push({
   name: 'fishsell',
   aliases: ['sellfish', 'fishmarket'],
   category: 'farming',
-  description: '🐟 Sell fish — !fishsell shark 2',
+  description: '🐟 Sell fish — !fishsell shark 2 (no qty sells all)',
   usage: '!fishsell <fish> [qty]',
-  hint: 'Sells fish. Leave the quantity off and it sells the lot.',
+  hint: 'Sells fish. Leave quantity off to sell the lot. !fishshop for prices.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'fishsell', async () => {
@@ -2158,7 +2158,7 @@ commands.push({
   category: 'farming',
   description: '🐟 The cooler — every fish and what it is worth',
   usage: '!fishinventory',
-  hint: 'The cooler: every fish you have and what it is worth.',
+  hint: 'Cooler: every fish and its worth. !fishsell to cash out; !fishtournament for prizes.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishinventory', async () => {
@@ -2179,9 +2179,9 @@ commands.push({
   name: 'fishtournament',
   aliases: ['fishtourney', 'tournamentfish'],
   category: 'farming',
-  description: '🏆 GC tournament — 10k to whoever lands the rarest fish before the clock runs out',
+  description: '🏆 GC tournament — 10k to whoever lands the rarest fish',
   usage: '!fishtournament',
-  hint: 'Ten thousand to whoever lands the rarest fish before the clock runs out.',
+  hint: '10,000 to whoever lands the rarest fish before the clock runs out. !fishultra to enter.',
   cooldown: 10,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishtournament', async () => {
@@ -2297,9 +2297,9 @@ commands.push({
   name: 'huntstart',
   aliases: ['starthunt', 'getlicense'],
   category: 'farming',
-  description: '🎫 Hunting licence — 1k. The most expensive way to shoot a squirrel',
+  description: '🎫 Hunting licence — 1k, the most expensive way to shoot a squirrel',
   usage: '!huntstart',
-  hint: 'A hunting licence for a thousand. The most expensive way to shoot a squirrel.',
+  hint: 'Hunting licence for 1,000. Most expensive way to shoot a squirrel. !huntultra after.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntstart', async () => {
@@ -2333,9 +2333,9 @@ commands.push({
   name: 'huntultra',
   aliases: ['hunting', 'hunt2'],
   category: 'farming',
-  description: '🏹 Hunt an animal. Costs 1 durability, 25% of shots end in hospital',
+  description: '🏹 Hunt an animal; 1 durability, 25% end in hospital',
   usage: '!huntultra',
-  hint: 'One shot, one durability, and a 25% chance of ending the day in hospital.',
+  hint: 'One shot, one durability, 25% chance of ending the day in hospital. !huntsell to cash out.',
   cooldown: 300,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'huntultra', async () => {
@@ -2420,7 +2420,7 @@ commands.push({
   category: 'farming',
   description: '🔫 Guns — the most expensive toys in the bot',
   usage: '!huntshop',
-  hint: 'The guns. The most expensive toys in the bot, and they do not shoot any better than a bow.',
+  hint: 'Guns. Most expensive toys in the bot; they do not shoot better than a bow. !huntbuy to equip.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntshop', async () => {
@@ -2450,7 +2450,7 @@ commands.push({
   category: 'farming',
   description: '🔫 Buy or replace a gun — !huntbuy rifle',
   usage: '!huntbuy <gun>',
-  hint: 'Buys or replaces your gun. `!huntbuy rifle` is where most people start.',
+  hint: 'Buys or replaces your gun. !huntbuy rifle is where most start. !huntultra to hunt.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'huntbuy', async () => {
@@ -2502,9 +2502,9 @@ commands.push({
   name: 'huntsell',
   aliases: ['sellmeat', 'huntmarket'],
   category: 'farming',
-  description: '💵 Sell meat and skins — !huntsell bear 1',
+  description: '💵 Sell meat and skins — !huntsell bear 1 (no qty sells all)',
   usage: '!huntsell <animal> [qty]',
-  hint: 'Sells meat and skins. Leave the quantity off and it sells everything on the rack.',
+  hint: 'Sells meat and skins. Leave quantity off to sell everything on the rack. !huntshop for prices.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'huntsell', async () => {
@@ -2549,9 +2549,9 @@ commands.push({
   name: 'huntinventory',
   aliases: ['huntinv', 'rack'],
   category: 'farming',
-  description: '🥩 Meat and skins on the rack, with your licence standing',
+  description: '🥩 Meat and skins on the rack, licence standing',
   usage: '!huntinventory',
-  hint: 'Meat and skins on the rack, and whether your licence is still standing.',
+  hint: 'Meat and skins on the rack, and whether your licence stands. !huntsell to cash out.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntinventory', async () => {
@@ -2577,9 +2577,9 @@ commands.push({
   name: 'huntduel',
   aliases: ['duelhunt', 'huntversus'],
   category: 'farming',
-  description: '🏹 Duel — 3 hunts each, whoever lands the rarest animal takes the pot',
+  description: '🏹 Duel — 3 hunts each, rarest animal takes the pot',
   usage: '!huntduel @user',
-  hint: 'Three hunts each, and the rarest animal takes the pot.',
+  hint: 'Three hunts each; rarest animal takes the pot. !huntultra to practise.',
   cooldown: 30,
   permission: 'all',
   execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'huntduel', async () => {
@@ -2841,9 +2841,9 @@ function pokeOf(doc) {
     name: 'recipe',
     aliases: ['cook', 'kitchen', 'recipes'],
     category: 'farming',
-    description: '🍳 Cook what you grow into something worth more — `!recipe stew`',
+    description: '🍳 Cook what you grow into something worth more',
     usage: '!recipe [dish]',
-    hint: 'No argument opens the book. Cooking consumes the parts and sells the dish on the spot, at 35% over the raw value.',
+    hint: 'No arg opens the book. Cooking consumes parts and sells the dish on the spot at 35% over raw value. !farm !fish !hunt.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'recipe', async () => {
@@ -2936,9 +2936,9 @@ function pokeOf(doc) {
     name: 'almanac',
     aliases: ['sowguide', 'whattoplant', 'farmguide'],
     category: 'farming',
-    description: '📖 What to plant right now — profit per hour for every crop',
+    description: '📖 What to plant right now — profit per hour per crop',
     usage: '!almanac',
-    hint: 'The yield is two to five, so the figure is the middle of the range. The top of the list is the fastest money on the farm.',
+    hint: 'Yield is 2-5, figure is the middle of the range. Top of list is fastest money on the farm. !plant !harvest.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'almanac', async () => {
@@ -2983,7 +2983,7 @@ commands.push({
     category: 'farming',
     description: '🏆 Farming tournament — huge prize pool',
     usage: '!farmtournament',
-    hint: 'A farming tournament. Huge prize pool.',
+    hint: 'A farming tournament. Huge prize pool. !farm !harvest to climb.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtournament', async () => {
@@ -2997,7 +2997,7 @@ commands.push({
     category: 'farming',
     description: '🏆 Hunting tournament — huge prize pool',
     usage: '!hunttournament',
-    hint: 'A hunting tournament. Huge prize pool.',
+    hint: 'A hunting tournament. Huge prize pool. !huntultra to climb.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunttournament', async () => {
@@ -3011,7 +3011,7 @@ commands.push({
     category: 'farming',
     description: '🏆 Mining tournament — huge prize pool',
     usage: '!minetournament',
-    hint: 'A mining tournament. Huge prize pool.',
+    hint: 'A mining tournament. Huge prize pool. !mineultra to climb.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minetournament', async () => {

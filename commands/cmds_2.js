@@ -3,7 +3,7 @@
 const heistPending = new Map();
 
 /**
- * MODULE 2 — ECONOMY & TREASURY (38 commands)
+ * MODULE 2 — ECONOMY & TREASURY (69 commands: 68 economy + 1 fun)
  *
  * iKON-BOT is a Messenger RPG city. Coins are K-Cash, the bank is a secure
  * vault, and every user is a hunter working the streets for Owner Aphecks.
@@ -38,28 +38,42 @@ const CASH = 'K-Cash';
 
 // ───────────────────────────────────────────────────────────
 // BOOSTED ECONOMY TABLE — every payout is deliberately generous
+//
+// Authored at 1x, read 10x through k() — see bot/content.js.
+// Every earning lever below was boosted ×1.5 (modest, still requires play).
+// PAYOUT.rob / PAYOUT.robFine are legacy mirrors: the live !rob command
+// hardcodes its own cap and fine, both boosted alongside here.
 // ───────────────────────────────────────────────────────────
 const PAYOUT = {
-  // Authored at 1x, read 10x through k() — see bot/content.js.
-  daily: k(10000),        // 100,000
-  hourly: k(2500),       //  25,000
-  weekly: k(75000),      // 750,000
-  monthly: k(300000),    // 3,000,000
-  work: [k(500), k(1500)],
-  beg: [k(100), k(1100)],
-  fish: [k(200), k(1000)],
-  hunt: [k(300), k(1300)],
-  mine: [k(200), k(1100)],
-  crime: [k(500), k(4500)],
-  crimeFine: k(1000),
-  heist: [k(5000), k(15000)],
-  heistLoss: k(3000),
-  rob: [k(500), k(5500)],
-  robFine: k(500),
+  daily: k(15000),        // 150,000   (was 100,000)
+  hourly: k(3750),        //  37,500   (was 25,000)
+  weekly: k(100000),      // 1,000,000 (was 750,000)
+  monthly: k(400000),     // 4,000,000 (was 3,000,000)
+  work: [k(750), k(2250)],        // 750–2,250   (was 500–1,500)
+  beg: [k(150), k(1650)],         // 150–1,650   (was 100–1,100)
+  fish: [k(300), k(1500)],        // 300–1,500   (was 200–1,000)
+  hunt: [k(450), k(1950)],        // 450–1,950   (was 300–1,300)
+  mine: [k(300), k(1650)],        // 300–1,650   (was 200–1,100)
+  crime: [k(750), k(6750)],       // 750–6,750   (was 500–4,500)
+  crimeFine: k(1500),             // 1,500       (was 1,000)
+  heist: [k(7500), k(22500)],     // 7,500–22,500 (was 5,000–15,000)
+  heistLoss: k(4500),             // 4,500       (was 3,000)
+  rob: [k(750), k(8250)],         // 750–8,250   (was 500–5,500; legacy mirror)
+  robFine: k(750),                // 750         (was 500; legacy mirror)
 };
 
+/** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
+ * top of the 10× scale. Base data lives in ./bizdata.js (shared with the GTA
+ * `!business` command, which I cannot edit), so the multiplier is applied at
+ * collect time and mirrored in every display line so text matches payout. */
+const INCOME_BOOST = 1.5;
+
+/** Vault interest: 3% a day, capped at 37,500 K-Cash (was 2% / 25,000). */
+const INTEREST_RATE = 0.03;
+const INTEREST_CAP = 37500;
+
 /**
- * THE BLACK MARKET — 24 items, cheapest to dearest.
+ * THE BLACK MARKET — 25 items, cheapest to dearest.
  *
  * `rarity` is a stated property, not a guess from position, so adding rows
  * cannot change what any other row means. `level` is a hard gate: it is what
@@ -574,7 +588,7 @@ async function collectBiz(userDoc) {
     if (now - last < cycleMs) continue;
     const levelMult = 1 + (biz.level - 1) * 0.2;
     const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-    const income = Math.floor(data.income * levelMult * upgradeMult);
+    const income = Math.floor(data.income * levelMult * upgradeMult * INCOME_BOOST);
     biz.lastCollect = new Date();
     total += income;
   }
@@ -610,7 +624,7 @@ async function collectProp(userDoc) {
     if (now - last < cycleMs) continue;
     const levelMult = 1 + (prop.level - 1) * 0.2;
     const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-    const income = Math.floor(prop.income * levelMult * upgradeMult);
+    const income = Math.floor(prop.income * levelMult * upgradeMult * INCOME_BOOST);
     prop.lastCollect = new Date();
     total += income;
   }
@@ -650,9 +664,9 @@ module.exports = [
     name: 'balance',
     aliases: ['bal', 'money'],
     category: 'economy',
-    description: '💳 Check your K-Cash wallet and vault - See how rich you are in iKON City',
+    description: '💳 Wallet, vault, and hunter tier — your net worth at a glance.',
     usage: '!balance',
-    hint: 'Two numbers: what is in your pocket and what is in the vault. The vault is the one robbers cannot reach.',
+    hint: 'Pocket cash vs. vault cash: only the vault is safe from robbers, and it earns !interest every day. `!bank` shows the vault alone; `!networth` folds in gear, businesses and properties.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'balance', async () => {
@@ -677,7 +691,7 @@ module.exports = [
           networth: (coins + bank).toLocaleString(),
           tier,
           level: userDoc.level || 1,
-          interest: Math.round(bank * 0.05),
+          interest: Math.round(bank * INTEREST_RATE),
           joined: userDoc.createdAt ? new Date(userDoc.createdAt).toLocaleDateString() : '—',
           story: story(),
           api,
@@ -698,7 +712,7 @@ module.exports = [
           + `🏦 Vault: ${kc(bank)}\n`
           + `💎 Net Worth: ${kc(coins + bank)}\n`
           + `⭐ Level: ${userDoc.level || 1}\n`
-          + `💰 Interest/Day: ${kc(Math.round(bank * 0.05))}\n`
+          + `💰 Interest/Day @${(INTEREST_RATE * 100).toFixed(0)}%: ${kc(Math.round(bank * INTEREST_RATE))}\n`
           + `💬 ${tierDesc}\n`
           + `📖 ${story()}` + "\n"
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -717,9 +731,9 @@ module.exports = [
     name: 'claim',
     aliases: [],
     category: 'economy',
-    description: '🎁 Claim a reward: daily, hourly, weekly or monthly',
+    description: '🎁 Four claim clocks — daily, hourly, weekly and monthly — free K-Cash on a timer.',
     usage: '!claim <daily|hourly|weekly|monthly>',
-    hint: 'One of four clocks. The daily is the big one; the hourly is the one you will actually remember.',
+    hint: '`!claim daily` is the big one; `!claim hourly` is the one you will actually remember. Claim, then !work a shift, then !buy something at !shop — and !deposit the rest so !interest can grow it. `!claim status` shows all four clocks.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'claim', async () => {
@@ -794,20 +808,20 @@ module.exports = [
     name: 'work',
     aliases: ['job'],
     category: 'economy',
-    description: '💼 Work a job — 6 jobs with different risk/reward, plus one-time hunter contracts. `!work list` / `!work contracts`',
+    description: '💼 Clock into a shift — six jobs, six hunter contracts, one paycheck at a time.',
     usage: '!work [list|stats|contracts|contract <id>|<job>]',
-    hint: 'Six jobs and six contracts. `!work list` shows the jobs board, `!work contracts` shows the contract board, `!work contract <id>` accepts and pays a one-time contract. One contract per hour.',
+    hint: '`!work list` shows the jobs board (miner, fisher, hunter, farmer, hacker, trader); `!work contracts` shows one-time hunter contracts. `!work contract <id>` accepts and pays one contract per hour. Farm first with !farm to keep energy up, then !deposit your pay and !buy gear at !shop.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'work', async () => {
       await react('💼');
       const sub = String((args && args[0]) || '').toLowerCase();
       const JOBS = {
-        miner:   { emoji: '⛏️', pay: [1200, 2400],  xp: 60, risk: 0,    desc: 'Steady hands, steady pay. No risk.' },
-        fisher:  { emoji: '🎣', pay: [900, 2100],  xp: 50, risk: 0,    desc: 'Calm waters, calm coins.' },
-        hunter:  { emoji: '🏹', pay: [1350, 3000],  xp: 70, risk: 0.05, desc: 'Big game, bigger bruises. 5% injury chance.' },
-        farmer:  { emoji: '🚜', pay: [1050, 2250],  xp: 55, risk: 0,    desc: 'Honest dirt. Ties into !farm.' },
-        hacker:  { emoji: '💻', pay: [3000, 7500], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
+        miner:   { emoji: '⛏️', pay: [1800, 3600],  xp: 60, risk: 0,    desc: 'Steady hands, steady pay. No risk.' },
+        fisher:  { emoji: '🎣', pay: [1350, 3150],  xp: 50, risk: 0,    desc: 'Calm waters, calm coins.' },
+        hunter:  { emoji: '🏹', pay: [2025, 4500],  xp: 70, risk: 0.05, desc: 'Big game, bigger bruises. 5% injury chance.' },
+        farmer:  { emoji: '🚜', pay: [1575, 3375],  xp: 55, risk: 0,    desc: 'Honest dirt. Ties into !farm.' },
+        hacker:  { emoji: '💻', pay: [4500, 11250], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
         trader:  { emoji: '📈', pay: [0, 0],       xp: 40, risk: 0,    desc: 'Market play: 50/50 double or lose your stake.' },
       };
       // Hunter contracts are the bridge between the economy and the academy:
@@ -815,12 +829,12 @@ module.exports = [
       // per id. The id list is persisted on the profile, so the same contract
       // cannot be farmed on a cooldown.
       const CONTRACTS = [
-        { id: 'delivery', title: 'Package Run', pay: [800, 1600], xp: 80, minLevel: 1, desc: 'Carry crates across the district without losing one.' },
-        { id: 'escort', title: 'VIP Escort', pay: [1500, 2800], xp: 120, minLevel: 5, desc: 'Walk a client across town. Stay alive.' },
-        { id: 'recovery', title: 'Data Recovery', pay: [2200, 4000], xp: 160, minLevel: 8, desc: 'Get into the archive and out again.' },
-        { id: 'guard', title: 'Warehouse Guard', pay: [1800, 3200], xp: 140, minLevel: 10, desc: 'Stand post for four hours. Nothing moves.' },
-        { id: 'run', title: 'One-Way Run', pay: [3000, 5500], xp: 220, minLevel: 15, desc: 'Drop something off before the heat arrives.' },
-        { id: 'negotiate', title: 'Negotiation', pay: [4000, 7500], xp: 300, minLevel: 25, desc: 'Talk the deal through. No violence required.' },
+        { id: 'delivery', title: 'Package Run', pay: [1200, 2400], xp: 80, minLevel: 1, desc: 'Carry crates across the district without losing one.' },
+        { id: 'escort', title: 'VIP Escort', pay: [2250, 4200], xp: 120, minLevel: 5, desc: 'Walk a client across town. Stay alive.' },
+        { id: 'recovery', title: 'Data Recovery', pay: [3300, 6000], xp: 160, minLevel: 8, desc: 'Get into the archive and out again.' },
+        { id: 'guard', title: 'Warehouse Guard', pay: [2700, 4800], xp: 140, minLevel: 10, desc: 'Stand post for four hours. Nothing moves.' },
+        { id: 'run', title: 'One-Way Run', pay: [4500, 8250], xp: 220, minLevel: 15, desc: 'Drop something off before the heat arrives.' },
+        { id: 'negotiate', title: 'Negotiation', pay: [6000, 11250], xp: 300, minLevel: 25, desc: 'Talk the deal through. No violence required.' },
       ];
       if (!userDoc.rpg) userDoc.rpg = {};
       if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
@@ -911,7 +925,7 @@ module.exports = [
 
       if (jobKey === 'trader') {
         const stake = Math.floor(clamp(userDoc.coins || 0) * 0.1);
-        if (stake < 100) { await reply('📈 Need at least 1,000 K-Cash to trade. `!work miner` first.', event.messageID); return; }
+        if (stake < 150) { await reply('📈 Need at least 1,500 K-Cash to trade. `!work miner` first.', event.messageID); return; }
         const win = Math.random() < 0.5;
         if (win) {
           await credit(userDoc, stake, 'work:trader_win', { job: jobKey });
@@ -929,7 +943,7 @@ module.exports = [
       }
 
       if (jobKey === 'hacker' && Math.random() < job.risk) {
-        const fine = 2000;
+        const fine = 3000;
         await spend(userDoc, Math.min(fine, clamp(userDoc.coins || 0)), 'work:hacker_bust', { job: jobKey });
         stats.work.total = (stats.work.total || 0) + 1;
         stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
@@ -939,7 +953,7 @@ module.exports = [
       }
 
       if (jobKey === 'hunter' && Math.random() < job.risk) {
-        const penalty = 500;
+        const penalty = 750;
         await spend(userDoc, Math.min(penalty, clamp(userDoc.coins || 0)), 'work:hunter_injury', { job: jobKey });
       }
 
@@ -969,9 +983,9 @@ module.exports = [
     name: 'beg',
     aliases: [],
     category: 'economy',
-    description: '🥺 Beg on streets of iKON - 70% chance someone pities you 100-1100',
+    description: '🥺 Hold out your hat on the streets — 70% chance of pity, 30% of a cold shoulder.',
     usage: '!beg',
-    hint: 'A 70% chance of 100-1,100, and a 30% chance of a face. Free money, occasionally.',
+    hint: 'Free coins when the city pities you — not a career path. Graduate to !work, !crime or !hunt once you can stand on your own.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'beg', async () => {
@@ -1032,9 +1046,9 @@ module.exports = [
     name: 'gamble',
     aliases: ['bet'],
     category: 'economy',
-    description: '🎰 Gamble at iKON Casino - 48% win chance, high risk high reward',
+    description: '🎰 iKON Casino wheel — 48% win chance, double or nothing.',
     usage: '!gamble <amount>',
-    hint: '48% win rate, so it loses more often than it wins. The house always wins eventually. You are not the exception.',
+    hint: 'You lose more often than you win — the house edge is real. Bet what you can spare after your !daily and !work shifts, never your last coin.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gamble', async () => {
@@ -1103,9 +1117,9 @@ module.exports = [
     name: 'leaderboard',
     aliases: ['top', 'richest', 'lb'],
     category: 'economy',
-    description: '🏆 Who runs iKON City? Top 10 richest hunters by total wealth (wallet + vault)',
+    description: '🏆 Who runs iKON City? Top 10 richest hunters, wallet plus vault.',
     usage: '!leaderboard',
-    hint: 'Top 10 by total wealth — wallet plus vault. `!richest` and `!lb` are the same board.',
+    hint: 'Total wealth counts pockets and vault alike. `!richest`, `!top` and `!lb` are the same board; `!tournboard` is the tournament-side ranking.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ reply, react, event, api, args }) => guard(reply, event.messageID, 'leaderboard', async () => {
@@ -1202,9 +1216,9 @@ module.exports = [
     name: 'tournboard',
     aliases: ['tournamentboard', 'tourlb'],
     category: 'economy',
-    description: '🏆 Tournament leaderboard — top hunters by wealth',
+    description: '🏆 Tournament ladder — hunters ranked by total wealth.',
     usage: '!tournboard',
-    hint: 'Top hunters by total wealth. Tournament winners rise here.',
+    hint: 'Tournament and event winners climb here alongside the city rich list. See `!leaderboard` for the full wealth board.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'tournboard', async () => {
@@ -1239,9 +1253,9 @@ module.exports = [
     name: 'shop',
     aliases: ['store'],
     category: 'economy',
-    description: '🛒 iKON Black Market — 25 items across seven rarities',
+    description: '🛒 iKON Black Market — 25 items across seven rarity shelves, level-gated.',
     usage: '!shop [rarity]',
-    hint: 'Swords and shields raise battle odds. Everything past Rare is level-locked, so plan around that.',
+    hint: 'Browse with `!shop <rarity>`, buy with `!buy <item>`, and recycle with `!sell` at 60% resale. `!shop search <name>` finds anything on the shelves.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config }) => guard(reply, event.messageID, 'shop', async () => {
@@ -1301,7 +1315,7 @@ module.exports = [
       }
       out.push('', '· · · · · · ·');
       out.push(`🔎 \`${config.PREFIX}shop <rarity>\` — prices, and what you can afford`);
-      out.push(`💵 Resale value is only 50% — the market is greedy.`);
+      out.push(`💵 Resale value is 60% — the market is greedy, but slightly less so.`);
       await reply(out.join('\n'), event.messageID);
     }),
   },
@@ -1313,9 +1327,9 @@ module.exports = [
     name: 'buy',
     aliases: [],
     category: 'economy',
-    description: '🛍️ Buy gear from market - Gear will be needed for RPG battles in cmds_3',
+    description: '🛍️ Buy black-market gear — blades, shields, crystals and endgame loot.',
     usage: '!buy <item> [qty]',
-    hint: '24 items, level-gated. The endgame gear cannot be bought on day one, whatever your wallet says.',
+    hint: 'Level gates protect the expensive stock: a fat wallet is not enough without the hunter level. `!shop` first, then `!buy`, and `!sell` later to reclaim 60%.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'buy', async () => {
@@ -1392,9 +1406,9 @@ module.exports = [
     name: 'sell',
     aliases: [],
     category: 'economy',
-    description: '💰 Sell your gear - Get 50% back, market is greedy',
+    description: '💰 Sell gear back to the market — 60% of what you paid.',
     usage: '!sell <item> [qty]',
-    hint: 'Half of what you paid. The market is greedy, and it is at least honest about it.',
+    hint: 'The market is greedy but honest: you reclaim 60% of what you paid. Use it to rotate `!shop` purchases you outgrew.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'sell', async () => {
@@ -1428,7 +1442,7 @@ module.exports = [
       }
       const qty = amountArg(args.slice(1), stack.qty);
       const sold = Math.min(qty, stack.qty);
-      const payout = Math.floor((item.price * sold) / 2);
+      const payout = Math.floor((item.price * sold) * 0.6);
 
       await removeItem(inv, itemId, sold);
       await credit(userDoc, payout, 'sell', { itemId, sold, payout });
@@ -1436,7 +1450,7 @@ module.exports = [
       await reply(
         `💰 SOLD ${item.name}\n`
         + '· · · · · · ·\n'
-        + `${item.emoji} ${item.name} x${sold} for ${kc(payout)} (50% of ${kc(item.price * sold)})\n`
+        + `${item.emoji} ${item.name} x${sold} for ${kc(payout)} (60% of ${kc(item.price * sold)})\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🧾 "Come back tomorrow, prices go up."\n'
         + `📖 ${story()}` + "\n",
@@ -1453,9 +1467,9 @@ module.exports = [
     name: 'inventory',
     aliases: ['inv'],
     category: 'economy',
-    description: '🎒 Your backpack - What treasures you carry',
+    description: '🎒 Your backpack — every potion, blade and crystal you own.',
     usage: '!inventory',
-    hint: 'Your backpack. Items are stacks — the count is what matters, not how many rows it takes.',
+    hint: 'Stacks show counts, and gear value shows resale worth at 60%. `!networth` folds it into your total, and RPG battles read this list.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'inventory', async () => {
@@ -1488,7 +1502,7 @@ module.exports = [
         `🎒 ${userDoc.name || 'Hunter'}'S BACKPACK\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n\n`
-        + `💎 Gear value: ${kc(total)} (resale ${kc(Math.floor(total / 2))})\n`
+        + `💎 Gear value: ${kc(total)} (resale ${kc(Math.floor(total * 0.6))})\n`
         + '⚔️ RPG battles in cmds_3 will read this list.\n'
         + `📖 ${story()}` + "\n",
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -1504,17 +1518,17 @@ module.exports = [
     name: 'crime',
     aliases: [],
     category: 'economy',
-    description: '🦹 Commit a crime — rob, scam, launder, or bribe. `!crime list` for options',
+    description: '🦹 Street crime — robbery, scams, laundering and bribes, each with its own risk.',
     usage: '!crime [list|rob|scam|launder|bribe]',
-    hint: 'Five crimes, each with its own risk and reward. `!crime list` shows the board. Too much crime raises your wanted level.',
+    hint: '`!crime list` shows the board, then pick rob, scam, launder or bribe. Fail and you pay the fine — keep some cash handy for it.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'crime', async () => {
       await react('🦹');
       const sub = String((args && args[0]) || '').toLowerCase();
       const CRIMES = {
-        rob:     { emoji: '🔫', pay: [500, 4500],   risk: 0.40, fine: 1000, desc: 'Street robbery. 60% success, 1k fine on failure.' },
-        scam:    { emoji: '📧', pay: [300, 2000],   risk: 0.30, fine: 500,  desc: 'Online scam. Lower risk, lower reward.' },
+        rob:     { emoji: '🔫', pay: [750, 6750],   risk: 0.40, fine: 1000, desc: 'Street robbery. 60% success, 1k fine on failure.' },
+        scam:    { emoji: '📧', pay: [450, 3000],   risk: 0.30, fine: 500,  desc: 'Online scam. Lower risk, lower reward.' },
         launder: { emoji: '🧺', pay: [0, 0],        risk: 0.10, fine: 2000, desc: 'Money laundering: converts 10% of wallet to clean bank, 10% chance seized.' },
         bribe:   { emoji: '🤝', pay: [0, 0],        risk: 0.20, fine: 1500, desc: 'Bribe a cop to clear wanted level. 2k cost, 20% chance wasted.' },
       };
@@ -1609,9 +1623,9 @@ module.exports = [
     name: 'heist',
     aliases: [],
     category: 'economy',
-    description: '💣 Bank heist with crew - 40% win 5k-15k, 60% lose 3k - The ultimate risk',
+    description: '💣 Crew bank heist — start one, tag allies with !heist join, split the haul.',
     usage: '!heist [user...]',
-    hint: 'The big one: 5,000-15,000 on a 40% win, 3,000 lost on the other 60%. Tag your crew and the haul splits evenly between everyone in it — bring money you can afford to lose.',
+    hint: '40% shot at 7,500–22,500 split among the crew; 60% costs the leader 4,500. Tag hunters you trust, and bring money you can afford to lose.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
@@ -1735,9 +1749,9 @@ module.exports = [
     name: 'fish',
     aliases: [],
     category: 'economy',
-    description: '🎣 Fish at iKON Lake - Peaceful 200-1000, relax and earn',
+    description: '🎣 Cast at iKON Lake — peaceful catches, steady small coins.',
     usage: '!fish',
-    hint: 'The calm one. Same money as hunting, none of the energy cost.',
+    hint: 'No energy cost, no risk: 300–1,500 per catch. The calm alternative to !hunt and !mine between !daily claims.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'fish', async () => {
@@ -1779,9 +1793,9 @@ module.exports = [
     name: 'hunt',
     aliases: [],
     category: 'economy',
-    description: '🏹 Hunt monsters outside city - 300-1300 bounty per kill',
+    description: '🏹 Hunt street beasts for bounty — 450–1,950 per kill plus XP.',
     usage: '!hunt',
-    hint: '300-1,300 bounty per kill, but it costs energy. Farming earns that energy back.',
+    hint: 'One arrow, one bounty — and it costs energy. `!farm` to recover, then stash the haul with !deposit or spend it at !shop.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'hunt', async () => {
@@ -1828,9 +1842,9 @@ module.exports = [
     name: 'mine',
     aliases: [],
     category: 'economy',
-    description: '⛏️ Mine K-Crystals in caves - 200-1100 per ore',
+    description: '⛏️ Mine K-Crystals in the tunnels — 300–1,650 per ore.',
     usage: '!mine',
-    hint: '200-1,100 per ore. The variance is wide, so mine several times before judging it.',
+    hint: 'Wide swings per strike: some veins pay dust, others pay dirt-cheap fortunes. XP on every rock.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'mine', async () => {
@@ -1874,9 +1888,9 @@ module.exports = [
     name: 'double',
     aliases: ['doubleor'],
     category: 'economy',
-    description: '🔥 Double or Nothing - Flip your fate, win or lose everything',
+    description: '🔥 Double or Nothing — flip your whole wallet or lose it.',
     usage: '!double <amount | all>',
-    hint: 'All of it or nothing. The most efficient way to lose a wallet is also the fastest.',
+    hint: '50/50 on your bet: win doubles it, lose wipes it. The fastest way to build — or empty — a wallet.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'double', async () => {
@@ -1934,9 +1948,9 @@ module.exports = [
     name: 'dice',
     aliases: [],
     category: 'economy',
-    description: '🎲 Roll 2 dice - Sum >=9 wins, ancient iKON game',
+    description: '🎲 Roll two bones — nine or more wins, short of nine loses.',
     usage: '!dice <amount>',
-    hint: 'Two dice, and nine or more wins. The oldest game in the city and the least predictable.',
+    hint: 'Your stake is placed before the roll lands, so a win returns it with winnings. The oldest game in iKON City.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dice', async () => {
@@ -1996,9 +2010,9 @@ module.exports = [
     name: 'transfer',
     aliases: ['trans'],
     category: 'economy',
-    description: '🏦 Bank wire - Transfer vault money to friends, safe transfer',
+    description: '🏦 Vault-to-vault wire — send K-Cash to another hunter, safe from robbers.',
     usage: '!transfer <user> <amount>',
-    hint: 'Vault to vault, so it skips the robbery risk entirely. Sending to yourself is blocked.',
+    hint: 'Moves banked money only, so it can never be stolen mid-wire. `!bank` to check your vault, `!deposit` to fill it.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'transfer', async () => {
@@ -2049,9 +2063,9 @@ module.exports = [
     name: 'reseteco',
     aliases: [],
     category: 'economy',
-    description: "🔄 [OWNER] Wipe a hunter's wealth - Reset to 10k starter",
+    description: "🔄 [OWNER] Wipe a hunter back to the 10,000-coin starter state.",
     usage: '!reseteco <user>',
-    hint: 'Owner only. Wipes a hunter back to 10,000 and clears their claim clocks — the debt and the gear go too.',
+    hint: 'Owner only: zeroes wallet and vault, clears all claim clocks. The nuclear option for cheating hunters.',
     cooldown: 10,
     permission: 'owner',
     execute: async ({ api, args, event, reply, react }) => guard(reply, event.messageID, 'reseteco', async () => {
@@ -2278,10 +2292,8 @@ module.exports = [
       const inv = await getInv(userDoc.uid);
       const gearValue = invValue(inv);
 
-      let bizIncome = 0;
-      let propIncome = 0;
-      await collectBiz(userDoc);
-      await collectProp(userDoc);
+      const bizIncome = await collectBiz(userDoc);
+      const propIncome = await collectProp(userDoc);
 
       const tier = wallet + vault >= 1000000 ? 'LEGEND'
         : wallet + vault >= 250000 ? 'TYCOON'
@@ -2515,7 +2527,7 @@ module.exports = [
         + `${lines.join('\n\n')}\n`
         + '· · · · · · ·\n'
         + `🎒 Every crate opens straight into your inventory.\n`
-        + `⚖️ Resale is 50% — the market is greedy.`,
+        + `⚖️ Resale is 60% — the market is greedy, but slightly less so.`,
         event.messageID,
       );
     }),
@@ -2609,16 +2621,15 @@ module.exports = [
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // THE VAULT PAYS ITS 2%
+  // THE VAULT PAYS ITS 3%
   // ─────────────────────────────────────────────────────────
   {
     name: 'interest',
     aliases: ['vaultinterest', 'accrue'],
     category: 'economy',
-    description: '🏦 Let the vault pay 2% — once a day, straight back into the vault',
+    description: '🏦 Let the vault pay 3% a day — straight back into the vault',
     usage: '!interest',
-    hint: 'Money in the vault is safe AND earns. Loose cash in your wallet earns nothing at all.',
+    hint: 'Vault money is safe from robbers AND earns 3% daily, capped at 37,500 K-Cash. Loose wallet cash earns nothing — `!deposit` first, then `!interest` once a day.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'interest', async () => {
@@ -2645,8 +2656,8 @@ module.exports = [
         return;
       }
 
-      // 2% a day, capped so a whale vault cannot print money forever.
-      const earned = Math.min(Math.floor(vault * 0.02), 25000);
+      // 3% a day, capped so a whale vault cannot print money forever.
+      const earned = Math.min(Math.floor(vault * INTEREST_RATE), INTEREST_CAP);
       if (earned <= 0) {
         await reply(`❌ ${kc(vault)} is too small to pay interest. Put more in first.`, event.messageID);
         return;
@@ -2656,14 +2667,14 @@ module.exports = [
       if (!userDoc.timers) userDoc.timers = {};
       userDoc.timers.interest = new Date();
       await save(userDoc);
-      await ledger(userDoc.uid, 'interest', earned, userDoc.bank, { rate: 0.02 });
+      await ledger(userDoc.uid, 'interest', earned, userDoc.bank, { rate: 0.03 });
 
       await reply(
         `🏦 VAULT PAID OUT\n`
         + '· · · · · · ·\n'
-        + `📈 Earned: ${kc(earned)} (2%)\n`
+        + `📈 Earned: ${kc(earned)} (3%)\n`
         + `🔐 Vault: ${kc(vault)} → ${kc(userDoc.bank)}\n`
-        + '📖 Back tomorrow for another 2%.\n'
+        + '📖 Back tomorrow for another 3%.\n'
         + `📖 ${story()}` + "\n",
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
@@ -2715,8 +2726,8 @@ module.exports = [
 
       // 40% success. Fail means a fine.
       if (Math.random() < 0.4) {
-        // Success: take 25% of their wallet, capped at 5,000.
-        const take = Math.min(Math.floor(theirWallet * 0.25), 5000);
+        // Success: take 25% of their wallet, capped at 7,500.
+        const take = Math.min(Math.floor(theirWallet * 0.25), 7500);
         if (take <= 0) {
           await reply(`💸 ${victim.name} has too little on them to make it worth the risk.`, event.messageID);
           return;
@@ -2738,8 +2749,8 @@ module.exports = [
         return;
       }
 
-      // Failure: pay a 500 fine.
-      const fine = 500;
+      // Failure: pay a 750 fine.
+      const fine = 750;
       if ((userDoc.coins || 0) < fine) {
         await reply(`❌ Robbing costs ${kc(fine)} up front and you only have ${kc(userDoc.coins)}.`, event.messageID);
         return;
@@ -2776,7 +2787,7 @@ module.exports = [
       await collectBiz(userDoc);
       const list = Object.entries(BUSINESSES).map(([id, b]) => {
         const owned = findBiz(userDoc, id);
-        return `${b.emoji} **${b.name}** — ${kc(b.price)} · +${kc(b.income)}/${b.cycleHours}h${owned ? ` (L${owned.level} ✅)` : ''}`;
+        return `${b.emoji} **${b.name}** — ${kc(b.price)} · +${kc(Math.floor(b.income * INCOME_BOOST))}/${b.cycleHours}h${owned ? ` (L${owned.level} ✅)` : ''}`;
       }).join('\n');
       await reply(
         `🏢 **Businesses for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
@@ -2820,7 +2831,7 @@ module.exports = [
       await reply(
         `🏢 **${biz.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(biz.income)} every ${biz.cycleHours} hours\n`
+        + `💰 Income: +${kc(Math.floor(biz.income * INCOME_BOOST))} every ${biz.cycleHours} hours\n`
         + `📖 Collect with !bizcollect`,
         event.messageID,
       );
@@ -2852,7 +2863,7 @@ module.exports = [
         const ready = now - last >= cycleMs;
         const levelMult = 1 + (biz.level - 1) * 0.2;
         const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(data.income * levelMult * upgradeMult);
+        const income = Math.floor(data.income * levelMult * upgradeMult * INCOME_BOOST);
         return `${data.emoji} **${data.name}** L${biz.level} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready' : '⏳ Collecting'}`;
       }).filter(Boolean).join('\n');
       await reply(
@@ -2892,7 +2903,7 @@ module.exports = [
         if (now - last < cycleMs) continue;
         const levelMult = 1 + (biz.level - 1) * 0.2;
         const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(data.income * levelMult * upgradeMult);
+        const income = Math.floor(data.income * levelMult * upgradeMult * INCOME_BOOST);
         biz.lastCollect = new Date();
         total += income;
         collected += 1;
@@ -3004,7 +3015,7 @@ module.exports = [
       ];
       const list = props.map((p) => {
         const owned = findProp(userDoc, p.id);
-        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(p.income)}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
+        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(Math.floor(p.income * INCOME_BOOST))}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
       }).join('\n');
       await reply(
         `🏠 **Properties for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
@@ -3060,7 +3071,7 @@ module.exports = [
       await reply(
         `🏠 **${prop.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(prop.income)} per day\n`
+        + `💰 Income: +${kc(Math.floor(prop.income * INCOME_BOOST))} per day\n`
         + `📖 Collect with !propcollect`,
         event.messageID,
       );
@@ -3094,7 +3105,7 @@ module.exports = [
         if (now - last < cycleMs) continue;
         const levelMult = 1 + (prop.level - 1) * 0.2;
         const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(prop.income * levelMult * upgradeMult);
+        const income = Math.floor(prop.income * levelMult * upgradeMult * INCOME_BOOST);
         prop.lastCollect = new Date();
         total += income;
         collected += 1;
@@ -3197,7 +3208,7 @@ module.exports = [
         const ready = now - last >= cycleMs;
         const levelMult = 1 + (prop.level - 1) * 0.2;
         const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(prop.income * levelMult * upgradeMult);
+        const income = Math.floor(prop.income * levelMult * upgradeMult * INCOME_BOOST);
         return `${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready' : '⏳ Earning'}`;
       }).join('\n');
       await reply(
@@ -3687,11 +3698,11 @@ module.exports = [
       const props = userDoc.property && userDoc.property.owned ? userDoc.property.owned : [];
 
       for (const b of bizs) {
-        const income = clamp((b && b.income) || 0);
+        const income = clamp(Math.floor(((b && b.income) || 0) * INCOME_BOOST));
         total += income;
       }
       for (const p of props) {
-        const income = clamp((p && p.income) || 0);
+        const income = clamp(Math.floor(((p && p.income) || 0) * INCOME_BOOST));
         total += income;
       }
 
@@ -4161,7 +4172,7 @@ module.exports = [
         return;
       }
 
-      const haul = Math.floor(Math.random() * 22001) + 8000; // 8000-30000
+      const haul = Math.floor(Math.random() * 33001) + 12000; // 12000-45000
       userDoc.coins = clamp((userDoc.coins || 0) + haul);
       await save(userDoc);
       await ledger(userDoc.uid, 'economy:armoredtruck', haul, clamp(userDoc.coins), { haul });
@@ -4230,9 +4241,9 @@ module.exports = [
     name: 'pension',
     aliases: ['retire', 'pensionfund'],
     category: 'economy',
-    description: '🏛️ Contribute to your retirement pension — earns 5% daily interest',
+    description: '🏛️ Contribute to your retirement pension — earns 7.5% daily compound interest',
     usage: '!pension <amount>',
-    hint: 'Put money into your pension. It earns 5% daily compound interest. Withdrawals before 30 days incur a 20% penalty.',
+    hint: 'Put money into your pension. It earns 7.5% daily compound interest. Withdrawals before 30 days incur a 20% penalty.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pension', async () => {
@@ -4255,7 +4266,7 @@ module.exports = [
       if (sub === 'status') {
         const bal = clamp((userDoc.pension && userDoc.pension.balance) || 0);
         const contrib = clamp((userDoc.pension && userDoc.pension.contributed) || 0);
-        await reply('🏛️ **PENSION STATUS**\\n· · · · · · ·\\nBalance: ' + kc(bal) + '\\nContributed: ' + kc(contrib) + '\\nInterest: 5% daily compound\\nWithdraw early = 20% penalty', event.messageID);
+        await reply('🏛️ **PENSION STATUS**\\n· · · · · · ·\\nBalance: ' + kc(bal) + '\\nContributed: ' + kc(contrib) + '\\nInterest: 7.5% daily compound\\nWithdraw early = 20% penalty', event.messageID);
         return;
       }
       const amount = Number(args[0]);
@@ -4285,7 +4296,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `💰 Contributed: ${kc(amount)}\n`
         + `🏛️ Pension balance: ${kc(userDoc.pension.balance)}\n`
-        + `📈 Interest: 5% daily compound\n`
+        + `📈 Interest: 7.5% daily compound\n`
         + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 Withdraw early (before 30 days) = 20% penalty.`,
         event.messageID,

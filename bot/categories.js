@@ -67,7 +67,7 @@ const CATEGORIES = [
     emoji: '💰',
     symbol: '◈',
     blurb: 'Coins, the bank, the shop, and the daily claims that pay for it.',
-    hint: 'Claim `!daily` first — every economy command assumes you have.',
+    hint: 'Claim `!claim daily` first — every economy command assumes you have.',
     lookfor: ['economy', 'money', 'coins', 'bank', 'treasury', 'economy & treasury'],
   },
   {
@@ -76,7 +76,7 @@ const CATEGORIES = [
     emoji: '🏹',
     symbol: '✦',
     blurb: 'Your hunter: class, stats, ranks, duels and the profile card.',
-    hint: 'Start with `!profile` to see your hunter card, then `!top` for the leaderboard.',
+    hint: 'Start with `!profile` to see your hunter card, then `!leaderboard` for the top 10 richest hunters.',
     lookfor: ['rpg', 'hunter', 'academy', 'rank', 'class', 'hunter academy'],
   },
   {
@@ -93,8 +93,8 @@ const CATEGORIES = [
     label: 'Games & Sports',
     emoji: '🎲',
     symbol: '◈',
-    blurb: 'RPS, chess, dice, trivia — and live football for the matches on today.',
-    hint: 'Games wager coins by default; `!pass` skips a round without losing anything. `!football` is free to read.',
+    blurb: 'RPS, chess, dice, trivia — and the duel games that stake coins on the outcome.',
+    hint: 'Duel games are zero-sum: challenge with `!rpsduel`, `!dicewar` or `!pokerduel` and answer with the matching accept command. `!passbomb` is the party game.',
     lookfor: ['games', 'game', 'arena', 'gambling', 'games & arena', 'games & sports', 'football', 'soccer', 'premier', 'fixture', 'match', 'goal', 'league'],
   },
   {
@@ -139,7 +139,7 @@ const CATEGORIES = [
     emoji: '🌾',
     symbol: '❖',
     blurb: 'Plots, crops, livestock, mines, rivers and the hunt that feeds them.',
-    hint: 'Farm first, hunt second — hunting costs energy that farming earns back.',
+    hint: 'Farm first, hunt second. The loop: `!plant` → `!water` → `!harvest` → `!farmsell`, then `!huntstart` → `!huntshop` → `!huntultra` → `!huntsell`. `!loops` shows the full chain.',
     lookfor: ['farming', 'farm', 'hunt', 'mine', 'fish', 'farm & hunt'],
   },
 ];

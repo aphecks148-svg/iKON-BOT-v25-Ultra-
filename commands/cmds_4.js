@@ -924,9 +924,9 @@ module.exports = [
     name: 'pet',
     aliases: ['mypet'],
     category: 'pets',
-    description: '🐾 Your pets — list, view, breed, release, or check missions and achievements',
+    description: '🐾 Your pet roster — list, view details, breed, release, missions, achievements, and claims',
     usage: '!pet | !pet <name> | !pet #<number> | !pet achievements [name] | !pet missions [name] | !pet claim <id> [name] | !pet breed <a> <b> | !pet release <name>',
-    hint: 'No args lists the roster. `!pet achievements` shows badges (one pet or the whole roster), `!pet missions` shows progress, `!pet claim <id> <name>` pays a finished mission once. `!pet breed` and `!pet release` are the other actions.',
+    hint: 'No args lists your whole menagerie with power, stamina and safe/equipped marks. `!pet achievements` shows badges, `!pet missions` shows progress, `!pet claim <id> <name>` pays a finished mission. `!pet breed`, `!pet release` round it out. The loop: `!adopt` → `!petfeed` → `!trainpet` → `!petbattle` → `!petlb`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pet', async () => {
@@ -1234,9 +1234,9 @@ module.exports = [
     name: 'adopt',
     aliases: [],
     category: 'pets',
-    description: `🥚 Adopt a starter dragon (1k) or buy one of ${DANGEROUS_PETS.length} dangerous pets`,
+    description: `🥚 Adopt a starter dragon (1k) or buy one of ${DANGEROUS_PETS.length} dangerous pets outright`,
     usage: '!adopt [starter | <pet id>]',
-    hint: '1,000 coins for a starter dragon, or buy one of the fifty dangerous pets outright.',
+    hint: '1,000 coins for a starter dragon (safe mode on), or buy one of the fifty dangerous pets from `!petlist`. Each has a level gate — you must be high enough level to own it. The loop: `!adopt starter` → `!petfeed` → `!trainpet` → `!petbattle`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'adopt', async () => {

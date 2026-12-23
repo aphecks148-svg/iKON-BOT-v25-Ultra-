@@ -56,6 +56,22 @@ async function currentPrefix(threadID, config) {
   return (group && group.prefix) || config.PREFIX;
 }
 
+/** Split a long reply on line boundaries so one command cannot exceed the message limit. */
+function splitMessage(text, limit = 2800) {
+  const src = String(text || '');
+  if (src.length <= limit) return [src];
+  const chunks = [];
+  let rest = src;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf('\n', limit);
+    if (cut < Math.floor(limit * 0.6)) cut = limit;
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\n+/, '');
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
 module.exports = [
   // ─────────────────────────────────────────────────────────
   // 1$
@@ -71,7 +87,7 @@ module.exports = [
     category: 'system',
     description: '📚 Browse every deck, read one command in detail, or get support',
     usage: '!help [deck] [page] | !help <command> | !help support',
-    hint: 'Start here. `!help <deck>` opens one category, `!help <command>` opens one command. `!help support` for problem reporting.',
+    hint: 'Start here. `!help <deck>` opens one category, `!help <command>` opens one command. `!help support` for problem reporting, and `!loops` for the workflows that connect the decks.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, registry, reply, react, event, config }) => guard(reply, event.messageID, 'help', async () => {
@@ -1776,7 +1792,7 @@ module.exports = [
     category: 'system',
     description: '🏅 Your cross-category achievement badges',
     usage: '!achievements',
-    hint: 'Badges earned across farming, pets, RPG, GTA and games.',
+    hint: 'Badges earned across farming, pets, RPG, GTA and games. `!loops` shows the loops that earn them.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => {
@@ -1819,12 +1835,27 @@ module.exports = [
     },
   },
   {
+    name: 'loops',
+    aliases: ['flow', 'chain', 'paths', 'routes'],
+    category: 'system',
+    description: '🔁 Read the loops that connect every deck — what feeds what, and what to do with the payout',
+    usage: '!loops',
+    hint: 'The money flows: farm and hunt earn, economy banks and shops, GTA builds an empire, RPG and pets feed battles. `!help <command>` for the details.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ config, reply, react, event }) => guard(reply, event.messageID, 'loops', async () => {
+      await react('🔁');
+      const chunks = splitMessage(menu.workflowsPage({ prefix: config.PREFIX }));
+      for (const chunk of chunks) await reply(chunk, event.messageID);
+    }),
+  },
+  {
     name: 'quests',
     aliases: ['dailyquests'],
     category: 'system',
     description: '📜 Daily/weekly/monthly quests across all categories',
     usage: '!quests [claim <id>]',
-    hint: 'Quests span farming, fishing, mining, hunting, pets, games, GTA. Claim ready ones for K-Cash.',
+    hint: 'Quests span farming, fishing, mining, hunting, pets, games, GTA. Claim ready ones for K-Cash. `!loops` shows what feeds each category.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, args }) => {
