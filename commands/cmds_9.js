@@ -838,7 +838,7 @@ const commands = [];
       // Deriving the take from the real balance is what stops this printing a
       // negative wallet on somebody who is already broke.
       const lost = await take(who, 100, 'fun:slap_victim', { from: userDoc.name });
-      const stole = await give(userDoc, lost.took / 2, 'fun:slap_steal', { from: who.name });
+      const stole = await give(userDoc, Math.floor(lost.took / 2), 'fun:slap_steal', { from: who.name });
 
       f(userDoc).slaps += 1;
       await save(userDoc);
@@ -1153,7 +1153,6 @@ const commands = [];
       }
 
       const method = pick1(KILL_METHODS);
-      const lost = await take(who, 100, 'fun:kill_victim', { from: userDoc.name });
       f(userDoc).kills += 1;
       await save(userDoc);
 
@@ -1196,7 +1195,6 @@ const commands = [];
           `💀 **${userDoc.name} KILLED ${who.name}**\n`
           + '· · · · · · ·\n'
           + `🔪 Cause of death: ${method[0]}. ${method[1]}.\n`
-          + `💸 They lost ${kc(lost.took)}\n`
           + `👛 Their wallet: ${kc(who.coins)}\n`
           + `${petLine}\n`
           + '📖 _Nobody was killed. This is a message with a sad emoji._',
@@ -1916,7 +1914,7 @@ const commands = [];
       await reply(
         `🎯 **${userDoc.name} DARES ${who.name}**\n`
         + '· · · · · · ·\n'
-        + `😈 **${open_dare_line(dare)}**\n\n`
+        + `😈 **${dare}**\n\n`
         + `⏱️ 2 minutes.\n`
         + `▶️ \`!dare done\` to do it, \`!dare no\` to weasel out for 500.\n`
         + '📖 _Nobody is ever forced to do anything. Weaseling costs coins and nothing else._',
@@ -2664,7 +2662,7 @@ commands.push(    // ───────────────────�
     hint: 'Save anything you want to remember later. Items are user-specific and persist between sessions.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, event, api, reply, react, userDoc }) => {
+    execute: async ({ args, event, api, reply, react, userDoc }) => guard(reply, event.messageID, 'save', async () => {
       await react('💾');
   
       // Validate arguments
@@ -2690,7 +2688,7 @@ commands.push(    // ───────────────────�
       });
   
       await reply(`✅ Saved \`${name}\`:\n${content}`, event.messageID);
-    },
+    }),
   },
   );
 
@@ -2703,7 +2701,7 @@ commands.push(  {
     hint: 'See everything you have saved. Items are stored per-user and persist between sessions.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ event, reply, react, userDoc }) => {
+    execute: async ({ event, reply, react, userDoc }) => guard(reply, event.messageID, 'saved', async () => {
       await react('📋');
   
       // List all saved items
@@ -2720,7 +2718,7 @@ commands.push(  {
       });
   
       await reply(lines.join('\n'), event.messageID);
-    },
+    }),
   },
   );
 
@@ -2733,7 +2731,7 @@ commands.push(  {
     hint: 'Delete a previously saved item. Cannot be undone.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, event, reply, react, userDoc }) => {
+    execute: async ({ args, event, reply, react, userDoc }) => guard(reply, event.messageID, 'unsave', async () => {
       await react('🗑️');
   
       // Validate arguments
@@ -2756,7 +2754,7 @@ commands.push(  {
         return;
       }
       await reply(`❌ No saved item named \`${name}\` found.`, event.messageID);
-    },
+    }),
   },
   );
 

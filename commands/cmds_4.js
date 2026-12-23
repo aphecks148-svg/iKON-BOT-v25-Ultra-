@@ -875,7 +875,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
       + `🏆 ${winnerPet.emoji || '🐉'} ${winnerPet.name} ⚡${num(powerOf(winnerPet))} (+${num(xpGained)} XP${levelsGained ? ` → Lv ${winnerPet.level}` : ''})\n`
       + `${defPet ? `💀 ${loserPet.name} ⚡${num(powerOf(loserPet))} — hunger ${clamp(loserPet.hunger)}/100\n` : ''}`
       + payoutText
-      + `📖 ${story()}`,
+      + `📖 ${story()}`
       + `🔫 _In iKON City, a pet is family — and family fights back._`,
       event.messageID,
     );
@@ -962,7 +962,7 @@ module.exports = [
         await reply(
           `🐾 You have no pet matching \`${args.join(' ')}\`.\n`
           + `🥚 Hatch one with \`!petegg\`, or buy a dangerous one with \`!adopt <id>\`.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1003,7 +1003,7 @@ module.exports = [
         + `📈 Battles: ${num(pet.stats ? pet.stats.battles : 0)} (${num(pet.stats ? pet.stats.wins : 0)}W)\n`
         + (pet.isSafe ? '🔐 Nobody can attack a safe pet.\n' : '⚠️ Anyone can `!petfight` this pet. No refunds.\n')
         + (bleedLine(pet) ? `${bleedLine(pet)}\n` : '')
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1060,7 +1060,7 @@ module.exports = [
           `🥚 You adopted **${pet.name}** 🐉 for ${kc(cost)}. CHAPTER 1: BORN FROM EGG\n`
           + `⚡ Power: ${num(powerOf(pet))}\n`
           + `🛡️ Safe mode ON — protect it with \`!petsafe\`, or go feral with \`!petsafe off\`.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1133,7 +1133,7 @@ module.exports = [
         + `📖 "${spec.lore}"\n`
         + `🛡️ Safe mode ON. Safe mode costs 500/day — \`!petsafe\` to manage.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1182,7 +1182,7 @@ module.exports = [
         + `⚔️ Battles: ${num(stats.battles)} · W ${num(stats.wins)} · L ${num(stats.losses)}\n`
         + `👾 Kills: ${num(stats.kills)} · Explores: ${num(stats.explores)}\n`
         + (bleedLine(pet) ? `${bleedLine(pet)}\n` : '')
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1239,7 +1239,7 @@ module.exports = [
           + `💀 Anyone replying \`!petfight\` to your messages can attack it.\n`
           + `💸 If it loses, they steal 1,000 ${CASH}.\n`
           + `🚫 Rent waived. Protection costs.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1256,7 +1256,7 @@ module.exports = [
           await reply(
             `💸 Safe mode costs a **500 ${CASH}/day** rent, and you have ${kc(userDoc.coins)}.\n`
             + `⚠️ ${pet.name} stays EXPOSED until you can pay.\n`
-            + `📖 ${story()}`,
+            + `📖 ${story()}`
             + `🔫 _In iKON City, a pet is family — and family fights back._`,
             event.messageID,
           );
@@ -1276,7 +1276,7 @@ module.exports = [
         + `🏠 Vault rent: ${kc(500)}/day${owesRent ? ' (charged)' : ' (already paid today)'}\n`
         + `🔐 Attackers cannot touch it.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1316,7 +1316,7 @@ module.exports = [
         await reply(
           `👑 ${pet.name} has reached **iKON Titan** · CHAPTER 3: TITAN AWAKENS. There is nothing above this.\n`
           + `⚡ Power: ${num(powerOf(pet))}\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1352,7 +1352,7 @@ module.exports = [
           + `📊 Level ${pet.level} ✅ — but you need 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n`
           + `👛 Buy it for ${kc(STONES[next.stone].price)} with \`!petshop ${next.stone}\`.\n`
           + `🗺️ Or find one in \`!petexplore\` (${Math.round(deepestZone().stones * 100)}% in ${deepestZone().name}).\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1377,7 +1377,7 @@ module.exports = [
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+150 base)\n`
         + `📊 Level ${pet.level} · Hunger restored to ${clamp(pet.hunger)}\n`
         + (next.level >= 100 ? '👑 **iKON TITAN ASCENDED.** There is no next tier.\n' : `🔥 Next: Level ${(EVOLUTIONS.find((e) => e.level > next.level) || {}).level || '??'} evolution.\n`)
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1411,7 +1411,7 @@ module.exports = [
           + '· · · · · · ·\n'
           + `${lines.join('\n')}\n`
           + `💎 Stones unlock evolution. Crystals bring back the dead.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1450,7 +1450,7 @@ module.exports = [
           `🍖 Fed ${pet.name} ${qty} time(s).\n`
           + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
           + `💸 ${kc(cost)} · Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1464,7 +1464,7 @@ module.exports = [
         + `💎 ${pet.name} now holds ${clamp(pet.stones[item.id])}.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + (item.id === 'revive' ? '💀 A dead pet revives for 20,000 + 1 Crystal (or 50,000 bare).\n' : '🔥 Ready for `!petevolve`.\n')
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1504,7 +1504,7 @@ module.exports = [
         const left = 3600 * 1000 - (Date.now() - last);
         await reply(
           `😴 ${pet.name} is still out there. It comes back in ${fmt.dur(Math.ceil(left / 1000))}.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1635,7 +1635,7 @@ module.exports = [
         + `🐾 ${myPet.emoji || '🐉'} ${myPet.name} ⚡${num(powerOf(myPet))} ${pb.elementLabel(myPet.element)}\n`
         + `🎯 vs ${theirPet.emoji || '🐉'} ${theirPet.name} ⚡${num(powerOf(theirPet))} ${pb.elementLabel(theirPet.element)}\n`
         + `⏳ ${target.name} has **2 minutes** to answer with \`!petaccept\` or \`!petdeny\` · CHAPTER 4: SAVAGE WAR.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1727,7 +1727,7 @@ module.exports = [
         `🚫 **CHALLENGE REFUSED**\n`
         + '· · · · · · ·\n'
         + `🛡️ ${userDoc.name} says no.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1855,7 +1855,7 @@ module.exports = [
           + `💎 Loot: 1x ${STONES[stoneId].emoji} ${STONES[stoneId].name}\n`
           + `⚡ ${myPet.name} gained ${xpGained} XP${levelsGained ? ` → Lv ${myPet.level}` : ''}\n`
           + `👛 Your wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1898,7 +1898,7 @@ module.exports = [
           + `⚡ ${theirPet.name} gained ${xpGained} XP${levelsGained ? ` → Lv ${theirPet.level}` : ''}\n`
           + `🍖 Both pets hunger → ${clamp(myPet.hunger)} / ${clamp(theirPet.hunger)}\n`
           + `💡 Turn safe mode on with \`!petsafe on\` before you post again.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -1919,7 +1919,7 @@ module.exports = [
         + `⚔️ vs ${theirPet.emoji} ${theirPet.name} ⚡${num(theirs)}\n`
         + `🍖 Both pets hunger → ${clamp(myPet.hunger)} / ${clamp(theirPet.hunger)}\n`
         + `💡 No pet dies on a tie. Train up and try again.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -1952,13 +1952,31 @@ module.exports = [
         return;
       }
 
-      const filter = { ownerUid: String(userDoc.uid), isDead: true };
-      if (args[0]) filter.name = new RegExp(`^${String(args[0]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-      const pet = await Pet.findOne(filter).sort({ diedAt: -1 });
-      if (!pet) {
-        await reply('💀 You have no dead pet. Your pets are all still breathing.', event.messageID);
+      const raw = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+      let pets = [];
+      if (!raw) {
+        pets = await Pet.find({ ownerUid: String(userDoc.uid), isDead: true }).sort({ diedAt: -1 });
+      } else if (/^#?\d+$/.test(raw)) {
+        const idx = Number(raw.replace(/^#/, ''));
+        const all = await Pet.find({ ownerUid: String(userDoc.uid), isDead: true }).sort({ diedAt: -1 });
+        if (idx >= 1 && idx <= all.length) pets = [all[idx - 1]];
+      } else if (/^[0-9a-fA-F]{6,24}$/.test(raw)) {
+        const p = await Pet.findOne({ ownerUid: String(userDoc.uid), isDead: true, _id: new RegExp('^' + raw, 'i') });
+        if (p) pets = [p];
+      } else {
+        const esc = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        pets = await Pet.find({ ownerUid: String(userDoc.uid), isDead: true, name: new RegExp('^' + esc + '$', 'i') }).sort({ diedAt: -1 });
+      }
+      if (!pets.length) {
+        await reply('💀 You have no dead pet matching that. Your pets are all still breathing.', event.messageID);
         return;
       }
+      if (pets.length > 1) {
+        const lines = pets.map((p, i) => `  ${i + 1}. 💀 **${p.name}** (id: ${String(p._id).slice(-6)}) — died ${fmt.dur(Math.max(0, (Date.now() - new Date(p.diedAt).getTime()) / 1000))} ago`);
+        await reply('⚠️ Multiple dead pets match. Pick one:\n' + lines.join('\n') + '\n🔍 Use `!petrevive #<number>` or `!petrevive <id>`.', event.messageID);
+        return;
+      }
+      const pet = pets[0];
 
       // Dead long enough that even we cannot bring it back.
       if (graveExpired(pet)) {
@@ -1995,10 +2013,60 @@ module.exports = [
         + `🍖 Hunger: 40/100 — feed it before someone finds it\n`
         + `🛡️ Safe mode: ${pet.isSafe ? 'ON' : 'OFF ⚠️ still exposed'}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // petdelete — permanently delete a pet (dead or alive)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'petdelete',
+    aliases: ['deletepet', 'petremove'],
+    category: 'pets',
+    description: '🗑️ Permanently delete one of your pets — dead or alive, no refunds',
+    usage: '!petdelete <name|#id>',
+    hint: 'Irreversible. Dead pets can be deleted any time; living pets are deleted immediately. No refunds.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petdelete', async () => {
+      await react('🗑️');
+      if (!mongo.isReady()) {
+        await reply('💾 The pet registry is offline.', event.messageID);
+        return;
+      }
+      const raw = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+      if (!raw) {
+        await reply('❌ Usage: `!petdelete <name>` or `!petdelete #<number>`.', event.messageID);
+        return;
+      }
+      let pets = [];
+      if (/^#?\d+$/.test(raw)) {
+        const idx = Number(raw.replace(/^#/, ''));
+        const all = await Pet.find({ ownerUid: String(userDoc.uid) }).sort({ equipped: -1, basePower: -1, level: -1 });
+        if (idx >= 1 && idx <= all.length) pets = [all[idx - 1]];
+      } else if (/^[0-9a-fA-F]{6,24}$/.test(raw)) {
+        const p = await Pet.findOne({ ownerUid: String(userDoc.uid), _id: new RegExp('^' + raw, 'i') });
+        if (p) pets = [p];
+      } else {
+        const esc = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        pets = await Pet.find({ ownerUid: String(userDoc.uid), name: new RegExp('^' + esc + '$', 'i') });
+      }
+      if (!pets.length) {
+        await reply(`🐾 No pet matching \`${raw}\`.`, event.messageID);
+        return;
+      }
+      if (pets.length > 1) {
+        const lines = pets.map((p, i) => `  ${i + 1}. ${p.isDead ? '💀' : (p.equipped ? '🎯' : '🐾')} **${p.name}** (id: ${String(p._id).slice(-6)})`);
+        await reply('⚠️ Multiple pets match. Pick one:\n' + lines.join('\n') + '\n🔍 Use `!petdelete #<number>` or `!petdelete <id>`.', event.messageID);
+        return;
+      }
+      const pet = pets[0];
+      await Pet.deleteOne({ _id: pet._id });
+      await reply(`🗑️ **${pet.name}** has been deleted permanently.`, event.messageID);
     }),
   },
 
@@ -2056,7 +2124,7 @@ module.exports = [
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
         + stamLine
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2108,7 +2176,7 @@ module.exports = [
         + `✨ +${num(xp)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}**\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2326,7 +2394,7 @@ module.exports = [
         + `💸 Cost: ${kc(cost)}\n`
         + `🍖 Hunger: 80/100\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2360,7 +2428,7 @@ module.exports = [
           const left = 24 * 3600 * 1000 - (Date.now() - new Date(hatching.createdAt).getTime());
           await reply(
             `🥚 Your egg is still wobbling. Hatches in ${fmt.dur(Math.ceil(left / 1000))}.\n`
-            + `📖 ${story()}`,
+            + `📖 ${story()}`
             + `🔫 _In iKON City, a pet is family — and family fights back._`,
             event.messageID,
           );
@@ -2390,7 +2458,7 @@ module.exports = [
           + `${spec.emoji} **${spec.name}** ⚡${num(powerOf(hatching))}\n`
           + `📖 "${spec.lore}"\n`
           + `🍖 Hunger: 100/100 · 🛡️ Safe mode ON\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -2421,7 +2489,7 @@ module.exports = [
         + `⏳ It hatches in 24 hours. Come back with \`!petegg\`.\n`
         + `📖 Common bloodlines are cheap here. So are the good ones.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2558,7 +2626,7 @@ module.exports = [
           + '· · · · · · ·\n'
           + `💰 Scrounged ${kc(loot)} from the fight.\n`
           + `🍖 Hunger: ${clamp(pet.hunger)}/100\n${progressBar(clamp(pet.hunger))}\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -2626,7 +2694,7 @@ module.exports = [
           + `🕵️ Your crew tried ${tier} and got made.\n`
           + `💸 Bail: ${kc(penalty)}\n`
           + `🍖 ${pet.name} hunger → ${clamp(pet.hunger)}/100\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -2655,7 +2723,7 @@ module.exports = [
         + `👛 You: ${kc(mine)}\n`
         + `👛 ${a.name}: ${kc(shareA)}\n`
         + `👛 ${b.name}: ${kc(shareB)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2790,7 +2858,7 @@ module.exports = [
         + `⚡ Power: ${num(powerOf(pet))} · Lv ${pet.level}\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
         + `🛡️ Safe mode ON for the new owner — they can run \`!petsafe off\` to expose it.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2857,7 +2925,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `💸 Cost: ${kc(cost)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2968,7 +3036,7 @@ module.exports = [
         + `⚡ Power: ${num(powerOf(pet))} · Lv ${pet.level}\n`
         + (coinAmount > 0 ? `💸 ${kc(coinAmount)} → ${target.name}\n` : '')
         + `🛡️ Safe mode ON for the new owner.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3041,7 +3109,7 @@ module.exports = [
         + `💸 Listing fee (5%): ${kc(fee)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `💡 Others can buy it with \`!petbuy ${pet.name}\`\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3126,7 +3194,7 @@ module.exports = [
         + `💸 Seller received: ${kc(sellerPayout)}\n`
         + `⚡ Power: ${num(powerOf(listed))} · Lv ${listed.level}\n`
         + `🛡️ Safe mode ON — run \`!petsafe off\` to expose it.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3187,7 +3255,7 @@ module.exports = [
         + `⏳ Duration: 1 hour\n`
         + `💸 Cost: ${kc(cost)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3241,7 +3309,7 @@ module.exports = [
         + `✨ +${num(xp)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`
         + `⚡ Power: ${num(before)} → ${num(powerOf(pet))}\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3288,7 +3356,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `🍖 Hunger: +${gain} → ${clamp(pet.hunger)}/100\n${progressBar(clamp(pet.hunger))}\n`
         + `${rested ? '😌 It had been a long day. Proper rest kicked in.' : '💤 A short nap. Nothing heroic.'}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3359,7 +3427,7 @@ module.exports = [
           + `🔮 Tier: ${pet.skillTier || 0} (×${pb.skillTierMult(pet.skillTier || 0).toFixed(1)})\n`
           + `⚔️ Skills: ${skillStr}\n`
           + `💎 Bond: ${clamp(pet.bond || 0)}\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -3409,7 +3477,7 @@ module.exports = [
         + `🔮 Tier: ${pet.skillTier || 0} (×${pb.skillTierMult(pet.skillTier || 0).toFixed(1)})\n`
         + `⚔️ Skills: ${skillStr}\n`
         + `💎 Bond: ${clamp(pet.bond || 0)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3464,7 +3532,7 @@ module.exports = [
         + `📉 Level ${oldLevel} → 1\n`
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+50 prestige)\n`
         + `👑 Prestige: ${pet.prestige} (+${num(pet.prestige * 50)} permanent)\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3525,7 +3593,7 @@ module.exports = [
         + `📉 -10% power while it lasts.\n`
         + `💸 Cost: ${kc(cost)}\n`
         + `⚠️ Backlash: your next hunt earns 10% less.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3573,7 +3641,7 @@ module.exports = [
         + `📈 +10% power for 1 hour.\n`
         + `🍖 Hunger +15 → ${clamp(pet.hunger)}/100\n`
         + `💸 Cost: ${kc(cost)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3632,7 +3700,7 @@ module.exports = [
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+25 permanent)\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
         + `💸 Cost: ${kc(cost)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3682,7 +3750,7 @@ module.exports = [
           + `📊 The iKON Titan Prime requires a pet at **Level 100**.\n`
           + (best ? `📈 Your strongest: ${best.name} — Level ${best.level}.\n` : '🐾 You have no pets at all.\n')
           + `🔥 Level it, evolve it with stones, then try again.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -3704,7 +3772,7 @@ module.exports = [
         + `🐾 ${ready.name} ⚡${num(powerOf(ready))}\n`
         + `📖 Owner Aphecks says: "Finally. Do not waste it."\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3747,7 +3815,7 @@ module.exports = [
           + `⏳ Live challenges pending: ${num(pending)}\n`
           + (battles ? `📉 Challenger win rate: ${wins ? Math.round((wins / battles) * 100) : 0}%\n` : '')
           + `⚡ Use \`!petarena <user>\` to auto-fight a random hunter, or \`!petbattle <user>\` to challenge someone directly.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -3828,7 +3896,7 @@ module.exports = [
         + `🐾 ${myPet.emoji || '🐉'} ${myPet.name} ⚡${num(powerOf(myPet))} ${pb.elementLabel(myPet.element)}\n`
         + `🎯 vs ${theirPet.emoji || '🐉'} ${theirPet.name} ⚡${num(powerOf(theirPet))} ${pb.elementLabel(theirPet.element)}\n`
         + `💰 House pays the winner 500 — no stake for the loser.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -3906,7 +3974,7 @@ module.exports = [
           `💀 **${petName} permanently deleted.** · CHAPTER 3: TITAN AWAKENS\n`
           + '· · · · · · ·\n'
           + '💸 No refund — gone forever.\n'
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -3928,7 +3996,7 @@ module.exports = [
         + `💸 The city paid you ${kc(refund)} (50% of ${kc(paid)}).\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 It walked into the fog without looking back. Gone for good.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4047,7 +4115,7 @@ module.exports = [
         + (reaped.length ? `🪦 Deleted past 48h: ${reaped.join(', ')}\n` : '')
         + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
         + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4104,7 +4172,7 @@ module.exports = [
         + `⚔️ Active in \`!petbattle\`, \`!petarena\`, \`!pethunt\` and \`!petgym\`.\n`
         + `⚡ Power: ${num(powerOf(pet))}  ${pb.elementLabel(elem)}\n`
         + `⚡ Stamina: ${pb.staminaOf(pet)}/${pb.STAMINA_MAX}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4207,7 +4275,7 @@ module.exports = [
         + `🔼 \`!petskillup <name> <skill>\` to upgrade tier (500×tier coins).\n`
         + `🎓 \`!petlearn <name> <skill>\` to learn a new cross-element skill.\n`
         + `🎯 \`!petskillset <name> <skill>\` to pick your battle skill.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4288,7 +4356,7 @@ module.exports = [
         + `⚔️ All skills now deal ×${pb.skillTierMult(nextTier).toFixed(1)} damage.\n`
         + `💸 Cost: ${kc(cost)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4386,7 +4454,7 @@ module.exports = [
         + `💸 Cost: ${kc(cost)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `🎯 Set it as your battle skill: \`!petskillset ${pet.name} ${skill.id}\`\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4436,7 +4504,7 @@ module.exports = [
         await reply(
           `🔄 ${pet.name}'s active skill cleared.\n`
           + `🎲 It will pick a random skill each turn in battle.\n`
-          + `📖 ${story()}`,
+          + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
@@ -4464,7 +4532,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `⚔️ ${skill.mult}× damage · ${skill.desc}\n`
         + `⚔️ Tier: ${Number(pet.skillTier) || 0} (×${pb.skillTierMult(Number(pet.skillTier) || 0).toFixed(1)} damage)\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -4825,7 +4893,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `${lines}\n`
         + `💡 Reply \`!petfight\` to an UNSAFE pet owner's message to challenge them.\n`
-        + `📖 ${story()}`,
+        + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );

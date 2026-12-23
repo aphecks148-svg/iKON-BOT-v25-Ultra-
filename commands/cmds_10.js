@@ -1487,8 +1487,10 @@ commands.push({
       const crop = row(CROPS, key);
       const amount = Math.max(1, Math.floor(clamp(their.crops[key]) / 2));
       their.crops[key] = clamp(their.crops[key]) - amount;
+      st.farm.crops[key] = clamp(st.farm.crops[key]) + amount;
       st.farm.stolen = clamp(st.farm.stolen) + 1;
       await save(victim);
+      await save(userDoc);
 
       await reply(
         `🥷 Clean getaway. You took **${num(amount)}x ${crop ? crop[4] : '\u{1F33E}'} ${crop ? crop[1] : key}** from ${victim.name}'s barn.\n`
@@ -1870,13 +1872,14 @@ commands.push({
 
     if (collapsed) {
       mi.pick.dur = 0;
+      const got = await give(userDoc, worth, 'mine:cavein', { salvage: worth });
       await save(userDoc);
-      await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth, collapsed: true });
+      await ledger(userDoc.uid, 'mine:harvest', got, clamp(userDoc.coins), { dig: true, worth, collapsed: true });
 
       await reply(
         '🕳️ You went deep and the roof came down.\n'
         + `**${pick.label} destroyed.** The ore you did pull is still in the pack.\n`
-        + `Salvage value ${kc(worth)}. \`!minebuy ${pick.id}\` for a fresh one.`,
+        + `Salvage value ${kc(worth)} paid. \`!minebuy ${pick.id}\` for a fresh one.`,
         event.messageID,
       );
       return;
@@ -2939,7 +2942,7 @@ commands.push({
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtournament', async () => {
       await react('🏆');
-      await reply('🏆 FARM TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best farmer win.', event.messageID);
+      await reply('🏆 Farming tournament not yet open. Check back soon — the fields are still fallow.', event.messageID);
     }),
   });
 commands.push({
@@ -2953,7 +2956,7 @@ commands.push({
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunttournament', async () => {
       await react('🏆');
-      await reply('🏆 HUNTING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best hunter win.', event.messageID);
+      await reply('🏆 Hunting tournament not yet open. Check back soon — the beasts are still in the hills.', event.messageID);
     }),
   });
 commands.push({
@@ -2967,7 +2970,7 @@ commands.push({
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minetournament', async () => {
       await react('🏆');
-      await reply('🏆 MINING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best miner win.', event.messageID);
+      await reply('🏆 Mining tournament not yet open. Check back soon — the caves are still sealed.', event.messageID);
     }),
   });
 

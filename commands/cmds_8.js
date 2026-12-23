@@ -1851,7 +1851,7 @@ const commands = [];
       }));
       const attachments = streams.filter(Boolean);
       if (attachments.length) {
-        await api.sendMessage({ attachment: attachments }, event.threadID);
+        await reply({ attachment: attachments }, event.messageID);
       }
 
       await reply(`🔗 More: https://www.pinterest.com/search/pins/?q=${encodeURIComponent(topic)}`, event.messageID);
@@ -2578,12 +2578,9 @@ const commands = [];
       // The fee is the point: this command is a query against somebody else's
       // API, and a bot that lets anybody use it as a free price feed is a
       // bot that gets its host's key rate-limited.
-      const paid = await charge(userDoc, FEES.crypto, 'downloader:crypto');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
-
+      //
+      // Validate the symbol before charging: an unknown symbol is a bad
+      // request, not a price lookup, so no fee moves for it.
       const id = CRYPTO_IDS[want];
       if (want && !id) {
         await reply(
@@ -2592,6 +2589,12 @@ const commands = [];
           + `📖 I know ${Object.keys(CRYPTO_IDS).slice(0, 18).join(', ')} and a few more. \`!crypto\` alone lists the top ten.`,
           event.messageID,
         );
+        return;
+      }
+
+      const paid = await charge(userDoc, FEES.crypto, 'downloader:crypto');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
         return;
       }
 
@@ -2660,17 +2663,6 @@ const commands = [];
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'currency', async () => {
       await react('💱');
-      const paid = await charge(userDoc, FEES.currency, 'downloader:currency');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
-
-      const table = await fxRates();
-      if (!table) {
-        await reply('📡 The rates desk did not answer. Try again in a moment.', event.messageID);
-        return;
-      }
 
       // "!currency 100 usd kes" — the amount is optional, the codes are not.
       const list = args.map((a) => String(a).trim()).filter(Boolean);
@@ -2679,11 +2671,25 @@ const commands = [];
       const from = String(list[0] || 'USD').toUpperCase();
       const to = String(list[1] || '').toUpperCase();
 
+      // The fee is the point: this command is a query against somebody else's
+      // API. Fetch the table first, so an unknown pair or a down feed never
+      // costs anything.
+      const table = await fxRates();
+      if (!table) {
+        await reply('📡 The rates desk did not answer. Try again in a moment.', event.messageID);
+        return;
+      }
+
       if (!to) {
         const majors = ['EUR', 'GBP', 'KES', 'NGN', 'ZAR', 'INR', 'JPY', 'AUD', 'CAD', 'GHS'];
         const lines = majors
           .filter((c) => table.rates[c])
           .map((c) => `• 1 USD = ${Number(table.rates[c]).toFixed(4)} ${c}`);
+        const paid = await charge(userDoc, FEES.currency, 'downloader:currency');
+        if (!paid.ok) {
+          await reply(paid.reason, event.messageID);
+          return;
+        }
         await sendCard(reply, event, api, userDoc, {
           title: '💱 CURRENCY — THE MAJORS',
           emoji: '💱',
@@ -2701,6 +2707,12 @@ const commands = [];
           + `📖 Use three-letter codes: \`USD\`, \`KES\`, \`EUR\`, \`GBP\`, \`NGN\`, \`ZAR\`.`,
           event.messageID,
         );
+        return;
+      }
+
+      const paid = await charge(userDoc, FEES.currency, 'downloader:currency');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
         return;
       }
 

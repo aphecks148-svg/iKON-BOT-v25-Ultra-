@@ -3413,13 +3413,13 @@ module.exports = [
 
       const win = Math.random() < 0.5;
       if (win) {
-        const payout = amount * 2;
-        await payout(userDoc, payout, 'casino:coinflip_win');
+        const winAmount = amount * 2;
+        await payout(userDoc, winAmount, 'casino:coinflip_win');
         await reply(
           `🪙 **COINFLIP — YOU WON!**\n`
           + '· · · · · · ·\n'
           + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Payout: ${kc(payout)}\n`
+          + `💸 Payout: ${kc(winAmount)}\n`
           + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
@@ -3477,16 +3477,16 @@ module.exports = [
       }
 
       const win = mult > 0;
-      const payout = win ? Math.floor(amount * mult) : 0;
+      const winAmount = win ? Math.floor(amount * mult) : 0;
 
       if (win) {
-        await payout(userDoc, payout, 'casino:slots_win');
+        await payout(userDoc, winAmount, 'casino:slots_win');
         await reply(
           `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
           + '· · · · · · ·\n'
           + `💰 Bet: ${kc(amount)}\n`
           + `💸 Multiplier: ×${mult}\n`
-          + `🎉 Payout: ${kc(payout)}\n`
+          + `🎉 Payout: ${kc(winAmount)}\n`
           + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
@@ -3545,16 +3545,16 @@ module.exports = [
       else if (!isNaN(Number(bet)) && Number(bet) === roll) { win = true; mult = 35; }
 
       const color = roll === 0 ? '🟢' : (isRed ? '🔴' : '⚫');
-      const payout = win ? Math.floor(amount * mult) : 0;
+      const winAmount = win ? Math.floor(amount * mult) : 0;
 
       if (win) {
-        await payout(userDoc, payout, 'casino:roulette_win');
+        await payout(userDoc, winAmount, 'casino:roulette_win');
         await reply(
           `🎡 **ROULETTE — ${color} ${roll}**\n`
           + '· · · · · · ·\n'
           + `💰 Bet: ${kc(amount)} on ${bet}\n`
           + `💸 Multiplier: ×${mult}\n`
-          + `🎉 Payout: ${kc(payout)}\n`
+          + `🎉 Payout: ${kc(winAmount)}\n`
           + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
@@ -3618,18 +3618,18 @@ module.exports = [
         win = false; // dealer wins
       }
 
-      const payout = win ? Math.floor(amount * mult) : 0;
+      const winAmount = win ? Math.floor(amount * mult) : 0;
       const blackjack = player === 21 && (draw() + draw()) === 21; // simplified
 
       if (win) {
-        await payout(userDoc, payout, 'casino:blackjack_win');
+        await payout(userDoc, winAmount, 'casino:blackjack_win');
         await reply(
           `🃏 **BLACKJACK — YOU ${player > 21 ? 'BUSTED' : 'WON'}**\n`
           + '· · · · · · ·\n'
           + `🃏 Your hand: ${player}\n`
           + `🃏 Dealer: ${dealer}\n`
           + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Payout: ${kc(payout)}\n`
+          + `💸 Payout: ${kc(winAmount)}\n`
           + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
           + `📖 ${story()}`,
           event.messageID,
