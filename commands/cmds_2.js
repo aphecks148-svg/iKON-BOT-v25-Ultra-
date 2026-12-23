@@ -1804,6 +1804,7 @@ module.exports = [
       ]);
 
       userDoc.xp = clamp((userDoc.xp || 0) + 25);
+       if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.huntCount = (userDoc.rpg.stats.huntCount || 0) + 1;
       await credit(userDoc, bounty, 'hunt', { xp: 25, beast });
 
       await reply(
