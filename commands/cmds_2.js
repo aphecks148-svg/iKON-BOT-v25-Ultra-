@@ -2552,6 +2552,12 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rob', async () => {
       await react('🔪');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('🔪 **ROB STATS**\\n· · · · · · ·\\nRob attempts: ' + (userDoc.rpg.stats.robCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       if (!mongo.isReady()) {
         await reply('📖 The city grid is down — the streets are quiet.', event.messageID);
         return;
