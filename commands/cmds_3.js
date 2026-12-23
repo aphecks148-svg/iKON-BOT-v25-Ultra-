@@ -1840,8 +1840,19 @@ module.exports = [
     hint: 'The named bosses, level 5 and up, 10,000 for a win. The reward is real and so is the difficulty.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'boss', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'boss', async () => {
       await react('👹');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      const bosses = [
+        { name: 'Klerk the Iron', emoji: '🤖', lvl: 10 },
+        { name: 'Madame Vault', emoji: '🗝️', lvl: 20 },
+        { name: 'Aphecks, Unbound', emoji: '👑', lvl: 40 },
+      ];
+      if (sub === 'list') {
+        const lines = bosses.map((b) => `${b.emoji} **${b.name}** — Lv ${b.lvl}+ ${ (userDoc.level || 1) >= b.lvl ? '✅' : '🔒'}`);
+        await reply('👹 **BOSS LIST**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n📖 `!boss` to fight the highest you can.', event.messageID);
+        return;
+      }
       const level = userDoc.level || 1;
       if (level < 5) {
         await reply(
@@ -1854,11 +1865,6 @@ module.exports = [
       }
 
       const data = rpg(userDoc);
-      const bosses = [
-        { name: 'Klerk the Iron', emoji: '🤖', lvl: 10 },
-        { name: 'Madame Vault', emoji: '🗝️', lvl: 20 },
-        { name: 'Aphecks, Unbound', emoji: '👑', lvl: 40 },
-      ];
       const boss = pick(bosses.filter((b) => b.lvl <= level + 15)) || bosses[0];
 
       data.stats.battles += 1;
