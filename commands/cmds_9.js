@@ -1336,6 +1336,15 @@ const commands = [];
     permission: 'all',
     execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'marry', async () => {
       await react('💍');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'anniversary' || sub === 'status') {
+        if (!userDoc.spouse) { await reply('💍 You are not married. `!marry @user` to find someone.', event.messageID); return; }
+        const spouse = await User.findOne({ uid: String(userDoc.spouse) }).catch(() => null);
+        const since = userDoc.marriedAt ? new Date(userDoc.marriedAt) : null;
+        const days = since ? Math.floor((Date.now() - since.getTime()) / 86400000) : 0;
+        await reply('💍 **ANNIVERSARY**\\n· · · · · · ·\\nMarried to: ' + (spouse ? spouse.name : userDoc.spouse) + '\\nDays married: ' + days + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const who = await pick(reply, event.messageID, userDoc, args, event, 'marry', api);
       if (!who) return;
 
