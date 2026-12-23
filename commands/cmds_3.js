@@ -897,6 +897,11 @@ module.exports = [
           incomeBonus: Math.round((prestigeBonus(userDoc) - 1) * 100),
           bio: userDoc.bio || '',
           joined: userDoc.createdAt ? new Date(userDoc.createdAt).toLocaleDateString() : '—',
+          farmLevel: userDoc.farm?.level || 1,
+          mineLevel: userDoc.mine?.level || 1,
+          fishLevel: userDoc.fish?.level || 1,
+          huntLevel: userDoc.hunt?.level || 1,
+          gtaLevel: userDoc.gta?.level || 1,
           story: story(),
           api,
         });

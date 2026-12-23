@@ -1773,156 +1773,245 @@ async function goodbyeCard(opts) {
 async function profileCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1200;
+  const W = 1000, H = 1520;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Deep indigo/purple gaming gradient background
+    // ── Background: deep indigo → violet gaming gradient ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0f0c29'); bg.addColorStop(0.35, '#302b63'); bg.addColorStop(0.7, '#24243e'); bg.addColorStop(1, '#1a1a2e');
+    bg.addColorStop(0, '#0b0d17'); bg.addColorStop(0.3, '#1a1a3e'); bg.addColorStop(0.7, '#2a1a4e'); bg.addColorStop(1, '#120a26');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Neon particle orbs
-    for (let i = 0; i < 32; i++) {
-      const x = (i * 137) % W, y = (i * 89) % H, r = 20 + (i % 4) * 25;
+    // Neon particle orbs (subtle depth)
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 149) % W, y = (i * 97) % H, r = 25 + (i % 5) * 22;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(139, 92, 246, 0.14)');
+      g.addColorStop(0, 'rgba(139, 92, 246, 0.10)');
       g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // ========== HEADER ==========
+    // ── Corner frame accents ──
+    cornerAccents(ctx, 16, 16, W - 32, H - 32, 24, '#8b5cf6');
+
+    // ── Header ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#8b5cf6'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 52px Georgia';
-    ctx.fillStyle = '#fff';
-    ctx.fillText('👤 PROFILE', W / 2, 74);
+    ctx.shadowColor = '#8b5cf6'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 56px Georgia';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('iKON HUNTER ID', W / 2, 76);
     ctx.shadowBlur = 0;
 
-    ctx.font = '22px sans-serif'; ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('iKON BOT • Hunter Profile Card', W / 2, 110);
+    ctx.font = '20px sans-serif'; ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('iKON BOT • Your hunter profile', W / 2, 114);
 
-    // Decorative accent bar
-    const hg = ctx.createLinearGradient(160, 128, 840, 128);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#8b5cf6'); hg.addColorStop(1, 'transparent');
+    const hg = ctx.createLinearGradient(150, 130, 850, 130);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#22d3ee'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(160, 132); ctx.lineTo(840, 132); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(150, 136); ctx.lineTo(850, 136); ctx.stroke();
 
-    // Corner accents
-    cornerAccents(ctx, 12, 12, W - 24, H - 24, 22, '#8b5cf6');
+    // ── Avatar (left) with real Facebook picture ──
+    const ax = 200, ay = 420, ar = 115;
 
-    // ========== AVATAR LEFT ==========
-    const ax = 220, ay = 380, ar = 110;
-    // Neon cyan ring glow
-    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
-    // Inner violet ring accent
-    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a855f7'; ctx.stroke(); ctx.restore();
+    // Outer neon glow ring
+    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 36;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 16, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
+    // Inner violet ring
+    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 26;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 8, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a855f7'; ctx.stroke(); ctx.restore();
 
-    // Clip circle and draw real Facebook avatar
+    // Clip circle and draw avatar
     ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
-    const pic = o.pic || (o.api ? await profile.picture(o.uid, o.api) : null);
+    let pic = o.pic;
+    if (!pic && o.api) {
+      try { pic = await profile.picture(o.uid, o.api); } catch { pic = null; }
+    }
     let img = null;
     if (pic) {
-      try { img = await loadImage(pic); } catch (err) { /* silent fail */ }
+      try { img = await loadImage(pic); } catch (err) { img = null; }
     }
     if (img) {
       const scale = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
-      ctx.drawImage(img, ax - img.width * scale / 2, ay - img.height * scale / 2, img.width * scale, img.height * scale);
+      const w = img.width * scale, h = img.height * scale;
+      ctx.drawImage(img, ax - w / 2, ay - h / 2, w, h);
     } else {
-      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+      ctx.fillStyle = '#1e1b3a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+      // Initial letter fallback
+      const initial = String(o.name || o.uid || 'H').charAt(0).toUpperCase();
+      ctx.font = 'bold 64px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(initial, ax, ay + 6);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#22d3ee'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#22d3ee'; ctx.stroke();
 
-    // Level badge bottom-right of avatar (violet)
-    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 16;
-    ctx.beginPath(); ctx.arc(ax + ar - 12, ay + ar + 12, 40, 0, Math.PI * 2); ctx.fillStyle = '#a855f7'; ctx.fill(); ctx.restore();
+    // Level badge overlapping avatar bottom-right
+    const badgeR = 44;
+    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 18;
+    ctx.beginPath(); ctx.arc(ax + ar - 14, ay + ar + 14, badgeR, 0, Math.PI * 2); ctx.fillStyle = '#a855f7'; ctx.fill(); ctx.restore();
     ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 12, ay + ar + 12);
+    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 14, ay + ar + 14);
 
-    // Name under avatar
-    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 38);
+    // Name under avatar (large, clear)
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 56);
     ctx.shadowBlur = 0;
 
-    // ========== RIGHT SIDE STAT PANELS ==========
-    const name = String(o.name || 'Hunter');
-    const uid = String(o.uid || '—');
-    const rank = String(o.rank || '—');
-    const lvl = Number(o.level || 1);
-    const exp = Number(o.exp || 0);
-    const need = Number(o.expNeeded || 1);
-    const money = String(o.money || '0');
+    // Class
     const cls = String(o.class || 'Unchosen');
-    const titles = String(o.titles || 'None yet');
+    ctx.font = '18px sans-serif'; ctx.fillStyle = '#a855f7'; ctx.textAlign = 'center';
+    ctx.fillText('🎭 ' + cls, ax, ay + ar + 86);
 
-    // Stat panel helper: rounded rect with label + value
-    const panel = (px, py, pw, ph, label, value, accent, emoji) => {
-      // Panel bg
-      ctx.fillStyle = 'rgba(255,255,255,0.07)';
-      const pr = 14;
+    // Titles (if any)
+    const titles = String(o.titles || 'None yet');
+    ctx.font = '15px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
+    ctx.fillText('🏅 ' + titles, ax, ay + ar + 112);
+
+    // ── Right stat panels (2 columns x 4 rows) ──
+    const name  = String(o.name || 'Hunter');
+    const uid   = String(o.uid || '—');
+    const rank  = String(o.rank || '—');
+    const lvl   = Number(o.level || 1);
+    const exp   = Number(o.exp || 0);
+    const need  = Number(o.expNeeded || 1);
+    const money = String(o.money || '0');
+    const msgs  = String(o.messages || '0');
+    const stam  = String(o.stamina || 0) + '/' + String(o.maxStamina || 10);
+    const pres  = String(o.prestige || 0);
+    const incB  = String(o.incomeBonus || 0) + '%';
+    const joined= String(o.joined || '—');
+
+    const sx = 430, sw = 520;
+    const ph = 108, pgap = 18;
+    let sy = 175;
+
+    const panel = (px, py, pw, pheight, label, value, accent, emoji) => {
+      // Panel background
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      const pr = 12;
       ctx.beginPath(); ctx.moveTo(px + pr, py); ctx.lineTo(px + pw - pr, py);
       ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
-      ctx.lineTo(px + pw, py + ph - pr);
-      ctx.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph);
-      ctx.lineTo(px + pr, py + ph);
-      ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
+      ctx.lineTo(px + pw, py + pheight - pr);
+      ctx.quadraticCurveTo(px + pw, py + pheight, px + pw - pr, py + pheight);
+      ctx.lineTo(px + pr, py + pheight);
+      ctx.quadraticCurveTo(px, py + pheight, px, py + pheight - pr);
       ctx.lineTo(px, py + pr);
       ctx.quadraticCurveTo(px, py, px + pr, py);
       ctx.closePath(); ctx.fill();
-      // Accent border
+      // Border
       ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.stroke();
-      // Accent bar at top
+      // Top accent bar
       ctx.fillStyle = accent;
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 5); ctx.lineTo(px, py + 5); ctx.closePath(); ctx.fill();
 
-      ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(emoji + ' ' + label, px + 22, py + 30);
-      ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(value), px + 22, py + 62);
+      ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(emoji + '  ' + label, px + 20, py + 30);
+      ctx.font = 'bold 23px sans-serif'; ctx.fillStyle = '#f8fafc';
+      ctx.fillText(String(value), px + 20, py + 66);
     };
-
-    const sx = 400, sw = 560;
-    const ph = 106, pgap = 22;
-    let sy = 180;
 
     panel(sx, sy, sw, ph, 'NAME', name, '#22d3ee', '👤'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'UID', uid, '#cbd5e1', '🆔'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'RANK', rank, '#fbbf24', '🏆'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'LEVEL', lvl, '#a855f7', '⭐'); sy += ph + pgap;
     panel(sx, sy, sw, ph, 'MONEY', money + ' K-Cash', '#22d3ee', '💰'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'CLASS', cls, '#a855f7', '🎮'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'TITLES', titles, '#cbd5e1', '🏅');
+    panel(sx, sy, sw, ph, 'MESSAGES', msgs, '#cbd5e1', '💬'); sy += ph + pgap;
+    panel(sx, sy, sw, ph, 'STAMINA', stam, '#22d3ee', '⚡'); sy += ph + pgap;
+    panel(sx, sy, sw, ph, 'PRESTIGE', pres, '#a855f7', '👑'); sy += ph + pgap;
 
-    // ========== XP BAR (bottom) ==========
-    const bx = 400, by = sy + 40, bw = 560, bh = 30;
+    // ── Bio section ──
+    const bioY = sy + 20;
+    const bx = 430, bw = 520;
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    const bro = 14;
+    ctx.beginPath(); ctx.moveTo(bx + bro, bioY); ctx.lineTo(bx + bw - bro, bioY);
+    ctx.quadraticCurveTo(bx + bw, bioY, bx + bw, bioY + bro);
+    ctx.lineTo(bx + bw, bioY + 120 - bro);
+    ctx.quadraticCurveTo(bx + bw, bioY + 120, bx + bw - bro, bioY + 120);
+    ctx.lineTo(bx + bro, bioY + 120);
+    ctx.quadraticCurveTo(bx, bioY + 120, bx, bioY + 120 - bro);
+    ctx.lineTo(bx, bioY + bro);
+    ctx.quadraticCurveTo(bx, bioY, bx + bro, bioY);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = '#22d3ee'; ctx.textAlign = 'left';
+    ctx.fillText('📝 BIO', bx + 20, bioY + 30);
+
+    const bioText = String(o.bio || 'No bio set yet. Use `!bio <text>` to write one.');
+    ctx.font = '18px serif'; ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'left';
+    ctx.fillText(bioText.length > 60 ? bioText.slice(0, 60) + '…' : bioText, bx + 20, bioY + 70);
+
+    // ── Category levels row ──
+    const catY = bioY + 150;
+    const farm = Number(o.farmLevel || o.farmLvl || 1);
+    const mine = Number(o.mineLevel || o.mineLvl || 1);
+    const fish = Number(o.fishLevel || o.fishLvl || 1);
+    const hunt = Number(o.huntLevel || o.huntLvl || 1);
+    const gta  = Number(o.gtaLevel || o.gtaLvl || 1);
+
+    const cats = [
+      ['🌾 Farm', farm, '#22d3ee'],
+      ['⛏️ Mine', mine, '#cbd5e1'],
+      ['🎣 Fish', fish, '#a855f7'],
+      ['🏹 Hunt', hunt, '#fbbf24'],
+      ['🚗 GTA', gta, '#22d3ee'],
+    ];
+    const cw = 100, cx0 = 140, cgap = 20;
+    cats.forEach(([label, val, col], i) => {
+      const cx = cx0 + i * (cw + cgap);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      const cr = 10;
+      ctx.beginPath(); ctx.moveTo(cx + cr, catY); ctx.lineTo(cx + cw - cr, catY);
+      ctx.quadraticCurveTo(cx + cw, catY, cx + cw, catY + cr);
+      ctx.lineTo(cx + cw, catY + 70 - cr);
+      ctx.quadraticCurveTo(cx + cw, catY + 70, cx + cw - cr, catY + 70);
+      ctx.lineTo(cx + cr, catY + 70);
+      ctx.quadraticCurveTo(cx, catY + 70, cx, catY + 70 - cr);
+      ctx.lineTo(cx, catY + cr);
+      ctx.quadraticCurveTo(cx, catY, cx + cr, catY);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+
+      ctx.font = '13px sans-serif'; ctx.fillStyle = col; ctx.textAlign = 'center';
+      ctx.fillText(label, cx + cw / 2, catY + 28);
+      ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
+      ctx.fillText(val, cx + cw / 2, catY + 56);
+    });
+
+    // ── XP bar (prominent, bottom) ──
+    const xpY = catY + 120;
+    const xpX = 140, xpW = 720, xpH = 36;
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 15); ctx.fill();
-    const xpPct = Math.min(1, exp / need);
-    const xg = ctx.createLinearGradient(bx, by, bx + bw * xpPct, by);
+    ctx.beginPath(); ctx.roundRect(xpX, xpY, xpW, xpH, 18); ctx.fill();
+    const xpPct = Math.min(1, exp / Math.max(need, 1));
+    const xg = ctx.createLinearGradient(xpX, xpY, xpX + xpW * xpPct, xpY);
     xg.addColorStop(0, '#22d3ee'); xg.addColorStop(1, '#a855f7');
     ctx.fillStyle = xg;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw * xpPct, bh, 15); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
+    ctx.beginPath(); ctx.roundRect(xpX, xpY, xpW * xpPct, xpH, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; ctx.strokeRect(xpX, xpY, xpW, xpH);
 
-    ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('XP: ' + exp.toLocaleString() + ' / ' + need.toLocaleString(), bx + 20, by + bh / 2);
-
+    const remaining = Number(o.remainingXP || 0);
+    const lifetime  = Number(o.lifetimeXP || 0);
+    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('XP  ' + exp.toLocaleString() + ' / ' + need.toLocaleString() + '   ·   ' + remaining.toLocaleString() + ' to next   ·   Lifetime: ' + lifetime.toLocaleString(), xpX + 22, xpY + xpH / 2);
     ctx.font = '15px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right';
-    ctx.fillText(`Progress: ${Math.round(xpPct * 100)}%`, bx + bw - 20, by + bh / 2);
+    ctx.fillText(Math.round(xpPct * 100) + '%', xpX + xpW - 22, xpY + xpH / 2);
 
-    // ========== FOOTER ==========
-    const fy = H - 40;
+    // ── Next title ──
+    const nt = String(o.nextTitle || '—');
+    ctx.font = '16px serif'; ctx.fillStyle = '#a855f7'; ctx.textAlign = 'center';
+    ctx.fillText('🏷️  Next title: ' + nt, W / 2, xpY + 60);
+
+    // ── Footer ──
+    const fy = H - 44;
     const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
     fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#22d3ee'); fdg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
-    ctx.fillText('💌 iKON BOT Profile • Made with ❤️', W / 2, fy + 14);
+    ctx.font = '14px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'center';
+    ctx.fillText('💌 iKON BOT Profile • ' + String(o.story || ''), W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
