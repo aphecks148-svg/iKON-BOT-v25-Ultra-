@@ -2890,8 +2890,17 @@ const commands = [];
     hint: 'A cartel war against another group. Thirty minutes, and first to the score takes it.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gtawar', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'gtawar', async () => {
       await react('⚔️');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'status') {
+        const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+        const cartel = group && group.cartel;
+        if (!cartel || !cartel.warEnds) { await reply('⚔️ No war running in this chat.', event.messageID); return; }
+        const left = Math.max(0, Math.ceil((new Date(cartel.warEnds).getTime() - Date.now()) / 60000));
+        await reply('⚔️ **WAR STATUS**\\n· · · · · · ·\\nCartel: ' + cartel.name + '\\nTime left: ' + left + ' min\\nVault: ' + kc(cartel.vault), event.messageID);
+        return;
+      }
       if (!event.isGroup) {
         await reply('⚔️ Wars need a group chat to happen in.', event.messageID);
         return;
