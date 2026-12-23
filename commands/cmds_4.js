@@ -909,6 +909,36 @@ module.exports = [
 
       const sub = String((args && args[0]) || '').toLowerCase();
 
+      // ── breed: combine two pets into a hybrid ───────────────
+      if (sub === 'breed') {
+        const p1 = await getPet(userDoc.uid, (args || []).slice(1, 2));
+        const p2 = await getPet(userDoc.uid, (args || []).slice(2));
+        if (!p1 || !p2 || Array.isArray(p1) || Array.isArray(p2)) { await reply('❌ Usage: `!pet breed <pet1> <pet2>` — both must be unambiguous.', event.messageID); return; }
+        if (p1.isDead || p2.isDead) { await reply('💀 Both pets must be alive to breed.', event.messageID); return; }
+        if (p1.equipped || p2.equipped) { await reply('🎯 Unequip both pets first.', event.messageID); return; }
+        if (String(p1._id) === String(p2._id)) { await reply('❌ Cannot breed a pet with itself.', event.messageID); return; }
+        const cost = 5000;
+        if ((userDoc.coins || 0) < cost) { await reply(`💸 Breeding costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID); return; }
+        await spend(userDoc, cost, 'pet:breed', { p1: p1.name, p2: p2.name });
+        const hybridPower = Math.floor(((p1.basePower || 100) + (p2.basePower || 100)) / 2 * 1.1);
+        const hybrid = new Pet({
+          ownerUid: String(userDoc.uid),
+          ownerName: userDoc.name || '',
+          name: uniquePetName ? await (async () => { const n = p1.name.split(' ')[0] + 'x' + p2.name.split(' ')[0]; return n; })() : (p1.name.split(' ')[0] + 'x' + p2.name.split(' ')[0]),
+          type: p1.type,
+          basePower: hybridPower,
+          level: 1,
+          emoji: p1.emoji || '🐉',
+          element: p1.element || p2.element || '',
+          hunger: 100,
+        });
+        await hybrid.save();
+        await Pet.deleteOne({ _id: p1._id });
+        await Pet.deleteOne({ _id: p2._id });
+        await reply(`🧬 **BRED!** ${p1.name} × ${p2.name} → **${hybrid.name}** (⚡${num(hybridPower)})\\n💸 Cost: ${kc(cost)}\\n📖 ${story()}`, event.messageID);
+        return;
+      }
+
       // ── release: free a pet for a small reward ───────────────
       if (sub === 'release') {
         const target = args.slice(1);
