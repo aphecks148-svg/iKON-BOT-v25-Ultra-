@@ -3021,17 +3021,53 @@ module.exports = [
     hint: 'Bid on items. Highest bidder when the timer ends wins.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'auction', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'auction', async () => {
       await react('🔨');
-      await reply(
-        '🔨 **AUCTION HOUSE**\\n'
-        + '· · · · · · ·\\n'
-        + 'Item: Mystery Pet Egg\\n'
-        + 'Starting bid: 10,000 K-Cash\\n'
-        + 'Bid with `!auction bid <amount>`.\\n'
-        + '📖 Highest bidder when the timer ends wins.',
-        event.messageID,
-      );
+      const sub = String((args && args[0]) || '').toLowerCase();
+      const thread = String(event.threadID);
+      if (!global.auctions) global.auctions = {};
+      let auc = global.auctions[thread];
+
+      if (sub === 'bid') {
+        const amount = Number(args[1]);
+        if (!amount || amount < 10000) { await reply('❌ Minimum bid is 10,000 K-Cash. `!auction bid <amount>`', event.messageID); return; }
+        if (!auc) { await reply('🔨 No active auction. Start one with `!auction start`.', event.messageID); return; }
+        if (amount <= (auc.highBid || 0)) { await reply('🔨 Bid must be higher than current high bid: ' + kc(auc.highBid || 0), event.messageID); return; }
+        if (clamp(userDoc.coins || 0) < amount) { await reply('💸 Not enough K-Cash. Wallet: ' + kc(userDoc.coins), event.messageID); return; }
+        auc.highBid = amount;
+        auc.highBidder = String(userDoc.uid || event.senderID);
+        auc.highBidderName = userDoc.name || 'hunter';
+        await reply('🔨 **BID PLACED** — ' + userDoc.name + ' bids ' + kc(amount) + '. Current high: ' + kc(amount), event.messageID);
+        return;
+      }
+
+      if (sub === 'start') {
+        if (auc && auc.endsAt > Date.now()) { await reply('🔨 Auction already running. Ends in ' + Math.ceil((auc.endsAt - Date.now()) / 1000) + 's.', event.messageID); return; }
+        const item = pick(['Mystery Pet Egg', 'Revive Crystal', 'Titan Stone', '50,000 K-Cash Voucher']);
+        auc = { item, highBid: 10000, highBidder: null, highBidderName: null, endsAt: Date.now() + 60000, startedBy: String(userDoc.uid) };
+        global.auctions[thread] = auc;
+        await reply('🔨 **AUCTION STARTED**\\n· · · · · · ·\\nItem: ' + item + '\\nStarting bid: 10,000 K-Cash\\nEnds in 60s. Bid with `!auction bid <amount>`.', event.messageID);
+        setTimeout(async () => {
+          const a = global.auctions[thread];
+          if (!a || a.endsAt > Date.now()) return;
+          delete global.auctions[thread];
+          if (a.highBidder) {
+            await reply('🔨 **AUCTION ENDED**\\n🏆 Winner: ' + a.highBidderName + '\\n💰 Winning bid: ' + kc(a.highBid) + '\\n📦 Item: ' + a.item, event.messageID);
+          } else {
+            await reply('🔨 **AUCTION ENDED** — no bids. Item unsold.', event.messageID);
+          }
+        }, 60000);
+        return;
+      }
+
+      if (sub === 'status') {
+        if (!auc || auc.endsAt <= Date.now()) { await reply('🔨 No active auction. Start one with `!auction start`.', event.messageID); return; }
+        const left = Math.ceil((auc.endsAt - Date.now()) / 1000);
+        await reply('🔨 **AUCTION STATUS**\\nItem: ' + auc.item + '\\nHigh bid: ' + kc(auc.highBid) + ' by ' + (auc.highBidderName || 'none') + '\\nEnds in: ' + left + 's', event.messageID);
+        return;
+      }
+
+      await reply('🔨 **AUCTION HOUSE**\\n· · · · · · ·\\n`!auction start` — start a 60s auction\\n`!auction bid <amount>` — place a bid (min 10,000)\\n`!auction status` — current high bid', event.messageID);
     }),
   },
 
