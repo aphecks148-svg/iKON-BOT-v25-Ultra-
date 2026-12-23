@@ -772,6 +772,15 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'claim', async () => {
       const sub = String(args[0] || '').toLowerCase();
+      if (sub === 'status') {
+        const tiers = { daily: 86400000, hourly: 3600000, weekly: 604800000, monthly: 2592000000 };
+        const lines = Object.entries(tiers).map(([k, ms]) => {
+          const left = claimLeft(userDoc, k, ms);
+          return left > 0 ? `⏳ ${k}: ${fmt.dur(Math.ceil(left / 1000))}` : `✅ ${k}: ready`;
+        });
+        await reply('🎁 **CLAIM STATUS**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        return;
+      }
       const tiers = {
         daily: { amount: PAYOUT.daily, periodMs: 86400000, icon: '🎁', label: 'daily blessing', accent: '#ffd700' },
         hourly: { amount: PAYOUT.hourly, periodMs: 3600000, icon: '⏰', label: 'hourly paycheck', accent: '#4dff4d' },
