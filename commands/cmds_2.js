@@ -1444,6 +1444,22 @@ module.exports = [
         return;
       }
 
+      const sub = String(args[0] || '').toLowerCase();
+      if (sub === 'status') {
+        const p = heistPending.get(thread);
+        if (!p || p.expires < now) { await reply('💣 No pending heist in this chat.', event.messageID); return; }
+        const left = Math.max(0, Math.ceil((p.expires - now) / 1000));
+        await reply('💣 HEIST STATUS\nCrew: ' + p.crew.length + ' member(s)\nTime left: ' + left + 's', event.messageID);
+        return;
+      }
+      if (sub === 'abort') {
+        const p = heistPending.get(thread);
+        if (!p) { await reply('💣 No pending heist to abort.', event.messageID); return; }
+        if (String(p.leader) !== String(userDoc.uid || event.senderID)) { await reply('💣 Only the leader can abort.', event.messageID); return; }
+        heistPending.delete(thread);
+        await reply('💣 Heist aborted. Crew dismissed.', event.messageID);
+        return;
+      }
       const existing = heistPending.get(thread);
       if (existing && existing.expires > now) {
         await reply('💣 A heist is already pending. Type !heist join to join it.', event.messageID);
