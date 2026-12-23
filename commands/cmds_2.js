@@ -831,28 +831,95 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'work',
-    aliases: [],
+    aliases: ['job'],
     category: 'economy',
-    description: '💼 Work at the iKON factory - Earn 500-1500 K-Cash plus 50 XP',
-    usage: '!work',
-    hint: 'The honest income. 500-1500 plus XP, and it never fails — unlike the casino. Show up, do the work, get paid. Revolutionary, I know.',
-    cooldown: 300,
+    description: '💼 Work a job — 6 jobs with different risk/reward. `!work list` to see them',
+    usage: '!work [list|stats|<job>]',
+    hint: 'Six jobs, each with its own pay range and risk. `!work list` shows the board; `!work stats` shows your career. A hacker can get busted; a trader can lose money.',
+    cooldown: 120,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'work', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'work', async () => {
       await react('💼');
-      const pay = rand(PAYOUT.work[0], PAYOUT.work[1]);
-      userDoc.xp = clamp((userDoc.xp || 0) + 50);
-      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.workCount = (userDoc.rpg.stats.workCount || 0) + 1;
-      await credit(userDoc, pay, 'work', { xp: 50 });
+      const sub = String((args && args[0]) || '').toLowerCase();
+      const JOBS = {
+        miner:   { emoji: '⛏️', pay: [800, 1600],  xp: 60, risk: 0,    desc: 'Steady hands, steady pay. No risk.' },
+        fisher:  { emoji: '🎣', pay: [600, 1400],  xp: 50, risk: 0,    desc: 'Calm waters, calm coins.' },
+        hunter:  { emoji: '🏹', pay: [900, 2000],  xp: 70, risk: 0.05, desc: 'Big game, bigger bruises. 5% injury chance.' },
+        farmer:  { emoji: '🚜', pay: [700, 1500],  xp: 55, risk: 0,    desc: 'Honest dirt. Ties into !farm.' },
+        hacker:  { emoji: '💻', pay: [2000, 5000], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
+        trader:  { emoji: '📈', pay: [0, 0],       xp: 40, risk: 0,    desc: 'Market play: 50/50 double or lose your stake.' },
+      };
+      if (!userDoc.rpg) userDoc.rpg = {};
+      if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+      const stats = userDoc.rpg.stats;
+      if (!stats.work) stats.work = { total: 0, earned: 0, byJob: {} };
+
+      if (sub === 'list') {
+        const lines = Object.entries(JOBS).map(([k, j]) => `${j.emoji} **${k}** — ${kc(j.pay[0])}–${kc(j.pay[1])} · ${j.xp} XP · ${j.desc}`);
+        await reply('💼 **JOBS BOARD**\n· · · · · · ·\n' + lines.join('\n') + '\n\n📖 `!work <job>` to clock in.', event.messageID);
+        return;
+      }
+      if (sub === 'stats') {
+        const byJob = Object.entries(stats.work.byJob || {}).map(([k, v]) => `  ${JOBS[k] ? JOBS[k].emoji : '💼'} ${k}: ${v} shifts`).join('\n');
+        await reply('💼 **CAREER STATS**\n· · · · · · ·\n' + `Shifts: ${stats.work.total}\nEarned: ${kc(stats.work.earned)}\n${byJob || '  (none yet)'}`, event.messageID);
+        return;
+      }
+
+      const jobKey = JOBS[sub] ? sub : 'miner';
+      const job = JOBS[jobKey];
+      if (sub && !JOBS[sub]) {
+        await reply(`❌ Unknown job \`${sub}\`. \`!work list\` shows the board.`, event.messageID);
+        return;
+      }
+
+      if (jobKey === 'trader') {
+        const stake = Math.floor(clamp(userDoc.coins || 0) * 0.1);
+        if (stake < 100) { await reply('📈 Need at least 1,000 K-Cash to trade. `!work miner` first.', event.messageID); return; }
+        const win = Math.random() < 0.5;
+        if (win) {
+          await credit(userDoc, stake, 'work:trader_win', { job: jobKey });
+          stats.work.earned = (stats.work.earned || 0) + stake;
+        } else {
+          await spend(userDoc, stake, 'work:trader_loss', { job: jobKey });
+          stats.work.earned = (stats.work.earned || 0) - stake;
+        }
+        stats.work.total = (stats.work.total || 0) + 1;
+        stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
+        userDoc.xp = clamp((userDoc.xp || 0) + job.xp);
+        await userDoc.save();
+        await reply(`📈 **TRADE ${win ? 'WON' : 'LOST'}**\n· · · · · · ·\n${win ? '+' + kc(stake) : '-' + kc(stake)}\n👛 Wallet: ${kc(userDoc.coins)}\n⭐ XP: +${job.xp}`, event.messageID);
+        return;
+      }
+
+      if (jobKey === 'hacker' && Math.random() < job.risk) {
+        const fine = 2000;
+        await spend(userDoc, Math.min(fine, clamp(userDoc.coins || 0)), 'work:hacker_bust', { job: jobKey });
+        stats.work.total = (stats.work.total || 0) + 1;
+        stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
+        await userDoc.save();
+        await reply(`💻 **BUSTED** — the cops traced your IP.\n💸 Fine: ${kc(fine)}\n👛 Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+
+      if (jobKey === 'hunter' && Math.random() < job.risk) {
+        const penalty = 500;
+        await spend(userDoc, Math.min(penalty, clamp(userDoc.coins || 0)), 'work:hunter_injury', { job: jobKey });
+      }
+
+      const pay = rand(job.pay[0], job.pay[1]);
+      userDoc.xp = clamp((userDoc.xp || 0) + job.xp);
+      stats.work.total = (stats.work.total || 0) + 1;
+      stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
+      stats.work.earned = (stats.work.earned || 0) + pay;
+      await credit(userDoc, pay, 'work:' + jobKey, { xp: job.xp });
 
       await reply(
-        `💼 WORK COMPLETE\n`
+        `${job.emoji} **${jobKey.toUpperCase()} SHIFT DONE**\n`
         + '· · · · · · ·\n'
-        + `Boss Aphecks threw ${kc(pay)} at you like spare change.\n`
+        + `Boss paid ${kc(pay)}.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `⭐ XP: +50 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `⭐ XP: +${job.xp} (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
