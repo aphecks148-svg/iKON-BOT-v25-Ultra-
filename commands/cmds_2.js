@@ -1036,10 +1036,24 @@ module.exports = [
     hint: 'Top 10 by total wealth — wallet plus vault. `!richest` and `!lb` are the same board.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'leaderboard', async () => {
+    execute: async ({ reply, react, event, api, args }) => guard(reply, event.messageID, 'leaderboard', async () => {
       await react('🏆');
       if (!mongo.isReady()) {
         await reply('📖 The city grid is down right now — the ledger of the city is unavailable.', event.messageID);
+        return;
+      }
+      const cat = String((args && args[0]) || 'money').toLowerCase();
+      if (cat === 'level' || cat === 'xp') {
+        const top = await User.find({}).sort({ level: -1, xp: -1 }).limit(10).lean();
+        const lines = top.map((u, i) => `${i + 1}. ${u.name || u.uid} — Lv ${u.level || 1} (${num(u.xp || 0)} XP)`);
+        await reply('🏆 **LEVEL LEADERBOARD**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        return;
+      }
+      if (cat === 'pets') {
+        const Pet = require('../models/Pet');
+        const top = await Pet.find({ isDead: false }).sort({ basePower: -1, level: -1 }).limit(10).lean();
+        const lines = top.map((p, i) => `${i + 1}. ${p.name} — ⚡${num((p.basePower || 0) + (p.level || 1) * 10)} (Lv ${p.level}) owner: ${p.ownerName || p.ownerUid}`);
+        await reply('🐾 **PET POWER LEADERBOARD**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
         return;
       }
 
