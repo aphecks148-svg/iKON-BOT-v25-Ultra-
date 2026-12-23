@@ -174,7 +174,8 @@ async function fetchPicture(uid, api) {
   if (api && typeof api.getUserInfo === 'function') {
     try {
       const info = await api.getUserInfo(id);
-      const thumbSrc = info && info.thumbSrc;
+      const entry = info && info[id];
+      const thumbSrc = entry && entry.thumbSrc;
       if (thumbSrc) {
         const axios = require('axios');
         const res = await axios.get(thumbSrc, {
