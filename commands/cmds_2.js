@@ -937,10 +937,17 @@ module.exports = [
     hint: 'A 70% chance of 100-1,100, and a 30% chance of a face. Free money, occasionally.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'beg', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'beg', async () => {
       await react('🥺');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('🥺 **BEGGING STATS**\\n· · · · · · ·\\nBeg attempts: ' + (userDoc.rpg.stats.begCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const won = Math.random() < 0.7;
       if (!won) {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.begCount = (userDoc.rpg.stats.begCount || 0) + 1;
         await reply(
           `🥺 BEGGED — NOTHING\n`
           + '· · · · · · ·\n'
@@ -953,6 +960,7 @@ module.exports = [
         return;
       }
       const amount = rand(PAYOUT.beg[0], PAYOUT.beg[1]);
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.begCount = (userDoc.rpg.stats.begCount || 0) + 1;
       await credit(userDoc, amount, 'beg');
 
       const line = pick([
