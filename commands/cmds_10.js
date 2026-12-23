@@ -1007,9 +1007,29 @@ commands.push({
   hint: 'Plots, crop timers and stores, rendered as a card. Check it often — crops rot on a timer.',
   cooldown: 5,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'farm', async () => {
+  execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'farm', async () => {
     await react('🌾');
     const fm = s(userDoc).farm;
+    const sub = String((args && args[0]) || '').toLowerCase();
+    if (sub === 'stats') {
+      const harvested = clamp(fm.totalHarvest || 0);
+      const sold = clamp(fm.totalSold || 0);
+      const stolen = clamp(fm.stolen || 0);
+      const plots = clamp(fm.plots);
+      const level = clamp(fm.level);
+      await reply(
+        `🌾 **FARM STATS**\\n`
+        + '· · · · · · ·\\n'
+        + `Level: ${level} · Plots: ${plots}/${MAX_PLOTS}\\n`
+        + `Total harvested: ${num(harvested)}\\n`
+        + `Total sold: ${kc(sold)}\\n`
+        + `Times robbed: ${stolen}\\n`
+        + `Seed types: ${Object.keys(fm.seeds).filter((k) => clamp(fm.seeds[k]) > 0).length}\\n`
+        + `Food: ${num(fm.food)} · Stones: ${num(fm.stones)}`,
+        event.messageID,
+      );
+      return;
+    }
 
     // Build the text body with all farm info
     const plots = Array.from({ length: clamp(fm.plots) }, (_, i) => {

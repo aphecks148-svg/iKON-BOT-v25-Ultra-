@@ -907,6 +907,23 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pet', async () => {
       await react('🐾');
 
+      const sub = String((args && args[0]) || '').toLowerCase();
+
+      // ── release: free a pet for a small reward ───────────────
+      if (sub === 'release') {
+        const target = args.slice(1);
+        if (!target.length) { await reply('❌ Usage: `!pet release <name|#id>`', event.messageID); return; }
+        const pet = await getPet(userDoc.uid, target);
+        if (!pet) { await reply('🐾 No pet matching that.', event.messageID); return; }
+        if (Array.isArray(pet)) { await reply(ambiguousPetList(pet, target.join(' '))); return; }
+        if (pet.equipped) { await reply('🎯 Unequip first: `!petunequip ' + pet.name + '`', event.messageID); return; }
+        const reward = Math.floor(powerOf(pet) * 2);
+        await Pet.deleteOne({ _id: pet._id });
+        await credit(userDoc, reward, 'pet:release', { pet: pet.name, power: powerOf(pet) });
+        await reply('🐾 **' + pet.name + '** released into the wild.\\n💰 Reward: ' + kc(reward) + '\\n👛 Wallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
+
       // ── no args: list every pet with a number ─────────────────
       if (!args || !args.length) {
         if (!mongo.isReady()) {
