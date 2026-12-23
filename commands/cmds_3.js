@@ -376,9 +376,14 @@ function hasEquipped(userDoc, itemId) {
 /** Permanent prestige income bonus: +10% per rebirth. */
 const prestigeBonus = (userDoc) => 1 + clamp(userDoc.prestige) * 0.1;
 
-/** Coin reward with class, skill and prestige multipliers applied. */
+/** Coin reward with class, skill, prestige and level multipliers applied.
+ *
+ * Base × (1 + level/100) so higher-level hunters earn proportionally more,
+ * plus class/skill/prestige bonuses on top.
+ */
 function coinReward(userDoc, base) {
   let mult = prestigeBonus(userDoc);
+  mult += Math.max(0, (userDoc.level || 1) - 1) / 100; // +1% per level past 1
   const c = rpg(userDoc).className;
   if (c === 'archer') mult += 0.15;
   if (hasSkill(userDoc, 'luckycharm')) mult += 0.1;
@@ -420,22 +425,35 @@ async function grantXp(userDoc, amount) {
   return { levels, newTitles };
 }
 
-/** Battle win chance: 60% base, nudged by class, gear and skills. */
+/** Battle win chance: 60% base, nudged by class, gear and skills.
+ *
+ * Equipped shop items add their battleBonus:
+ *   sword +8%, shield +4%, crowbar +3%, titanplate +6%, nullsuit +5%.
+ */
 function winChance(userDoc) {
   let chance = 0.6;
   if (rpg(userDoc).className === 'warrior') chance += 0.1;
   if (hasSkill(userDoc, 'powerstrike')) chance += 0.1;
   if (hasEquipped(userDoc, 'sword')) chance += 0.08;
   if (hasEquipped(userDoc, 'shield')) chance += 0.04;
+  if (hasEquipped(userDoc, 'crowbar')) chance += 0.03;
+  if (hasEquipped(userDoc, 'titanplate')) chance += 0.06;
+  if (hasEquipped(userDoc, 'nullsuit')) chance += 0.05;
   return Math.min(0.9, chance);
 }
 
-/** Loss penalty, halved by Iron Will and reduced by a defend stance. */
+/** Loss penalty, halved by Iron Will and reduced by a defend stance.
+ *
+ * Equipped shop items reduce loss:
+ *   titanplate -50%, vigilstone -25%.
+ */
 function lossPenalty(userDoc, base) {
   let amount = base;
   if (hasSkill(userDoc, 'ironwill')) amount /= 2;
   const stance = rpg(userDoc).defending;
   if (stance && Date.now() - new Date(stance).getTime() < 30 * 60 * 1000) amount /= 2;
+  if (hasEquipped(userDoc, 'titanplate')) amount /= 2;
+  if (hasEquipped(userDoc, 'vigilstone')) amount *= 0.75;
   return Math.max(0, Math.floor(amount));
 }
 
@@ -1279,8 +1297,8 @@ module.exports = [
       const roll = Math.random();
 
       if (roll < chance) {
-        const coins = coinReward(userDoc, rand(500, 2000));
-        const xp = xpReward(userDoc, 100);
+        const coins = coinReward(userDoc, rand(1000, 4000));
+        const xp = xpReward(userDoc, 150);
         data.stats.wins += 1;
         data.stats.monstersSlain += 1;
         data.defending = null;
@@ -1360,9 +1378,9 @@ module.exports = [
       }
 
       const crit = Math.random() < 0.2;
-      const base = crit ? rand(800, 1500) : rand(300, 800);
+      const base = crit ? rand(1600, 3000) : rand(600, 1600);
       const coins = coinReward(userDoc, base);
-      const xp = xpReward(userDoc, crit ? 80 : 40);
+      const xp = xpReward(userDoc, crit ? 120 : 80);
       data.stats.battles += 1;
       data.stats.wins += 1;
       await credit(userDoc, coins, 'game:attack_hit', { crit });
@@ -1423,15 +1441,20 @@ module.exports = [
       const data = rpg(userDoc);
       const cost = coinReward(userDoc, 500);
       const inv = await getInv(userDoc.uid);
-      const used = await removeItem(inv, 'potion', 1);
-      const source = used ? '🧪 A potion from the black market.' : `🏥 Healer took ${kc(cost)}.`;
+
+      // Heal items from the black market: potion (40), bandage (15), medkit (100)
+      const HEAL_ITEMS = { potion: 40, bandage: 15, medkit: 100 };
+      const stack = (inv.items || []).find((i) => HEAL_ITEMS[i.itemId] && i.qty > 0);
+      const used = stack ? await removeItem(inv, stack.itemId, 1) : 0;
+      const healAmount = stack ? HEAL_ITEMS[stack.itemId] : 0;
+      const source = used ? `🧪 ${stack.itemId === 'potion' ? 'A potion' : stack.itemId === 'bandage' ? 'A bandage' : 'A trauma kit'} from the black market — heals ${healAmount} HP.` : `🏥 Healer took ${kc(cost)}.`;
 
       if (!used) {
         if ((userDoc.coins || 0) < cost) {
           await reply(
           `❌ NO POTION, NO CASH\n`
           + '· · · · · · ·\n'
-          + `No potion in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          + `No heal item in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -1447,7 +1470,7 @@ module.exports = [
       await save(userDoc);
 
       await reply(
-        `${source}\n🩹 Patched up and back on your feet.\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        `${source}\n🩹 Patched up and back on your feet (${healAmount || 'standard'} HP restored).\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1723,11 +1746,19 @@ module.exports = [
       await react('⚔️');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
-      if (!['sword', 'shield'].includes(itemId)) {
+      const EQUIPPABLE = {
+        sword: { emoji: '⚔️', name: 'iKON Sword', bonus: '+8% win chance' },
+        shield: { emoji: '🛡️', name: 'Vault Shield', bonus: '+4% win chance' },
+        crowbar: { emoji: '🪓', name: 'Crowbar', bonus: '+3% win chance' },
+        titanplate: { emoji: '🛡️', name: 'Titan Plate', bonus: '+6% win chance, -50% loss' },
+        nullsuit: { emoji: '🥷', name: 'Null Suit', bonus: '+5% win chance' },
+        vigilstone: { emoji: '💠', name: 'Vigil Stone', bonus: '-25% loss penalty' },
+      };
+      if (!EQUIPPABLE[itemId]) {
         await reply(
           `❌ INVALID ITEM\n`
           + '· · · · · · ·\n'
-          + `Usage: \`!equip <sword | shield>\` — potions are drunk, not equipped.\n📖 ${story()}`,
+          + `Usage: \`!equip <${Object.keys(EQUIPPABLE).join(' | ')}>\` — potions are drunk, not equipped.\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -1748,10 +1779,11 @@ module.exports = [
       data.equipped.set(itemId, true);
       await save(userDoc);
 
-      const names = { sword: '⚔️ iKON Sword', shield: '🛡️ Vault Shield' };
+      const meta = EQUIPPABLE[itemId];
       await reply(
-        `⚔️ Equipped ${names[itemId]}\n`
+        `⚔️ Equipped ${meta.emoji} ${meta.name}\n`
         + '· · · · · · ·\n'
+        + `📊 ${meta.bonus}\n`
         + `📊 Battle win chance is now ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
         event.messageID,
       );
@@ -1774,11 +1806,19 @@ module.exports = [
       await react('📦');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
-      if (!['sword', 'shield'].includes(itemId)) {
+      const EQUIPPABLE = {
+        sword: '⚔️ iKON Sword',
+        shield: '🛡️ Vault Shield',
+        crowbar: '🪓 Crowbar',
+        titanplate: '🛡️ Titan Plate',
+        nullsuit: '🥷 Null Suit',
+        vigilstone: '💠 Vigil Stone',
+      };
+      if (!EQUIPPABLE[itemId]) {
         await reply(
           `❌ INVALID ITEM\n`
           + '· · · · · · ·\n'
-          + `Usage: \`!unequip <sword | shield>\`\n📖 ${story()}`,
+          + `Usage: \`!unequip <${Object.keys(EQUIPPABLE).join(' | ')}>\`\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -2014,9 +2054,9 @@ module.exports = [
     name: 'huntboss',
     aliases: ['hb'],
     category: 'rpg',
-    description: '🐉 Hunt random boss - Scales with your level',
+    description: '🐉 Hunt random boss - Scales with your level, big payouts',
     usage: '!huntboss',
-    hint: 'A random boss scaled to your level. No gate and no waiting, and a payout that scales with it.',
+    hint: 'A random boss scaled to your level. No gate and no waiting, and a payout that scales with it. Equipped gear and shop items improve odds and payout.',
     cooldown: 1800,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'huntboss', async () => {
@@ -2033,21 +2073,36 @@ module.exports = [
       if (bossLevel > level) chance -= 0.05 * Math.ceil((bossLevel - level) / 5);
       chance = Math.max(0.15, chance);
 
+      // Item bonuses from inventory (passive, not consumed)
+      const inv = await getInv(userDoc.uid);
+      const owned = (inv.items || []).reduce((set, i) => { set.add(i.itemId); return set; }, new Set());
+      let coinBonus = 0;
+      const itemBonuses = [];
+      if (owned.has('blackstar')) { coinBonus += 0.2; itemBonuses.push('blackstar +20%'); }
+      if (owned.has('archiver')) { coinBonus += 0.25; itemBonuses.push('archiver +25%'); }
+      if (owned.has('ikonforge')) { coinBonus += 0.3; itemBonuses.push('ikonforge +30%'); }
+      if (owned.has('ownerssignet')) { coinBonus += 0.5; itemBonuses.push('ownerssignet +50%'); }
+      if (owned.has('vigilstone')) { itemBonuses.push('vigilstone +8% hunt'); }
+      if (owned.has('flare')) { itemBonuses.push('flare +5% hunt'); }
+      if (owned.has('nightvision')) { itemBonuses.push('nightvision +5% hunt'); }
+
       data.stats.battles += 1;
       if (Math.random() < chance) {
-        const coins = coinReward(userDoc, rand(2000, 5000) + bossLevel * 200);
-        const xp = xpReward(userDoc, 200 + bossLevel * 10);
+        const baseCoins = rand(3000, 8000) + bossLevel * 400;
+        const coins = Math.floor(coinReward(userDoc, baseCoins) * (1 + coinBonus));
+        const xp = xpReward(userDoc, 300 + bossLevel * 20);
         data.stats.wins += 1;
         data.stats.bosses += 1;
-        await credit(userDoc, coins, 'game:huntboss_win', { boss: boss.name, level: boss.level });
+        await credit(userDoc, coins, 'game:huntboss_win', { boss: boss.name, level: boss.level, items: itemBonuses });
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
+        const extra = itemBonuses.length ? `\n🎒 Items: ${itemBonuses.join(', ')}` : '';
         await reply(
-          `🐉 **SLAINED ${boss.emoji} ${boss.name}** (Lv ${boss.level})\n`
+          `🐉 **SLAIN ${boss.emoji} ${boss.name}** (Lv ${boss.level})\n`
           + '· · · · · · ·\n'
           + `📊 Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(coins)}\n`
+          + `💰 +${kc(coins)}${extra}\n`
           + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
@@ -2057,10 +2112,10 @@ module.exports = [
         return;
       }
 
-      const loss = lossPenalty(userDoc, 600);
+      const loss = lossPenalty(userDoc, 1000);
       data.stats.losses += 1;
       userDoc.coins = clamp((userDoc.coins || 0) - loss);
-      const xp = xpReward(userDoc, 40);
+      const xp = xpReward(userDoc, 60);
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 

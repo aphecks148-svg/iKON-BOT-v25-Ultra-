@@ -68,43 +68,43 @@ const PAYOUT = {
  */
 const SHOP_ITEMS = {
   // ── common ────────────────────────────────────────────────
-  potion: { emoji: '🧪', name: 'iKON Potion', rarity: 'common', level: 1, price: k(1000), desc: 'Restores a hunter in the middle of a dungeon run.' },
-  ration: { emoji: '🍞', name: 'Field Ration', rarity: 'common', level: 1, price: k(800), desc: 'Tastes like cardboard. Works like gold.' },
-  bandage: { emoji: '🩹', name: 'Field Bandage', rarity: 'common', level: 1, price: k(600), desc: 'Stops the bleeding. Eventually.' },
-  flare: { emoji: '🧯', name: 'Signal Flare', rarity: 'common', level: 1, price: k(1200), desc: 'Visible from three districts away. Mostly useful for running away.' },
-  lockpick: { emoji: '🗝️', name: 'Lockpick Set', rarity: 'common', level: 3, price: k(2500), desc: 'Opens doors. Doors do not open themselves.' },
+  potion: { emoji: '🧪', name: 'iKON Potion', rarity: 'common', level: 1, price: k(1000), desc: 'Restores a hunter in the middle of a dungeon run.', use: { rpg: { heal: 40 }, pets: { heal: 20 } } },
+  ration: { emoji: '🍞', name: 'Field Ration', rarity: 'common', level: 1, price: k(800), desc: 'Tastes like cardboard. Works like gold.', use: { pets: { feed: 20 }, rpg: { stamina: 2 } } },
+  bandage: { emoji: '🩹', name: 'Field Bandage', rarity: 'common', level: 1, price: k(600), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 15 }, pets: { heal: 10 } } },
+  flare: { emoji: '🧯', name: 'Signal Flare', rarity: 'common', level: 1, price: k(1200), desc: 'Visible from three districts away. Mostly useful for running away.', use: { hunt: { successBonus: 0.05 }, gta: { escapeBonus: 0.05 } } },
+  lockpick: { emoji: '🗝️', name: 'Lockpick Set', rarity: 'common', level: 3, price: k(2500), desc: 'Opens doors. Doors do not open themselves.', use: { gta: { crimeBonus: 0.05, fineReduction: 0.2 } } },
 
   // ── uncommon ──────────────────────────────────────────────
-  shield: { emoji: '🛡️', name: 'Vault Shield', rarity: 'uncommon', level: 3, price: k(3000), desc: 'Robbers bounce off this one. Mostly.' },
-  sword: { emoji: '⚔️', name: 'iKON Sword', rarity: 'uncommon', level: 5, price: k(5000), desc: 'Forged in the factory back room. RPG battles will love it.' },
-  duffelbag: { emoji: '🎒', name: 'Burglar Duffel', rarity: 'uncommon', level: 8, price: k(9000), desc: 'Everything fits. Evidence does not.' },
-  nightvision: { emoji: '🥽', name: 'Night Goggles', rarity: 'uncommon', level: 10, price: k(12000), desc: 'iKON City is dark because of policy.' },
-  crowbar: { emoji: '🪓', name: 'Crowbar', rarity: 'uncommon', level: 12, price: k(15000), desc: 'For prying and for settling arguments.' },
+  shield: { emoji: '🛡️', name: 'Vault Shield', rarity: 'uncommon', level: 3, price: k(3000), desc: 'Robbers bounce off this one. Mostly.', use: { rpg: { battleBonus: 0.04 }, gta: { robberyDefense: 0.1 } } },
+  sword: { emoji: '⚔️', name: 'iKON Sword', rarity: 'uncommon', level: 5, price: k(5000), desc: 'Forged in the factory back room. RPG battles will love it.', use: { rpg: { battleBonus: 0.08 }, gta: { robberyOffense: 0.05 } } },
+  duffelbag: { emoji: '🎒', name: 'Burglar Duffel', rarity: 'uncommon', level: 8, price: k(9000), desc: 'Everything fits. Evidence does not.', use: { gta: { carryBonus: 0.15, crimeBonus: 0.05 } } },
+  nightvision: { emoji: '🥽', name: 'Night Goggles', rarity: 'uncommon', level: 10, price: k(12000), desc: 'iKON City is dark because of policy.', use: { gta: { nightBonus: 0.1 }, hunt: { successBonus: 0.05 } } },
+  crowbar: { emoji: '🪓', name: 'Crowbar', rarity: 'uncommon', level: 12, price: k(15000), desc: 'For prying and for settling arguments.', use: { gta: { crimeBonus: 0.08, robberyOffense: 0.05 }, rpg: { battleBonus: 0.03 } } },
 
   // ── rare ──────────────────────────────────────────────────
-  diamond: { emoji: '💎', name: 'K-Crystal Diamond', rarity: 'rare', level: 15, price: k(10000), desc: 'Pure compressed wealth. Glows in the dark alleys.' },
-  medkit: { emoji: '🩺', name: 'Trauma Kit', rarity: 'rare', level: 18, price: k(28000), desc: 'Everything a hospital would use, in one metal case.' },
-  incendiary: { emoji: '🔥', name: 'Thermite Charge', rarity: 'rare', level: 22, price: k(40000), desc: 'Melts one vault door. Loudly.' },
-  decrypter: { emoji: '💻', name: 'Ledger Decrypter', rarity: 'rare', level: 26, price: k(60000), desc: 'Reads the bank\'s books. Nobody asked it to.' },
-  vigilstone: { emoji: '💠', name: 'Vigil Stone', rarity: 'rare', level: 30, price: k(85000), desc: 'Warm. Not psychic. Probably.' },
+  diamond: { emoji: '💎', name: 'K-Crystal Diamond', rarity: 'rare', level: 15, price: k(10000), desc: 'Pure compressed wealth. Glows in the dark alleys.', use: { rpg: { craftMaterial: true }, gta: { fenceBonus: 0.1 } } },
+  medkit: { emoji: '🩺', name: 'Trauma Kit', rarity: 'rare', level: 18, price: k(28000), desc: 'Everything a hospital would use, in one metal case.', use: { rpg: { heal: 100 }, pets: { heal: 50 }, gta: { robberyDefense: 0.15 } } },
+  incendiary: { emoji: '🔥', name: 'Thermite Charge', rarity: 'rare', level: 22, price: k(40000), desc: 'Melts one vault door. Loudly.', use: { gta: { heistBonus: 0.15, robberyOffense: 0.1 } } },
+  decrypter: { emoji: '💻', name: 'Ledger Decrypter', rarity: 'rare', level: 26, price: k(60000), desc: 'Reads the bank\'s books. Nobody asked it to.', use: { gta: { bankBonus: 0.1 }, rpg: { coinBonus: 0.05 } } },
+  vigilstone: { emoji: '💠', name: 'Vigil Stone', rarity: 'rare', level: 30, price: k(85000), desc: 'Warm. Not psychic. Probably.', use: { rpg: { lossReduction: 0.25 }, hunt: { successBonus: 0.08 } } },
 
   // ── epic ──────────────────────────────────────────────────
-  ghostwire: { emoji: '🕸️', name: 'Ghostwire', rarity: 'epic', level: 35, price: k(120000), desc: 'Trip a vault alarm without tripping the vault.' },
-  nullsuit: { emoji: '🥷', name: 'Null Suit', rarity: 'epic', level: 40, price: k(180000), desc: 'Bends one shadow. Yours, ideally.' },
-  titanplate: { emoji: '🛡️', name: 'Titan Plate', rarity: 'epic', level: 45, price: k(260000), desc: 'Absorbs a car. Twice.' },
-  chronolock: { emoji: '⏳', name: 'Chrono Lock', rarity: 'epic', level: 50, price: k(340000), desc: 'Slows one thing down by one second. Choose well.' },
+  ghostwire: { emoji: '🕸️', name: 'Ghostwire', rarity: 'epic', level: 35, price: k(120000), desc: 'Trip a vault alarm without tripping the vault.', use: { gta: { heistBonus: 0.1, fineReduction: 0.5 } } },
+  nullsuit: { emoji: '🥷', name: 'Null Suit', rarity: 'epic', level: 40, price: k(180000), desc: 'Bends one shadow. Yours, ideally.', use: { gta: { robberyDefense: 0.2, stealthBonus: 0.1 }, rpg: { battleBonus: 0.05 } } },
+  titanplate: { emoji: '🛡️', name: 'Titan Plate', rarity: 'epic', level: 45, price: k(260000), desc: 'Absorbs a car. Twice.', use: { rpg: { lossReduction: 0.5, battleBonus: 0.06 }, gta: { robberyDefense: 0.15 } } },
+  chronolock: { emoji: '⏳', name: 'Chrono Lock', rarity: 'epic', level: 50, price: k(340000), desc: 'Slows one thing down by one second. Choose well.', use: { rpg: { cooldownReduction: 0.1 }, gta: { cooldownReduction: 0.1 } } },
 
   // ── legendary ─────────────────────────────────────────────
-  goldpass: { emoji: '🎫', name: 'Gold Pass', rarity: 'legendary', level: 60, price: k(500000), desc: 'Opens every door in the district. Doors open.' },
-  klerkey: { emoji: '🔑', name: "Klerk's Key", rarity: 'legendary', level: 70, price: k(750000), desc: 'Owner Aphecks lost it. Twice. This is the second.' },
-  blackstar: { emoji: '🌟', name: 'Black Star Shard', rarity: 'legendary', level: 80, price: k(1200000), desc: 'A piece of something that used to shine.' },
+  goldpass: { emoji: '🎫', name: 'Gold Pass', rarity: 'legendary', level: 60, price: k(500000), desc: 'Opens every door in the district. Doors open.', use: { gta: { crimeBonus: 0.2, heistBonus: 0.2 }, rpg: { coinBonus: 0.1 } } },
+  klerkey: { emoji: '🔑', name: "Klerk's Key", rarity: 'legendary', level: 70, price: k(750000), desc: 'Owner Aphecks lost it. Twice. This is the second.', use: { rpg: { coinBonus: 0.15 }, gta: { shopDiscount: 0.2 } } },
+  blackstar: { emoji: '🌟', name: 'Black Star Shard', rarity: 'legendary', level: 80, price: k(1200000), desc: 'A piece of something that used to shine.', use: { rpg: { coinBonus: 0.2, xpBonus: 0.1 }, gta: { crimeBonus: 0.15 } } },
 
   // ── mythic ────────────────────────────────────────────────
-  archiver: { emoji: '🗄️', name: 'The Archiver', rarity: 'mythic', level: 90, price: k(2000000), desc: 'Remembers every transaction in the city. Including yours.' },
-  ikonforge: { emoji: '⚒️', name: 'iKON Forge', rarity: 'mythic', level: 95, price: k(3200000), desc: 'Mints nothing. Forges everything. Do not ask how.' },
+  archiver: { emoji: '🗄️', name: 'The Archiver', rarity: 'mythic', level: 90, price: k(2000000), desc: 'Remembers every transaction in the city. Including yours.', use: { rpg: { coinBonus: 0.25, xpBonus: 0.15 }, gta: { bankBonus: 0.2 } } },
+  ikonforge: { emoji: '⚒️', name: 'iKON Forge', rarity: 'mythic', level: 95, price: k(3200000), desc: 'Mints nothing. Forges everything. Do not ask how.', use: { rpg: { coinBonus: 0.3, craftBonus: 0.5 }, gta: { heistBonus: 0.25 } } },
 
   // ── divine ────────────────────────────────────────────────
-  ownerssignet: { emoji: '👑', name: "Owner's Signet", rarity: 'divine', level: 100, price: k(5000000), desc: 'One exists and it is not for sale. Listed anyway.' },
+  ownerssignet: { emoji: '👑', name: "Owner's Signet", rarity: 'divine', level: 100, price: k(5000000), desc: 'One exists and it is not for sale. Listed anyway.', use: { rpg: { coinBonus: 0.5, xpBonus: 0.3 }, gta: { crimeBonus: 0.5, heistBonus: 0.5 } } },
 };
 
 // ───────────────────────────────────────────────────────────
@@ -860,11 +860,11 @@ module.exports = [
       await react('💼');
       const sub = String((args && args[0]) || '').toLowerCase();
       const JOBS = {
-        miner:   { emoji: '⛏️', pay: [800, 1600],  xp: 60, risk: 0,    desc: 'Steady hands, steady pay. No risk.' },
-        fisher:  { emoji: '🎣', pay: [600, 1400],  xp: 50, risk: 0,    desc: 'Calm waters, calm coins.' },
-        hunter:  { emoji: '🏹', pay: [900, 2000],  xp: 70, risk: 0.05, desc: 'Big game, bigger bruises. 5% injury chance.' },
-        farmer:  { emoji: '🚜', pay: [700, 1500],  xp: 55, risk: 0,    desc: 'Honest dirt. Ties into !farm.' },
-        hacker:  { emoji: '💻', pay: [2000, 5000], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
+        miner:   { emoji: '⛏️', pay: [1200, 2400],  xp: 60, risk: 0,    desc: 'Steady hands, steady pay. No risk.' },
+        fisher:  { emoji: '🎣', pay: [900, 2100],  xp: 50, risk: 0,    desc: 'Calm waters, calm coins.' },
+        hunter:  { emoji: '🏹', pay: [1350, 3000],  xp: 70, risk: 0.05, desc: 'Big game, bigger bruises. 5% injury chance.' },
+        farmer:  { emoji: '🚜', pay: [1050, 2250],  xp: 55, risk: 0,    desc: 'Honest dirt. Ties into !farm.' },
+        hacker:  { emoji: '💻', pay: [3000, 7500], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
         trader:  { emoji: '📈', pay: [0, 0],       xp: 40, risk: 0,    desc: 'Market play: 50/50 double or lose your stake.' },
       };
       // Hunter contracts are the bridge between the economy and the academy:
@@ -1377,8 +1377,29 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'buy', async () => {
       await react('🛍️');
-       const raw = String(args[0] || '').toLowerCase();
-       const itemId = Object.keys(SHOP_ITEMS).find((k) => k === raw || String(SHOP_ITEMS[k].name || '').toLowerCase() === raw) || raw;
+      // Everything after !buy is the (possibly multi-word) item name/id.
+      // Supports: !buy sword, !buy iKON Sword, !buy vault shield, !buy potion
+      const rawName = args.slice(0).join(' ').toLowerCase().trim();
+      if (!rawName) {
+        await reply(
+          `❌ Usage: \`!buy <item> [qty]\` — \`!shop\` lists everything.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      // 1. Exact key match (e.g. "sword", "potion")
+      // 2. Exact name match (e.g. "ikon sword", "vault shield")
+      // 3. Name contains match (e.g. "sword" matches "iKON Sword")
+      let itemId = Object.keys(SHOP_ITEMS).find((k) => k === rawName);
+      if (!itemId) {
+        itemId = Object.keys(SHOP_ITEMS).find((k) => String(SHOP_ITEMS[k].name || '').toLowerCase() === rawName);
+      }
+      if (!itemId) {
+        itemId = Object.keys(SHOP_ITEMS).find((k) => String(SHOP_ITEMS[k].name || '').toLowerCase().includes(rawName));
+      }
+      if (!itemId) {
+        itemId = rawName;
+      }
       const item = SHOP_ITEMS[itemId];
       if (!item) {
         await reply(
@@ -1435,7 +1456,18 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'sell', async () => {
       await react('💰');
-      const itemId = String(args[0] || '').toLowerCase();
+      // Support multi-word item names: !sell iKON Sword, !sell vault shield
+      const rawName = args.slice(0).join(' ').toLowerCase().trim();
+      let itemId = Object.keys(SHOP_ITEMS).find((k) => k === rawName);
+      if (!itemId) {
+        itemId = Object.keys(SHOP_ITEMS).find((k) => String(SHOP_ITEMS[k].name || '').toLowerCase() === rawName);
+      }
+      if (!itemId) {
+        itemId = Object.keys(SHOP_ITEMS).find((k) => String(SHOP_ITEMS[k].name || '').toLowerCase().includes(rawName));
+      }
+      if (!itemId) {
+        itemId = rawName;
+      }
       const item = SHOP_ITEMS[itemId];
       if (!item) {
         await reply(
@@ -1585,24 +1617,41 @@ module.exports = [
         await reply(`❌ You need ${kc(c.fine)} in hand — fines are paid in cash.`, event.messageID);
         return;
       }
-      if (Math.random() < c.risk) {
-        await debit(userDoc, c.fine, 'crime_fine', { type });
+
+      // Item bonuses from inventory (passive, not consumed)
+      const inv = await getInv(userDoc.uid);
+      const owned = (inv.items || []).reduce((set, i) => { set.add(i.itemId); return set; }, new Set());
+      let risk = c.risk;
+      let bonus = 0;
+      let fine = c.fine;
+      const bonuses = [];
+      if (owned.has('lockpick')) { risk *= 0.8; bonuses.push('lockpick -20% risk'); }
+      if (owned.has('nightvision')) { risk *= 0.9; bonuses.push('nightvision -10% risk'); }
+      if (owned.has('crowbar')) { bonus += 0.08; bonuses.push('crowbar +8% payout'); }
+      if (owned.has('duffelbag')) { bonus += 0.05; bonuses.push('duffelbag +5% payout'); }
+      if (owned.has('goldpass')) { bonus += 0.2; bonuses.push('goldpass +20% payout'); }
+      if (owned.has('nullsuit')) { fine = Math.floor(fine * 0.8); bonuses.push('nullsuit -20% fine'); }
+      risk = Math.max(0.1, risk);
+
+      if (Math.random() < risk) {
+        await debit(userDoc, fine, 'crime_fine', { type, items: [...bonuses] });
         await reply(
           `${c.emoji} **CRIME — CAUGHT**\n`
           + '· · · · · · ·\n'
-          + `A patrol grabbed you. Fine: ${kc(c.fine)}.\n`
+          + `A patrol grabbed you. Fine: ${kc(fine)}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
           event.messageID,
         );
         return;
       }
-      const haul = rand(c.pay[0], c.pay[1]);
+      const haul = Math.floor((rand(c.pay[0], c.pay[1])) * (1 + bonus));
       await credit(userDoc, haul, 'crime:' + type);
+      const extra = bonuses.length ? `\n🎒 Items: ${bonuses.join(', ')}` : '';
       await reply(
         `${c.emoji} **CRIME — CLEAN JOB**\n`
         + '· · · · · · ·\n'
-        + `You pulled off a ${type} and made ${kc(haul)}.\n`
+        + `You pulled off a ${type} and made ${kc(haul)}.${extra}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
         event.messageID,
