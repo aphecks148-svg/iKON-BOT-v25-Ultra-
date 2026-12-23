@@ -742,13 +742,21 @@ module.exports = [
       if (bankPng) {
         await reply({ attachment: { type: 'image', data: { url: bankPng } } }, event.messageID);
       } else {
+        const tierDesc = {
+          'STREET': 'Just starting out. Keep grinding.',
+          'ELITE': 'Building serious wealth.',
+          'TYCOON': 'Major player in iKON City.',
+          'LEGEND': 'City elite — feared and respected.',
+        }[tier] || 'Keep grinding.';
         await reply(
-          `💳 **${fbName || userDoc.name || 'Hunter'}**\n`
+          `💳 **${fbName || userDoc.name || 'Hunter'}** — ${tier}\n`
           + '· · · · · · ·\n'
-          + `👛 Wallet: ${kc(coins)}\n`
+          + `💵 Wallet: ${kc(coins)}\n`
           + `🏦 Vault: ${kc(bank)}\n`
-          + `💎 Net worth: ${kc(coins + bank)}\n`
-          + `${tier} · Level ${userDoc.level || 1}\n`
+          + `💎 Net Worth: ${kc(coins + bank)}\n`
+          + `⭐ Level: ${userDoc.level || 1}\n`
+          + `💰 Interest/Day: ${kc(Math.round(bank * 0.05))}\n`
+          + `💬 ${tierDesc}\n`
           + `📖 ${story()}` + "\n"
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
