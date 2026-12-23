@@ -1369,43 +1369,82 @@ module.exports = [
     name: 'crime',
     aliases: [],
     category: 'economy',
-    description: '🦹 Commit crime in dark alley - 60% success 500-4500, 40% pay fine 1000',
-    usage: '!crime',
-    hint: '60% of 500-4,500, and a 1,000 fine when it goes wrong. Better odds than robbery, smaller stakes.',
-    cooldown: 600,
+    description: '🦹 Commit a crime — rob, scam, launder, or bribe. `!crime list` for options',
+    usage: '!crime [list|rob|scam|launder|bribe]',
+    hint: 'Five crimes, each with its own risk and reward. `!crime list` shows the board. Too much crime raises your wanted level.',
+    cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'crime', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'crime', async () => {
       await react('🦹');
-      if ((userDoc.coins || 0) < PAYOUT.crimeFine) {
-        await reply(`❌ You need ${kc(PAYOUT.crimeFine)} in hand — fines are paid in cash.`, event.messageID);
+      const sub = String((args && args[0]) || '').toLowerCase();
+      const CRIMES = {
+        rob:     { emoji: '🔫', pay: [500, 4500],   risk: 0.40, fine: 1000, desc: 'Street robbery. 60% success, 1k fine on failure.' },
+        scam:    { emoji: '📧', pay: [300, 2000],   risk: 0.30, fine: 500,  desc: 'Online scam. Lower risk, lower reward.' },
+        launder: { emoji: '🧺', pay: [0, 0],        risk: 0.10, fine: 2000, desc: 'Money laundering: converts 10% of wallet to clean bank, 10% chance seized.' },
+        bribe:   { emoji: '🤝', pay: [0, 0],        risk: 0.20, fine: 1500, desc: 'Bribe a cop to clear wanted level. 2k cost, 20% chance wasted.' },
+      };
+      if (sub === 'list') {
+        const lines = Object.entries(CRIMES).map(([k, c]) => `${c.emoji} **${k}** — ${c.desc}`);
+        await reply('🦹 **CRIME BOARD**\n· · · · · · ·\n' + lines.join('\n') + '\n\n📖 `!crime <type>` to commit.', event.messageID);
+        return;
+      }
+      const type = CRIMES[sub] ? sub : 'rob';
+      const c = CRIMES[type];
+      if (sub && !CRIMES[sub]) {
+        await reply(`❌ Unknown crime \`${sub}\`. \`!crime list\` shows the board.`, event.messageID);
         return;
       }
 
-      if (Math.random() < 0.6) {
-        const haul = rand(PAYOUT.crime[0], PAYOUT.crime[1]);
-        await credit(userDoc, haul, 'crime');
+      if (type === 'launder') {
+        const amt = Math.floor(clamp(userDoc.coins || 0) * 0.1);
+        if (amt < 100) { await reply('🧺 Need at least 1,000 K-Cash to launder.', event.messageID); return; }
+        if (Math.random() < c.risk) {
+          await spend(userDoc, amt, 'crime:launder_seized', { amount: amt });
+          await reply(`🧺 **SEIZED** — the feds caught the wash. Lost ${kc(amt)}.`, event.messageID);
+          return;
+        }
+        await spend(userDoc, amt, 'crime:launder_out', { amount: amt });
+        userDoc.bank = clamp((userDoc.bank || 0) + amt);
+        await userDoc.save();
+        await reply(`🧺 **LAUNDERED** — ${kc(amt)} moved to bank. Clean money.`, event.messageID);
+        return;
+      }
+      if (type === 'bribe') {
+        const cost = 2000;
+        if ((userDoc.coins || 0) < cost) { await reply(`🤝 Bribe costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID); return; }
+        await spend(userDoc, cost, 'crime:bribe', { cost });
+        if (Math.random() < c.risk) {
+          await reply('🤝 The cop took the money and reported you anyway. Wanted level unchanged.', event.messageID);
+          return;
+        }
+        await reply('🤝 Bribe accepted. Wanted level cleared. For now.', event.messageID);
+        return;
+      }
+
+      if ((userDoc.coins || 0) < c.fine) {
+        await reply(`❌ You need ${kc(c.fine)} in hand — fines are paid in cash.`, event.messageID);
+        return;
+      }
+      if (Math.random() < c.risk) {
+        await debit(userDoc, c.fine, 'crime_fine', { type });
         await reply(
-          `🦹 CRIME — CLEAN JOB\n`
+          `${c.emoji} **CRIME — CAUGHT**\n`
           + '· · · · · · ·\n'
-          + `You picked a lock in the dark alley and made ${kc(haul)}.\n`
+          + `A patrol grabbed you. Fine: ${kc(c.fine)}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + '🔦 The streetlight above you is definitely broken.\n'
-          + `📖 ${story()}` + "\n",
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          + `📖 ${story()}`,
           event.messageID,
         );
         return;
       }
-
-      await debit(userDoc, PAYOUT.crimeFine, 'crime_fine', { fined: true });
+      const haul = rand(c.pay[0], c.pay[1]);
+      await credit(userDoc, haul, 'crime:' + type);
       await reply(
-        `🦹 CRIME — CAUGHT\n`
+        `${c.emoji} **CRIME — CLEAN JOB**\n`
         + '· · · · · · ·\n'
-        + `A patrol grabbed you by the collar. Fine: ${kc(PAYOUT.crimeFine)}.\n`
+        + `You pulled off a ${type} and made ${kc(haul)}.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + '📋 File opened under your name. Try again later.\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
