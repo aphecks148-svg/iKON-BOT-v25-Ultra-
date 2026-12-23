@@ -650,7 +650,14 @@ async function card({
 async function art(reply, messageID, opts) {
   try {
     const png = await card(opts);
-    if (png) { await reply({ attachment: { type: 'image', data: { url: png } } }, messageID); return true; }
+    if (png) {
+      // A caption travels with the picture so the people are named in text too,
+      // not only drawn inside the image.
+      const payload = { attachment: { type: 'image', data: { url: png } } };
+      if (opts.body) payload.body = opts.body;
+      await reply(payload, messageID);
+      return true;
+    }
     return false;
   } catch {
     /* a picture is never worth failing a command over */
@@ -794,7 +801,11 @@ const commands = [];
       });
       const sent = !!hugPng;
       if (hugPng) {
-        await reply({ attachment: { type: 'image', data: { url: hugPng } } }, event.messageID);
+        await reply({
+          body: `🤗 **${userDoc.name} HUGGED ${who.name}**`
+          + ` — 💚 +${kc(got)}${petBonus ? ` (includes +${petBonus} pet bonus${pet && pet.name ? ` — ${pet.name}` : ''})` : ''}`,
+          attachment: { type: 'image', data: { url: hugPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -862,7 +873,10 @@ const commands = [];
       });
       const sent = !!slapPng;
       if (slapPng) {
-        await reply({ attachment: { type: 'image', data: { url: slapPng } } }, event.messageID);
+        await reply({
+          body: `👋 **${userDoc.name} SLAPPED ${who.name}** — 💸 They lost ${kc(lost.took)}${lost.short ? ' (that is everything they had)' : ''}, you took ${kc(stole)}`,
+          attachment: { type: 'image', data: { url: slapPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -1048,7 +1062,10 @@ const commands = [];
         api,
       });
       if (art) {
-        await reply({ attachment: { type: 'image', data: { url: art } } }, event.messageID);
+        await reply({
+          body: `💕 **${a.name} x ${b.name}** — ship score ${pct}%`,
+          attachment: { type: 'image', data: { url: art } },
+        }, event.messageID);
       } else {
         await reply(
           `💕 **${a.name} x ${b.name}**\n`
@@ -1101,6 +1118,7 @@ const commands = [];
       await react('🔒');
       const sent = await art(reply, event.messageID, {
         title: '🔨 BONK',
+        body: `💫 **${userDoc.name} BONKED ${who.name}** — 🔒 3 minutes in horny jail, no appeals.`,
         api,
         threadID: event.threadID,
         left: { uid: userDoc.uid, name: userDoc.name },
@@ -1188,7 +1206,10 @@ const commands = [];
       });
       const sent = !!killPng;
       if (killPng) {
-        await reply({ attachment: { type: 'image', data: { url: killPng } } }, event.messageID);
+        await reply({
+          body: `💀 **${userDoc.name} KILLED ${who.name}** — 🔪 ${method[0]}. ${method[1]}.`,
+          attachment: { type: 'image', data: { url: killPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -1252,7 +1273,10 @@ const commands = [];
       });
       const sent = !!roastPng;
       if (roastPng) {
-        await reply({ attachment: { type: 'image', data: { url: roastPng } } }, event.messageID);
+        await reply({
+          body: `🔥 **${userDoc.name} ROASTED ${who.name}** — ${line}`,
+          attachment: { type: 'image', data: { url: roastPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -1301,6 +1325,7 @@ const commands = [];
       await react('🙃');
       const sent = await art(reply, event.messageID, {
         title: '💐 COMPLIMENT',
+        body: `🪞 **${userDoc.name} COMPLIMENTED ${who.name}** — ${line}`,
         api,
         threadID: event.threadID,
         left: { uid: userDoc.uid, name: userDoc.name },
@@ -1445,7 +1470,10 @@ const commands = [];
         api,
       });
       if (art) {
-        await reply({ attachment: { type: 'image', data: { url: art } } }, event.messageID);
+        await reply({
+          body: `💍 **${userDoc.name} MARRIED ${who.name}**`,
+          attachment: { type: 'image', data: { url: art } },
+        }, event.messageID);
       } else {
         await reply(
           `💍 **${userDoc.name} MARRIED ${who.name}**\n`

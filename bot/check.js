@@ -132,8 +132,8 @@ if (require.main === module) {
   console.log(`  commands      : ${loaded.registry.size}`);
   console.log(`  aliases       : ${loaded.aliases.size}`);
   console.log(`  categories    : ${categories}`);
-  console.log(`  target        : ${MODULES} modules x ${TARGET_PER_MODULE} = ${MODULES * TARGET_PER_MODULE} commands`);
-  console.log('\n  per module:');
+  console.log(`  floor         : ${MODULES} modules x ${TARGET_PER_MODULE} = ${MODULES * TARGET_PER_MODULE} minimum (actual ${loaded.registry.size})`);
+  console.log('\n  per module (bars fill at the floor):');
   modules.forEach(({ key, count }) => {
     const filled = Math.round((count / TARGET_PER_MODULE) * 24);
     const bar = `${'█'.repeat(Math.min(24, filled))}${'░'.repeat(Math.max(0, 24 - filled))}`;

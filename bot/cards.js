@@ -510,11 +510,11 @@ async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatN
     //   the arrow, rather than a gap narrower than the circles themselves
     //   names baseline y=390, body y=430, footer y=472
     const cy = 288;
-    const d = 128;
+    const size = 128;
     const xs = solo ? [W2 / 2] : [W2 / 2 - 95, W2 / 2 + 95];
 
-    await drawAvatar(ctx, a.pic, xs[0], cy, d, a.uid);
-    if (b) await drawAvatar(ctx, b.pic, xs[1], cy, d, b.uid);
+    await drawAvatar(ctx, a.pic, xs[0], cy, size, a.uid);
+    if (b) await drawAvatar(ctx, b.pic, xs[1], cy, size, b.uid);
 
     // Names, under the photos but pushed outwards so two long names cannot
     // collide in the middle of the card.
@@ -3097,7 +3097,7 @@ async function kissCard(opts) {
     ctx.ellipse(cx, cy - 8, 90, 56, 0, Math.PI, 2 * Math.PI);
     ctx.ellipse(cx, cy - 8, 90, 56, 0, 0, Math.PI);
     ctx.ellipse(cx, cy + 16, 102, 46, 0, 0, Math.PI);
-    ctx.ellipse(cx, cy + 16, 102, 46, Math.PI, 2 * Math.PI);
+    ctx.ellipse(cx, cy + 16, 102, 46, Math.PI, 0, 2 * Math.PI);
     ctx.closePath();
     const lipsGrad = ctx.createRadialGradient(cx, cy + 6, 20, cx, cy + 6, 160);
     lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.45, '#E91E63'); lipsGrad.addColorStop(0.8, '#C2185B'); lipsGrad.addColorStop(1, '#8B0000');
@@ -3185,7 +3185,7 @@ async function hugCard(opts) {
     bg.addColorStop(0,'#ffd9b3'); bg.addColorStop(0.5,'#ffc4d6'); bg.addColorStop(1,'#ffb3a7');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // bokeh warm
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#fff','#ffd9b3','#ffc4d6','#ffe0a3'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#ffd9b3','#ffc4d6','#ffe0a3'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // warm rays
     ctx.save(); ctx.translate(W/2,H/2);
     for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.rotate(a);ctx.fillStyle='rgba(255,220,180,0.12)';ctx.fillRect(-3,-200,6,160);ctx.rotate(-a);}ctx.restore();
@@ -3425,7 +3425,7 @@ async function shipCard(opts) {
     const bg = ctx.createLinearGradient(0,0,W,H);
     bg.addColorStop(0,'#ffc4e0'); bg.addColorStop(0.5,'#e8d5f5'); bg.addColorStop(1,'#c9a7ff');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#fff','#ff9ecf','#ffd6a5','#c9a7ff'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#ff9ecf','#ffd6a5','#c9a7ff'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     const syms=['•','♡','★'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<30;i++){ctx.globalAlpha=0.4+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;

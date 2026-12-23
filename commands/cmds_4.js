@@ -35,6 +35,7 @@ const { fmt } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
 const xp = require('../bot/xp');
+const world = require('../bot/world');
 const cards = require('../bot/cards');
 
 const CASH = 'K-Cash';
@@ -357,6 +358,25 @@ async function ledger(uid, action, amount, balanceAfter, metadata = {}) {
   try {
     await new Economy({ uid, action, amount, balanceAfter, metadata }).save();
   } catch { /* auditing is best effort */ }
+}
+
+/**
+ * Award every pet achievement whose counter has now been reached.
+ * The counters are the source of truth, so a pet that was fed before this
+ * function existed can still collect its badge the next time it is fed.
+ *
+ * @returns {Promise<number>} number of newly earned badges
+ */
+async function refreshPetAchievements(pet) {
+  let added = 0;
+  for (const a of world.petAchievements(pet)) {
+    if (a.progress >= a.goal) {
+      const r = world.recordPetAchievement(pet, a.id);
+      if (r.added) added += 1;
+    }
+  }
+  if (added) await save(pet);
+  return added;
 }
 
 /**
@@ -904,15 +924,160 @@ module.exports = [
     name: 'pet',
     aliases: ['mypet'],
     category: 'pets',
-    description: '🐾 Your pets — list them all, or view one in detail',
-    usage: '!pet | !pet <name> | !pet #<number>',
-    hint: 'With no args, lists every pet you own with a number. Use `!pet <name>` or `!pet #<number>` to view one pet in detail. Use `!petequip <name>` to set your active battle pet.',
+    description: '🐾 Your pets — list, view, breed, release, or check missions and achievements',
+    usage: '!pet | !pet <name> | !pet #<number> | !pet achievements [name] | !pet missions [name] | !pet claim <id> [name] | !pet breed <a> <b> | !pet release <name>',
+    hint: 'No args lists the roster. `!pet achievements` shows badges (one pet or the whole roster), `!pet missions` shows progress, `!pet claim <id> <name>` pays a finished mission once. `!pet breed` and `!pet release` are the other actions.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pet', async () => {
       await react('🐾');
 
       const sub = String((args && args[0]) || '').toLowerCase();
+
+      // ── achievements ───────────────────────────────────────
+      // `!pet achievements` with no pet answers for the whole roster: which
+      // badges exist and how many of the owner's pets hold each one. With a
+      // pet it drills into that one animal. Read-only; nothing is minted here.
+      if (sub === 'achievements') {
+        const requested = (args || []).slice(1);
+        const pet = requested.length ? await getPet(userDoc.uid, requested) : null;
+
+        if (pet && !Array.isArray(pet)) {
+          const list = world.petAchievements(pet);
+          const earned = list.filter((a) => a.earned);
+          const locked = list.filter((a) => !a.earned);
+          const lines = [
+            `🏅 **${pet.emoji || '🐉'} ${pet.name} — ACHIEVEMENTS**`,
+            '· · · · · · ·',
+            `🏅 Earned: ${earned.length}/${list.length}`,
+            ...earned.map((a) => `✅ ${a.name} — ${a.desc}`),
+          ];
+          if (locked.length) {
+            lines.push('', '🔒 Still to earn:');
+            lines.push(...locked.slice(0, 10).map((a) => `🔒 ${a.name} — ${a.desc} (${a.progress}/${a.goal})`));
+            if (locked.length > 10) lines.push(`…and ${locked.length - 10} more.`);
+          }
+          lines.push('', `📖 ${story()}`);
+          await reply(lines.join('\n'), event.messageID);
+          return;
+        }
+
+        const pets = await Pet.find({ ownerUid: String(userDoc.uid) }).sort({ basePower: -1, level: -1 });
+        if (!pets.length) {
+          await reply('🐾 No pets yet. Hatch one with `!petegg` or adopt a starter with `!adopt starter`.', event.messageID);
+          return;
+        }
+        const lines = [`🏅 **PET ACHIEVEMENTS — ROSTER (${pets.length})**`, '· · · · · · ·'];
+        for (const def of world.PET_ACHIEVEMENTS) {
+          const holders = pets.filter((p) => Array.isArray(p.achievements) && p.achievements.includes(def.id)).length;
+          lines.push(`${holders ? '🏅' : '🔒'} ${def.name} — ${holders}/${pets.length} pet${holders === 1 ? '' : 's'}`);
+        }
+        lines.push('', '📖 Detail for one pet: `!pet achievements <name>`');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+      // ── missions ───────────────────────────────────────────
+      // `!pet missions [name]` shows progress and what is claimable. A missing
+      // pet defaults to the equipped pet, or the strongest living one, so the
+      // plain command is useful instead of a wall of usage text.
+      if (sub === 'missions') {
+        const requested = (args || []).slice(1);
+        let pet = requested.length ? await getPet(userDoc.uid, requested) : null;
+        if (!pet && !requested.length) {
+          pet = await Pet.findOne({ ownerUid: String(userDoc.uid), isDead: false })
+            .sort({ equipped: -1, basePower: -1, level: -1 });
+        }
+        if (Array.isArray(pet)) {
+          await reply(ambiguousPetList(pet, requested.join(' ') || 'your active pet'), event.messageID);
+          return;
+        }
+        if (!pet) {
+          await reply('🐾 No pet to show missions for. Adopt one with `!adopt`.', event.messageID);
+          return;
+        }
+        const list = world.petMissions(pet);
+        const lines = [
+          `🎯 **${pet.emoji || '🐉'} ${pet.name} — MISSIONS**`,
+          '· · · · · · ·',
+            ...list.map((m) => (
+              `${m.claimed ? '✅' : m.claimable ? '🎯' : '▸'} ${m.name} — ${m.progress}/${m.goal}`
+              + `${m.claimable ? `  ·  reward ${kc(m.reward.coins)} + ${m.reward.xp} XP` : ''}`
+              + `${m.claimed ? '  (claimed)' : ''}`
+            )),
+          '',
+          '💰 Claim a finished mission with `!pet claim <id> <name>`.',
+          '📖 Missions pay K-Cash and hunter XP, not pet XP.',
+        ];
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+      // ── claim a mission ────────────────────────────────────
+      // The claim guard runs before the pet is mutated, and the wallet check
+      // runs before the mission is marked claimed. A failed claim therefore
+      // leaves neither the pet nor the hunter changed.
+      if (sub === 'claim') {
+        const missionId = String((args || [])[1] || '').toLowerCase();
+        const requested = (args || []).slice(2);
+        if (!missionId) {
+          await reply('❌ Usage: `!pet claim <mission-id> <name>` — run `!pet missions <name>` for the ids.', event.messageID);
+          return;
+        }
+        let pet = requested.length ? await getPet(userDoc.uid, requested) : null;
+        if (!pet && !requested.length) {
+          pet = await Pet.findOne({ ownerUid: String(userDoc.uid), isDead: false })
+            .sort({ equipped: -1, basePower: -1, level: -1 });
+        }
+        if (Array.isArray(pet)) {
+          await reply(ambiguousPetList(pet, requested.join(' ') || 'your active pet'), event.messageID);
+          return;
+        }
+        if (!pet) {
+          await reply('🐾 No pet found for that claim.', event.messageID);
+          return;
+        }
+        const entry = world.petMissions(pet).find((m) => m.id === missionId);
+        if (!entry) {
+          await reply(`❌ Unknown mission \`${missionId}\`. Try \`!pet missions <name>\`.`, event.messageID);
+          return;
+        }
+        if (entry.claimed) {
+          await reply(`✅ ${entry.name} has already been claimed.`, event.messageID);
+          return;
+        }
+        if (!entry.claimable) {
+          await reply(`🎯 ${entry.name} is ${entry.progress}/${entry.goal}.`, event.messageID);
+          return;
+        }
+        if ((userDoc.coins || 0) < entry.reward.coins) {
+          await reply(`💸 ${entry.name} pays ${kc(entry.reward.coins)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+          return;
+        }
+
+        const claimed = world.claimPetMission(pet, missionId);
+        if (!claimed.ok) {
+          await reply(`❌ ${claimed.reason}`, event.messageID);
+          return;
+        }
+        await save(pet);
+        await earn(userDoc, entry.reward.coins, 'pet:mission', { mission: entry.id, pet: pet.name });
+        await xp.grantXp(userDoc, entry.reward.xp);
+        await save(userDoc);
+        const newBadges = await refreshPetAchievements(pet);
+
+        const lines = [
+          `🎯 **MISSION CLAIMED — ${entry.name}**`,
+          '· · · · · · ·',
+          `💰 +${kc(entry.reward.coins)}`,
+          `⭐ Hunter XP +${entry.reward.xp}`,
+          `👛 Wallet: ${kc(userDoc.coins)}`,
+        ];
+        if (newBadges) lines.push(`🏅 New ${newBadges === 1 ? 'badge' : 'badges'} on ${pet.name}!`);
+        lines.push(`📖 ${story()}`);
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
 
       // ── breed: combine two pets into a hybrid ───────────────
       if (sub === 'breed') {
@@ -1497,7 +1662,9 @@ module.exports = [
       if (item.id === 'feed') {
         pet.hunger = Math.min(100, clamp(pet.hunger) + 25 * qty);
         pet.lastFeed = new Date();
+        pet.feeds = clamp(pet.feeds) + qty;
         await save(pet);
+        await refreshPetAchievements(pet);
         await reply(
           `🍖 Fed ${pet.name} ${qty} time(s).\n`
           + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
@@ -1591,6 +1758,7 @@ module.exports = [
       const levels = await petXp(pet, xp);
       if (stoneId) giveStone(pet, stoneId, 1);
       await save(pet);
+      await refreshPetAchievements(pet);
 
       const lines = [
         `🗺️ **${pet.name} explored ${zone.emoji} ${zone.name}** · CHAPTER 2: GRIND`,
@@ -2163,6 +2331,7 @@ module.exports = [
 
       pet.hunger = Math.min(100, clamp(pet.hunger) + 25);
       pet.lastFeed = new Date();
+      pet.feeds = clamp(pet.feeds) + 1;
 
       // Feed bonus: +1 stamina (capped at STAMINA_MAX).
       const beforeStam = pb.staminaOf(pet);
@@ -2173,6 +2342,7 @@ module.exports = [
         : '';
 
       await save(pet);
+      await refreshPetAchievements(pet);
 
       const line = cost
         ? `🍖 You bought a slab of raw feed for ${kc(cost)}. ${pet.name} inhaled it.`
@@ -2224,9 +2394,11 @@ module.exports = [
 
       const xp = rand(60, 220);
       pet.hunger = clamp(pet.hunger) - 15;
+      pet.trains = clamp(pet.trains) + 1;
       const before = powerOf(pet);
       const levels = await petXp(pet, xp);
       await save(pet);
+      await refreshPetAchievements(pet);
       await ledger(userDoc.uid, 'pet:train', 0, userDoc.coins, { pet: pet.name, xp, levels });
 
       await reply(
@@ -2444,6 +2616,15 @@ module.exports = [
         hunger: 80,
         isSafe: true,
       });
+
+      // The parents stay alive and keep the record, so breeding is a repeatable
+      // achievement path and not a one-off deletion.
+      parentA.breeds = clamp(parentA.breeds) + 1;
+      parentB.breeds = clamp(parentB.breeds) + 1;
+      await save(parentA);
+      await save(parentB);
+      await refreshPetAchievements(parentA);
+      await refreshPetAchievements(parentB);
 
       await reply(
         `🧬 **A NEW PET WAS BORN** · CHAPTER 5: LOVE & BABY TITANS\n`

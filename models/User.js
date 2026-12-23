@@ -196,6 +196,30 @@ const UserSchema = new mongoose.Schema(
         duelsWon: { type: Number, default: 0 },
         duelsLost: { type: Number, default: 0 },
         monstersSlain: { type: Number, default: 0 },
+        // Economy stats kept inside the same subdocument so `!work stats` and
+        // `!gamble stats` read one source of truth. Mongoose strict mode would
+        // otherwise strip these on the first save.
+        begCount: { type: Number, default: 0, min: 0 },
+        begWins: { type: Number, default: 0, min: 0 },
+        gambleCount: { type: Number, default: 0, min: 0 },
+        gambleWins: { type: Number, default: 0, min: 0 },
+        gambleLosses: { type: Number, default: 0, min: 0 },
+        contracts: { type: Number, default: 0, min: 0 },
+      },
+      // Shared world progression: achievement ids are also stored so a badge
+      // is earned once and survives a restart. `contract` is the active hunter
+      // contract; `lastContractAt` is the cooldown gate for the next one.
+      achievements: { type: [String], default: [] },
+      contracts: { type: Number, default: 0, min: 0 },
+      lastContractAt: { type: Date, default: null },
+      // Contract ids already paid. Without this, `!work contract <id>` could be
+      // repeated forever and the same mission would mint money on a timer.
+      completedContracts: { type: [String], default: [] },
+      contract: {
+        id: { type: String, default: '' },
+        title: { type: String, default: '' },
+        claimedAt: { type: Date, default: null },
+        reward: { type: Number, default: 0 },
       },
     },
 

@@ -1232,7 +1232,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'ping2',
-    aliases: ['latency'],
+    aliases: ['latency', 'p'],
     category: 'system',
     description: '⏱ Advanced ping: engine, database and network latency',
     usage: '!ping2',
@@ -1781,6 +1781,13 @@ module.exports = [
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => {
       await react('🏅');
+      // The engine always loads a profile before dispatching, but a cold start
+      // or a failed cache load can hand a handler null. A clear "try again" is
+      // better than a stack trace in the chat.
+      if (!userDoc) {
+        await reply('❌ Your profile is not loaded. Try again in a moment.', event.messageID);
+        return;
+      }
       const badges = [];
       const lvl = userDoc.level || 1;
       if (lvl >= 5) badges.push('⭐ Level 5 — Hunter');
@@ -1813,7 +1820,7 @@ module.exports = [
   },
   {
     name: 'quests',
-    aliases: ['quest', 'dailyquests'],
+    aliases: ['dailyquests'],
     category: 'system',
     description: '📜 Daily/weekly/monthly quests across all categories',
     usage: '!quests [claim <id>]',
@@ -1822,6 +1829,12 @@ module.exports = [
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, args }) => {
       await react('📜');
+      // Same guard as the rest of the bot: a missing profile is a retry, not a
+      // crash, and the quest board cannot be read without one.
+      if (!userDoc) {
+        await reply('❌ Your profile is not loaded. Try again in a moment.', event.messageID);
+        return;
+      }
       const qs = require('../bot/quests');
       const q = qs.ensureQuestState(userDoc);
       const sub = String((args && args[0]) || '').toLowerCase();

@@ -21,7 +21,7 @@ const COMMANDS_DIR = path.join(__dirname, '..', 'commands');
 /**
  * Minimum seconds a command is allowed to carry.
  *
- * The old floor was 3s, and 145 of the 352 commands sat at or under 10s. That is
+ * The old floor was 3s, and many commands sat at or under 10s. That is
  * short enough to be spam in a busy group: every one of those commands writes to
  * the database and usually sends more than one reply, so a person holding down
  * a key produces a burst of messages and a burst of writes — and, before the
@@ -182,7 +182,7 @@ function loadCommands(dir = COMMANDS_DIR) {
       cmd.module = file.replace('.js', '');
 
       // Give every command an icon, so the whole bot presents the same way
-      // without 352 edits to descriptions that already read well. A command that
+      // without edits to every description that already read well. A command that
       // leads its own description with an emoji keeps it; one that does not
       // inherits its deck's.
       //

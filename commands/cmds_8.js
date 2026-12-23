@@ -904,6 +904,15 @@ async function charge(userDoc, cost, action) {
   return { ok: true };
 }
 
+/** Put a failed download's fee back, so a dead uploader is not a revenue stream. */
+async function refund(userDoc, amount, action) {
+  const fee = clamp(amount);
+  if (fee <= 0) return;
+  userDoc.coins = clamp((userDoc.coins || 0) + fee);
+  await save(userDoc);
+  await ledger(userDoc.uid, action, fee, userDoc.coins, { refunded: true });
+}
+
 /** Append one line to the economy ledger. Never throws. */
 async function ledger(uid, action, amount, balanceAfter, metadata = {}) {
   if (!mongo.isReady()) return;
@@ -1748,6 +1757,8 @@ const FEES = {
   storyai: 100,
   codeai: 100,
   songai: 150,
+  download: 50,
+  songdown: 50,
   crypto: 25,
   currency: 25,
 };
@@ -2117,8 +2128,120 @@ const commands = [];
   });
 
   commands.push({
+    name: 'download',
+    aliases: ['dl'],
+    category: 'downloader',
+    description: '⬇️ Download a video or audio file from a link and send the actual file — not a link',
+    usage: '!download <url>',
+    hint: 'Resolves the link, uploads the real bytes, and sends them. A link is not a download. 50 K-Cash, charged only once a file is ready; a failed upload refunds.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'download', async () => {
+      await react('⬇️');
+      const url = String(args[0] || '').trim();
+      if (!url) {
+        await reply('❌ Usage: `!download <url>`', event.messageID);
+        return;
+      }
+
+      // Resolve before charging: a dead resolver must not cost the hunter.
+      await reply('🔎 Resolving the file...', event.messageID);
+      const resolved = await media.resolve(url);
+      if (!resolved) {
+        await reply(
+          '❌ No file could be resolved for that link.\n'
+          + '🔎 Try a direct video/audio URL or a supported page (YouTube, TikTok, Facebook, Instagram, X).\n'
+          + '📖 Nothing was charged.',
+          event.messageID,
+        );
+        return;
+      }
+
+      const fee = FEES.download || 50;
+      const paid = await charge(userDoc, fee, 'downloader:download');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      const stream = await media.attachment(resolved.file);
+      if (!stream) {
+        await refund(userDoc, fee, 'downloader:download_refund');
+        await reply('❌ The file resolved but could not be prepared for upload. Nothing was kept.', event.messageID);
+        return;
+      }
+
+      const length = resolved.lengthSeconds
+        ? `⏱ ${Math.ceil(Number(resolved.lengthSeconds) / 60)} min · `
+        : '';
+      await reply({
+        body: `⬇️ **${resolved.title}**\n`
+          + '· · · · · · ·\n'
+          + (resolved.author ? `👤 ${resolved.author}\n` : '')
+          + `${length}📦 ${resolved.file?.extension || 'file'}\n`
+          + `💸 ${kc(fee)} · 👛 ${kc(userDoc.coins)}`,
+        attachment: stream,
+      }, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'songdown',
+    aliases: ['mp3'],
+    category: 'downloader',
+    description: '🎵 Download the audio from a song link and send it — the file, not a link',
+    usage: '!songdown <url>',
+    hint: 'The audio track from YouTube or a supported page, uploaded and sent. 50 K-Cash, charged only when the file is ready; a failed lookup refunds.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'songdown', async () => {
+      await react('🎵');
+      const url = String(args[0] || '').trim();
+      if (!url) {
+        await reply('❌ Usage: `!songdown <url>`', event.messageID);
+        return;
+      }
+
+      await reply('🔎 Finding the audio...', event.messageID);
+      const resolved = await media.resolve(url, { mode: 'audio' });
+      if (!resolved) {
+        await reply(
+          '❌ No audio file could be resolved for that link.\n'
+          + '🔎 Send a direct audio URL or a supported song page (YouTube, TikTok, Facebook, Instagram, X).\n'
+          + '📖 Nothing was charged.',
+          event.messageID,
+        );
+        return;
+      }
+
+      const fee = FEES.songdown || 50;
+      const paid = await charge(userDoc, fee, 'downloader:songdown');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      const stream = await media.attachment(resolved.file);
+      if (!stream) {
+        await refund(userDoc, fee, 'downloader:songdown_refund');
+        await reply('❌ The audio resolved but could not be prepared for upload. Nothing was kept.', event.messageID);
+        return;
+      }
+
+      await reply({
+        body: `🎧 **${resolved.title}**\n`
+          + '· · · · · · ·\n'
+          + (resolved.author ? `👤 ${resolved.author}\n` : '')
+          + `💾 ${resolved.file?.extension || 'audio'}\n`
+          + `💸 ${kc(fee)} · 👛 ${kc(userDoc.coins)}`,
+        attachment: stream,
+      }, event.messageID);
+    }),
+  });
+
+  commands.push({
     name: 'ai',
-    aliases: ['aimode', 'aipro'],
+    aliases: ['aimode', 'aipro', 'ask'],
     category: 'downloader',
     description: '⚡ Same mind as !ask but it plans first and answers harder',
     usage: '!ai <prompt>',
@@ -2226,6 +2349,37 @@ const commands = [];
       const body = `🌐 **${lang.toUpperCase()}**\n\n${out}\n💸 ${kc(FEES.translate)}`;
       await reply(body, event.messageID);
     }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // THE LANGUAGE LIST
+  //
+  // `!translate` points here for the list of codes. It used to be a command of
+  // its own; when it was folded away the usage text still pointed at it, which
+  // is a dead end in the one place a user looks for help. It is a static table,
+  // so it costs no model call and no fee — the property the old command had,
+  // and the reason it was never an AI command.
+  commands.push({
+    name: 'translatelang',
+    aliases: ['langs'],
+    category: 'downloader',
+    description: '🌐 Every language the bot can answer or translate into',
+    usage: '!translatelang',
+    hint: 'A static list — free, instant, no model call. Then use `!translate <code> <text>`.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ reply, event }) => {
+      const lines = Object.entries(LANG_NAMES)
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([code, name]) => `${code} — ${name}`);
+      await reply(
+        `🌐 **LANGUAGES**\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + `\n\n📖 Translate with \`!translate <code> <text>\`.`,
+        event.messageID,
+      );
+    },
   });
 // ───────────────────────────────────────────────────────────
 // IMAGE AI

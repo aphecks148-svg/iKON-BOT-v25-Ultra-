@@ -2052,6 +2052,10 @@ const commands = [];
         return;
       }
       const cfg = gcfg(group);
+      // A document written before `settings` existed has no welcome/goodbye
+      // flags; reading them off undefined threw and took the whole record down
+      // with it. The toggles default to off, which is what a missing flag means.
+      const settings = group.settings || {};
 
       await reply(
         `📋 **CHAT RECORD**\n`
@@ -2064,7 +2068,7 @@ const commands = [];
         + `⏳ Pending approval: ${yesNo(!!group.pendingApproval)}\n`
         + `🔧 Maintenance: ${yesNo(!!group.maintenance)}\n`
         + `⬇️ Prefix: ${group.prefix ? `\`${group.prefix}\`` : 'default'}\n\n`
-        + `👋 Welcome ${yesNo(!!group.settings.welcome)} · 🚪 Goodbye ${yesNo(!!group.settings.goodbye)}\n`
+        + `👋 Welcome ${yesNo(!!settings.welcome)} · 🚪 Goodbye ${yesNo(!!settings.goodbye)}\n`
         + `🔗 Ant-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
         + `⚔️ Warzone ${yesNo(!!cfg.warzone.on)} · 🔒 Lockdown ${yesNo(!!cfg.lockdown.on)}\n`
         + `👑 Dominated: ${yesNo(!!cfg.dominated)}\n`
@@ -2296,7 +2300,7 @@ const commands = [];
       const mentions = toCall.map((uid, i) => ({ id: String(uid), tag: '@' + names[i] }));
       const tags = mentions.map((m) => m.tag).join(' ');
 
-      const note = args.join(' ').trim();
+      const note = (args || []).join(' ').trim();
       const who = (userDoc && userDoc.name) || 'someone';
       const header = note
         ? `📣 **Admins, ${who} needs you**\n· · · · · · ·\n${note}`

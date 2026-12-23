@@ -38,6 +38,7 @@ const toggles = require('../bot/toggles');
 const Kingdom = require('../models/Kingdom');
 const Economy = require('../models/Economy');
 const War = require('../models/War');
+const world = require('../bot/world');
 
 const CASH = 'K-Cash';
 
@@ -664,9 +665,7 @@ const OWNER = 'Aphecks iKon Klerk';
 
 // The economics of a kingdom.
 const FOUND_COST = 1000;   // to found: paid into the new treasury
-const MAX_MEMBERS = 20;    // a kingdom is a chat, not a server
-const KNIGHT_DONATION = 1000; // lifetime donations that make a knight
-const XP_PER_LEVEL = 1000;
+
 const WAR_STAKE = 2000;    // each side wagers up to this much
 const WAR_MIN = 100;       // ...but never less than this
 const WAR_COOLDOWN = 60 * 60 * 1000; // one war an hour, per kingdom
@@ -742,73 +741,21 @@ async function fee(userDoc, cost, action) {
 
 
 
-// ───────────────────────────────────────────────────────────
-// KINGDOM LOOKUPS
-// ───────────────────────────────────────────────────────────
-
-/** Find a kingdom by exact name, case-insensitive. */
-async function kingdomOf(name) {
-  if (!name || !mongo.isReady()) return null;
-  return Kingdom.findOne({ name: new RegExp(`^${reEsc(String(name).trim())}$`, 'i') }).catch(() => null);
-}
-
-/** The kingdom this hunter belongs to, if it still exists. */
-async function myKingdom(userDoc) {
-  if (!userDoc.kingdom) return null;
-  return kingdomOf(userDoc.kingdom);
-}
-
-/** A member row by uid. */
-function memberRow(kingdom, uid) {
-  return (kingdom.members || []).find((m) => String(m.uid) === String(uid)) || null;
-}
-
-/** Level from xp — never stored, so it can never disagree. */
-function levelOf(kingdom) {
-  return Math.floor(clamp(kingdom.xp) / XP_PER_LEVEL) + 1;
-}
-
-/** Rank from donations and the crown. Derived, never stored. */
-function rankOf(member, uid, leaderUid) {
-  if (String(uid) === String(leaderUid)) return '👑 monarch';
-  return clamp(member && member.donated) >= KNIGHT_DONATION ? '⚔️ knight' : '🌾 peasant';
-}
-
-/** Add xp and report whether the kingdom levelled up. */
-async function addXp(kingdom, amount) {
-  const before = levelOf(kingdom);
-  kingdom.xp = clamp(kingdom.xp) + clamp(amount);
-  await save(kingdom);
-  return levelOf(kingdom) > before;
-}
-
-/** Resolve a tagged member of this chat into a User document. */
-async function resolvePerson(args, event, api) {
-  if (!args.length) return null;
-  const { target, consumed } = await userTarget.resolveArgs(args, event, api, { doc: true, max: 3 });
-  return target ? { person: target, consumed } : null;
-}
-
-/** A progress bar, the same shape the rest of the bot draws. */
-function meter(pct, label) {
-  const filled = Math.max(0, Math.min(10, Math.round(clamp(pct) / 10)));
-  const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
-  return `${label}\n\`${bar}\` ${Math.max(0, Math.min(100, Math.round(clamp(pct))))}%`;
-}
-
-/** The card every kingdom command shares: name, crown, size, treasury. */
-function cardLines(k) {
-  const lvl = levelOf(k);
-  const next = lvl * XP_PER_LEVEL;
-  return [
-    `👑 **${k.name}** ${k.emoji || '🏰'}`,
-    '· · · · · · ·',
-    `👑 Monarch: ${k.leaderName || 'unknown'}`,
-    `👥 Members: ${num((k.members || []).length)}/${num(MAX_MEMBERS)}`,
-    `💰 Treasury: ${kc(k.treasury)}`,
-    `⭐ Level ${lvl} — ${num(clamp(k.xp))}/${num(next)} xp`,
-    `🚪 ${k.open ? 'Open — anyone may join' : 'Closed — invite only'}`,
-  ];
+/**
+ * Award any hunter achievement whose threshold has already been reached.
+ * Profile calls this lazily so a badge is never lost because the command that
+ * crossed the threshold did not know about the achievement table.
+ */
+async function refreshHunterAchievements(userDoc) {
+  let added = 0;
+  for (const a of world.hunterAchievements(userDoc)) {
+    if (a.progress >= a.goal) {
+      const r = world.recordHunterAchievement(userDoc, a.id);
+      if (r.added) added += 1;
+    }
+  }
+  if (added) await save(userDoc);
+  return added;
 }
 
 module.exports = [
@@ -825,14 +772,34 @@ module.exports = [
     // about the person asking.
     aliases: ['prof', 'level', 'xp'],
     category: 'rpg',
-    description: '🧬 Your hunter ID card - Level, XP, rank in iKON Academy',
-    usage: '!profile',
-    hint: 'Your hunter card: rank, level bar, XP banked and lifetime. Also answers to `!level` and `!xp`.',
+    description: '🧬 Your hunter ID card - Level, XP, rank, achievements and cross-category progress',
+    usage: '!profile [achievements|title <title>|compare <user>]',
+    hint: 'Your hunter card: rank, level bar, XP banked and lifetime, plus achievements and farming/mining/fishing/hunting/GTA levels. `!profile achievements` lists every badge. Also answers to `!level` and `!xp`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'profile', async () => {
       await react('🧬');
       const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'achievements') {
+        await refreshHunterAchievements(userDoc);
+        const list = world.hunterAchievements(userDoc);
+        const earned = list.filter((a) => a.progress >= a.goal);
+        const locked = list.filter((a) => a.progress < a.goal);
+        const lines = [
+          '🏅 **HUNTER ACHIEVEMENTS**',
+          '· · · · · · ·',
+          `🏅 Earned: ${earned.length}/${list.length}`,
+          ...earned.map((a) => `✅ ${a.name} — ${a.desc}`),
+        ];
+        if (locked.length) {
+          lines.push('', '🔒 Still to earn:');
+          lines.push(...locked.slice(0, 12).map((a) => `🔒 ${a.name} — ${a.desc} (${a.progress}/${a.goal})`));
+          if (locked.length > 12) lines.push(`…and ${locked.length - 12} more.`);
+        }
+        lines.push('', '📖 `!profile` shows the full ID card.');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
       if (sub === 'title') {
         const t = (args || []).slice(1).join(' ').trim();
         if (!t) {
@@ -866,6 +833,9 @@ module.exports = [
       const name = await realNameOf(userDoc, event.senderID, api);
 
       const data = rpg(userDoc);
+      // A badge is a fact about counters, not a separate grant: record any
+      // threshold the current counters already clear, then show the total.
+      await refreshHunterAchievements(userDoc);
       // Stamina refills on a timer, so the card has to show the refilled
       // figure — and the refill has to be written down. Reading a card used to
       // show 11/11 stamina and leave 9/10 in the database, so a hunter who
@@ -962,8 +932,10 @@ module.exports = [
         + `🏷️ Titles: ${titles}\n`
         + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10} ${'▰'.repeat(data.stamina)}${'▱'.repeat(Math.max(0, (hasSkill(userDoc, 'swiftfoot') ? 11 : 10) - data.stamina))}\n`
         + `👑 Prestige: ${clamp(userDoc.prestige)} (+${Math.round((prestigeBonus(userDoc) - 1) * 100)}% income)\n`
+        + `🏅 Achievements: ${(userDoc.rpg?.achievements || []).length}/${world.HUNTER_ACHIEVEMENTS.length}\n`
+        + `🌾 Farm Lv ${userDoc.farm?.level || 1} · ⛏️ Mine Lv ${userDoc.mine?.level || 1} · 🎣 Fish Lv ${userDoc.fish?.level || 1} · 🏹 Hunt Lv ${userDoc.hunt?.level || 1} · 🚗 GTA Lv ${userDoc.gta?.level || 1}\n`
         + `${data.bio ? `📝 "${data.bio}"\n` : ''}`
-        + `📖 ${story()}`,
+        + `📖 ${story()}\n`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -2315,7 +2287,7 @@ module.exports = [
     category: 'rpg',
     description: '🌿 Admin control for wild Pokemon spawns in this chat',
     usage: '!pokemon on | off | spawn',
-    hint: 'One Pokemon every 15 minutes. Catch it by replying to its message with its name.',
+    hint: 'One Pokemon every 20 minutes. Catch it by replying to its message with its name.',
     cooldown: 5,
     permission: 'groupAdmin',
     execute: async ({ api, args, event, reply, react }) => guard(reply, event.messageID, 'pokemon', async () => {

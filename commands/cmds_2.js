@@ -843,9 +843,9 @@ module.exports = [
     name: 'work',
     aliases: ['job'],
     category: 'economy',
-    description: '💼 Work a job — 6 jobs with different risk/reward. `!work list` to see them',
-    usage: '!work [list|stats|<job>]',
-    hint: 'Six jobs, each with its own pay range and risk. `!work list` shows the board; `!work stats` shows your career. A hacker can get busted; a trader can lose money.',
+    description: '💼 Work a job — 6 jobs with different risk/reward, plus one-time hunter contracts. `!work list` / `!work contracts`',
+    usage: '!work [list|stats|contracts|contract <id>|<job>]',
+    hint: 'Six jobs and six contracts. `!work list` shows the jobs board, `!work contracts` shows the contract board, `!work contract <id>` accepts and pays a one-time contract. One contract per hour.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'work', async () => {
@@ -859,10 +859,86 @@ module.exports = [
         hacker:  { emoji: '💻', pay: [2000, 5000], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
         trader:  { emoji: '📈', pay: [0, 0],       xp: 40, risk: 0,    desc: 'Market play: 50/50 double or lose your stake.' },
       };
+      // Hunter contracts are the bridge between the economy and the academy:
+      // a named job with a level gate, a fixed payout and a one-time completion
+      // per id. The id list is persisted on the profile, so the same contract
+      // cannot be farmed on a cooldown.
+      const CONTRACTS = [
+        { id: 'delivery', title: 'Package Run', pay: [800, 1600], xp: 80, minLevel: 1, desc: 'Carry crates across the district without losing one.' },
+        { id: 'escort', title: 'VIP Escort', pay: [1500, 2800], xp: 120, minLevel: 5, desc: 'Walk a client across town. Stay alive.' },
+        { id: 'recovery', title: 'Data Recovery', pay: [2200, 4000], xp: 160, minLevel: 8, desc: 'Get into the archive and out again.' },
+        { id: 'guard', title: 'Warehouse Guard', pay: [1800, 3200], xp: 140, minLevel: 10, desc: 'Stand post for four hours. Nothing moves.' },
+        { id: 'run', title: 'One-Way Run', pay: [3000, 5500], xp: 220, minLevel: 15, desc: 'Drop something off before the heat arrives.' },
+        { id: 'negotiate', title: 'Negotiation', pay: [4000, 7500], xp: 300, minLevel: 25, desc: 'Talk the deal through. No violence required.' },
+      ];
       if (!userDoc.rpg) userDoc.rpg = {};
       if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
       const stats = userDoc.rpg.stats;
       if (!stats.work) stats.work = { total: 0, earned: 0, byJob: {} };
+
+      if (sub === 'contracts') {
+        const lines = CONTRACTS.map((c) => (
+          `${c.id} — ${c.title}\n`
+          + `  ${kc(c.pay[0])}–${kc(c.pay[1])} · ${c.xp} XP · Lv ${c.minLevel}+\n`
+          + `  ${c.desc}`
+        ));
+        const done = (userDoc.rpg.completedContracts || []).length;
+        await reply(
+          '📜 **HUNTER CONTRACTS**\n'
+          + '· · · · · · ·\n'
+          + `${lines.join('\n\n')}\n`
+          + `· · · · · · ·\n`
+          + `✅ Completed: ${done}\n`
+          + `📖 One contract per hour per hunter. \`!work contract <id>\` accepts and pays it.`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'contract') {
+        const id = String((args || [])[1] || '').toLowerCase();
+        const c = CONTRACTS.find((x) => x.id === id);
+        if (!c) {
+          await reply(`❌ Unknown contract \`${id}\`. \`!work contracts\` lists the board.`, event.messageID);
+          return;
+        }
+        const completed = userDoc.rpg.completedContracts || [];
+        if (completed.includes(id)) {
+          await reply(`✅ You already completed \`${c.title}\`.`, event.messageID);
+          return;
+        }
+        if ((userDoc.level || 1) < c.minLevel) {
+          await reply(`🔒 ${c.title} needs Level ${c.minLevel}. You are Level ${userDoc.level || 1}.`, event.messageID);
+          return;
+        }
+        const last = userDoc.rpg.lastContractAt ? new Date(userDoc.rpg.lastContractAt).getTime() : 0;
+        const wait = 3600 * 1000 - (Date.now() - last);
+        if (wait > 0) {
+          await reply(`⏳ One contract at a time. Come back in ${fmt.dur(Math.ceil(wait / 1000))}.`, event.messageID);
+          return;
+        }
+
+        const pay = rand(c.pay[0], c.pay[1]);
+        userDoc.rpg.completedContracts = [...completed, id];
+        userDoc.rpg.contracts = (userDoc.rpg.contracts || 0) + 1;
+        userDoc.rpg.stats.contracts = (userDoc.rpg.stats.contracts || 0) + 1;
+        userDoc.rpg.lastContractAt = new Date();
+        await credit(userDoc, pay, 'work:contract', { contract: id, title: c.title });
+        const { levels, newTitles } = await xp.grantXp(userDoc, c.xp);
+        await save(userDoc);
+
+        await reply(
+          `📜 **CONTRACT COMPLETE — ${c.title}**\n`
+          + '· · · · · · ·\n'
+          + `🎯 ${c.desc}\n`
+          + `💰 +${kc(pay)}\n`
+          + `⭐ XP: +${c.xp} → Level ${userDoc.level}${newTitles.length ? `\n🏷️ New title${newTitles.length > 1 ? 's' : ''}: ${newTitles.join(', ')}` : ''}\n`
+          + `\n👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
 
       if (sub === 'list') {
         const lines = Object.entries(JOBS).map(([k, j]) => `${j.emoji} **${k}** — ${kc(j.pay[0])}–${kc(j.pay[1])} · ${j.xp} XP · ${j.desc}`);
@@ -871,7 +947,7 @@ module.exports = [
       }
       if (sub === 'stats') {
         const byJob = Object.entries(stats.work.byJob || {}).map(([k, v]) => `  ${JOBS[k] ? JOBS[k].emoji : '💼'} ${k}: ${v} shifts`).join('\n');
-        await reply('💼 **CAREER STATS**\n· · · · · · ·\n' + `Shifts: ${stats.work.total}\nEarned: ${kc(stats.work.earned)}\n${byJob || '  (none yet)'}`, event.messageID);
+        await reply('💼 **CAREER STATS**\n· · · · · · ·\n' + `Shifts: ${stats.work.total}\nEarned: ${kc(stats.work.earned)}\nContracts: ${userDoc.rpg.contracts || 0}\n${byJob || '  (none yet)'}`, event.messageID);
         return;
       }
 
@@ -952,12 +1028,18 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('🥺 **BEGGING STATS**\\n· · · · · · ·\\nBeg attempts: ' + (userDoc.rpg.stats.begCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        const s = userDoc.rpg.stats;
+        const attempts = s.begCount || 0;
+        const wins = s.begWins || 0;
+        const rate = attempts ? Math.round((wins / attempts) * 100) : 0;
+        await reply(`🥺 **BEGGING STATS**\n· · · · · · ·\nAttempts: ${attempts}\nWins: ${wins} (${rate}%)\nWallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const won = Math.random() < 0.7;
       if (!won) {
-        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.begCount = (userDoc.rpg.stats.begCount || 0) + 1;
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        userDoc.rpg.stats.begCount = (userDoc.rpg.stats.begCount || 0) + 1;
+        await save(userDoc);
         await reply(
           `🥺 BEGGED — NOTHING\n`
           + '· · · · · · ·\n'
@@ -970,7 +1052,9 @@ module.exports = [
         return;
       }
       const amount = rand(PAYOUT.beg[0], PAYOUT.beg[1]);
-      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.begCount = (userDoc.rpg.stats.begCount || 0) + 1;
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+      userDoc.rpg.stats.begCount = (userDoc.rpg.stats.begCount || 0) + 1;
+      userDoc.rpg.stats.begWins = (userDoc.rpg.stats.begWins || 0) + 1;
       await credit(userDoc, amount, 'beg');
 
       const line = pick([
@@ -984,8 +1068,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `💰 +${kc(amount)}. Somebody actually pitied you.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1008,7 +1091,12 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('🎰 **GAMBLE STATS**\\n· · · · · · ·\\nGambles: ' + (userDoc.rpg.stats.gambleCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        const s = userDoc.rpg.stats;
+        const attempts = s.gambleCount || 0;
+        const wins = s.gambleWins || 0;
+        const losses = s.gambleLosses || 0;
+        const rate = attempts ? Math.round((wins / attempts) * 100) : 0;
+        await reply(`🎰 **GAMBLE STATS**\n· · · · · · ·\nGambles: ${attempts}\nWins: ${wins} · Losses: ${losses} (${rate}%)\nWallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const bet = amountArg(args, 100);
@@ -1023,8 +1111,12 @@ module.exports = [
 
       if (Math.random() < 0.48) {
         const win = bet * 2;
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        userDoc.rpg.stats.gambleCount = (userDoc.rpg.stats.gambleCount || 0) + 1;
+        userDoc.rpg.stats.gambleWins = (userDoc.rpg.stats.gambleWins || 0) + 1;
         await credit(userDoc, win, 'gamble', { bet, win });
         await xp.grantXp(userDoc, Math.max(1, Math.floor(bet / 100)));
+        await save(userDoc);
         await reply(
           `🎰 GAMBLE WON\n`
           + '· · · · · · ·\n'
@@ -1038,6 +1130,10 @@ module.exports = [
       }
 
       await debit(userDoc, bet, 'gamble', { bet, lost: true });
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+      userDoc.rpg.stats.gambleCount = (userDoc.rpg.stats.gambleCount || 0) + 1;
+      userDoc.rpg.stats.gambleLosses = (userDoc.rpg.stats.gambleLosses || 0) + 1;
+      await save(userDoc);
       await reply(
         `🎰 HOUSE WINS\n`
         + '· · · · · · ·\n'
@@ -1160,7 +1256,7 @@ module.exports = [
     hint: 'Top hunters by total wealth. Tournament winners rise here.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'tournboard', async () => {
+    execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'tournboard', async () => {
       await react('🏆');
       if (!mongo.isReady()) { await reply('📖 The city grid is down right now.', event.messageID); return; }
       const top = await User.aggregate([
@@ -1169,7 +1265,12 @@ module.exports = [
         { $sort: { total: -1 } },
         { $limit: 10 },
       ]);
-      const lines = top.map((u, i) => `${i + 1}. ${u.name || 'Unknown'} — ${kc(u.total)}`).join('\n');
+      // A stored "Facebook User" is not a name. This board used to print the
+      // document as it stood, so one failed lookup made the whole row unreadable
+      // and the board looked ranked anyway. Ask once per row, the same way the
+      // rich list does.
+      const names = await Promise.all(top.map((u) => cards.realName(u, api)));
+      const lines = top.map((u, i) => `${i + 1}. ${names[i] || u.name || 'Unknown'} — ${kc(u.total)}`).join('\n');
       await reply(
         '🏆 **TOURNAMENT LEADERBOARD**\n'
         + '· · · · · · ·\n'
@@ -3218,10 +3319,14 @@ module.exports = [
       }
 
       // Build rows for canvas card
+      // A stored "Facebook User" is not a name. Ask once per row before the
+      // card or the text list is built, so a failed lookup cannot pin a
+      // placeholder over a real hunter.
+      const names = await Promise.all(top.map((u) => cards.realName(u, api)));
       const rows = top.map((u, i) => ({
         rank: i + 1,
         uid: String(u.uid),
-        name: u.name || 'Unknown',
+        name: names[i] || u.name || 'Unknown',
         coin: clamp(u.coin || 0),
       }));
 
@@ -3240,7 +3345,7 @@ module.exports = [
       // Text fallback when canvas is unavailable.
       const medals = ['🥇', '🥈', '🥉'];
       const lines = top.map((u, i) => {
-        const name = u.name || 'Unknown';
+        const name = names[i] || u.name || 'Unknown';
         const coins = clamp(u.coin || 0);
         const moneyEq = coins * 10000;
         return `${medals[i] || `${i + 1}.`} ${name} — 🪙 ${num(coins)} (≈ ${kc(moneyEq)})`;

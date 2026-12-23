@@ -35,6 +35,7 @@ const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
 const Pet = require('../models/Pet');
 const Group = require('../models/Group');
+const Kingdom = require('../models/Kingdom');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const canvasKit = require('../bot/canvas');
@@ -317,6 +318,91 @@ const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 const story = () => pick(CRIME_LORE);
+
+// ───────────────────────────────────────────────────────────
+// KINGDOM CONSTANTS AND LOOKUPS
+//
+// These used to live in cmds_3.js. When the kingdom commands were folded into
+// this module, the commands moved and the helpers did not, so every kingdom
+// command died with `kingdomOf is not defined`. They live here now, with the
+// constants they need, and the copy in cmds_3 is gone rather than kept in two
+// places that can drift.
+// ───────────────────────────────────────────────────────────
+
+const MAX_MEMBERS = 20;    // a kingdom is a chat, not a server
+const KNIGHT_DONATION = 1000; // lifetime donations that make a knight
+const XP_PER_LEVEL = 1000;
+const FOUND_COST = 1000;   // to found: paid into the new treasury
+const WAR_COOLDOWN = 60 * 60 * 1000; // one war an hour, per kingdom
+const WAR_MIN = 100;       // ...but never less than this
+const WAR_STAKE = 2000;    // each side wagers up to this much
+
+const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Find a kingdom by exact name, case-insensitive. */
+async function kingdomOf(name) {
+  if (!name || !mongo.isReady()) return null;
+  return Kingdom.findOne({ name: new RegExp(`^${reEsc(String(name).trim())}$`, 'i') }).catch(() => null);
+}
+
+/** The kingdom this hunter belongs to, if it still exists. */
+async function myKingdom(userDoc) {
+  if (!userDoc.kingdom) return null;
+  return kingdomOf(userDoc.kingdom);
+}
+
+/** A member row by uid. */
+function memberRow(kingdom, uid) {
+  return (kingdom.members || []).find((m) => String(m.uid) === String(uid)) || null;
+}
+
+/** Level from xp — never stored, so it can never disagree. */
+function levelOf(kingdom) {
+  return Math.floor(clamp(kingdom.xp) / XP_PER_LEVEL) + 1;
+}
+
+/** Rank from donations and the crown. Derived, never stored. */
+function rankOf(member, uid, leaderUid) {
+  if (String(uid) === String(leaderUid)) return '👑 monarch';
+  return clamp(member && member.donated) >= KNIGHT_DONATION ? '⚔️ knight' : '🌾 peasant';
+}
+
+/** Add xp and report whether the kingdom levelled up. */
+async function addXp(kingdom, amount) {
+  const before = levelOf(kingdom);
+  kingdom.xp = clamp(kingdom.xp) + clamp(amount);
+  await save(kingdom);
+  return levelOf(kingdom) > before;
+}
+
+/** Resolve a tagged member of this chat into a User document. */
+async function resolvePerson(args, event, api) {
+  if (!args.length) return null;
+  const { target, consumed } = await userTarget.resolveArgs(args, event, api, { doc: true, max: 3 });
+  return target ? { person: target, consumed } : null;
+}
+
+/** A progress bar, the same shape the rest of the bot draws. */
+function meter(pct, label) {
+  const filled = Math.max(0, Math.min(10, Math.round(clamp(pct) / 10)));
+  const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
+  return `${label}\n\`${bar}\` ${Math.max(0, Math.min(100, Math.round(clamp(pct))))}%`;
+}
+
+/** The card every kingdom command shares: name, crown, size, treasury. */
+function cardLines(k) {
+  const lvl = levelOf(k);
+  const next = lvl * XP_PER_LEVEL;
+  return [
+    `👑 **${k.name}** ${k.emoji || '🏰'}`,
+    '· · · · · · ·',
+    `👑 Monarch: ${k.leaderName || 'unknown'}`,
+    `👥 Members: ${num((k.members || []).length)}/${num(MAX_MEMBERS)}`,
+    `💰 Treasury: ${kc(k.treasury)}`,
+    `⭐ Level ${lvl} — ${num(clamp(k.xp))}/${num(next)} xp`,
+    `🚪 ${k.open ? 'Open — anyone may join' : 'Closed — invite only'}`,
+  ];
+}
 
 const XP_FOR_LEVEL = (level) => level * 500;
 const stars = (n) => '★'.repeat(clamp(n)) + '☆'.repeat(Math.max(0, 5 - clamp(n)));
