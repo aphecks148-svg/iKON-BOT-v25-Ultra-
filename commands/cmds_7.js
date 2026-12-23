@@ -421,6 +421,8 @@ async function grantXp(userDoc, amount) {
     t.level = clamp(t.level) + 1;
     ups.push(t.level);
   }
+  // Cross-category: GTA progress also feeds the global user level.
+  try { const x = require('../bot/xp'); await x.grantXp(userDoc, Math.max(1, Math.floor(clamp(amount) / 5))); } catch (e) {}
   await save(userDoc);
   return ups;
 }
