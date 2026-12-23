@@ -1614,8 +1614,14 @@ module.exports = [
     hint: 'The calm one. Same money as hunting, none of the energy cost.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'fish', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'fish', async () => {
       await react('🎣');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('🎣 **FISHING STATS**\\n· · · · · · ·\\nCatches: ' + (userDoc.rpg.stats.fishCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const haul = rand(PAYOUT.fish[0], PAYOUT.fish[1]);
       const catchLine = pick([
         'You pull up a boot. Then, out of politeness, a fish.',
@@ -1652,8 +1658,14 @@ module.exports = [
     hint: '300-1,300 bounty per kill, but it costs energy. Farming earns that energy back.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'hunt', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'hunt', async () => {
       await react('🏹');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('🏹 **HUNTING STATS**\\n· · · · · · ·\\nKills: ' + (userDoc.rpg.stats.huntCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const bounty = rand(PAYOUT.hunt[0], PAYOUT.hunt[1]);
       const beast = pick([
         '🗡️ A Alley Lynx', '🦇 Rooftop Bats', '🐺 Wire Wolves',
