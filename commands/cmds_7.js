@@ -1350,17 +1350,12 @@ const commands = [];
       if (failed) {
         const stars2 = await addWanted(userDoc, m.wanted);
         const loss = await failLoss(userDoc, 'gta:mission_fail');
-        t.cars = [];
-        t.weapons = [];
-        t.activeCar = '';
-        t.activeWeapon = '';
         await save(userDoc);
         // ── Message 2: failed outcome ─────────────────────────────────
         await reply(
           `💥 **IT WENT WRONG.**\n`
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
-          + `📉 Confiscated: car + weapon.\n`
           + `💸 Nothing paid.${loss ? ` -${kc(loss)} cleanup fee.` : ' The car is scratched.'}\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -1472,16 +1467,11 @@ const commands = [];
         const stars2 = await addWanted(userDoc, 5);
         const loss = await failLoss(userDoc, 'gta:mission_hard_fail');
         t.copsHuntUntil = new Date(Date.now() + 10 * 60 * 1000);
-        t.cars = [];
-        t.weapons = [];
-        t.activeCar = '';
-        t.activeWeapon = '';
         await save(userDoc);
         await reply(
           `🚨 **THE COPS ARE ALL OVER YOU.**\n`
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(stars2)} (5/5)\n`
-          + `📉 Confiscated: car + weapon.\n`
           + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
           + `👮 They will take half your coins unless you bribe or run.\n`
           + `📖 ${story()}`,
@@ -2529,10 +2519,6 @@ const commands = [];
       if (Math.random() < risk) {
         await jail(userDoc, 5, 'gta:jail_bank');
         const loss = await failLoss(userDoc, 'gta:bankrob_fail');
-        t.cars = [];
-        t.weapons = [];
-        t.activeCar = '';
-        t.activeWeapon = '';
         await save(userDoc);
         await reply(
           `🚔 **YOU GOT THE DOOR BUT NOT THE STREET.**\n`
@@ -2540,7 +2526,6 @@ const commands = [];
           + `🔒 5 minutes in the cell.\n`
           + `💸 Nothing taken.\n`
           + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
-          + `📉 Confiscated: car + weapon.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -2657,17 +2642,12 @@ const commands = [];
         await jail(userDoc, 15, 'gta:jail_heist');
         await addWanted(userDoc, 3);
         const loss = await failLoss(userDoc, 'gta:heist_fail');
-        t.cars = [];
-        t.weapons = [];
-        t.activeCar = '';
-        t.activeWeapon = '';
         await save(userDoc);
         // ── Message 2: failed outcome ─────────────────────────────────
         await reply(
           `🚔 **THE JOB WAS A SETUP.**\n`
           + '· · · · · · ·\n'
           + `🔒 15 minutes in the cell.\n`
-          + `📉 Confiscated: car + weapon.\n`
           + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
