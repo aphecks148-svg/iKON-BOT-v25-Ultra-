@@ -1811,6 +1811,50 @@ module.exports = [
       );
     },
   },
+  {
+    name: 'quests',
+    aliases: ['quest', 'dailyquests'],
+    category: 'system',
+    description: '📜 Daily/weekly/monthly quests across all categories',
+    usage: '!quests [claim <id>]',
+    hint: 'Quests span farming, fishing, mining, hunting, pets, games, GTA. Claim ready ones for K-Cash.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, args }) => {
+      await react('📜');
+      const qs = require('../bot/quests');
+      const q = qs.ensureQuestState(userDoc);
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'claim') {
+        const id = String(args[1] || '').toLowerCase();
+        const all = [...qs.DAILY, ...qs.WEEKLY, ...qs.MONTHLY];
+        const quest = all.find((x) => x.id === id);
+        if (!quest) { await reply('❌ Unknown quest id. `!quests` to list.', event.messageID); return; }
+        const periodKey = qs.DAILY.includes(quest) ? 'daily' : qs.WEEKLY.includes(quest) ? 'weekly' : 'monthly';
+        if (qs.ready(userDoc, quest, q[periodKey])) {
+          q[periodKey].claimed[quest.id] = true;
+          userDoc.coins = (userDoc.coins || 0) + quest.reward;
+          try { await require('../models/User').findOneAndUpdate({ uid: userDoc.uid }, { $set: { coins: userDoc.coins, quests: userDoc.quests } }); } catch (e) {}
+          await reply(`✅ **CLAIMED** ${quest.label} — +${quest.reward} K-Cash. Wallet: ${userDoc.coins}`, event.messageID);
+        } else {
+          const p = qs.progress(userDoc, quest, q[periodKey]);
+          await reply(`⏳ Not ready yet: ${p}/${quest.target}.`, event.messageID);
+        }
+        return;
+      }
+      const lines = [];
+      for (const [label, list, key] of [['DAILY', qs.DAILY, 'daily'], ['WEEKLY', qs.WEEKLY, 'weekly'], ['MONTHLY', qs.MONTHLY, 'monthly']]) {
+        lines.push(`**${label}**`);
+        for (const quest of list) {
+          const p = qs.progress(userDoc, quest, q[key]);
+          const claimed = q[key].claimed[quest.id];
+          const status = claimed ? '✅' : (p >= quest.target ? '🎁' : '⏳');
+          lines.push(`${status} ${quest.id} — ${quest.label} (${p}/${quest.target}) +${quest.reward}`);
+        }
+      }
+      await reply('📜 **QUESTS**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n\\n🎁 = ready to claim. `!quests claim <id>`', event.messageID);
+    },
+  },
 ];
 
 // ───────────────────────────────────────────────────────────

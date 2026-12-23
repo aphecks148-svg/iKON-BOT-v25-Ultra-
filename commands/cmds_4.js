@@ -823,6 +823,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
 
   // ── record wins ──
   winnerPet.stats.wins = clamp(winnerPet.stats.wins) + 1;
+  if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.petWins = (userDoc.rpg.stats.petWins || 0) + 1;
   winnerPet.stats.kills = clamp(winnerPet.stats.kills) + 1;
 
   await save(atkPet);

@@ -2522,6 +2522,7 @@ const commands = [];
       if (right) {
         await payout(userDoc, bet * 2, 'game:trivia_win', { bet });
         await xp.grantXp(userDoc, 10);
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.triviaWins = (userDoc.rpg.stats.triviaWins || 0) + 1;
         await sendCard(reply, event, api, userDoc, {
           title: '✅ CORRECT', emoji: '🧠',
           body: `💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
