@@ -1158,11 +1158,23 @@ module.exports = [
       const entries = Object.entries(SHOP_ITEMS);
       const level = Number(userDoc && userDoc.level) || 1;
       const want = String(args[0] || '').toLowerCase().trim();
+      const sub = want;
+
+      // search subcommand: !shop search <query>
+      if (sub === 'search') {
+        const q = String(args.slice(1).join(' ') || '').toLowerCase().trim();
+        if (!q) { await reply('❌ Usage: `!shop search <name>`', event.messageID); return; }
+        const hits = entries.filter(([, it]) => String(it.name || '').toLowerCase().includes(q) || String(it.id || '').toLowerCase().includes(q));
+        if (!hits.length) { await reply(`🔍 No items matching \`${q}\`.`, event.messageID); return; }
+        const lines = hits.map(([id, it]) => `${it.emoji} **${it.name}** (${id}) — ${kc(it.price)} · Lv${it.level || 1}`);
+        await reply('🛒 **SEARCH RESULTS**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        return;
+      }
 
       // One rarity at a time. Twenty-five rows with a description each is a
       // wall, and the interesting part of the market is the ladder, not the
       // inventory list.
-      if (want) {
+      if (want && want !== 'search') {
         if (!rarity.rank(want) && rarity.rank(want) !== 0) {
           await reply(`❓ No rarity called \`${want}\`. Try: ${rarity.LADDER.map((r) => `\`${r.key}\``).join(', ')}`, event.messageID);
           return;
