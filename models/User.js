@@ -120,6 +120,12 @@ const UserSchema = new mongoose.Schema(
       }],
       default: [],
     },
+
+    // AFK status — when set, the hunter is away and the bot can say so.
+    afk: {
+      since: { type: Date, default: null },
+      reason: { type: String, default: '' },
+    },
     fun: {
       hugs: { type: Number, default: 0, min: 0 },
       slaps: { type: Number, default: 0, min: 0 },

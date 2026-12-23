@@ -4300,5 +4300,331 @@ module.exports = [
     }),
   },
 
+  // ─────────────────────────────────────────────────────────
+  // Casino — solo coin flip
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'coinflip',
+    aliases: ['cf', 'flip'],
+    category: 'economy',
+    description: '🪙 Solo coin flip — heads you win ~1.95×, tails you lose',
+    usage: '!coinflip <amount> <heads|tails>',
+    hint: 'Pick heads or tails. 50/50 against the house. Wins pay 1.95× (house edge). Minimum 500.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
+      await react('🪙');
+      const amount = Number(args[0]);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+        return;
+      }
+      const call = String(args[1] || '').toLowerCase();
+      if (call !== 'heads' && call !== 'tails') {
+        await reply('❌ Usage: `!coinflip <amount> <heads|tails>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const roll = Math.random() < 0.5 ? 'heads' : 'tails';
+      const won = call === roll;
+      const winAmount = won ? Math.floor(amount * 1.95) : 0;
+
+      if (won) {
+        await payout(userDoc, winAmount, 'casino:coinflip_win');
+        await reply(
+          `🪙 **COINFLIP — ${roll.toUpperCase()}**\n`
+          + '· · · · · · ·\n'
+          + `📞 You called: ${call}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `🎉 You won! Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:coinflip_loss', amount);
+        await reply(
+          `🪙 **COINFLIP — ${roll.toUpperCase()}**\n`
+          + '· · · · · · ·\n'
+          + `📞 You called: ${call}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 The coin does not care about your hopes.`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Casino — crash
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'crash',
+    aliases: [],
+    category: 'economy',
+    description: '📈 Crash — cash out before the multiplier crashes, or lose it all',
+    usage: '!crash <amount> <cashout_x>',
+    hint: 'Bet an amount and pick a cashout multiplier (e.g. 2.0). The crash point is random — if it reaches your target, you win bet × cashout. If it crashes first, you lose everything. Minimum 500.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crash', async () => {
+      await react('📈');
+      const amount = Number(args[0]);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+        return;
+      }
+      const target = Number(args[1]);
+      if (!target || target < 1.1 || target > 100) {
+        await reply('❌ Cashout must be between 1.1× and 100×. Usage: `!crash <amount> <cashout_x>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:crash');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      // Crash point: weighted toward low multipliers (typical crash distribution).
+      // Median around 2.0×, long tail to 100×.
+      const crash = Math.round((1 + Math.random() * Math.random() * Math.random() * 99) * 100) / 100;
+      const won = crash >= target;
+      const winAmount = won ? Math.floor(amount * target) : 0;
+
+      if (won) {
+        await payout(userDoc, winAmount, 'casino:crash_win');
+        await reply(
+          `📈 **CRASH — CASHED OUT AT ${target.toFixed(2)}×**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `📉 Crash point: ${crash.toFixed(2)}×\n`
+          + `🎉 You cashed out before the crash! Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 Greed is the house's favorite player.`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:crash_loss', amount);
+        await reply(
+          `📉 **CRASH — CRASHED AT ${crash.toFixed(2)}×**\n`
+          + '· · · · · · ·\n'
+          + `🎯 Your target: ${target.toFixed(2)}×\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Crashed before you could cash out. Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 The house always crashes last.`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Casino — mines
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'mines',
+    aliases: ['minefield'],
+    category: 'economy',
+    description: '💣 Mines — pick safe cells, avoid mines, cash out before you blow up',
+    usage: '!mines <amount> <mine_count>',
+    hint: 'Bet and choose how many mines (1-24). Three cells are revealed. If all are safe, you win based on difficulty. Hit a mine and you lose everything. Minimum 500.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mines', async () => {
+      await react('💣');
+      const amount = Number(args[0]);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+        return;
+      }
+      const mineCount = Number(args[1]);
+      if (!mineCount || mineCount < 1 || mineCount > 24) {
+        await reply('❌ Mine count must be between 1 and 24. Usage: `!mines <amount> <mine_count>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:mines');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      // 5x5 grid = 25 cells. Place mines, reveal 3.
+      const totalCells = 25;
+      const revealed = 3;
+      const mines = new Set();
+      while (mines.size < mineCount) mines.add(Math.floor(Math.random() * totalCells));
+      const revealedCells = new Set();
+      while (revealedCells.size < revealed) revealedCells.add(Math.floor(Math.random() * totalCells));
+
+      let hitMine = false;
+      for (const cell of revealedCells) {
+        if (mines.has(cell)) { hitMine = true; break; }
+      }
+
+      const safeCells = revealed - (hitMine ? 1 : 0);
+      // Multiplier: more mines = bigger payout. 3 safe cells revealed.
+      const baseMult = 1 + (mineCount / 25);
+      const mult = hitMine ? 0 : Math.round(baseMult * safeCells * 100) / 100;
+      const winAmount = hitMine ? 0 : Math.floor(amount * mult);
+
+      if (hitMine) {
+        await recordLoss(userDoc, 'casino:mines_loss', amount);
+        await reply(
+          `💣 **MINES — BOOM!**\n`
+          + '· · · · · · ·\n'
+          + `💣 Mines: ${mineCount}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💥 You hit a mine. Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 One wrong step and it's over.`,
+          event.messageID,
+        );
+      } else {
+        await payout(userDoc, winAmount, 'casino:mines_win');
+        await reply(
+          `💎 **MINES — ALL CLEAR**\n`
+          + '· · · · · · ·\n'
+          + `💣 Mines: ${mineCount}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `✅ Safe cells revealed: ${revealed}\n`
+          + `🎉 Multiplier: ×${mult}\n`
+          + `💸 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Casino — wheel of fortune
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'wheel',
+    aliases: ['wheeloffortune', 'spin'],
+    category: 'economy',
+    description: '🎡 Wheel of Fortune — spin for multipliers from 0.5× to 100×',
+    usage: '!wheel <amount>',
+    hint: 'Spin the wheel. Segments: lose, 0.5×, 1×, 1.5×, 2×, 5×, 10×, 25×, 50×, 100×. Weighted so big wins are rare. Minimum 500.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'wheel', async () => {
+      await react('🎡');
+      const amount = Number(args[0]);
+      if (!amount || amount < 500) {
+        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:wheel');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      // Wheel segments: [multiplier, weight]
+      // Weights sum to 1000. Lower multipliers are more common.
+      const segments = [
+        { mult: 0,   label: '💀 LOSE', weight: 400 },
+        { mult: 0.5, label: '0.5×',   weight: 250 },
+        { mult: 1,   label: '1×',     weight: 150 },
+        { mult: 1.5, label: '1.5×',   weight: 100 },
+        { mult: 2,   label: '2×',     weight: 60 },
+        { mult: 5,   label: '5×',     weight: 25 },
+        { mult: 10,  label: '10×',    weight: 10 },
+        { mult: 25,  label: '25×',    weight: 3 },
+        { mult: 50,  label: '50×',    weight: 1.5 },
+        { mult: 100, label: '100×',   weight: 0.5 },
+      ];
+      const totalWeight = segments.reduce((s, seg) => s + seg.weight, 0);
+      let roll = Math.random() * totalWeight;
+      let segment = segments[0];
+      for (const seg of segments) {
+        roll -= seg.weight;
+        if (roll <= 0) { segment = seg; break; }
+      }
+
+      const won = segment.mult > 0;
+      const winAmount = won ? Math.floor(amount * segment.mult) : 0;
+
+      if (won) {
+        await payout(userDoc, winAmount, 'casino:wheel_win');
+        await reply(
+          `🎡 **WHEEL OF FORTUNE — ${segment.label}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `🎯 Landed: ${segment.label} (×${segment.mult})\n`
+          + `🎉 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 Lady Luck spun in your favor.`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:wheel_loss', amount);
+        await reply(
+          `🎡 **WHEEL OF FORTUNE — 💀 LOSE**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `🎯 Landed: 💀 LOSE\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 The wheel does not spin twice for the same hunter.`,
+          event.messageID,
+        );
+      }
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Social — AFK
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'afk',
+    aliases: ['away', 'brb'],
+    category: 'fun',
+    description: '😴 Set AFK status — let the city know you are away',
+    usage: '!afk [reason]',
+    hint: 'Mark yourself as away with an optional reason. Use `!afk` with no reason to clear it.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
+      await react('😴');
+      const reason = (args && args.length ? args.join(' ') : '').trim();
+
+      if (!reason) {
+        // Clearing AFK
+        userDoc.afk = { since: null, reason: '' };
+        await save(userDoc);
+        await reply(
+          `😴 **AFK CLEARED**\n`
+          + '· · · · · · ·\n'
+          + `Welcome back, ${userDoc.name}. The city missed you.\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      userDoc.afk = { since: new Date(), reason };
+      await save(userDoc);
+      await reply(
+        `😴 **AFK SET**\n`
+        + '· · · · · · ·\n'
+        + `🏷️ ${userDoc.name} is away: ${reason}\n`
+        + `🕐 Since: just now\n`
+        + `📖 Use \`!afk\` with no message to return.`,
+        event.messageID,
+      );
+    }),
+  },
+
 
 ];
