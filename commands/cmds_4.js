@@ -2690,12 +2690,14 @@ module.exports = [
         hatching.level = 1;
         hatching.xp = 0;
         hatching.hunger = 100;
-        await save(hatching);
+                 hatching.markModified('name');
+         hatching.markModified('type');
+         try { await hatching.save(); } catch (e) { console.error('[petegg] hatch save failed:', e && e.message); }
 
         await reply(
           `🥚💥 **THE EGG HATCHED** · CHAPTER 1: BORN FROM EGG\n`
           + '· · · · · · ·\n'
-          + `${spec.emoji} **${spec.name}** ⚡${num(powerOf(hatching))}\n`
+          + `${spec.emoji} **${hatching.name}** ⚡${num(powerOf(hatching))}\n`
           + `📖 "${spec.lore}"\n`
           + `🍖 Hunger: 100/100 · 🛡️ Safe mode ON\n`
           + `📖 ${story()}`
