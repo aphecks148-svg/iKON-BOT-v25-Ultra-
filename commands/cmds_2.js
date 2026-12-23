@@ -995,6 +995,12 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gamble', async () => {
       await react('🎰');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply('🎰 **GAMBLE STATS**\\n· · · · · · ·\\nGambles: ' + (userDoc.rpg.stats.gambleCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const bet = amountArg(args, 100);
       if (bet > (userDoc.coins || 0)) {
         await reply(`❌ Not enough K-Cash. You have ${kc(userDoc.coins)}.`, event.messageID);
