@@ -885,7 +885,7 @@ const commands = [];
     hint: 'The day job. Drive, shoot, escape, and hope the heat stays off you.',
     cooldown: 120,
     permission: 'all',
-    execute: async ({ event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'gtamission', async () => {
+    execute: async ({ event, userDoc, reply, react, api, args }) => guard(reply, event.messageID, 'gtamission', async () => {
       await react('🎯');
       const t = g(userDoc);
       if (!t.started) {
@@ -909,10 +909,12 @@ const commands = [];
       // Cars are not just a flex: power below the mission floor makes the job
       // meaningfully harder, which is what keeps the garage worth buying.
       const power = carPower(userDoc);
-      // Draw from the contracts this hunter has actually unlocked. Twenty jobs
-      // with no gate means half of them are five-star contracts on turn one,
-      // and the wanted level becomes noise.
-      const unlocked = MISSIONS.filter((job) => (job.level || 1) <= (Number(userDoc.level) || 1));
+      const diff = String((args && args[0]) || '').toLowerCase();
+      let unlocked = MISSIONS.filter((job) => (job.level || 1) <= (Number(userDoc.level) || 1));
+      if (diff === 'easy') unlocked = unlocked.filter((j) => (j.risk || 0) < 0.3);
+      else if (diff === 'hard') unlocked = unlocked.filter((j) => (j.risk || 0) >= 0.3 && (j.risk || 0) < 0.6);
+      else if (diff === 'legendary') unlocked = unlocked.filter((j) => (j.risk || 0) >= 0.6);
+      if (!unlocked.length) unlocked = MISSIONS.filter((job) => (job.level || 1) <= (Number(userDoc.level) || 1));
       const m = pick(unlocked.length ? unlocked : MISSIONS);
       const risk = power > 0 ? Math.min(0.85, m.risk + (power < 200 ? 0.10 : 0)) : m.risk + 0.15;
 
@@ -951,8 +953,9 @@ const commands = [];
       let reward = rand(m.reward[0], m.reward[1]) * 10;
       reward = Math.floor(reward * pet.mult);
       const crew = [];
-      if (args && args.length) {
-        for (const ref of args) {
+      const crewArgs = (args || []).filter((a) => !['easy', 'hard', 'legendary', 'normal'].includes(String(a).toLowerCase()));
+      if (crewArgs.length) {
+        for (const ref of crewArgs) {
           try { const t = await targetOr(reply, event.messageID, ref, event, 'gtamission', api); if (t) crew.push(t); } catch {}
         }
       }
