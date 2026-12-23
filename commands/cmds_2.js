@@ -32,6 +32,7 @@ const { fmt, savage } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
+const xp = require('../bot/xp');
 
 const CASH = 'K-Cash';
 
@@ -1023,6 +1024,7 @@ module.exports = [
       if (Math.random() < 0.48) {
         const win = bet * 2;
         await credit(userDoc, win, 'gamble', { bet, win });
+        await xp.grantXp(userDoc, Math.max(1, Math.floor(bet / 100)));
         await reply(
           `🎰 GAMBLE WON\n`
           + '· · · · · · ·\n'

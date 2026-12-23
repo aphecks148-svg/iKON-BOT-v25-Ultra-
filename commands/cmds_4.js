@@ -34,6 +34,7 @@ const pb = require('../bot/petbattler');
 const { fmt } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
+const xp = require('../bot/xp');
 const cards = require('../bot/cards');
 
 const CASH = 'K-Cash';
@@ -812,6 +813,9 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
   // ── winner XP + evolution ──
   const xpGained = 100;
   const levelsGained = pb.grantXp(winnerPet, xpGained);
+  if (finalWinner && finalWinner.user) {
+    try { await xp.grantXp(finalWinner.user, 25); } catch (e) { /* ignore */ }
+  }
   const evolved = pb.evolveIfReady(winnerPet);
   if (levelsGained || evolved) {
     await save(winnerPet);
