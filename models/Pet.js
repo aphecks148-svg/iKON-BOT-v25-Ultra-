@@ -18,6 +18,7 @@ const PetSchema = new mongoose.Schema(
     level: { type: Number, default: 1, min: 1 },
     xp: { type: Number, default: 0, min: 0 },
     hunger: { type: Number, default: 100, min: 0, max: 100 },
+    thirst: { type: Number, default: 100, min: 0, max: 100 },
 
     // ── module 4: dangerous pets ──────────────────────────────
     // Base power from the species table. Total power is
@@ -47,6 +48,7 @@ const PetSchema = new mongoose.Schema(
     diedAt: { type: Date, default: null },
     lastExplore: { type: Date, default: null },
     lastFeed: { type: Date, default: null },
+    lastWater: { type: Date, default: null },
     lastBattleAt: { type: Date, default: null },
 
     // Evolution stone stock, keyed by stone id.

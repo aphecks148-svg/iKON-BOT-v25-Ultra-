@@ -1583,7 +1583,8 @@ async function deliverLyrics({ reply, messageID, hit, q }) {
  *   2. thirty seconds of the REAL record off the iTunes or Deezer preview.
  *      That is the actual commercial recording, not a synthesiser reading the
  *      words, and the reply says it is half a minute.
- *   3. the voice box reading the real words, clearly labelled.
+ *   3. the voice box reading ALL the real words, clearly labelled — every
+ *      verse and chorus, not a snippet.
  *
  * The old code asked `media.youtube()` for the song TITLE, and that function
  * only understands a video id or a link, so it never found anything; the
@@ -1652,23 +1653,32 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     }
   }
 
-  // 3. The voice box, reading the real words.
+  // 3. The voice box, reading the real words. This is the path that has to
+  // sing the whole song: no recording to send, so the voice box reads every
+  // verse and every chorus. The old code stopped at the tenth line and cut the
+  // audio at about 1,400 characters, which turned a three-minute song into a
+  // verse. Everything the lookup found is sung and shown.
   const found = await media.lyrics(q);
-  let lines = found.plain
-    ? String(found.plain).trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 16)
+  let raw = String(found.plain || '').trim();
+  if (!raw) raw = String(found.synced || '').replace(/\[[^\]]*\]/g, ' ').trim();
+  let lines = raw
+    ? raw.split('\n').map((l) => l.trim()).filter((l) => l.length > 1)
     : [];
+
   if (!lines.length) {
+    // Nothing in the lyrics database. Write a complete song — verses, a
+    // chorus, a bridge — not a handful of floating lines, and sing all of it.
     const written = await askGroqQuiet(
-      `Write 8 short original singable lines for a song called "${q}". `
-      + `One idea per line, no title, no labels, and the words must be yours — `
+      `Write a complete original song called "${q}" that a bot can sing out loud. `
+      + `Give verse 1, chorus, verse 2, a bridge and a final chorus. `
+      + `One idea per line, short lines, no title, no labels, and the words must be yours — `
       + `never reuse the lyrics of a real song.`,
-      'Style: singable, catchy, four bars.',
+      'Style: singable, catchy, a bit savage, a full song.',
     );
     lines = String(written)
       .split('\n')
       .map((l) => l.replace(/^[-*\d.)\s]+/, '').replace(/[*_#`~|]/g, '').trim())
-      .filter((l) => l.length > 3)
-      .slice(0, 10);
+      .filter((l) => l.length > 3);
   }
 
   if (!lines.length) {
@@ -1682,7 +1692,8 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     return false;
   }
 
-  const spoken = [`${q}. Here it is sung for you.`, ...lines.slice(0, 10)].join(' ');
+  const hasRealWords = Boolean(found.plain || found.synced);
+  const spoken = [`${q}. Here it is sung for you.`, ...lines].join(' ');
   const sang = await sendVoice({
     reply,
     messageID,
@@ -1690,10 +1701,10 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     body: `🎙️ **SINGING: ${q.toUpperCase()}**\n`
       + '· · · · · · ·\n'
       + (guide ? `${guide}\n` : '')
-      + (found.plain
+      + (hasRealWords
         ? '🎵 The real words, read by the voice box — there was no recording to send.\n'
-        : '🎵 No recording and no real lyrics, so these are eight original lines.\n')
-      + `· · · · · · ·\n${lines.slice(0, 10).join('\n')}`,
+        : '🎵 No recording and no real lyrics, so this is an original song written for you.\n')
+      + `· · · · · · ·\n${lines.join('\n')}`,
   });
   if (sang) await charge(userDoc, FEES.sing, 'downloader:sing');
   return sang;
@@ -1765,6 +1776,7 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
  */
 const FEES = {
   pinterestsearch: 150,
+  images: 150,
   lyrics: 50,
   sing: 150,
   ai: 50,
@@ -1885,6 +1897,63 @@ const commands = [];
       }
 
       await reply(`🔗 More: https://www.pinterest.com/search/pins/?q=${encodeURIComponent(topic)}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'images',
+    aliases: ['image', 'findimages', 'pics', 'imagesearch', 'imsearch'],
+    category: 'downloader',
+    description: '🖼️ Image search on any site — up to 10 pictures, all in one message',
+    usage: '!images <what to find>  (e.g. !images cats, or !images site:reddit.com cats)',
+    hint: 'Searches the whole open web, not just Pinterest, and sends every picture in a single message. Ten is the cap.',
+    cooldown: 20,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'images', async () => {
+      await react('🖼️');
+      const topic = args.join(' ').trim();
+      if (!topic) {
+        await reply('❌ Usage: `!images <what to find>`\n🔎 e.g. `!images cats` or `!images site:reddit.com cats`', event.messageID);
+        return;
+      }
+
+      if (!affordable(userDoc, FEES.images)) {
+        await reply(tooPoor(userDoc, FEES.images), event.messageID);
+        return;
+      }
+
+      await reply('🔎 Searching the web for pictures...', event.messageID);
+
+      // Any site or platform: Bing indexes the whole open web (and honours
+      // site: operators), Openverse tops it up. Ten is the hard cap.
+      const { pictures } = await media.webPictures(topic, 10);
+      if (!pictures.length) {
+        await reply(
+          `🤷 **No pictures found for "${topic}".**\n`
+          + '· · · · · · ·\n'
+          + 'The web search did not return anything usable. Try a broader term or name a site.\n'
+          + `🔎 https://www.bing.com/images/search?q=${encodeURIComponent(topic)}`,
+          event.messageID,
+        );
+        return; // nothing delivered, nothing charged
+      }
+
+      const paid = await charge(userDoc, FEES.images, 'downloader:images');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      // ONE message, every picture as its own image attachment. Ten is the cap,
+      // and they all travel together instead of as a queue of separate sends.
+      const attachments = pictures.slice(0, 10).map((pic) => ({ type: 'image', data: { url: pic.url } }));
+      await reply({
+        body: `🖼️ **${pictures.length} PICTURE(S) FOR "${topic.toUpperCase()}"**\n`
+          + '· · · · · · ·\n'
+          + '🌐 the open web · every one of them in this single message\n'
+          + '💾 Save any you like — they are all attached right here.',
+        attachment: attachments,
+      }, event.messageID);
     }),
   });
 
@@ -2090,9 +2159,9 @@ const commands = [];
     name: 'sing',
     aliases: ['singing', 'singalong', 'song', 'play'],
     category: 'downloader',
-    description: '🎙️ Sings it — the real recording from YouTube, sent as a voice note',
+    description: '🎙️ Sings the whole song — full recording from YouTube, or the real words read aloud',
     usage: '!sing <song> [artist]',
-    hint: 'The voice note is the actual recording, found by searching YouTube. Two recordings with the same title? It gives you a numbered list and `!pick 2` takes your choice.',
+    hint: 'The voice note is the full song when YouTube has it, and every verse and chorus read aloud when it does not. Two recordings with the same title? It gives you a numbered list and `!pick 2` takes your choice.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'sing', async () => {

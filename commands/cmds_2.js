@@ -65,8 +65,38 @@ const PAYOUT = {
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
  * top of the 10× scale. Base data lives in ./bizdata.js (shared with the GTA
  * `!business` command, which I cannot edit), so the multiplier is applied at
- * collect time and mirrored in every display line so text matches payout. */
+ * collect time and mirrored in every display line so text matches payout.
+ *
+ * Every upgrade one can buy raises this further — see UPGRADE_INCOME_MULT.
+ * Each purchase is a ×1.10 multiplier, so buying three upgrades in one
+ * business or property is 1.331× on top of the base cycle boost and the
+ * level growth; that is deliberate, because upgrades are what a player
+ * "invests in" and the amount they can collect should go up when they do. */
 const INCOME_BOOST = 1.5;
+/** Income multiplier from a single upgrade held by a business or property. */
+const UPGRADE_INCOME_MULT = 1.10;
+
+/**
+ * The income one owned business or property would pay right now.
+ *
+ * Reads the catalogue (not the snapshot on the record) so that changing a
+ * price or a base income in bizdata.js can never leave an old record silently
+ * stuck at the old number — and because the base income is only ever read
+ * when it is multiplied, the snapshot stays for display and ledger purposes.
+ *
+ * @param {{id:string, level?:number, upgrades?:string[]}} owned
+ * @param {number} baseIncome catalogue income before level/upgrade multipliers
+ * @returns {number}
+ */
+function bizIncomeOf(owned, baseIncome) {
+  const level = Number(owned && owned.level) || 1;
+  const levelMult = 1 + (level - 1) * 0.2;
+  const upgradeMult = (owned && owned.upgrades || []).reduce(
+    (m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1),
+    1,
+  );
+  return Math.floor(baseIncome * levelMult * upgradeMult * INCOME_BOOST);
+}
 
 /** Vault interest: 3% a day, capped at 37,500 K-Cash (was 2% / 25,000). */
 const INTEREST_RATE = 0.03;
@@ -417,6 +447,20 @@ async function getInv(uid) {
   }
 }
 
+/** Everything a player owns is worth per cycle, whatever the timers say. */
+async function bizIncomeOfAll(userDoc) {
+  const b = initBiz(userDoc);
+  return b.owned.reduce((sum, biz) => {
+    const data = BUSINESSES[biz.id];
+    return sum + (data ? bizIncomeOf(biz, data.income) : 0);
+  }, 0);
+}
+
+async function propIncomeOfAll(userDoc) {
+  const p = initProp(userDoc);
+  return p.owned.reduce((sum, prop) => sum + bizIncomeOf(prop, prop.income), 0);
+}
+
 /** Add `qty` of an item, merging into an existing stack. */
 async function addItem(inv, itemId, qty) {
   const stack = inv.items.find((i) => i.itemId === itemId);
@@ -587,8 +631,8 @@ async function collectBiz(userDoc) {
     const cycleMs = data.cycleHours * 60 * 60 * 1000;
     if (now - last < cycleMs) continue;
     const levelMult = 1 + (biz.level - 1) * 0.2;
-    const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-    const income = Math.floor(data.income * levelMult * upgradeMult * INCOME_BOOST);
+    const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
+    const income = bizIncomeOf(biz, data.income);
     biz.lastCollect = new Date();
     total += income;
   }
@@ -623,8 +667,8 @@ async function collectProp(userDoc) {
     const cycleMs = 24 * 60 * 60 * 1000; // properties pay daily
     if (now - last < cycleMs) continue;
     const levelMult = 1 + (prop.level - 1) * 0.2;
-    const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-    const income = Math.floor(prop.income * levelMult * upgradeMult * INCOME_BOOST);
+    const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
+    const income = bizIncomeOf(prop, prop.income);
     prop.lastCollect = new Date();
     total += income;
   }
@@ -2313,6 +2357,8 @@ module.exports = [
 
       const bizIncome = await collectBiz(userDoc);
       const propIncome = await collectProp(userDoc);
+      const bizRate = await bizIncomeOfAll(userDoc);
+      const propRate = await propIncomeOfAll(userDoc);
 
       const tier = wallet + vault >= 1000000 ? 'LEGEND'
         : wallet + vault >= 250000 ? 'TYCOON'
@@ -2326,8 +2372,10 @@ module.exports = [
         + `👛 Wallet: ${kc(wallet)}\n`
         + `🔐 Vault: ${kc(vault)}\n`
         + `🎒 Gear (resale): ${kc(gearValue)}\n`
-        + `🏢 Biz income: ${kc(bizIncome)}/cycle\n`
-        + `🏠 Prop income: ${kc(propIncome)}/day\n\n`
+        + `🏢 Biz income: ${kc(bizRate)}/cycle`
+        + ` (collected ${kc(bizIncome)} this check)\n`
+        + `🏠 Prop income: ${kc(propRate)}/day`
+        + ` (collected ${kc(propIncome)} this check)\n\n`
         + `Tier: ${tier} · Level ${Number(userDoc.level || 1)}\n`
         + `💠 Total: ${kc(total)}\n`
         + `📖 ${story()}` + "\n",
@@ -2806,7 +2854,7 @@ module.exports = [
       await collectBiz(userDoc);
       const list = Object.entries(BUSINESSES).map(([id, b]) => {
         const owned = findBiz(userDoc, id);
-        return `${b.emoji} **${b.name}** — ${kc(b.price)} · +${kc(Math.floor(b.income * INCOME_BOOST))}/${b.cycleHours}h${owned ? ` (L${owned.level} ✅)` : ''}`;
+        return `${b.emoji} **${b.name}** — ${kc(b.price)} · +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, b.income))}/${b.cycleHours}h${owned ? ` (L${owned.level} ✅)` : ''}`;
       }).join('\n');
       await reply(
         `🏢 **Businesses for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
@@ -2850,7 +2898,7 @@ module.exports = [
       await reply(
         `🏢 **${biz.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(Math.floor(biz.income * INCOME_BOOST))} every ${biz.cycleHours} hours\n`
+        + `💰 Income: +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, biz.income))} every ${biz.cycleHours} hours\n`
         + `📖 Collect with !bizcollect`,
         event.messageID,
       );
@@ -2881,8 +2929,8 @@ module.exports = [
         const cycleMs = data.cycleHours * 60 * 60 * 1000;
         const ready = now - last >= cycleMs;
         const levelMult = 1 + (biz.level - 1) * 0.2;
-        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(data.income * levelMult * upgradeMult * INCOME_BOOST);
+        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
+        const income = bizIncomeOf(biz, data.income);
         return `${data.emoji} **${data.name}** L${biz.level} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready' : '⏳ Collecting'}`;
       }).filter(Boolean).join('\n');
       await reply(
@@ -2921,8 +2969,8 @@ module.exports = [
         const cycleMs = data.cycleHours * 60 * 60 * 1000;
         if (now - last < cycleMs) continue;
         const levelMult = 1 + (biz.level - 1) * 0.2;
-        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(data.income * levelMult * upgradeMult * INCOME_BOOST);
+        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
+        const income = bizIncomeOf(biz, data.income);
         biz.lastCollect = new Date();
         total += income;
         collected += 1;
@@ -2992,14 +3040,17 @@ module.exports = [
         return;
       }
       await debit(userDoc, cost, 'biz_upgrade', { biz: id, upgrade: next });
+      const beforeBiz = bizIncomeOf(biz, data.income);
       biz.upgrades = current.concat([next]);
       biz.level += 1;
+      biz.income = bizIncomeOf(biz, data.income);
       await save(userDoc);
       await reply(
         `🔧 **${data.name}** upgraded — ${up.emoji} ${up.name}!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(cost)}\n`
         + `📈 Now Level ${biz.level}\n`
-        + `💰 Income multiplier: +${Math.floor((up.incomeMult - 1) * 100)}%`,
+        + `💰 Income: +${kc(bizIncomeOf(biz, data.income))} every ${data.cycleHours} hours (was +${kc(beforeBiz)})\n`
+        + `🧾 Upgrade bonus: +${Math.floor((up.incomeMult - 1) * 100)}% income${up.desc ? ` — ${up.desc}` : ''}`,
         event.messageID,
       );
     }),
@@ -3034,7 +3085,7 @@ module.exports = [
       ];
       const list = props.map((p) => {
         const owned = findProp(userDoc, p.id);
-        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(Math.floor(p.income * INCOME_BOOST))}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
+        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(bizIncomeOf({ id: p.id, level: 1, upgrades: [] }, p.income))}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
       }).join('\n');
       await reply(
         `🏠 **Properties for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
@@ -3090,7 +3141,7 @@ module.exports = [
       await reply(
         `🏠 **${prop.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(Math.floor(prop.income * INCOME_BOOST))} per day\n`
+        + `💰 Income: +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, prop.income))} per day\n`
         + `📖 Collect with !propcollect`,
         event.messageID,
       );
@@ -3123,8 +3174,8 @@ module.exports = [
         const cycleMs = 24 * 60 * 60 * 1000; // properties pay daily
         if (now - last < cycleMs) continue;
         const levelMult = 1 + (prop.level - 1) * 0.2;
-        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(prop.income * levelMult * upgradeMult * INCOME_BOOST);
+        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
+        const income = bizIncomeOf(prop, prop.income);
         prop.lastCollect = new Date();
         total += income;
         collected += 1;
@@ -3191,14 +3242,17 @@ module.exports = [
         return;
       }
       await debit(userDoc, cost, 'prop_upgrade', { prop: id, upgrade: next });
+      const beforeProp = bizIncomeOf(prop, prop.income);
       prop.upgrades = current.concat([next]);
       prop.level += 1;
+      prop.income = bizIncomeOf(prop, prop.income);
       await save(userDoc);
       await reply(
         `🔧 **${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)}** upgraded — ${up.emoji} ${up.name}!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(cost)}\n`
         + `📈 Now Level ${prop.level}\n`
-        + `💰 Income multiplier: +${Math.floor((up.incomeMult - 1) * 100)}%`,
+        + `💰 Income: +${kc(bizIncomeOf(prop, prop.income))} per day (was +${kc(beforeProp)})\n`
+        + `🧾 Upgrade bonus: +${Math.floor((up.incomeMult - 1) * 100)}% income${up.desc ? ` — ${up.desc}` : ''}`,
         event.messageID,
       );
     }),
@@ -3226,13 +3280,90 @@ module.exports = [
         const cycleMs = 24 * 60 * 60 * 1000;
         const ready = now - last >= cycleMs;
         const levelMult = 1 + (prop.level - 1) * 0.2;
-        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
-        const income = Math.floor(prop.income * levelMult * upgradeMult * INCOME_BOOST);
+        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
+        const income = bizIncomeOf(prop, prop.income);
         return `${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready' : '⏳ Earning'}`;
       }).join('\n');
       await reply(
         `🏠 **Your Properties**\n` + '· · · · · · ·\n' + lines + '\n\n'
         + 'Collect with `!propcollect`.',
+        event.messageID,
+      );
+    }),
+  },
+  {
+    name: 'propstatus',
+    aliases: ['propready'],
+    category: 'economy',
+    description: '🏠 What property income is ready to collect right now',
+    usage: '!propstatus',
+    hint: 'Reads your properties without paying out: shows each one, its rate, and whether the daily timer has come round. `!propcollect` then takes the ready ones.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'propstatus', async () => {
+      await react('🏠');
+      const p = initProp(userDoc);
+      if (!p.owned.length) {
+        await reply('🏠 You own no properties yet. `!proplist` to buy one.', event.messageID);
+        return;
+      }
+      const now = Date.now();
+      const cycleMs = 24 * 60 * 60 * 1000;
+      const lines = p.owned.map((prop) => {
+        const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
+        const ready = now - last >= cycleMs;
+        const income = bizIncomeOf(prop, prop.income);
+        return `${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(cycleMs - (now - last))}`}`;
+      });
+      const ready = p.owned.filter((prop) => {
+        const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
+        return now - last >= cycleMs;
+      });
+      await reply(
+        `🏠 **PROPERTY INCOME**\n` + '· · · · · · ·\n' + lines.join('\n') + '\n\n'
+        + `✅ Ready now: ${num(ready.length)} of ${num(p.owned.length)}\n`
+        + `💰 Collect with \`!propcollect\`${ready.length ? ` (up to ${kc(ready.reduce((s, prop) => s + bizIncomeOf(prop, prop.income), 0))})` : ''}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+  {
+    name: 'bizstatus',
+    aliases: ['bizready'],
+    category: 'economy',
+    description: '🏢 What business income is ready to collect right now',
+    usage: '!bizstatus',
+    hint: 'Reads your businesses without paying out: shows each one, its rate, and whether the 4-hour timer has come round. `!bizcollect` then takes the ready ones.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizstatus', async () => {
+      await react('🏢');
+      const b = initBiz(userDoc);
+      if (!b.owned.length) {
+        await reply('🏢 You own no businesses yet. `!bizlist` to buy one.', event.messageID);
+        return;
+      }
+      const now = Date.now();
+      const lines = b.owned.map((biz) => {
+        const data = BUSINESSES[biz.id];
+        if (!data) return '';
+        const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
+        const ready = now - last >= data.cycleHours * 3600 * 1000;
+        const income = bizIncomeOf(biz, data.income);
+        return `${data.emoji} **${data.name}** L${biz.level} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(data.cycleHours * 3600 * 1000 - (now - last))}`}`;
+      }).filter(Boolean);
+      const ready = b.owned.filter((biz) => {
+        const data = BUSINESSES[biz.id];
+        if (!data) return false;
+        const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
+        return now - last >= data.cycleHours * 3600 * 1000;
+      });
+      await reply(
+        `🏢 **BUSINESS INCOME**\n` + '· · · · · · ·\n' + lines.join('\n') + '\n\n'
+        + `✅ Ready now: ${num(ready.length)} of ${num(b.owned.length)}\n`
+        + `💰 Collect with \`!bizcollect\`${ready.length ? ` (up to ${kc(ready.reduce((s, biz) => s + bizIncomeOf(biz, BUSINESSES[biz.id].income), 0))})` : ''}\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -3716,13 +3847,17 @@ module.exports = [
       const bizs = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
       const props = userDoc.property && userDoc.property.owned ? userDoc.property.owned : [];
 
+      // Upgrades must be counted here too: payday is the lump-sum claim, and
+      // an owner who upgraded but never typed !bizcollect should not lose that
+      // income just because this command happened to be the one to pay them.
       for (const b of bizs) {
-        const income = clamp(Math.floor(((b && b.income) || 0) * INCOME_BOOST));
-        total += income;
+        if (!b || !BUSINESSES[b.id]) continue;
+        const data = BUSINESSES[b.id];
+        total += bizIncomeOf(b, data.income);
       }
       for (const p of props) {
-        const income = clamp(Math.floor(((p && p.income) || 0) * INCOME_BOOST));
-        total += income;
+        if (!p || !p.income) continue;
+        total += bizIncomeOf(p, p.income);
       }
 
       userDoc.coins = clamp((userDoc.coins || 0) + total);

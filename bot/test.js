@@ -5313,6 +5313,63 @@ const PIKACHU = dex.find('pikachu');
     return 'six real images, each its own attachment';
   });
 
+  await step('!images searches the whole web and sends up to 10 in ONE message', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const media = require('./media');
+    const realWeb = media.webPictures;
+    try {
+      // Twelve from the source, ten out of the bot: the send layer caps it.
+      media.webPictures = async () => ({
+        source: 'web',
+        pictures: Array.from({ length: 12 }, (_, i) => ({
+          url: `https://example.com/pic/${i}.jpg`,
+          page: `https://example.com/post/${i}`,
+          title: `pic ${i + 1}`,
+        })),
+      });
+
+      const sent = [];
+      const cmd = loaded.registry.get('images');
+      await cmd.execute({
+        api: mockApi(),
+        args: ['cats', 'site:example.com'],
+        event: { threadID: 't1', messageID: 'm1', senderID: '9', isGroup: false },
+        config,
+        reply: async (t) => { sent.push(t); },
+        react: async () => true,
+        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+      });
+
+      const batches = sent.filter((s) => s && typeof s === 'object' && Array.isArray(s.attachment));
+      assert.strictEqual(batches.length, 1, 'exactly ONE message carries the pictures, not a queue');
+      assert.strictEqual(batches[0].attachment.length, 10, 'and it caps at 10 even though the source returned 12');
+      assert.ok(batches[0].attachment.every((a) => a && a.type === 'image' && a.data && a.data.url),
+        'and every attachment is a real image, not a bare link');
+      const text = sent.map((s) => (typeof s === 'string' ? s : String((s && s.body) || ''))).join('\n');
+      assert.ok(/PICTURE/.test(text), 'the header names the result');
+      assert.ok(/cats/i.test(text), 'and the query is in the header');
+
+      // Nothing found: no images, no fee.
+      media.webPictures = async () => ({ source: 'none', pictures: [] });
+      const before = { coins: 1000 };
+      const sent2 = [];
+      await cmd.execute({
+        api: mockApi(),
+        args: ['nothing', 'here'],
+        event: { threadID: 't1', messageID: 'm2', senderID: '9', isGroup: false },
+        config,
+        reply: async (t) => { sent2.push(t); },
+        react: async () => true,
+        userDoc: before,
+      });
+      assert.ok(!sent2.some((s) => s && typeof s === 'object' && Array.isArray(s.attachment)), 'no picture message when empty');
+      assert.strictEqual(before.coins, 1000, 'and nothing was charged for nothing');
+    } finally {
+      media.webPictures = realWeb;
+    }
+    return 'up to 10 web images, all in one message, and nothing charged when empty';
+  });
+
   await step('!sing sings, and !lyrics writes when it cannot find', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
     const media = require('./media');
@@ -5359,6 +5416,85 @@ const PIKACHU = dex.find('pikachu');
       groq.ask = realAsk;
     }
     return '!sing attaches a voice note; !lyrics write composes';
+  });
+
+  await step('!sing sings every line of the song, not just the first verse', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const media = require('./media');
+    const realSong = media.songCandidates;
+    const realLyrics = media.lyrics;
+    const realSpeech = media.speech;
+    const realAsk = groq.ask;
+    const LINES = [
+      'Verse one the room was quiet and the clock was running slow',
+      'Verse two I kept your voice inside a song I could not hold',
+      'Chorus sing it higher till the ceiling learns the tune',
+      'Chorus every echo comes back saying you are still here',
+      'Bridge maybe time is just a song we sing out of key',
+      'Bridge and I will hum it softly when the piano stops',
+      'Final chorus sing it higher till the ceiling learns the tune',
+      'Final chorus every echo comes back saying you are still here',
+      'Outro and the last line is the one that has to be heard: the bridge comes down and the chorus returns',
+    ];
+    const LAST = LINES[LINES.length - 1];
+    try {
+      groq.ask = async () => 'key feel: minor. tempo: 92. hardest line: the bridge.';
+      media.songCandidates = async () => ([
+        { title: 'Whole Song', artist: 'Someone', album: '', preview: '', source: 'itunes', youtubeId: '', length: '' },
+      ]);
+      media.lyrics = async () => ({
+        found: true, ambiguous: false, plain: LINES.join('\n'), synced: '',
+        title: 'Whole Song', artist: 'Someone', album: '', source: 'lrclib',
+        candidates: [], alternatives: [],
+      });
+      const spoken = [];
+      media.speech = async (text) => { spoken.push(String(text)); return Buffer.from('fake-mp3'); };
+
+      const out = [];
+      await loaded.registry.get('sing').execute({
+        api: mockApi(),
+        args: ['whole', 'song'],
+        event: { threadID: 't1', messageID: 'm1', senderID: 'u_full', isGroup: false },
+        config,
+        reply: async (t) => { out.push(t); },
+        react: async () => true,
+        userDoc: { uid: 'u_full', name: 'Tester', coins: 100000 },
+      });
+
+      assert.ok(spoken.length, 'the voice box was asked to sing');
+      const said = spoken.join('\n');
+      assert.ok(said.includes(LAST), `the last line is spoken, not cut off: ${said.slice(-200)}`);
+      assert.ok(LINES.every((l) => said.includes(l)), 'every line reaches the voice box, not just the first verse');
+
+      const voice = out.find((s) => s && typeof s === 'object' && s.attachment);
+      assert.ok(voice, 'a voice note is sent');
+      assert.ok(String(voice.body || '').includes(LAST), 'the full lyrics are shown in the reply, not just the first verse');
+    } finally {
+      media.songCandidates = realSong;
+      media.lyrics = realLyrics;
+      media.speech = realSpeech;
+      groq.ask = realAsk;
+    }
+    return 'the whole lyric sheet is sung and shown, not just the first verse';
+  });
+
+  await step('the voice box no longer truncates a song at 1400 characters', async () => {
+    const media = require('./media');
+    const axios = require('axios');
+    const realGet = axios.get;
+    let calls = 0;
+    try {
+      // Google TTS is asked once per ~180-character chunk. A 3,000-character
+      // lyric sheet is 17 chunks; the old 1,400-character ceiling stopped at 8.
+      axios.get = async () => { calls += 1; return { data: Buffer.alloc(300, 65) }; };
+      const audio = await media.speech('x'.repeat(3000));
+      assert.ok(audio && audio.length > 0, 'speech still produces audio');
+      assert.strictEqual(calls, Math.ceil(3000 / 180), 'every chunk is synthesised, not sliced off at 1,400');
+      assert.ok(calls > 8, 'and the old eight-chunk ceiling is gone');
+    } finally {
+      axios.get = realGet;
+    }
+    return 'a full-length lyric sheet is chunked and spoken in full';
   });
 
   await step('the lyrics lookup asks for the URL that exists', async () => {
@@ -7823,6 +7959,125 @@ const PIKACHU = dex.find('pikachu');
     } finally {
       restore();
     }
+  });
+
+  await step('an upgrade raises what a business or property can collect', async () => {
+    // The claim path used to multiply only the base income, so a player who
+    // paid for Security, Marketing and Equipment would collect the same as one
+    // who bought nothing. Income must grow with level AND upgrades, and the
+    // collect commands must agree with the shared formula used by totals.
+    const cmds2 = require('../commands/cmds_2');
+    const bizdata = require('../commands/bizdata');
+    const UPGRADE_INCOME_MULT = 1.10;
+
+    const runCmd = (cmdName, userDoc) => new Promise((resolve, reject) => {
+      const cmd = cmds2.find((c) => c.name === cmdName);
+      if (!cmd) return reject(new Error(`missing command ${cmdName}`));
+      const out = [];
+      Promise.resolve(cmd.execute({
+        args: [],
+        userDoc,
+        event: { threadID: 't_e', messageID: 'm1', senderID: userDoc.uid, mentions: {} },
+        reply: async (m) => out.push(String(m)),
+        react: async () => true,
+      })).then(() => resolve(out.join('\n')), reject);
+    });
+    const money = (text) => {
+      // "Business income collected: 5,380 K-Cash" / "Property income collected: 2,994 K-Cash"
+      const m = String(text).match(/(?:Business|Property) income collected: ([\d,]+) K-Cash/);
+      return m ? Number(m[1].replace(/,/g, '')) : NaN;
+    };
+
+    const mkUser = (business, property) => ({
+      uid: '999000111', name: 'Ada Lovelace', coins: 1e9,
+      business: { owned: business },
+      property: { owned: property },
+      async save() { return this; }, markModified() {},
+    });
+    const overdue = (id, level, upgrades, baseIncome) => ({
+      id, level, income: baseIncome, upgrades, lastCollect: new Date(Date.now() - 24 * 3600 * 1000),
+    });
+    const expected = (baseIncome, level, upgrades) => Math.floor(
+      baseIncome * (1 + (level - 1) * 0.2)
+      * upgrades.reduce((m, u) => m * (bizdata.BIZ_UPGRADES[u] ? bizdata.BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1)
+      * 1.5,
+    );
+
+    const baseBizDoc = mkUser([overdue('diner', 1, [], bizdata.BUSINESSES.diner.income)], []);
+    const upBizDoc = mkUser([overdue('diner', 3, ['security', 'marketing', 'equipment'], bizdata.BUSINESSES.diner.income)], []);
+    const basePropDoc = mkUser([], [overdue('apartment', 1, [], 1000)]);
+    const upPropDoc = mkUser([], [overdue('apartment', 2, ['security', 'marketing'], 1000)]);
+
+    const baseBiz = await runCmd('bizcollect', baseBizDoc);
+    const upBiz = await runCmd('bizcollect', upBizDoc);
+    const baseProp = await runCmd('propcollect', basePropDoc);
+    const upProp = await runCmd('propcollect', upPropDoc);
+
+    assert.ok(Number(upBiz.replace(/[^0-9]/g, '')) > Number(baseBiz.replace(/[^0-9]/g, '')),
+      'an upgraded business collects more than the same business untouched');
+    assert.ok(Number(upProp.replace(/[^0-9]/g, '')) > Number(baseProp.replace(/[^0-9]/g, '')),
+      'an upgraded property collects more than the same property untouched');
+
+    // Exact agreement with the shared formula, at base and upgraded, so no
+    // second copy of the maths can quietly ignore upgrades.
+    assert.strictEqual(money(upBiz), expected(bizdata.BUSINESSES.diner.income, 3, ['security', 'marketing', 'equipment']), 'bizcollect matches the upgrade formula');
+    assert.strictEqual(money(baseBiz), expected(bizdata.BUSINESSES.diner.income, 1, []), 'bizcollect still matches base');
+    assert.strictEqual(money(upProp), expected(1000, 2, ['security', 'marketing']), 'propcollect matches the upgrade formula');
+    assert.strictEqual(money(baseProp), expected(1000, 1, []), 'propcollect still matches base');
+    return 'level + upgrades multiply income; collect commands agree with the formula';
+  });
+
+  await step('!bizstatus and !propstatus report readiness without paying out', async () => {
+    const cmds2 = require('../commands/cmds_2');
+    const mkUser = (business, property) => ({
+      uid: '999000111', name: 'Ada Lovelace', coins: 1000,
+      business: { owned: business },
+      property: { owned: property },
+      async save() { return this; }, markModified() {},
+    });
+    const run = async (cmdName, userDoc) => {
+      const cmd = cmds2.find((c) => c.name === cmdName);
+      const out = [];
+      await cmd.execute({
+        args: [], userDoc,
+        event: { threadID: 't_e', messageID: 'm1', senderID: userDoc.uid, mentions: {} },
+        reply: async (m) => out.push(String(m)),
+        react: async () => true,
+      });
+      return out.join('\n');
+    };
+
+    // Businesses pay every 4 hours, properties every 24 — a readiness
+    // check has to use the right cycle for the thing it is looking at.
+    const bizReady = {
+      id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 5 * 3600 * 1000),
+    };
+    const bizNotReady = {
+      id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 1000),
+    };
+    const propReady = {
+      id: 'apartment', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 25 * 3600 * 1000),
+    };
+    const propNotReady = {
+      id: 'apartment', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 1000),
+    };
+
+    const bizDoc = mkUser([bizReady, bizNotReady], []);
+    const bizText = await run('bizstatus', bizDoc);
+    assert.ok(/Ready now: 1 of 2/.test(bizText), `bizstatus counts ready businesses, got: ${bizText}`);
+    assert.ok(!/collected/i.test(bizText), 'bizstatus must not promise a payout');
+    assert.strictEqual(bizDoc.coins, 1000, 'reading status must not change the wallet');
+
+    const propDoc = mkUser([], [propReady, propNotReady]);
+    const propText = await run('propstatus', propDoc);
+    assert.ok(/Ready now: 1 of 2/.test(propText), `propstatus counts ready properties, got: ${propText}`);
+    assert.ok(!/collected/i.test(propText), 'propstatus must not promise a payout');
+    assert.strictEqual(propDoc.coins, 1000, 'reading status must not change the wallet');
+    return 'status commands list what is ready and never mint coins';
   });
 
 // ── summary ───────────────────────────────────────────────

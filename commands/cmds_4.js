@@ -230,6 +230,20 @@ const STONES = {
   revive: { name: 'Revive Crystal', emoji: '💠', price: 25000, rarity: 'rare', desc: 'Pulls a dead pet back. Halves the resurrection bill.' },
 };
 
+const FOODS = {
+  bread:     { name: 'Bread',           emoji: '🍞', price: 50,    fill: 20,  desc: 'Cheap carbs. Fills a little.' },
+  rice:      { name: 'Rice',            emoji: '🍚', price: 100,   fill: 30,  desc: 'A warm bowl. Fills a bit.' },
+  apple:     { name: 'Apple',           emoji: '🍎', price: 150,   fill: 35,  desc: 'Fresh and crisp.' },
+  fish:      { name: 'Fish',            emoji: '🐟', price: 250,   fill: 50,  desc: 'A real meal.' },
+  meat:      { name: 'Meat',            emoji: '🥩', price: 400,   fill: 60,  desc: 'Hearty protein.' },
+  steak:     { name: 'Steak',           emoji: '🥩', price: 700,   fill: 75,  desc: 'Premium cut.' },
+  cake:      { name: 'Cake',            emoji: '🍰', price: 1000,  fill: 85,  desc: 'Sweet and filling.' },
+  feast:     { name: 'Feast',           emoji: '🍗', price: 1500,  fill: 95,  desc: 'A full spread.' },
+  banquet:   { name: 'Banquet',         emoji: '🍽️', price: 2500,  fill: 100, desc: 'Everything on the table. Fills the bar.' },
+  legendary: { name: 'Legendary Meal',  emoji: '✨', price: 5000,  fill: 100, desc: 'The finest food in iKON City. Fills completely.' },
+};
+const WATER = { name: 'Water', emoji: '💧', price: 100, fill: 100, desc: 'Clean water. Fills thirst completely.' };
+
 /**
  * What an explore run can actually drop, cheapest stone first.
  *
@@ -396,6 +410,7 @@ function powerOf(pet, owner) {
   if (pet.blessedUntil && now < new Date(pet.blessedUntil).getTime()) power *= 1.1;
   if (owner && owner.cursedUntil && now < new Date(owner.cursedUntil).getTime()) power *= 0.9;
   if (pet.hunger !== undefined && clamp(pet.hunger) <= 0) power *= 0.5;
+  if (pet.thirst != null && clamp(pet.thirst) <= 0) power *= 0.5;
 
   return Math.floor(power);
 }
@@ -414,13 +429,15 @@ function powerOf(pet, owner) {
  * @returns {{emoji:string, label:string, note:string}}
  */
 function moodOf(pet) {
-  const hunger = clamp(pet && pet.hunger);
+  const thirst = pet && pet.thirst != null ? clamp(pet.thirst) : 100;
   const bond = clamp(pet && pet.bond);
   const battles = clamp(pet && pet.stats && pet.stats.battles);
   const fedAgo = pet && pet.lastFeed ? Date.now() - new Date(pet.lastFeed).getTime() : null;
 
   if (hunger <= 15) return { emoji: '😿', label: 'STARVING', note: 'It has not eaten properly in days. Feed it before it decides to eat your boot.' };
+  if (thirst <= 15) return { emoji: '😰', label: 'PARCHED', note: 'It is desperate for water. Buy some at !petshop water.' };
   if (hunger <= 35) return { emoji: '😾', label: 'PECKISH', note: 'Hungry, and not hiding it.' };
+  if (thirst <= 35) return { emoji: '😦', label: 'THIRSTY', note: 'A little water would go a long way.' };
   if (bond >= 8) return { emoji: '😻', label: 'DEVOTED', note: 'It would follow you into a raid.' };
   if (bond >= 3) return { emoji: '😸', label: 'BONDED', note: 'It knows your footsteps by now.' };
   if (hunger >= 85 && (fedAgo === null || fedAgo < 6 * 3600 * 1000)) {
@@ -520,6 +537,7 @@ async function ownerLabel(pet, api) {
 async function applyHungerDecay(pets) {
   const now = Date.now();
   const HUNGER_DECAY_PER_HOUR = 4; // 100 hunger / 24 hours ≈ 4 per hour
+  const THIRST_DECAY_PER_HOUR = 5; // thirst dries a little faster
   for (const p of pets) {
     if (p.isDead) continue;
 
@@ -534,7 +552,19 @@ async function applyHungerDecay(pets) {
       await p.save();
     }
 
-    if (clamp(p.hunger) <= 0) {
+    const lastWater = p.lastWater ? new Date(p.lastWater).getTime()
+      : p.createdAt ? new Date(p.createdAt).getTime() : now;
+    const hoursDry = Math.max(0, (now - lastWater) / (60 * 60 * 1000));
+    const thirstDecay = Math.floor(hoursDry * THIRST_DECAY_PER_HOUR);
+    if (thirstDecay > 0) {
+      const cur = p.thirst == null ? 100 : clamp(p.thirst);
+      p.thirst = Math.max(0, cur - thirstDecay);
+      p.lastWater = new Date(now);
+      p.markModified('thirst');
+      await p.save();
+    }
+
+    if (clamp(p.hunger == null ? 100 : p.hunger) <= 0 || clamp(p.thirst == null ? 100 : p.thirst) <= 0) {
       p.isDead = true;
       p.diedAt = new Date();
       await p.save();
@@ -1616,7 +1646,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petshop', async () => {
       await react('🛒');
       const catalogue = [
-        { id: 'feed', name: 'Raw Feed', emoji: '🍖', price: 100, desc: '+25 hunger. The reason pets stay alive.' },
+        ...Object.keys(FOODS).map((id) => ({ id, ...FOODS[id] })),
+        { id: 'water', name: WATER.name, emoji: WATER.emoji, price: WATER.price, desc: WATER.desc },
         ...Object.keys(STONES).map((id) => ({ id, ...STONES[id] })),
       ];
       const wantId = String(args[0] || '').toLowerCase();
@@ -1651,24 +1682,39 @@ module.exports = [
         return;
       }
 
+      const isFood = Object.prototype.hasOwnProperty.call(FOODS, item.id);
+      const isWater = item.id === 'water';
+
       const pet = await mainPet(userDoc.uid);
-      if (!pet && item.id !== 'feed') {
+      if (!isFood && !isWater && !pet) {
         await reply('🐾 You need a pet to carry items. Adopt one with `!adopt`.', event.messageID);
         return;
       }
 
       await spend(userDoc, cost, 'pet:shop', { item: item.id, qty, cost });
 
-      if (item.id === 'feed') {
-        pet.hunger = Math.min(100, clamp(pet.hunger) + 25 * qty);
-        pet.lastFeed = new Date();
-        pet.feeds = clamp(pet.feeds) + qty;
-        await save(pet);
-        await refreshPetAchievements(pet);
+      if (isFood) {
+        userDoc.petFood = userDoc.petFood || {};
+        userDoc.petFood[item.id] = (userDoc.petFood[item.id] || 0) + qty;
+        await save(userDoc);
         await reply(
-          `🍖 Fed ${pet.name} ${qty} time(s).\n`
-          + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
-          + `💸 ${kc(cost)} · Wallet: ${kc(userDoc.coins)}\n`
+          `${item.emoji} Bought ${qty}x **${item.name}** for ${kc(cost)}.\n`
+          + `🎒 Inventory: ${userDoc.petFood[item.id]}x ${item.name}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `📖 ${story()}`
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (isWater) {
+        userDoc.petWater = (userDoc.petWater || 0) + qty;
+        await save(userDoc);
+        await reply(
+          `💧 Bought ${qty}x **Water** for ${kc(cost)}.\n`
+          + `🎒 Inventory: ${userDoc.petWater}x Water\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
@@ -1729,10 +1775,18 @@ module.exports = [
         );
         return;
       }
+      if (clamp(pet.thirst == null ? 100 : pet.thirst) < 10) {
+        await reply(
+          `💧 ${pet.name} is too thirsty to travel (${clamp(pet.thirst == null ? 100 : pet.thirst)}/100 thirst).\n`
+          + `🛒 \`!petshop water\``,
+          event.messageID,
+        );
+        return;
+      }
       if (clamp(pet.hunger) < 10) {
         await reply(
           `🍖 ${pet.name} is too hungry to travel (${clamp(pet.hunger)}/100 hunger).\n`
-          + `🛒 Feed it: \`!petshop feed\``,
+          + `🛒 \`!petshop\``,
           event.messageID,
         );
         return;
@@ -1981,8 +2035,8 @@ module.exports = [
       }
 
       // Who is being attacked? Prefer the reply-to target, then a tag.
-      const repliedUid = cache.ownerOfMessage(event.messageID);
-      let victimUid = repliedUid;
+      const repliedUid = cache.ownerOfMessage(event.messageReply && event.messageReply.messageID);
+      let victimUid = repliedUid || (event.messageReply && event.messageReply.senderID ? String(event.messageReply.senderID) : null);
       let victim = null;
 
       if (victimUid) victim = await User.findOne({ uid: victimUid });
@@ -2304,32 +2358,60 @@ module.exports = [
     name: 'petfeed',
     aliases: [],
     category: 'pets',
-     description: '🍖 Feed your pet — +25 hunger for 100 coins, or free scraps if desperate. Also refills 1 stamina.',
-     usage: '!petfeed [name]',
-     hint: '+25 hunger for 100 coins, or free scraps when you are broke. It also refills one point of your stamina.',
-     cooldown: 60,
-     permission: 'all',
-     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petfeed', async () => {
-       await react('🍖');
-       const pet = await getPet(userDoc.uid, args);
-       if (!pet) {
-         await reply('🐾 No pet to feed. Adopt one with `!adopt`.', event.messageID);
-         return;
-       }
-       if (Array.isArray(pet)) {
-         await reply(ambiguousPetList(pet, args.join(' ')));
-         return;
-       }
-      if (clamp(pet.hunger) >= 100) {
-         await reply(`🍖 ${pet.name} is stuffed. Full bar, no appetite.`, event.messageID);
-         return;
+    description: '🍖 Feed your pet a chosen food — fills hunger by the food\'s percentage. Inventory required.',
+    usage: '!petfeed <food> [pet name]',
+    hint: 'Ten foods in !petshop, each with its own hunger fill. Expensive food fills 100%. You must own the food first — no automatic feeding.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petfeed', async () => {
+      await react('🍖');
+      const foodId = String(args[0] || '').toLowerCase();
+      const petArgs = args.slice(1);
+      const food = FOODS[foodId];
+
+      if (!food) {
+        const owned = Object.keys(FOODS).filter((id) => (userDoc.petFood || {})[id] > 0);
+        const ownedLine = owned.length
+          ? `🎒 You own: ${owned.map((id) => `${FOODS[id].emoji} ${id} (${(userDoc.petFood || {})[id]})`).join(', ')}`
+          : '🎒 You own no food yet.';
+        await reply(
+          `❌ Usage: \`!petfeed <food> [pet name]\`\n`
+          + `🛒 Foods: ${Object.keys(FOODS).map((id) => `\`${id}\``).join(', ')}\n`
+          + `${ownedLine}\n`
+          + `🛒 Buy more with \`!petshop\`.`,
+          event.messageID,
+        );
+        return;
       }
 
-      const broke = (userDoc.coins || 0) < 100;
-      const cost = broke ? 0 : 100;
-      if (cost) await spend(userDoc, cost, 'pet:feed', { pet: pet.name });
+      const inv = (userDoc.petFood || {})[foodId] || 0;
+      if (inv <= 0) {
+        await reply(`❌ You have no ${food.emoji} **${food.name}**. Buy it with \`!petshop ${foodId}\`.`, event.messageID);
+        return;
+      }
 
-      pet.hunger = Math.min(100, clamp(pet.hunger) + 25);
+      const pet = await getPet(userDoc.uid, petArgs);
+      if (!pet) {
+        await reply('🐾 No pet to feed. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, petArgs.join(' ')));
+        return;
+      }
+      if (pet.isDead) {
+        await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\`.`, event.messageID);
+        return;
+      }
+      if (clamp(pet.hunger) >= 100) {
+        await reply(`🍖 ${pet.name} is stuffed. Full bar, no appetite.`, event.messageID);
+        return;
+      }
+
+      // Consume one food from inventory — never automatic.
+      userDoc.petFood = userDoc.petFood || {};
+      userDoc.petFood[foodId] = (userDoc.petFood[foodId] || 0) - 1;
+      pet.hunger = Math.min(100, clamp(pet.hunger) + food.fill);
       pet.lastFeed = new Date();
       pet.feeds = clamp(pet.feeds) + 1;
 
@@ -2341,24 +2423,77 @@ module.exports = [
         ? `⚡ Stamina: ${beforeStam} → ${afterStam}/${pb.STAMINA_MAX}\n`
         : '';
 
+      await save(userDoc);
       await save(pet);
       await refreshPetAchievements(pet);
 
-      const line = cost
-        ? `🍖 You bought a slab of raw feed for ${kc(cost)}. ${pet.name} inhaled it.`
-        : `🗑️ You cannot afford feed. You scraped scraps off the alley floor for free.`;
-
       await reply(
-        `${line} · CHAPTER 2: GRIND\n`
+        `🍖 You fed ${pet.name} ${food.emoji} **${food.name}** (+${food.fill}% hunger).\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
         + stamLine
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🎒 ${food.name} left: ${userDoc.petFood[foodId]}\n`
         + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
   },
+
+  {
+    name: 'petwater',
+    aliases: [],
+    category: 'pets',
+    description: '💧 Give your pet water — fills thirst to 100%. Inventory required.',
+    usage: '!petwater [pet name]',
+    hint: 'Water is bought at !petshop. Without water a pet loses power and can die of thirst.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petwater', async () => {
+      await react('💧');
+      const petArgs = args.slice();
+      const inv = userDoc.petWater || 0;
+      if (inv <= 0) {
+        await reply('❌ You have no 💧 Water. Buy it with `!petshop water`.', event.messageID);
+        return;
+      }
+
+      const pet = await getPet(userDoc.uid, petArgs);
+      if (!pet) {
+        await reply('🐾 No pet to water. Adopt one with `!adopt`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, petArgs.join(' ')));
+        return;
+      }
+      if (pet.isDead) {
+        await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\`.`, event.messageID);
+        return;
+      }
+      if (clamp(pet.thirst == null ? 100 : pet.thirst) >= 100) {
+        await reply(`💧 ${pet.name} is not thirsty. Full bar.`, event.messageID);
+        return;
+      }
+
+      // Consume one water — never automatic.
+      userDoc.petWater = (userDoc.petWater || 0) - 1;
+      pet.thirst = 100;
+      pet.lastWater = new Date();
+      await save(userDoc);
+      await save(pet);
+      await refreshPetAchievements(pet);
+
+      await reply(
+        `💧 You gave ${pet.name} **Water**. Thirst filled to 100%.\n`
+        + `💧 Thirst: ${clamp(pet.thirst)}/100\n`
+        + `🎒 Water left: ${userDoc.petWater}\n`
+        + `📖 ${story()}`
+        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
 
   // ─────────────────────────────────────────────────────────
   // 15
@@ -2383,10 +2518,18 @@ module.exports = [
         await reply(ambiguousPetList(pet, args.join(' ')));
         return;
       }
+      if (clamp(pet.thirst == null ? 100 : pet.thirst) < 20) {
+        await reply(
+          `💧 ${pet.name} is too thirsty to train (${clamp(pet.thirst == null ? 100 : pet.thirst)}/100 thirst).\n`
+          + `🛒 \`!petshop water\` first.`,
+          event.messageID,
+        );
+        return;
+      }
       if (clamp(pet.hunger) < 20) {
         await reply(
           `🍖 ${pet.name} is too hungry to train (${clamp(pet.hunger)}/100).\n`
-          + `🛒 \`!petshop feed\` first.`,
+          + `🛒 \`!petshop\` first.`,
           event.messageID,
         );
         return;
@@ -3528,7 +3671,7 @@ module.exports = [
         return;
       }
       if (clamp(pet.hunger) < 15) {
-        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!petshop feed\``, event.messageID);
+        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!petshop\``, event.messageID);
         return;
       }
 
