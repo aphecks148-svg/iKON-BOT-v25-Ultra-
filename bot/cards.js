@@ -578,7 +578,7 @@ async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatN
     ctx.textAlign = 'left';
     ctx.font = 'bold 19px sans-serif';
     ctx.fillStyle = d.accent2;
-    ctx.fillText(fit(ctx, footer || 'NONE OF THIS IS REAL', 560), 48, H - 20);
+    ctx.fillText(fit(ctx, footer || 'REAL FACES. QUESTIONABLE GROUP-CHAT CONTEXT.', 560), 48, H - 20);
     // The chat's name, not its id.
     //
     // This corner used to read "chat t_9xKq2mZ". The picture already carries two
@@ -1427,9 +1427,9 @@ async function slapCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Bright yellow->orange gradient.
+    // A comic-book gold backdrop with a cold blue accent for the "victim".
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#ffe066'); bg.addColorStop(0.5, '#ffc04d'); bg.addColorStop(1, '#ff9a3c');
+    bg.addColorStop(0, '#fff7ad'); bg.addColorStop(0.48, '#fbbf24'); bg.addColorStop(1, '#f97316');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Comic halftone dots.
@@ -1444,45 +1444,45 @@ async function slapCard(opts) {
     // Header.
     ctx.textAlign='center';
     ctx.shadowColor='#ff2d00'; ctx.shadowBlur=16;
-	ctx.font='bold 44px sans-serif'; ctx.fillStyle='#fff';
-	ctx.fillText('SLAP BATTLE!', W/2, 58);
+	ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#172554';
+	ctx.fillText('PEER REVIEW: PALM EDITION', W/2, 58);
 	ctx.shadowBlur=0;
 
     // Golden divider.
     const dg = ctx.createLinearGradient(140, 88, 660, 88);
-    dg.addColorStop(0,'transparent'); dg.addColorStop(0.3,'#ffd700'); dg.addColorStop(0.5,'#fff3b0'); dg.addColorStop(0.7,'#ffd700'); dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent'); dg.addColorStop(0.3,'#2563eb'); dg.addColorStop(0.5,'#fff3b0'); dg.addColorStop(0.7,'#2563eb'); dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3;
     ctx.beginPath(); ctx.moveTo(140,88); ctx.lineTo(660,88); ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff2d00'; ctx.fillText('• ──  ── •', W/2, 100);
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#1d4ed8'; ctx.fillText('ONE HIT. ZERO USEFUL FEEDBACK.', W/2, 100);
 
     // Avatars.
-    const cy=260, r=80, leftX=200, rightX=600;
+    const cy=260, r=70, leftX=190, rightX=610;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
     // Left shocked avatar (red ring).
-    ctx.save(); ctx.shadowColor='#ff3b30'; ctx.shadowBlur=24;
-    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ff3b30'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#ef4444'; ctx.shadowBlur=24;
+    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ef4444'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX,cy,r,0,Math.PI*2); ctx.clip();
-    if (leftBuf){ const img=await loadImage(leftBuf); if(img){ const sc=Math.max(160/img.width,160/img.height); ctx.drawImage(img,leftX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,160,160);} }
-    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,160,160);} 
+    if (leftBuf){ const img=await loadImage(leftBuf); if(img){ const sc=Math.max(140/img.width,140/img.height); ctx.drawImage(img,leftX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,140,140);} }
+    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,140,140);}
     ctx.restore();
 
     // Right slapper (blue ring).
-    ctx.save(); ctx.shadowColor='#007aff'; ctx.shadowBlur=24;
-    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#007aff'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#2563eb'; ctx.shadowBlur=24;
+    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#2563eb'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX,cy,r,0,Math.PI*2); ctx.clip();
-    if (rightBuf){ const img=await loadImage(rightBuf); if(img){ const sc=Math.max(160/img.width,160/img.height); ctx.drawImage(img,rightX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,160,160);} }
-    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,160,160);} 
+    if (rightBuf){ const img=await loadImage(rightBuf); if(img){ const sc=Math.max(140/img.width,140/img.height); ctx.drawImage(img,rightX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,140,140);} }
+    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,140,140);}
     ctx.restore();
 
     // Comic POW text.
     ctx.save(); ctx.translate(W/2, cy);
     ctx.font='bold 72px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.lineWidth=8; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#ffff00';
-    ctx.strokeText('POW!',0,-10); ctx.fillText('POW!',0,-10);
-    ctx.font='bold 36px sans-serif'; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#fff';
-    ctx.strokeText('SLAP!',0,40); ctx.fillText('SLAP!',0,40);
+    ctx.lineWidth=8; ctx.strokeStyle='#172554'; ctx.fillStyle='#fff7ad';
+    ctx.strokeText('BONK!',0,-10); ctx.fillText('BONK!',0,-10);
+    ctx.font='bold 36px sans-serif';     ctx.strokeStyle='#172554'; ctx.fillStyle='#fff';
+    ctx.strokeText('EDITED!',0,40); ctx.fillText('EDITED!',0,40);
     ctx.restore();
 
     // Motion lines.
@@ -1493,19 +1493,19 @@ async function slapCard(opts) {
     // Names.
     ctx.font='bold 24px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    ctx.fillText('★ ' + (o.leftName || 'Alex') + ' got slapped! ★', leftX, cy+r+36);
-    ctx.fillText('★ ' + (o.rightName || 'Emma') + ' ★', rightX, cy+r+36);
+    ctx.fillText(fit(ctx, `PALM REVIEW: ${o.leftName || 'Someone'}`, 340), leftX, cy+r+36);
+    ctx.fillText(fit(ctx, o.rightName || 'Someone', 260), rightX, cy+r+36);
     ctx.shadowBlur=0;
 
     // Footer.
     const fy = H - 50;
     const fdg = ctx.createLinearGradient(120, fy-20, 680, fy-20);
-    fdg.addColorStop(0,'transparent'); fdg.addColorStop(0.5,'#ffd700'); fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent'); fdg.addColorStop(0.5,'#2563eb'); fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2;
     ctx.beginPath(); ctx.moveTo(120, fy-20); ctx.lineTo(680, fy-20); ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
+    ctx.font='bold 15px sans-serif'; ctx.fillStyle='#172554';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy);
+    ctx.fillText('PALM-BASED FEEDBACK. PLEASE FILE NO APPEAL.', W/2, fy);
 	ctx.shadowBlur=0;
 
     return cv.canvas.toDataURL('image/png');
@@ -3789,18 +3789,18 @@ async function kissCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // ── Luxury gradient background: rose gold -> deep pink -> berry -> midnight ──
+    // ── Neon cherry, ink and champagne: a smooch with a dramatic paper trail. ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFF0F5'); bg.addColorStop(0.2, '#FFE4E1'); bg.addColorStop(0.45, '#FF69B4'); bg.addColorStop(0.7, '#8B008B'); bg.addColorStop(1, '#2A1B4D');
+    bg.addColorStop(0, '#160b2c'); bg.addColorStop(0.3, '#4c124f'); bg.addColorStop(0.62, '#c02665'); bg.addColorStop(1, '#101b35');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // ── Floating hearts & roses (bokeh) ──
-    const syms = ['💕', '💖', '💗', '💓', '💘', '🌹', '💐', '✨'];
+    const syms = ['💋', '💌', '🪩', '✨', '💘', '✦', '♡', '⚡'];
     ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let i = 0; i < 26; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
       ctx.globalAlpha = 0.16 + (i % 5) * 0.11;
-      ctx.fillStyle = ['#FFB6C1', '#FF69B4', '#FF1493', '#C71585', '#FFD700'][i % 5];
+      ctx.fillStyle = ['#fb7185', '#f472b6', '#e879f9', '#a78bfa', '#fde68a'][i % 5];
       ctx.fillText(syms[i % syms.length], x, y);
     }
     ctx.globalAlpha = 1;
@@ -3809,33 +3809,33 @@ async function kissCard(opts) {
     for (let i = 0; i < 6; i++) {
       const ox = (i * 173) % W, oy = (i * 131) % H, or = 100 + (i % 3) * 65;
       const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
-      g.addColorStop(0, 'rgba(255, 105, 180, 0.18)'); g.addColorStop(1, 'transparent');
+      g.addColorStop(0, 'rgba(232, 121, 249, 0.2)'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
     }
 
     // ── Corner accents ──
-    cornerAccents(ctx, 8, 8, W - 16, H - 16, 20, '#FFD700');
+    cornerAccents(ctx, 8, 8, W - 16, H - 16, 20, '#f472b6');
 
     // ── HEADER ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 28;
-    ctx.font = 'bold 74px Georgia';
-    ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('💋 KISSED!', W / 2, 84);
+    ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 28;
+    ctx.font = 'bold 65px Georgia';
+    ctx.fillStyle = '#fff1f2';
+    ctx.fillText('SMOOCH INCIDENT REPORT', W / 2, 84);
     ctx.shadowBlur = 0;
 
     // Decorative gold accent bar under header
-    accentBar(ctx, 200, 122, W - 400, '#FFD700', '#FF69B4');
+    accentBar(ctx, 200, 122, W - 400, '#fde68a', '#e879f9');
 
     // ── Fetch real Facebook photos ──
     const leftBuf = o.leftUid && o.api ? await profile.picture(o.leftUid, o.api) : null;
     const rightBuf = o.rightUid && o.api ? await profile.picture(o.rightUid, o.api) : null;
 
-    const leftX = 250, rightX = 750, ay = 310, ar = 120;
+    const leftX = 250, rightX = 750, ay = 260, ar = 120;
 
     // ── Left avatar with glowing pink-gold ring ──
-    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 32;
-    ctx.beginPath(); ctx.arc(leftX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 32;
+    ctx.beginPath(); ctx.arc(leftX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#fde68a'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
       try {
@@ -3849,11 +3849,11 @@ async function kissCard(opts) {
       ctx.fillStyle = '#1a102e'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#f472b6'; ctx.stroke();
 
     // ── Right avatar with glowing pink-gold ring ──
-    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 32;
-    ctx.beginPath(); ctx.arc(rightX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 32;
+    ctx.beginPath(); ctx.arc(rightX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#fde68a'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
       try {
@@ -3867,17 +3867,17 @@ async function kissCard(opts) {
       ctx.fillStyle = '#1a102e'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#f472b6'; ctx.stroke();
 
     // ── CENTER: Big glossy lips + floating heart ──
     const cx = W / 2, cy = ay;
-    ctx.font = '52px serif'; ctx.fillStyle = '#FF1493';
-    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 16;
-    ctx.fillText('💘', cx, cy - 100);
+    ctx.font = '52px serif'; ctx.fillStyle = '#fda4af';
+    ctx.shadowColor = '#fde68a'; ctx.shadowBlur = 16;
+    ctx.fillText('💌', cx, cy - 100);
     ctx.shadowBlur = 0;
 
     ctx.save();
-    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 36;
+    ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 36;
     ctx.beginPath();
     ctx.ellipse(cx, cy - 8, 90, 56, 0, Math.PI, 2 * Math.PI);
     ctx.ellipse(cx, cy - 8, 90, 56, 0, 0, Math.PI);
@@ -3885,7 +3885,7 @@ async function kissCard(opts) {
     ctx.ellipse(cx, cy + 16, 102, 46, Math.PI, 0, 2 * Math.PI);
     ctx.closePath();
     const lipsGrad = ctx.createRadialGradient(cx, cy + 6, 20, cx, cy + 6, 160);
-    lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.45, '#E91E63'); lipsGrad.addColorStop(0.8, '#C2185B'); lipsGrad.addColorStop(1, '#8B0000');
+    lipsGrad.addColorStop(0, '#fb7185'); lipsGrad.addColorStop(0.45, '#e11d74'); lipsGrad.addColorStop(0.8, '#9d174d'); lipsGrad.addColorStop(1, '#3b0764');
     ctx.fillStyle = lipsGrad; ctx.fill();
     ctx.restore();
 
@@ -3900,23 +3900,23 @@ async function kissCard(opts) {
 
     // ── LOVE METER (glass panel) ──
     const lovePercent = (o.lovePercent != null) ? Number(o.lovePercent) : (Math.floor(Math.random() * 81) + 20); // 20-100
-    glassPanel(ctx, 200, 430, W - 400, 72, 20, {
+    glassPanel(ctx, 200, 470, W - 400, 72, 20, {
       fill: 'rgba(255, 255, 255, 0.08)',
       stroke: 'rgba(255, 255, 255, 0.14)',
     });
-    const barX = 240, barY = 452, barW = W - 480, barH = 28;
-    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 3;
+    const barX = 240, barY = 492, barW = W - 480, barH = 28;
+    ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 3;
     ctx.strokeRect(barX, barY, barW, barH);
     ctx.fillStyle = 'rgba(255, 105, 180, 0.28)';
     ctx.fillRect(barX, barY, barW, barH);
     const fillW = Math.max(0, (lovePercent / 100) * barW);
     const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
-    fillGrad.addColorStop(0, '#FF1493'); fillGrad.addColorStop(0.5, '#FF69B4'); fillGrad.addColorStop(1, '#C71585');
+    fillGrad.addColorStop(0, '#e879f9'); fillGrad.addColorStop(0.5, '#fb7185'); fillGrad.addColorStop(1, '#8b5cf6');
     ctx.fillStyle = fillGrad;
     ctx.fillRect(barX, barY, fillW, barH);
     ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#FFF8DC'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 4;
-    ctx.fillText(`LOVE METER  ${lovePercent}%`, W / 2, barY + barH / 2);
+    ctx.fillText(`CHEMISTRY: ${lovePercent}%  •  SCIENCE HAS LEFT THE CHAT`, W / 2, barY + barH / 2);
     ctx.shadowBlur = 0;
 
     // ── NAMES (glass panel) ──
@@ -3929,22 +3929,22 @@ async function kissCard(opts) {
     ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#fff';
     ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
     ctx.textAlign = 'center';
-    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 50);
-    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 50);
+    ctx.fillText(fit(ctx, `💖 ${leftName}`, 390), leftX, ay + ar + 50);
+    ctx.fillText(fit(ctx, `${rightName} 💖`, 390), rightX, ay + ar + 50);
     ctx.shadowBlur = 0;
 
     ctx.font = 'italic 21px Georgia'; ctx.fillStyle = '#FFE4E1';
-    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 82);
+    ctx.fillText(fit(ctx, `${leftName} + ${rightName} — this is now group-chat lore`, 760), W / 2, ay + ar + 82);
 
     // ── FOOTER ──
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#e879f9'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#fff1f2';
     ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
-    ctx.fillText(`💌 Messenger Love Sync • ${lovePercent}% Match • Made with ❤️`, W / 2, fy + 14);
+    ctx.fillText('NO RELATIONSHIP STATUS CHANGED. THE SCREENSHOT IS EVIDENCE, THOUGH.', W / 2, fy + 14);
     ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
@@ -3967,32 +3967,32 @@ async function hugCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#ffd9b3'); bg.addColorStop(0.5,'#ffc4d6'); bg.addColorStop(1,'#ffb3a7');
+    bg.addColorStop(0,'#ccfbf1'); bg.addColorStop(0.52,'#dbeafe'); bg.addColorStop(1,'#fef3c7');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // bokeh warm
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#ffd9b3','#ffc4d6','#ffe0a3'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#99f6e4','#bfdbfe','#fde68a'];g.addColorStop(0,c[i%c.length]+'66');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // warm rays
     ctx.save(); ctx.translate(W/2,H/2);
-    for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.rotate(a);ctx.fillStyle='rgba(255,220,180,0.12)';ctx.fillRect(-3,-200,6,160);ctx.rotate(-a);}ctx.restore();
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.rotate(a);ctx.fillStyle='rgba(20,184,166,0.09)';ctx.fillRect(-3,-200,6,160);ctx.rotate(-a);}ctx.restore();
     const syms=['•','♡','★'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<28;i++){ctx.globalAlpha=0.4+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff8c42'; ctx.shadowBlur=18;
-    ctx.font='italic bold 46px serif'; ctx.fillStyle='#ff6b35';
-    ctx.fillText('BIG HUG!', W/2, 58);
+    ctx.textAlign='center'; ctx.shadowColor='#0f766e'; ctx.shadowBlur=18;
+    ctx.font='italic bold 40px Georgia'; ctx.fillStyle='#134e4a';
+    ctx.fillText('CUDDLE SUPPORT DESK', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff8c42');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff8c42');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#0f766e');dg.addColorStop(0.5,'#fef3c7');dg.addColorStop(0.7,'#0f766e');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff6b35'; ctx.fillText('• ──  ── •', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#0f766e'; ctx.fillText('OPEN 24/7  •  SOCIAL BATTERY NOT INCLUDED', W/2, 100);
     // avatars leaning in
     const cy=270, r=85, leftX=240, rightX=560;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
     for(const [x,buf] of [[leftX,leftBuf],[rightX,rightBuf]]){
-      ctx.save(); ctx.shadowColor='#ff8c42'; ctx.shadowBlur=26;
-      ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ff8c42'; ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.shadowColor='#0f766e'; ctx.shadowBlur=26;
+      ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#0f766e'; ctx.stroke(); ctx.restore();
       ctx.save(); ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.clip();
       if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,x-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#2a2a44';ctx.fillRect(x-r,cy-r,170,170);}}
       else {ctx.fillStyle='#2a2a44';ctx.fillRect(x-r,cy-r,170,170);}
@@ -4000,30 +4000,30 @@ async function hugCard(opts) {
     }
     // center hug heart
     const hx=W/2, hy=cy;
-    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,90); hg.addColorStop(0,'rgba(255,120,80,0.55)'); hg.addColorStop(1,'transparent');
+    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,90); hg.addColorStop(0,'rgba(20,184,166,0.48)'); hg.addColorStop(1,'transparent');
     ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,90,0,Math.PI*2); ctx.fill();
-    ctx.font='bold 44px sans-serif'; ctx.fillStyle='#ff6b35'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='#ff6b35'; ctx.shadowBlur=20;
-    ctx.fillText('HUG!', hx, hy);
+    ctx.font='bold 23px sans-serif'; ctx.fillStyle='#115e59'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.shadowColor='#5eead4'; ctx.shadowBlur=20;
+    ctx.fillText('+1 BUFF', hx, hy);
     ctx.shadowBlur=0;
     ctx.font='28px serif'; ctx.fillStyle='#fff';
     ctx.fillText('♡', hx-95, hy-55); ctx.fillText('♡', hx+95, hy-60); ctx.fillText('♡', hx-75, hy+55); ctx.fillText('♡', hx+80, hy+60);
     // names
-    ctx.font='bold 24px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='bold 22px sans-serif'; ctx.fillStyle='#0f172a'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
     ctx.fillText(o.leftName||'Alex', leftX, cy+r+34);
     ctx.fillText(o.rightName||'Emma', rightX, cy+r+34);
     ctx.shadowBlur=0;
-    ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText((o.leftName||'Alex')+' hugged '+(o.rightName||'Emma')+'!', W/2, cy+r+62);
+    ctx.font='bold 18px sans-serif'; ctx.fillStyle='#134e4a';
+    ctx.fillText(fit(ctx, `${o.leftName||'Someone'} deployed a comfort buff on ${o.rightName||'Someone'}.`, 760), W/2, cy+r+62);
     // footer
     const fy=H-50;
     const fdg=ctx.createLinearGradient(120,fy-20,680,fy-20);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff8c42');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#0f766e');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#115e59';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('COMFORT DELIVERED. PERSONAL SPACE IS STILL OPTIONAL.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6b35';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -4045,45 +4045,46 @@ async function killCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#1a0a2e'); bg.addColorStop(0.5,'#0f0a1f'); bg.addColorStop(1,'#000000');
+    bg.addColorStop(0,'#071a2c'); bg.addColorStop(0.5,'#10243a'); bg.addColorStop(1,'#070b18');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // neon grid
-    ctx.strokeStyle='rgba(255,0,100,0.12)'; ctx.lineWidth=1;
+    ctx.strokeStyle='rgba(34,211,238,0.13)'; ctx.lineWidth=1;
     for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
     for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
     // bokeh
-    for(let i=0;i<14;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(255,0,100,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms=['•','★','X'];
+    for(let i=0;i<14;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(34,211,238,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    const syms=['◇','✦','+'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle='#67e8f9';
     for(let i=0;i<24;i++){ctx.globalAlpha=0.4+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff0066'; ctx.shadowBlur=20;
-    ctx.font='bold 52px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('K.O.!', W/2, 56);
+    ctx.textAlign='center'; ctx.shadowColor='#22d3ee'; ctx.shadowBlur=20;
+    ctx.font='bold 48px Georgia'; ctx.fillStyle='#e0f2fe';
+    ctx.fillText('LOBBY RELOCATION', W/2, 56);
     ctx.shadowBlur=0;
     ctx.font='22px serif'; ctx.fillStyle='#fff';
     ctx.fillText('•', W/2-180, 52); ctx.fillText('•', W/2+180, 52);
     const dg=ctx.createLinearGradient(140,92,660,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff0066');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff0066');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#22d3ee');dg.addColorStop(0.5,'#a3e635');dg.addColorStop(0.7,'#22d3ee');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff0066'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#67e8f9'; ctx.fillText('DEFEAT SCREEN  •  NO DRAMA DLC', W/2, 104);
     // avatars
     const cy=270, r=85, leftX=220, rightX=580;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
     // left winner - cool (green ring)
-    ctx.save(); ctx.shadowColor='#00ff88'; ctx.shadowBlur=26;
-    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#00ff88'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#a3e635'; ctx.shadowBlur=26;
+    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#a3e635'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX,cy,r,0,Math.PI*2); ctx.clip();
     if(leftBuf){const img=await loadImage(leftBuf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,leftX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a2e';ctx.fillRect(leftX-r,cy-r,170,170);}}
     else {ctx.fillStyle='#1a1a2e';ctx.fillRect(leftX-r,cy-r,170,170);}
     ctx.restore();
     // sunglasses overlay
     ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(leftX-40,cy-15,80,22);
-    ctx.fillStyle='#00ff88'; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('COOL', leftX, cy-4);
+    ctx.fillStyle='#a3e635'; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('MVP?', leftX, cy-4);
     // right loser - dizzy (red ring)
-    ctx.save(); ctx.shadowColor='#ff0066'; ctx.shadowBlur=26;
-    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ff0066'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#fb7185'; ctx.shadowBlur=26;
+    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#fb7185'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX,cy,r,0,Math.PI*2); ctx.clip();
     if(rightBuf){const img=await loadImage(rightBuf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,rightX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a2e';ctx.fillRect(rightX-r,cy-r,170,170);}}
     else {ctx.fillStyle='#1a1a2e';ctx.fillRect(rightX-r,cy-r,170,170);}
@@ -4096,27 +4097,27 @@ async function killCard(opts) {
     const hx=W/2, hy=cy;
     const eg=ctx.createRadialGradient(hx,hy,0,hx,hy,100); eg.addColorStop(0,'rgba(255,0,100,0.5)'); eg.addColorStop(1,'transparent');
     ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(hx,hy,100,0,Math.PI*2); ctx.fill();
-    ctx.font='bold 52px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.lineWidth=6; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#ffff00';
-    ctx.strokeText('BANG!', hx, hy-18); ctx.fillText('BANG!', hx, hy-18);
-    ctx.font='bold 34px sans-serif'; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#fff';
-    ctx.strokeText('POW!', hx, hy+22); ctx.fillText('POW!', hx, hy+22);
+    ctx.font='bold 43px Georgia'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.lineWidth=6; ctx.strokeStyle='#082f49'; ctx.fillStyle='#a3e635';
+    ctx.strokeText('K.O.', hx, hy-18); ctx.fillText('K.O.', hx, hy-18);
+    ctx.font='bold 27px sans-serif'; ctx.strokeStyle='#082f49'; ctx.fillStyle='#e0f2fe';
+    ctx.strokeText('BRB', hx, hy+22); ctx.fillText('BRB', hx, hy+22);
     // motion lines
     ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=2;
     for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(rightX-100, cy-20+i*10);ctx.lineTo(rightX-60,cy-20+i*10);ctx.stroke();}
     // names
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    ctx.fillText((o.leftName||'Alex')+' killed '+(o.rightName||'Emma')+'!', W/2, cy+r+40);
+    ctx.fillText(fit(ctx, `${o.leftName||'Someone'} sent ${o.rightName||'Someone'} back to the lobby.`, 720), W/2, cy+r+40);
     ctx.shadowBlur=0;
     // footer
     const fy=H-50;
     const fdg=ctx.createLinearGradient(120,fy-20,680,fy-20);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff0066');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#22d3ee');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#c084fc';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('PIXEL DAMAGE ONLY. EGO RESTOCKED SEPARATELY.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff0066';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -4149,13 +4150,13 @@ async function roastCard(opts) {
     for(let i=0;i<24;i++){ctx.globalAlpha=0.35+(i%4)*0.1;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
     ctx.textAlign='center'; ctx.shadowColor='#ff0000'; ctx.shadowBlur=20;
-    ctx.font='bold 52px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('ROASTED!', W/2, 56);
+    ctx.font='italic bold 46px Georgia'; ctx.fillStyle='#fff7ed';
+    ctx.fillText('COMEDY ROAST: SERVED HOT', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff6600');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff6600');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff6600'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#fdba74'; ctx.fillText('EXTRA CRISPY  •  ZERO FACT-CHECKING', W/2, 104);
     // avatar center with burning ring
     const cx=W/2, cy=250, r=90;
     ctx.save(); ctx.shadowColor='#ff6600'; ctx.shadowBlur=30;
@@ -4175,18 +4176,18 @@ async function roastCard(opts) {
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.7)'; ctx.shadowBlur=6;
     const roast = o.roast || 'Bro thinks he is the main character.';
-    ctx.fillText(roast, W/2, cy+r+62);
+    ctx.fillText(fit(ctx, roast, 730), W/2, cy+r+62);
     ctx.shadowBlur=0;
     ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText((o.name||'Alex')+' got roasted!', W/2, cy+r+88);
+    ctx.fillText(fit(ctx, `${o.name||'Someone'} survived the spotlight. Barely.`, 720), W/2, cy+r+88);
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
     fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff6600');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#ffcc00';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#ffcc00';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('NO FACTS, JUST COMEDY. STAY TOASTY.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6600';
     ctx.fillText('• ──  ── •', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4208,26 +4209,26 @@ async function shipCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#ffc4e0'); bg.addColorStop(0.5,'#e8d5f5'); bg.addColorStop(1,'#c9a7ff');
+    bg.addColorStop(0,'#dbeafe'); bg.addColorStop(0.5,'#c7d2fe'); bg.addColorStop(1,'#e0f2fe');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#ff9ecf','#ffd6a5','#c9a7ff'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms=['•','♡','★'];
+    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#93c5fd','#c4b5fd','#a5f3fc'];g.addColorStop(0,c[i%c.length]+'77');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    const syms=['•','♡','✦'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<30;i++){ctx.globalAlpha=0.4+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff2d87'; ctx.shadowBlur=18;
-    ctx.font='italic bold 46px serif'; ctx.fillStyle='#ff2d87';
-    ctx.fillText('SHIP!', W/2, 58);
+    ctx.textAlign='center'; ctx.shadowColor='#4f46e5'; ctx.shadowBlur=18;
+    ctx.font='italic bold 38px Georgia'; ctx.fillStyle='#312e81';
+    ctx.fillText('GROUP CHAT SHIPPING DEPT.', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff69b4');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff69b4');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#4f46e5');dg.addColorStop(0.5,'#67e8f9');dg.addColorStop(0.7,'#4f46e5');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff2d87'; ctx.fillText('• ──  ── •', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#3730a3'; ctx.fillText('A VIBE CHECK, NOT A LEGAL CONTRACT.', W/2, 100);
     // avatars
     const cy=260, r=80, leftX=210, rightX=590;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
-    for(const [x,buf,color] of [[leftX,leftBuf,'#ff69b4'],[rightX,rightBuf,'#ff69b4']]){
+    for(const [x,buf,color] of [[leftX,leftBuf,'#4f46e5'],[rightX,rightBuf,'#0891b2']]){
       ctx.save(); ctx.shadowColor=color; ctx.shadowBlur=24;
       ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle=color; ctx.stroke(); ctx.restore();
       ctx.save(); ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.clip();
@@ -4237,10 +4238,10 @@ async function shipCard(opts) {
     }
     // center heart with percentage
     const hx=W/2, hy=cy;
-    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,80); hg.addColorStop(0,'rgba(255,60,90,0.55)'); hg.addColorStop(1,'transparent');
+    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,80); hg.addColorStop(0,'rgba(79,70,229,0.35)'); hg.addColorStop(1,'transparent');
     ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,80,0,Math.PI*2); ctx.fill();
     // heart shape
-    ctx.save(); ctx.shadowColor='#ff1744'; ctx.shadowBlur=24; ctx.fillStyle='#ff1744';
+    ctx.save(); ctx.shadowColor='#4f46e5'; ctx.shadowBlur=24; ctx.fillStyle='#6366f1';
     ctx.beginPath();
     const s=1.0;
     ctx.moveTo(hx, hy+28*s);
@@ -4249,40 +4250,40 @@ async function shipCard(opts) {
     ctx.fill(); ctx.restore();
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.4)'; ctx.shadowBlur=4;
-    ctx.fillText((o.match||95)+'%', hx, hy-4);
-    ctx.font='bold 11px sans-serif'; ctx.fillText('MATCH', hx, hy+14); ctx.shadowBlur=0;
+    ctx.fillText(`${o.match || 95}%`, hx, hy-4);
+    ctx.font='bold 10px sans-serif'; ctx.fillText('VIBE CHECK', hx, hy+14); ctx.shadowBlur=0;
     // cupid arrow
-    ctx.strokeStyle='#ffd700'; ctx.lineWidth=3;
+    ctx.strokeStyle='#0e7490'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.moveTo(hx-100, hy+10); ctx.lineTo(hx+100, hy-10); ctx.stroke();
-    ctx.fillStyle='#ffd700'; ctx.font='18px serif'; ctx.fillText('♡', hx+100, hy-14);
+    ctx.fillStyle='#0e7490'; ctx.font='18px serif'; ctx.fillText('✦', hx+100, hy-14);
     // floating hearts
     ctx.font='20px serif'; ctx.fillStyle='#fff';
     ctx.fillText('♡', hx-120, hy-60); ctx.fillText('♡', hx+120, hy-65); ctx.fillText('♡', hx-100, hy+60); ctx.fillText('♡', hx+105, hy+65);
     // names
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
-    ctx.fillText(o.leftName||'Alex', leftX, cy+r+30);
-    ctx.fillText(o.rightName||'Emma', rightX, cy+r+30);
+    ctx.fillText(fit(ctx, o.leftName||'Someone', 230), leftX, cy+r+30);
+    ctx.fillText(fit(ctx, o.rightName||'Someone', 230), rightX, cy+r+30);
     ctx.shadowBlur=0;
-    ctx.font='bold 18px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText((o.leftName||'Alex')+'  '+ (o.rightName||'Emma')+' - Perfect Match!', W/2, cy+r+56);
+    ctx.font='bold 17px sans-serif'; ctx.fillStyle='#312e81';
+    ctx.fillText(fit(ctx, `${o.leftName||'Someone'} + ${o.rightName||'Someone'}: the chat is placing bets.`, 720), W/2, cy+r+56);
     // love bar
     const barX=200, barY=cy+r+78, barW=400, barH=10;
     ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fillRect(barX,barY,barW,barH);
     const pct=Math.min(1,(o.match||95)/100);
     const grad=ctx.createLinearGradient(barX,barY,barX+barW*pct,barY);
-    grad.addColorStop(0,'#ff69b4'); grad.addColorStop(1,'#ff1744');
+    grad.addColorStop(0,'#4f46e5'); grad.addColorStop(1,'#06b6d4');
     ctx.fillStyle=grad; ctx.fillRect(barX,barY,barW*pct,barH);
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff69b4');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#4f46e5');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#312e81';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#ff2d87';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.fillText('MATCH SCORE IS A VIBE. DO NOT BOOK THE VENUE.', W/2, fy); ctx.shadowBlur=0;
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#4f46e5';
+    ctx.fillText('AFFECTION SUBJECT TO GROUP-CHAT REVIEW', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -4307,38 +4308,38 @@ async function marryCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Soft wedding gradient: ivory -> blush -> rose gold
+    // The wedding gets ivory, sage and champagne; no other social card uses it.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFFDF5'); bg.addColorStop(0.35, '#FFE4E1'); bg.addColorStop(0.7, '#FFD1DC'); bg.addColorStop(1, '#E6E6FA');
+    bg.addColorStop(0, '#fefce8'); bg.addColorStop(0.35, '#dcfce7'); bg.addColorStop(0.7, '#bbf7d0'); bg.addColorStop(1, '#fef3c7');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Bokeh love orbs
-    const loveSyms = ['💍', '💐', '✨', '🌹', '💕'];
+    const loveSyms = ['💍', '🪴', '✨', '🥂', '✦'];
     ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let i = 0; i < 26; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
       ctx.globalAlpha = 0.18 + (i % 4) * 0.12;
-      ctx.fillStyle = ['#FFD700', '#FF69B4', '#FFB6C1', '#C71585', '#FFD700'][i % 5];
+      ctx.fillStyle = ['#a16207', '#15803d', '#65a30d', '#ca8a04', '#0f766e'][i % 5];
       ctx.fillText(loveSyms[i % loveSyms.length], x, y);
     }
     ctx.globalAlpha = 1;
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#C71585'; ctx.shadowBlur = 26;
-    ctx.font = 'bold 56px Georgia';
-    ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('💒 JUST MARRIED! 💒', W / 2, 74);
+    ctx.shadowColor = '#15803d'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 48px Georgia';
+    ctx.fillStyle = '#14532d';
+    ctx.fillText('JUST MARRIED. CHORES PENDING.', W / 2, 74);
     ctx.shadowBlur = 0;
 
     if (o.date) {
-      ctx.font = '22px sans-serif'; ctx.fillStyle = '#C71585';
+      ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#166534';
       ctx.fillText(o.date, W / 2, 110);
     }
 
     // Decorative gold line under header
     const hg = ctx.createLinearGradient(200, 136, 800, 136);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#a16207'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
 
@@ -4349,11 +4350,11 @@ async function marryCard(opts) {
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
     // Left avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#a16207'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#a16207'; ctx.stroke(); ctx.restore();
     // Inner rose ring accent
-    ctx.save(); ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 22;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FFB6C1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#16a34a'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#86efac'; ctx.stroke(); ctx.restore();
 
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
@@ -4368,13 +4369,13 @@ async function marryCard(opts) {
       ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a16207'; ctx.stroke();
 
     // Right avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 22;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FFB6C1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#a16207'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#a16207'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#16a34a'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#86efac'; ctx.stroke(); ctx.restore();
 
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
@@ -4389,38 +4390,38 @@ async function marryCard(opts) {
       ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a16207'; ctx.stroke();
 
     // Wedding rings between avatars
-    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD700';
-    ctx.shadowColor = '#C71585'; ctx.shadowBlur = 14;
+    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#a16207';
+    ctx.shadowColor = '#15803d'; ctx.shadowBlur = 14;
     ctx.fillText('💍', W / 2, cy + 10);
     ctx.shadowBlur = 0;
 
     // Bouquet above center
-    ctx.font = '44px serif'; ctx.fillStyle = '#FF69B4';
-    ctx.fillText('💐', W / 2, cy - ar - 36);
+    ctx.font = '44px serif'; ctx.fillStyle = '#15803d';
+    ctx.fillText('🪴', W / 2, cy - ar - 36);
 
     // ========== NAMES ==========
     const leftName = o.leftName || 'Bride';
     const rightName = o.rightName || 'Groom';
-    ctx.font = 'bold 38px sans-serif'; ctx.fillStyle = '#FFF8DC';
+    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#14532d';
     ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(leftName + ' 💖 ' + rightName, W / 2, cy + ar + 52);
+    ctx.fillText(fit(ctx, `${leftName}  +  ${rightName}`, 880), W / 2, cy + ar + 52);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 24px serif'; ctx.fillStyle = '#FFB6C1';
-    ctx.fillText(leftName + ' & ' + rightName + ' — Just Married!', W / 2, cy + ar + 88);
+    ctx.font = 'italic 21px Georgia'; ctx.fillStyle = '#166534';
+    ctx.fillText('Two names, one calendar, and absolutely no shared chores app.', W / 2, cy + ar + 88);
 
     // ========== FOOTER ==========
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#a16207'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💌 iKON BOT Wedding • Made with 💍 by iKON BOT`, W / 2, fy + 14);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#14532d';
+    ctx.fillText('TERMS & CONDITIONS STILL UNREAD. CONGRATULATIONS.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4443,13 +4444,13 @@ async function divorceCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Dark breakup gradient: deep indigo -> slate -> charcoal -> midnight
+    // Cold slate and ice-blue make this distinct from the warm wedding card.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0F172A'); bg.addColorStop(0.3, '#1E293B'); bg.addColorStop(0.7, '#334155'); bg.addColorStop(1, '#020617');
+    bg.addColorStop(0, '#111827'); bg.addColorStop(0.3, '#1e293b'); bg.addColorStop(0.7, '#164e63'); bg.addColorStop(1, '#020617');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Falling rain drops
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.32)'; ctx.lineWidth = 1.5;
     for (let i = 0; i < 40; i++) {
       const x = (i * 47) % W, y = (i * 31) % H;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 12); ctx.stroke();
@@ -4459,22 +4460,22 @@ async function divorceCard(opts) {
     for (let i = 0; i < 12; i++) {
       const x = (i * 149) % W, y = (i * 97) % H, r = 35 + (i % 4) * 18;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(148, 163, 184, 0.14)');
+      g.addColorStop(0, 'rgba(34, 211, 238, 0.14)');
       g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#CBD5E1'; ctx.shadowBlur = 18;
-    ctx.font = 'bold 52px Georgia';
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillText('💔 IT\'S OVER 💔', W / 2, 72);
+    ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 18;
+    ctx.font = 'bold 50px Georgia';
+    ctx.fillStyle = '#ecfeff';
+    ctx.fillText('THE EXIT INTERVIEW', W / 2, 72);
     ctx.shadowBlur = 0;
 
     // Decorative silver line under header
     const hg = ctx.createLinearGradient(200, 108, 800, 108);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#CBD5E1'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#22d3ee'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 110); ctx.lineTo(800, 110); ctx.stroke();
 
@@ -4485,8 +4486,8 @@ async function divorceCard(opts) {
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
     // Left avatar with dim silver ring
-    ctx.save(); ctx.shadowColor = '#94A3B8'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#CBD5E1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#fb7185'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#fb7185'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
       try {
@@ -4502,11 +4503,11 @@ async function divorceCard(opts) {
       ctx.fillStyle = '#1E293B'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#94A3B8'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#fda4af'; ctx.stroke();
 
     // Right avatar with dim silver ring
-    ctx.save(); ctx.shadowColor = '#94A3B8'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#CBD5E1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
       try {
@@ -4522,11 +4523,11 @@ async function divorceCard(opts) {
       ctx.fillStyle = '#1E293B'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#94A3B8'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#67e8f9'; ctx.stroke();
 
     // Broken heart between avatars (two halves, separated)
     ctx.save();
-    ctx.fillStyle = '#EF4444'; ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#fb7185'; ctx.globalAlpha = 0.95;
     // left half
     ctx.beginPath();
     ctx.moveTo(W / 2 - 6, cy + 24);
@@ -4543,13 +4544,13 @@ async function divorceCard(opts) {
     ctx.restore();
 
     // Dove between avatars
-    ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#F1F5F9';
-    ctx.shadowColor = '#64748B'; ctx.shadowBlur = 10;
-    ctx.fillText('𕕀', W / 2, cy - ar - 28);
+    ctx.font = '38px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#cffafe';
+    ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 10;
+    ctx.fillText('✈', W / 2, cy - ar - 28);
     ctx.shadowBlur = 0;
 
     // Tears falling below each avatar
-    ctx.fillStyle = '#BFDBFE';
+    ctx.fillStyle = '#67e8f9';
     for (let i = 0; i < 5; i++) {
       ctx.beginPath(); ctx.arc(leftX + (i * 16), cy + ar + 6 + i * 4, 4, 0, Math.PI * 2); ctx.fill();
     }
@@ -4558,36 +4559,36 @@ async function divorceCard(opts) {
     }
 
     // Divorce papers
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
     ctx.beginPath(); ctx.roundRect(W / 2 - 70, cy + 40, 140, 26, 8); ctx.fill();
-    ctx.font = '14px sans-serif'; ctx.fillStyle = '#CBD5E1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('divorce decree', W / 2, cy + 53);
+    ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#cffafe'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('UNFOLLOW IRL: PENDING', W / 2, cy + 53);
 
     // ========== NAMES ==========
     const leftName = o.leftName || 'Ex';
     const rightName = o.rightName || 'Ex';
-    ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#F8FAFC';
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#ecfeff';
     ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 8;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(leftName + '  ❌  ' + rightName, W / 2, cy + ar + 56);
+    ctx.fillText(fit(ctx, `${leftName}  ×  ${rightName}`, 880), W / 2, cy + ar + 56);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 22px serif'; ctx.fillStyle = '#CBD5E1';
-    ctx.fillText(leftName + ' & ' + rightName + ' — It is Over', W / 2, cy + ar + 90);
+    ctx.font = 'italic 20px Georgia'; ctx.fillStyle = '#a5f3fc';
+    ctx.fillText(fit(ctx, `${leftName} & ${rightName}: no longer sharing a save file.`, 900), W / 2, cy + ar + 90);
 
     if (o.reason) {
-      ctx.font = '16px sans-serif'; ctx.fillStyle = '#94A3B8';
-      ctx.fillText(o.reason, W / 2, cy + ar + 116);
+      ctx.font = '15px sans-serif'; ctx.fillStyle = '#67e8f9';
+      ctx.fillText(fit(ctx, o.reason, 880), W / 2, cy + ar + 116);
     }
 
     // ========== FOOTER ==========
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#94A3B8'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#22d3ee'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💌 iKON BOT Divorce • Made with 💔 by iKON BOT`, W / 2, fy + 14);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#cffafe';
+    ctx.fillText('UNFOLLOWING IS FREE. THE EXIT FEE IS NOT.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4609,64 +4610,64 @@ async function rizzCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#1a0a2e'); bg.addColorStop(0.5,'#0f0a1f'); bg.addColorStop(1,'#000000');
+    bg.addColorStop(0,'#120d2b'); bg.addColorStop(0.5,'#1e1b4b'); bg.addColorStop(1,'#071a2c');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // simple glow particles
-    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(180,0,255,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(34,211,238,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // rizz particles
     ctx.font='20px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<20;i++){ctx.globalAlpha=0.5;ctx.fillText('*',(i*73)%880+10,(i*41)%580+10);}ctx.globalAlpha=1;
     const syms=['•','★','X'];
     for(let i=0;i<24;i++){ctx.globalAlpha=0.4+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#b400ff'; ctx.shadowBlur=20;
-    ctx.font='bold 48px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('RIZZ CHECK!', W/2, 56);
+    ctx.textAlign='center'; ctx.shadowColor='#a3e635'; ctx.shadowBlur=20;
+    ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#ecfccb';
+    ctx.fillText('CHARM AUDIT: NO APPEALS', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#b400ff');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#b400ff');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#a3e635');dg.addColorStop(0.5,'#22d3ee');dg.addColorStop(0.7,'#a3e635');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#b400ff'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#a3e635'; ctx.fillText('CONFIDENCE LOADED  •  OPENER STILL BUFFERING', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
-    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(180,0,255,0.4)'); ag.addColorStop(1,'transparent');
+    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(34,211,238,0.3)'); ag.addColorStop(1,'transparent');
     ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(cx,cy,r*1.8,0,Math.PI*2); ctx.fill();
-    ctx.save(); ctx.shadowColor='#b400ff'; ctx.shadowBlur=30;
-    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#b400ff'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#a3e635'; ctx.shadowBlur=30;
+    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#a3e635'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
     const buf = o.pic ? await thumbBuffer(o.pic) : null;
     if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(180/img.width,180/img.height);ctx.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a2e';ctx.fillRect(cx-r,cy-r,180,180);}}
     else {ctx.fillStyle='#1a1a2e';ctx.fillRect(cx-r,cy-r,180,180);}
     ctx.restore();
     // rizz level text
-    ctx.font='bold 28px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='#b400ff'; ctx.shadowBlur=14;
-    ctx.fillText('RIZZ LEVEL: '+(o.rizz||0)+'%', W/2, cy+r+30);
+    ctx.font='italic bold 27px Georgia'; ctx.fillStyle='#ecfccb'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.shadowColor='#a3e635'; ctx.shadowBlur=14;
+    ctx.fillText(`CHARM SCORE: ${o.rizz || 0}%`, W/2, cy+r+30);
     ctx.shadowBlur=0;
     // aura bar
     const barX=250, barY=cy+r+52, barW=300, barH=12;
     ctx.fillStyle='rgba(255,255,255,0.15)'; ctx.fillRect(barX,barY,barW,barH);
     const pct=Math.min(1,(o.rizz||0)/100);
     const grad=ctx.createLinearGradient(barX,barY,barX+barW*pct,barY);
-    grad.addColorStop(0,'#b400ff'); grad.addColorStop(1,'#ff00ff');
+    grad.addColorStop(0,'#22d3ee'); grad.addColorStop(1,'#a3e635');
     ctx.fillStyle=grad; ctx.fillRect(barX,barY,barW*pct,barH);
-    ctx.strokeStyle='rgba(180,0,255,0.5)'; ctx.lineWidth=1; ctx.strokeRect(barX,barY,barW,barH);
+    ctx.strokeStyle='rgba(163,230,53,0.6)'; ctx.lineWidth=1; ctx.strokeRect(barX,barY,barW,barH);
     // text
     ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    const verdict = (o.rizz||0) > 80 ? 'CERTIFIED RIZZ' : (o.rizz||0) > 55 ? 'HAS SOME RIZZ' : (o.rizz||0) > 30 ? 'TRYING' : 'NO RIZZ DETECTED';
-    ctx.fillText((o.name||'Alex')+' - '+verdict, W/2, cy+r+80);
+    const verdict = (o.rizz||0) > 80 ? 'SMOOTH ENOUGH TO GET A REPLY' : (o.rizz||0) > 55 ? 'CHARM IN BETA; PROMISING' : (o.rizz||0) > 30 ? 'FLIRTING VIA PATCH NOTES' : 'RIZZ NOT FOUND; CHECK WIFI';
+    ctx.fillText(fit(ctx, `${o.name||'Someone'} — ${verdict}`, 740), W/2, cy+r+80);
     ctx.shadowBlur=0;
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#b400ff');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#22d3ee');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#c084fc';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#b400ff';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.fillText('CONFIDENCE DETECTED. EVIDENCE PENDING.', W/2, fy); ctx.shadowBlur=0;
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#a3e635';
+    ctx.fillText('COMPLIMENTS ARE A BONUS STAT, NOT A REQUIREMENT', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -4686,57 +4687,57 @@ async function flexCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#0a0a0a'); bg.addColorStop(0.5,'#1a1400'); bg.addColorStop(1,'#2a1f00');
+    bg.addColorStop(0,'#071a16'); bg.addColorStop(0.5,'#123a2b'); bg.addColorStop(1,'#082f49');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(255,215,0,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(52,211,153,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // money particles
     ctx.font='20px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<20;i++){ctx.globalAlpha=0.5;ctx.fillText('$',(i*73)%880+10,(i*41)%580+10);}ctx.globalAlpha=1;
+    for(let i=0;i<20;i++){ctx.globalAlpha=0.5;    ctx.fillText('¢',(i*73)%880+10,(i*41)%580+10);}ctx.globalAlpha=1;
     const syms=['•','★','O'];
     for(let i=0;i<24;i++){ctx.globalAlpha=0.4+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ffd700'; ctx.shadowBlur=20;
-    ctx.font='bold 50px sans-serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText('FLEX!', W/2, 56);
+    ctx.textAlign='center'; ctx.shadowColor='#34d399'; ctx.shadowBlur=20;
+    ctx.font='bold 46px Georgia'; ctx.fillStyle='#d1fae5';
+    ctx.fillText('WALLET REVEAL: NO MODESTY', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ffd700');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ffd700');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#34d399');dg.addColorStop(0.5,'#fde68a');dg.addColorStop(0.7,'#34d399');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ffd700'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#6ee7b7'; ctx.fillText('THE BANK SAW IT FIRST. WE JUST ADDED SPARKLES.', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
-    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(255,215,0,0.4)'); ag.addColorStop(1,'transparent');
+    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(52,211,153,0.35)'); ag.addColorStop(1,'transparent');
     ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(cx,cy,r*1.8,0,Math.PI*2); ctx.fill();
-    ctx.save(); ctx.shadowColor='#ffd700'; ctx.shadowBlur=30;
-    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#ffd700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#34d399'; ctx.shadowBlur=30;
+    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#34d399'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
     const buf = o.pic ? await thumbBuffer(o.pic) : null;
     if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(180/img.width,180/img.height);ctx.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a0a';ctx.fillRect(cx-r,cy-r,180,180);}}
     else {ctx.fillStyle='#1a1a0a';ctx.fillRect(cx-r,cy-r,180,180);}
     ctx.restore();
     // crown
-    ctx.font='40px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('!', cx, cy-r-26);
+    ctx.font='40px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('♛', cx, cy-r-26);
     // gold chains
-    ctx.strokeStyle='#ffd700'; ctx.lineWidth=4;
+    ctx.strokeStyle='#fde68a'; ctx.lineWidth=4;
     ctx.beginPath(); ctx.arc(cx,cy+r-10,40,0,Math.PI); ctx.stroke();
-    ctx.font='24px serif'; ctx.fillStyle='#ffd700'; ctx.fillText('$', cx-50, cy+r+5); ctx.fillText('$', cx+50, cy+r+5);
+    ctx.font='24px serif'; ctx.fillStyle='#fde68a'; ctx.fillText('✦', cx-50, cy+r+5); ctx.fillText('✦', cx+50, cy+r+5);
     // text
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    ctx.fillText((o.name||'Alex')+' is flexing '+(o.cash||'0')+' K-Cash!', W/2, cy+r+34);
+    ctx.fillText(fit(ctx, `${o.name||'Someone'} posted ${o.cash||'0'} K-Cash. Subtlety remains at zero.`, 740), W/2, cy+r+34);
     ctx.shadowBlur=0;
-    ctx.font='16px sans-serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText(o.rank||'Legend', W/2, cy+r+58);
+    ctx.font='bold 15px sans-serif'; ctx.fillStyle='#fde68a';
+    ctx.fillText(fit(ctx, `${o.rank||'Legend'}  •  BIG BALANCE ENERGY`, 700), W/2, cy+r+58);
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ffd700');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#34d399');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#ffd700';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a7f3d0';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.fillText('THIS FLEX HAS BEEN FILED WITH THE DEPARTMENT OF DOING THE MOST.', W/2, fy); ctx.shadowBlur=0;
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#fde68a';
+    ctx.fillText('BALANCE CHECKED. MODESTY NOT FOUND.', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -5143,9 +5144,9 @@ async function pairCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Luxury gradient background: rose gold -> deep purple -> midnight indigo
+    // Cosmic plum and electric violet are reserved for the matchmaker's card.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFE4E1'); bg.addColorStop(0.25, '#D291BC'); bg.addColorStop(0.6, '#6A3093'); bg.addColorStop(1, '#2A1B4D');
+    bg.addColorStop(0, '#160b2c'); bg.addColorStop(0.25, '#3b0764'); bg.addColorStop(0.6, '#6d28d9'); bg.addColorStop(1, '#0f172a');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Bokeh love orbs
@@ -5154,7 +5155,7 @@ async function pairCard(opts) {
     for (let i = 0; i < 22; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
       ctx.globalAlpha = 0.18 + (i % 4) * 0.11;
-      ctx.fillStyle = ['#FFD700', '#FF69B4', '#C71585', '#8A2BE2'][i % 4];
+      ctx.fillStyle = ['#c4b5fd', '#f0abfc', '#67e8f9', '#a78bfa'][i % 4];
       ctx.fillText(orbSyms[i % orbSyms.length], x, y);
     }
     ctx.globalAlpha = 1;
@@ -5163,21 +5164,21 @@ async function pairCard(opts) {
     for (let i = 0; i < 5; i++) {
       const ox = (i * 173) % W, oy = (i * 131) % H, or = 100 + (i % 3) * 55;
       const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
-      g.addColorStop(0, 'rgba(255, 105, 180, 0.15)'); g.addColorStop(1, 'transparent');
+      g.addColorStop(0, 'rgba(192, 132, 252, 0.2)'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
     }
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 62px Georgia';
-    ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('✨ PERFECT MATCH ✨', W / 2, 78);
+    ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 24;
+    ctx.font = 'bold 48px Georgia';
+    ctx.fillStyle = '#f5f3ff';
+    ctx.fillText('PAIRING ALGORITHM: UNCHECKED', W / 2, 78);
     ctx.shadowBlur = 0;
 
     // Decorative gold line under header
     const hg = ctx.createLinearGradient(200, 114, 800, 114);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#c084fc'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 116); ctx.lineTo(800, 116); ctx.stroke();
 
@@ -5193,10 +5194,10 @@ async function pairCard(opts) {
     const rightBuf = await fetchAvatarBuf(o.rightUid);
 
     const leftX = 260, rightX = 740, ay = 300, ar = 122;
-    const ringColor = '#FFD700';
+    const ringColor = '#c084fc';
 
     // Left avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 28;
+    ctx.save(); ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 28;
     ctx.beginPath(); ctx.arc(leftX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
@@ -5214,7 +5215,7 @@ async function pairCard(opts) {
     ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#8A2BE2'; ctx.stroke();
 
     // Right avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 28;
+    ctx.save(); ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 28;
     ctx.beginPath(); ctx.arc(rightX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
@@ -5234,53 +5235,55 @@ async function pairCard(opts) {
     // ========== MIDDLE HEART ==========
     const cx = W / 2, cy = ay;
     ctx.save();
-    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 28;
+    ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 28;
     ctx.beginPath();
     ctx.moveTo(cx, cy - 90);
     ctx.bezierCurveTo(cx - 80, cy - 60, cx - 90, cy + 20, cx, cy + 70);
     ctx.bezierCurveTo(cx + 90, cy + 20, cx + 80, cy - 60, cx, cy - 90);
     ctx.closePath();
     const heartGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 130);
-    heartGrad.addColorStop(0, '#FF69B4'); heartGrad.addColorStop(0.5, '#FF1493'); heartGrad.addColorStop(1, '#8B008B');
+    heartGrad.addColorStop(0, '#e879f9'); heartGrad.addColorStop(0.5, '#a855f7'); heartGrad.addColorStop(1, '#4c1d95');
     ctx.fillStyle = heartGrad;
     ctx.fill();
     ctx.restore();
 
     // Sparkles around heart
-    ctx.font = '22px serif'; ctx.fillStyle = '#FFD700';
+    ctx.font = '22px serif';     ctx.fillStyle = '#67e8f9';
     for (let i = 0; i < 8; i++) {
       const sx = cx + Math.cos(i * 0.79) * 150, sy = cy + Math.sin(i * 0.79) * 150;
       ctx.fillText('✨', sx, sy);
     }
 
     // Ship score inside heart
-    const shipScore = Math.floor(Math.random() * 41) + 60; // 60-100
-    ctx.font = 'bold 56px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 10;
+    const shipScore = o.match != null
+      ? Math.max(0, Math.min(100, Number(o.match) || 0))
+      : Math.floor(Math.random() * 41) + 60; // 60-100
+    ctx.font = 'bold 52px Georgia'; ctx.fillStyle = '#ecfeff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#312e81'; ctx.shadowBlur = 10;
     ctx.fillText(shipScore + '%', cx, cy - 10);
     ctx.shadowBlur = 0;
 
     // ========== NAMES ==========
     const leftName = o.leftName || 'Someone';
     const rightName = o.rightName || 'Someone';
-    ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#f5f3ff';
     ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
     ctx.textAlign = 'center';
-    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 46);
-    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 46);
+    ctx.fillText(fit(ctx, leftName, 260), leftX, ay + ar + 46);
+    ctx.fillText(fit(ctx, rightName, 260), rightX, ay + ar + 46);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 21px serif'; ctx.fillStyle = '#FFF0F5';
-    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 86);
+    ctx.font = 'italic 20px Georgia'; ctx.fillStyle = '#e9d5ff';
+    ctx.fillText(fit(ctx, `${leftName} + ${rightName} — group chat already has theories`, 900), W / 2, ay + ar + 86);
 
     // ========== FOOTER ==========
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#c084fc'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💌 Compatibility ${shipScore}% • Messenger Love Sync • Made with ❤️`, W / 2, fy + 14);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#f5f3ff';
+    ctx.fillText('PAIRING BY ALGORITHM. COMPLAINTS GO TO THE VOID.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {

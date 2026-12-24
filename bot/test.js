@@ -1250,6 +1250,24 @@ function query(doc) {
           })),
         })),
       });
+      const socialPhotoA = make(110);
+      const socialPhotoB = make(180);
+      const socialCards = await Promise.all([
+        cards.kissCard({ api, leftUid: 'a', rightUid: 'b', leftName: 'Hunter A', rightName: 'Hunter B', lovePercent: 82 }),
+        cards.hugCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB }),
+        cards.slapCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB }),
+        cards.killCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB }),
+        cards.roastCard({ name: 'Hunter B', pic: socialPhotoB, roast: 'Their loading screen has better timing.' }),
+        cards.shipCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB, match: 82 }),
+        cards.marryCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB, date: 'Dec 24' }),
+        cards.divorceCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB, reason: 'A short-lived alliance.' }),
+        cards.rizzCard({ name: 'Hunter A', pic: socialPhotoA, rizz: 44 }),
+        cards.flexCard({ name: 'Hunter A', pic: socialPhotoA, cash: '42,000', rank: 'Legend #4' }),
+        cards.pairCard({ api, leftUid: 'a', rightUid: 'b', leftName: 'Hunter A', rightName: 'Hunter B', match: 82 }),
+      ]);
+      socialCards.forEach((data, index) => {
+        assert.ok(isPng(data), `social card ${index + 1} must render a real PNG`);
+      });
       const dimensions = (data) => {
         assert.ok(isPng(data), 'card must render a PNG');
         const png = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
@@ -6656,11 +6674,18 @@ const PIKACHU = dex.find('pikachu');
 
     const User = require('../models/User');
     const Group = require('../models/Group');
+    const cards = require('../bot/cards');
     const realFind = User.find;
     const realFindOne = User.findOne;
     const realGroupFindOne = Group.findOne;
+    const realPairCard = cards.pairCard;
     const realReady = mongo.isReady;
+    let cardMatch;
     mongo.isReady = () => true;
+    cards.pairCard = async (opts) => {
+      cardMatch = opts.match;
+      return realPairCard(opts);
+    };
 
     const mk = (uid) => ({
       uid, name: 'Facebook User', coins: 1000, spouse: '', marriedAt: null, transient: false,
@@ -6715,6 +6740,8 @@ const PIKACHU = dex.find('pikachu');
       assert.ok(/Rosa Real/.test(said), `real names, got: ${said}`);
       assert.ok(!said.includes(BOT), `the bot must never be paired, got: ${said}`);
       assert.strictEqual(cardsSent, 1, 'the pair gets a card of its own');
+      assert.ok(cardMatch >= 60 && cardMatch <= 100, `the card receives the displayed score, got ${cardMatch}`);
+      assert.ok(said.includes(`Ship score ${cardMatch}%`), `the caption and card score must agree, got: ${said}`);
       // And it is a REAL ship, so `!couple` shows it and a later `!ship` adds to
       // the same score rather than starting a rival pair.
       assert.strictEqual(group.fun.ships.length, 1, `the pair must be recorded, got ${JSON.stringify(group.fun.ships)}`);
@@ -6726,6 +6753,7 @@ const PIKACHU = dex.find('pikachu');
       User.findOne = realFindOne;
       Group.findOne = realGroupFindOne;
       mongo.isReady = realReady;
+      cards.pairCard = realPairCard;
       profile.clear();
     }
     return 'two members, the bot excluded, a real ship on the board, one card';

@@ -590,6 +590,9 @@ async function card({
 }) {
   // People card: real photos, real names, and the chat they happened in.
   if (api && left) {
+    const design = String(title || '').includes('BONK')
+      ? { bg1: '#1c1028', bg2: '#3b1638', accent: '#fb923c', accent2: '#fde68a', border: '#fb923c' }
+      : { bg1: '#082820', bg2: '#123b35', accent: '#34d399', accent2: '#bbf7d0', border: '#34d399' };
     const art2 = await cards.duoCard({
       title, subtitle, body, footer, threadID,
       // The chat's NAME, not its id. The corner of the picture used to read
@@ -600,7 +603,7 @@ async function card({
       left: await withThumb(left, threadID, api),
       right: await withThumb(right, threadID, api),
       api,
-      design: { bg1: '#1a0a1e', bg2: '#2d0f2a', accent: '#ff4d8c', accent2: '#ffb3e6', border: '#ff4d8c' },
+      design,
     });
     if (art2) return art2;
     // duoCard only returns null when canvas is missing or a draw threw; fall
@@ -633,7 +636,7 @@ async function card({
 
   ctx.fillStyle = canvasKit.theme.gold;
   ctx.font = 'bold 19px iKonSans';
-  wrap(ctx, footer || 'NONE OF THIS IS REAL', 50, 415, 700, 24);
+  wrap(ctx, footer || 'NO PIXELS WERE HARMED; EGOS REMAIN UNDER REVIEW.', 50, 415, 700, 24);
 
   const buffer = await canvasKit.toBuffer(made.canvas);
   return buffer ? `data:image/png;base64,${buffer.toString('base64')}` : null;
@@ -1117,13 +1120,14 @@ const commands = [];
 
       await react('🔒');
       const sent = await art(reply, event.messageID, {
-        title: '🔨 BONK',
-        body: `💫 **${userDoc.name} BONKED ${who.name}** — 🔒 3 minutes in horny jail, no appeals.`,
+        title: '🔨 BONK CITATION',
+        body: `💫 **${userDoc.name} BONKED ${who.name}** — 🔒 3 minutes in horny jail. Appeals court is closed.`,
         api,
         threadID: event.threadID,
         left: { uid: userDoc.uid, name: userDoc.name },
         right: { uid: who.uid, name: who.name },
-        footer: 'A MESSAGE WITH A HARD-LOOKING EMOJI.',
+        footer: 'CITATION ISSUED BY THE GROUP CHAT. JUDGE IS A HAMMER.',
+        accent: '#fb923c',
       });
       if (!sent) {
         await reply(
@@ -1330,7 +1334,8 @@ const commands = [];
         threadID: event.threadID,
         left: { uid: userDoc.uid, name: userDoc.name },
         right: { uid: who.uid, name: who.name },
-        footer: 'MEAN IT HOWEVER YOU WANT.',
+        footer: 'EGO PATCH INSTALLED. SIDE EFFECTS MAY INCLUDE SMILING.',
+        accent: '#34d399',
       });
       if (!sent) {
         await reply(
@@ -1735,20 +1740,21 @@ const commands = [];
         rightUid: bUid,
         leftName: aRealName,
         rightName: bRealName,
+        match: shipScore,
         api,
       });
 
       if (pairPng) {
         await reply({
-          body: `💖 **PERFECT MATCH!**\n\n${aRealName} + ${bRealName}\nShip score ${shipScore}% - It counts now, same as any other pair here.\n\n💌 Paired by the Matchmaker - Not by either of them`,
+          body: `💘 **MATCHMAKER'S PICK**\n\n${aRealName} + ${bRealName}\nShip score ${shipScore}% — the group chat has started a thread.\n\n💌 The matchmaker takes no responsibility for the soundtrack.`,
           attachment: { type: 'image', data: { url: pairPng } },
         }, event.messageID);
       } else {
         await reply(
-          `💖 **PERFECT MATCH!**\n\n` +
+          `💘 **MATCHMAKER'S PICK**\n\n` +
           `${aRealName} + ${bRealName}\n` +
-          `Ship score ${shipScore}% - It counts now, same as any other pair here.\n\n` +
-          `💌 Paired by the Matchmaker - Not by either of them`,
+          `Ship score ${shipScore}% — the group chat has started a thread.\n\n` +
+          `💌 The matchmaker takes no responsibility for the soundtrack.`,
           event.messageID,
         );
       }
@@ -2598,8 +2604,8 @@ commands.push({
         card = await cards.duoCard({
           title: '💍 YOUR MARRIAGE',
           subtitle: `${myName} + ${spouseName}`,
-          body: `Married ${marriedDays} day(s) · ❤️ till death do us part · 💍`,
-          footer: 'MADE OFFICIAL BY THE MATCHMAKER',
+          body: `Married ${marriedDays} day(s) · shared calendar synced; chores still pending.`,
+          footer: 'CHORE CHART STILL PENDING. MATCHMAKER NOT LIABLE.',
           api,
           left: { uid: userDoc.uid, name: myName, thumbSrc: myPic || '' },
           right: { uid: spouseUid, name: spouseName, thumbSrc: spousePic || '' },
@@ -2617,13 +2623,13 @@ commands.push({
           title: first.married ? '💍 MARRIED COUPLE' : '💘 SHIPPED PAIR',
           subtitle: `${an} + ${bn}`,
           body: first.married 
-            ? (first.days > 0 ? `Married ${first.days} day(s) ago` : 'Just married today!')
-            : `Ship score: ${num(first.score)}`,
-          footer: first.married ? 'OFFICIALLY MARRIED' : 'SHIPPED BY THE MATCHMAKER',
+            ? (first.days > 0 ? `Married ${first.days} day(s) ago · still sharing the calendar.` : 'Just married today. The chores can wait.')
+            : `Ship score: ${num(first.score)} · the group chat is taking notes.`,
+          footer: first.married ? 'TWO NAMES ON THE LEASE. ZERO CHORES DONE.' : 'THE ALGORITHM SHIPS IT. THE CHAT HAS QUESTIONS.',
           api,
           left: { uid: first.a, name: an, thumbSrc: aPic || '' },
           right: { uid: first.b, name: bn, thumbSrc: bPic || '' },
-          design: { bg1: '#0a160a', bg2: '#0f2a0f', accent: '#00e676', accent2: '#69f0ae', border: '#00e676' },
+          design: { bg1: '#170d2b', bg2: '#2e1650', accent: '#a78bfa', accent2: '#e9d5ff', border: '#a78bfa' },
         });
       }
 
@@ -2703,7 +2709,7 @@ commands.push(    // ───────────────────�
             title: '💘 CURRENT PARTNER',
             subtitle: `${userDoc.name} + ${latest.partnerName}`,
             body: `Married since ${started(latest.marriedAt)}`,
-            footer: 'YOUR COUPLE HISTORY — SCROLL FOR THE FULL LEDGER',
+            footer: 'THE LEDGER REMEMBERS. YOUR GROUP CHAT DOES TOO.',
             api,
             left: { uid: userDoc.uid, name: userDoc.name, thumbSrc: myPic || '' },
             right: { uid: latest.partnerUid, name: latest.partnerName, thumbSrc: partnerPic || '' },
