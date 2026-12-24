@@ -7961,6 +7961,125 @@ const PIKACHU = dex.find('pikachu');
     }
   });
 
+  await step('an upgrade raises what a business or property can collect', async () => {
+    // The claim path used to multiply only the base income, so a player who
+    // paid for Security, Marketing and Equipment would collect the same as one
+    // who bought nothing. Income must grow with level AND upgrades, and the
+    // collect commands must agree with the shared formula used by totals.
+    const cmds2 = require('../commands/cmds_2');
+    const bizdata = require('../commands/bizdata');
+    const UPGRADE_INCOME_MULT = 1.10;
+
+    const runCmd = (cmdName, userDoc) => new Promise((resolve, reject) => {
+      const cmd = cmds2.find((c) => c.name === cmdName);
+      if (!cmd) return reject(new Error(`missing command ${cmdName}`));
+      const out = [];
+      Promise.resolve(cmd.execute({
+        args: [],
+        userDoc,
+        event: { threadID: 't_e', messageID: 'm1', senderID: userDoc.uid, mentions: {} },
+        reply: async (m) => out.push(String(m)),
+        react: async () => true,
+      })).then(() => resolve(out.join('\n')), reject);
+    });
+    const money = (text) => {
+      // "Business income collected: 5,380 K-Cash" / "Property income collected: 2,994 K-Cash"
+      const m = String(text).match(/(?:Business|Property) income collected: ([\d,]+) K-Cash/);
+      return m ? Number(m[1].replace(/,/g, '')) : NaN;
+    };
+
+    const mkUser = (business, property) => ({
+      uid: '999000111', name: 'Ada Lovelace', coins: 1e9,
+      business: { owned: business },
+      property: { owned: property },
+      async save() { return this; }, markModified() {},
+    });
+    const overdue = (id, level, upgrades, baseIncome) => ({
+      id, level, income: baseIncome, upgrades, lastCollect: new Date(Date.now() - 24 * 3600 * 1000),
+    });
+    const expected = (baseIncome, level, upgrades) => Math.floor(
+      baseIncome * (1 + (level - 1) * 0.2)
+      * upgrades.reduce((m, u) => m * (bizdata.BIZ_UPGRADES[u] ? bizdata.BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1)
+      * 1.5,
+    );
+
+    const baseBizDoc = mkUser([overdue('diner', 1, [], bizdata.BUSINESSES.diner.income)], []);
+    const upBizDoc = mkUser([overdue('diner', 3, ['security', 'marketing', 'equipment'], bizdata.BUSINESSES.diner.income)], []);
+    const basePropDoc = mkUser([], [overdue('apartment', 1, [], 1000)]);
+    const upPropDoc = mkUser([], [overdue('apartment', 2, ['security', 'marketing'], 1000)]);
+
+    const baseBiz = await runCmd('bizcollect', baseBizDoc);
+    const upBiz = await runCmd('bizcollect', upBizDoc);
+    const baseProp = await runCmd('propcollect', basePropDoc);
+    const upProp = await runCmd('propcollect', upPropDoc);
+
+    assert.ok(Number(upBiz.replace(/[^0-9]/g, '')) > Number(baseBiz.replace(/[^0-9]/g, '')),
+      'an upgraded business collects more than the same business untouched');
+    assert.ok(Number(upProp.replace(/[^0-9]/g, '')) > Number(baseProp.replace(/[^0-9]/g, '')),
+      'an upgraded property collects more than the same property untouched');
+
+    // Exact agreement with the shared formula, at base and upgraded, so no
+    // second copy of the maths can quietly ignore upgrades.
+    assert.strictEqual(money(upBiz), expected(bizdata.BUSINESSES.diner.income, 3, ['security', 'marketing', 'equipment']), 'bizcollect matches the upgrade formula');
+    assert.strictEqual(money(baseBiz), expected(bizdata.BUSINESSES.diner.income, 1, []), 'bizcollect still matches base');
+    assert.strictEqual(money(upProp), expected(1000, 2, ['security', 'marketing']), 'propcollect matches the upgrade formula');
+    assert.strictEqual(money(baseProp), expected(1000, 1, []), 'propcollect still matches base');
+    return 'level + upgrades multiply income; collect commands agree with the formula';
+  });
+
+  await step('!bizstatus and !propstatus report readiness without paying out', async () => {
+    const cmds2 = require('../commands/cmds_2');
+    const mkUser = (business, property) => ({
+      uid: '999000111', name: 'Ada Lovelace', coins: 1000,
+      business: { owned: business },
+      property: { owned: property },
+      async save() { return this; }, markModified() {},
+    });
+    const run = async (cmdName, userDoc) => {
+      const cmd = cmds2.find((c) => c.name === cmdName);
+      const out = [];
+      await cmd.execute({
+        args: [], userDoc,
+        event: { threadID: 't_e', messageID: 'm1', senderID: userDoc.uid, mentions: {} },
+        reply: async (m) => out.push(String(m)),
+        react: async () => true,
+      });
+      return out.join('\n');
+    };
+
+    // Businesses pay every 4 hours, properties every 24 — a readiness
+    // check has to use the right cycle for the thing it is looking at.
+    const bizReady = {
+      id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 5 * 3600 * 1000),
+    };
+    const bizNotReady = {
+      id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 1000),
+    };
+    const propReady = {
+      id: 'apartment', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 25 * 3600 * 1000),
+    };
+    const propNotReady = {
+      id: 'apartment', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 1000),
+    };
+
+    const bizDoc = mkUser([bizReady, bizNotReady], []);
+    const bizText = await run('bizstatus', bizDoc);
+    assert.ok(/Ready now: 1 of 2/.test(bizText), `bizstatus counts ready businesses, got: ${bizText}`);
+    assert.ok(!/collected/i.test(bizText), 'bizstatus must not promise a payout');
+    assert.strictEqual(bizDoc.coins, 1000, 'reading status must not change the wallet');
+
+    const propDoc = mkUser([], [propReady, propNotReady]);
+    const propText = await run('propstatus', propDoc);
+    assert.ok(/Ready now: 1 of 2/.test(propText), `propstatus counts ready properties, got: ${propText}`);
+    assert.ok(!/collected/i.test(propText), 'propstatus must not promise a payout');
+    assert.strictEqual(propDoc.coins, 1000, 'reading status must not change the wallet');
+    return 'status commands list what is ready and never mint coins';
+  });
+
 // ── summary ───────────────────────────────────────────────
   console.log('\n=== SUMMARY ===');
   const passed = results.filter((r) => r.pass).length;
