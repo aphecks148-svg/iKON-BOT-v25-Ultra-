@@ -4542,7 +4542,7 @@ module.exports = [
         await reply('❌ Usage: `!petskillup <name> <skill> \` — check \`!petskill <name>\` first.', event.messageID);
         return;
       }
-      const pet = await getPet(userDoc.uid, args);
+      const pet = await getPet(userDoc.uid, [args[0]]);
       if (!pet) {
         await reply('🐾 No living pet to upgrade. Adopt one with `!adopt`.', event.messageID);
         return;
@@ -4628,7 +4628,7 @@ module.exports = [
         );
         return;
       }
-      const pet = await getPet(userDoc.uid, args);
+      const pet = await getPet(userDoc.uid, [args[0]]);
       if (!pet) {
         await reply('🐾 No living pet to teach. Adopt one with `!adopt`.', event.messageID);
         return;
@@ -4727,7 +4727,7 @@ module.exports = [
         );
         return;
       }
-      const pet = await getPet(userDoc.uid, args);
+      const pet = await getPet(userDoc.uid, [args[0]]);
       if (!pet) {
         await reply('🐾 No living pet to configure. Adopt one with `!adopt`.', event.messageID);
         return;
