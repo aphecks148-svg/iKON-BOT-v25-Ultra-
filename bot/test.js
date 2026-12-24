@@ -1207,11 +1207,10 @@ function query(doc) {
         interest: 1800, joined: 'Jan 2024',
       });
       const wantedCard = await cards.mostWantedCard({
-        api, rows: [
-          { rank: 1, uid: 'a', name: 'Hunter One', stars: 5, bounty: 755000, since: 'Jan 2' },
-          { rank: 2, uid: 'b', name: 'Hunter Two', stars: 4, bounty: 600000, since: 'Jan 3' },
-          { rank: 3, uid: 'c', name: 'Hunter Three', stars: 3, bounty: 450000, since: 'Jan 4' },
-        ],
+        api, rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, uid: `wanted-${i}`, name: `Hunter ${i + 1}`,
+          stars: 5 - (i % 5), bounty: 755000 - i * 25000, since: `Jan ${i + 2}`,
+        })),
       });
       const petCard = await cards.petLeaderboardCard({
         api, rows: [
@@ -1258,7 +1257,9 @@ function query(doc) {
       };
       assert.deepStrictEqual(dimensions(profileCard), [1200, 1000], 'profile dossier dimensions');
       assert.deepStrictEqual(dimensions(bankCard), [1000, 900], 'vault card dimensions');
-      assert.deepStrictEqual(dimensions(wantedCard), [1000, 1400], 'wanted bulletin dimensions');
+      assert.deepStrictEqual(dimensions(wantedCard), [1000, 1450], 'wanted bulletin dimensions');
+      assert.strictEqual(await cards.mostWantedCard({ api, rows: [] }), null,
+        'mostWantedCard must not render an empty bulletin');
       assert.deepStrictEqual(dimensions(petCard), [1000, 1350], 'pet pit dimensions');
       assert.deepStrictEqual(dimensions(coinCard), [1000, 1500], 'premium coin podium dimensions');
       assert.deepStrictEqual(dimensions(tournamentCard), [1000, 1400], 'tournament ladder dimensions');
