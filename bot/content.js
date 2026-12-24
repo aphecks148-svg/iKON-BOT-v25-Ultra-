@@ -105,12 +105,15 @@ function firstOutOfOrder(items) {
  * and a reader can still see what something actually costs — `k(50000)` says
  * "half a million" without anyone having to remember the multiplier.
  *
- * The reason for 10x is that the collectible tables grew. A shop of four items
- * and a garage of twelve could be priced against a 10,000-coin daily; a garage
- * of twenty-two with divine pets at twelve million cannot, and everything
- * expensive ends up purchasable on day one, which removes the reason to play.
+ * The reason for 1000x is that the collectible tables grew, and the economy
+ * was re-based so every k() price and payout is 100x the original: a shop of
+ * four items and a garage of twelve could be priced against a 10,000-coin
+ * daily; a garage of twenty-two with divine pets at twelve million cannot, and
+ * everything expensive ends up purchasable on day one, which removes the
+ * reason to play. 1000 keeps the same single choke point while letting the
+ * ladder reach 10k, 1m, 1b and beyond with no further edits.
  */
-const ECONOMY_SCALE = 10;
+const ECONOMY_SCALE = 1000;
 
 /**
  * Author money at 1x, read it at ECONOMY_SCALE.

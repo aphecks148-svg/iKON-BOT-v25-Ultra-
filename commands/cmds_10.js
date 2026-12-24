@@ -279,9 +279,9 @@ const GUNS = [
 
 
 /** Fixed costs. Nothing here is derived from a balance at runtime. */
-const PLOT_COST = 10000;
+const PLOT_COST = 1000000;
 const MAX_PLOTS = 10;
-const LAND_TAX = 2000;
+const LAND_TAX = 200000;
 const STEAL_FINE = 500;
 const HOSPITAL = 1000;
 const DUEL_ENTRY = 2500;

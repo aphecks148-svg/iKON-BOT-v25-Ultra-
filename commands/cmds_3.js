@@ -214,16 +214,16 @@ const CLASSES = {
 // SKILLS — learned with !learn for 5,000 K-Cash
 // ───────────────────────────────────────────────────────────
 const SKILLS = {
-  powerstrike:  { emoji: '💥', name: 'Power Strike',  cost: 5000, effect: '+10% battle win chance · +15% duel damage' },
-  luckycharm:   { emoji: '🍀', name: 'Lucky Charm',   cost: 5000, effect: '+10% coin rewards · +10% duel coin bonus' },
-  ironwill:     { emoji: '🛡️', name: 'Iron Will',     cost: 5000, effect: 'Halve battle losses · -25% duel damage taken' },
-  swiftfoot:    { emoji: '💨', name: 'Swift Foot',    cost: 5000, effect: '+1 max stamina · +1 duel turn' },
-  shieldwall:   { emoji: '🛡️', name: 'Shield Wall',   cost: 6000, effect: '-30% duel damage taken' },
-  berserk:      { emoji: '⚡', name: 'Berserk',       cost: 6000, effect: '+20% duel damage · +10% damage taken' },
-  meditate:     { emoji: '🧘', name: 'Meditate',      cost: 6000, effect: 'Heal 10 HP each duel turn' },
-  counterstrike:{ emoji: '🔄', name: 'Counterstrike', cost: 7000, effect: '25% chance to reflect duel damage' },
-  focus:        { emoji: '🎯', name: 'Focus',         cost: 7000, effect: '+10% duel hit chance' },
-  vampirism:    { emoji: '🧛', name: 'Vampirism',     cost: 7000, effect: 'Heal 15% of duel damage dealt' },
+  powerstrike:  { emoji: '💥', name: 'Power Strike',  cost: 500000, effect: '+10% battle win chance · +15% duel damage' },
+  luckycharm:   { emoji: '🍀', name: 'Lucky Charm',   cost: 500000, effect: '+10% coin rewards · +10% duel coin bonus' },
+  ironwill:     { emoji: '🛡️', name: 'Iron Will',     cost: 500000, effect: 'Halve battle losses · -25% duel damage taken' },
+  swiftfoot:    { emoji: '💨', name: 'Swift Foot',    cost: 500000, effect: '+1 max stamina · +1 duel turn' },
+  shieldwall:   { emoji: '🛡️', name: 'Shield Wall',   cost: 600000, effect: '-30% duel damage taken' },
+  berserk:      { emoji: '⚡', name: 'Berserk',       cost: 600000, effect: '+20% duel damage · +10% damage taken' },
+  meditate:     { emoji: '🧘', name: 'Meditate',      cost: 600000, effect: 'Heal 10 HP each duel turn' },
+  counterstrike:{ emoji: '🔄', name: 'Counterstrike', cost: 700000, effect: '25% chance to reflect duel damage' },
+  focus:        { emoji: '🎯', name: 'Focus',         cost: 700000, effect: '+10% duel hit chance' },
+  vampirism:    { emoji: '🧛', name: 'Vampirism',     cost: 700000, effect: 'Heal 15% of duel damage dealt' },
 };
 
 // ───────────────────────────────────────────────────────────
@@ -386,14 +386,22 @@ const prestigeBonus = (userDoc) => 1 + clamp(userDoc.prestige) * 0.1;
  *
  * Base × (1 + level/100) so higher-level hunters earn proportionally more,
  * plus class/skill/prestige bonuses on top.
+ *
+ * The base is authored at 1x and read at RPG_MONEY_SCALE, so every RPG reward
+ * and every RPG deduction (healer fee, skill cost, duel stakes) moves together
+ * and stays proportional. The scale is the constant; the amounts are data, so
+ * this stays correct at 10k/1m/1b.
  */
+const RPG_MONEY_SCALE = 100;
+
 function coinReward(userDoc, base) {
+  const scaled = (Number(base) || 0) * RPG_MONEY_SCALE;
   let mult = prestigeBonus(userDoc);
   mult += Math.max(0, (userDoc.level || 1) - 1) / 100; // +1% per level past 1
   const c = rpg(userDoc).className;
   if (c === 'archer') mult += 0.15;
   if (hasSkill(userDoc, 'luckycharm')) mult += 0.1;
-  return Math.floor(base * mult);
+  return Math.floor(scaled * mult);
 }
 
 /** XP reward with class and skill multipliers applied. */
@@ -688,7 +696,7 @@ function ago(date) {
 const OWNER = 'Aphecks iKon Klerk';
 
 // The economics of a kingdom.
-const FOUND_COST = 1000;   // to found: paid into the new treasury
+const FOUND_COST = 100000;   // to found: paid into the new treasury
 
 const WAR_STAKE = 2000;    // each side wagers up to this much
 const WAR_MIN = 100;       // ...but never less than this
@@ -1995,7 +2003,7 @@ module.exports = [
       }
       const targetData = rpg(target);
 
-      const stake = 1000;
+      const stake = 100000;
       if ((userDoc.coins || 0) < stake || (target.coins || 0) < stake) {
         await reply(`❌ Both hunters need ${kc(stake)} to duel.`, event.messageID);
         return;
@@ -2897,7 +2905,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
           await reply('🏆 You are already in the tournament.', event.messageID);
           return;
         }
-        const paid = await wager(userDoc, 500, 'game:tournament_entry');
+        const paid = await wager(userDoc, 50000, 'game:tournament_entry');
         if (!paid.ok) {
           await reply(paid.reason, event.messageID);
           return;

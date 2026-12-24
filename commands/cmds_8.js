@@ -1775,22 +1775,22 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
  * the image commands, etc.) are deleted here so nothing charges for a ghost.
  */
 const FEES = {
-  pinterestsearch: 150,
-  images: 150,
-  lyrics: 50,
-  sing: 150,
-  ai: 50,
-  translate: 50,
-  weatherai: 50,
-  wiki: 50,
-  summarize: 50,
-  storyai: 100,
-  codeai: 100,
-  songai: 150,
-  download: 50,
-  songdown: 50,
-  crypto: 25,
-  currency: 25,
+  pinterestsearch: 150000,
+  images: 150000,
+  lyrics: 50000,
+  sing: 150000,
+  ai: 50000,
+  translate: 50000,
+  weatherai: 50000,
+  wiki: 50000,
+  summarize: 50000,
+  storyai: 100000,
+  codeai: 100000,
+  songai: 150000,
+  download: 50000,
+  songdown: 50000,
+  crypto: 2500,
+  currency: 2500,
 };
 
 /** Every command in this module, in registration order. */
@@ -2244,7 +2244,7 @@ const commands = [];
         return;
       }
 
-      const fee = FEES.download || 50;
+      const fee = FEES.download || 50000;
       const paid = await charge(userDoc, fee, 'downloader:download');
       if (!paid.ok) {
         await reply(paid.reason, event.messageID);
@@ -2301,7 +2301,7 @@ const commands = [];
         return;
       }
 
-      const fee = FEES.songdown || 50;
+      const fee = FEES.songdown || 50000;
       const paid = await charge(userDoc, fee, 'downloader:songdown');
       if (!paid.ok) {
         await reply(paid.reason, event.messageID);

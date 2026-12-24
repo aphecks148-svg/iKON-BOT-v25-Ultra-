@@ -1764,7 +1764,7 @@ const commands = [];
       const inv = cfg.invites;
       const mode = String(args[0] || 'status').toLowerCase();
       const WINDOW = 5 * 60 * 1000;
-      const PRIZE = 10000;
+      const PRIZE = 1000000;
 
       // A war whose window has closed is settled lazily on the next call.
       if (inv.windowStart && Date.now() - new Date(inv.windowStart).getTime() > WINDOW && !inv.winner) {

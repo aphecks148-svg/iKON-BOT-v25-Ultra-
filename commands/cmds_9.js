@@ -723,21 +723,21 @@ const pick1 = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 /** Fees. Only the commands that move real money are listed. */
 const FEES = {
-  hug: 50,
-  slap: 50,
-  kiss: 50,
-  ship: 50,
-  kill: 100,
-  bonk: 100,
-  roast: 50,
-  compliment: 50,
-  marry: 50,
-  divorce: 50,
-  dare: 100,
-  expose: 100,
-  flex: 100,
-  besties: 50,
-  enemies: 50,
+  hug: 5000,
+  slap: 5000,
+  kiss: 5000,
+  ship: 5000,
+  kill: 10000,
+  bonk: 10000,
+  roast: 5000,
+  compliment: 5000,
+  marry: 500000,
+  divorce: 1000000,
+  dare: 10000,
+  expose: 10000,
+  flex: 10000,
+  besties: 5000,
+  enemies: 5000,
 };
 
 /** Every command in this module, in registration order. */
@@ -851,7 +851,7 @@ const commands = [];
       // The target loses up to 100 and you take half of what was actually taken.
       // Deriving the take from the real balance is what stops this printing a
       // negative wallet on somebody who is already broke.
-      const lost = await take(who, 100, 'fun:slap_victim', { from: userDoc.name });
+      const lost = await take(who, 10000, 'fun:slap_victim', { from: userDoc.name });
       const stole = await give(userDoc, Math.floor(lost.took / 2), 'fun:slap_steal', { from: who.name });
 
       f(userDoc).slaps += 1;
@@ -1405,7 +1405,7 @@ const commands = [];
           );
           return;
         }
-        const paid = await fee(userDoc, 5000, 'fun:remarry');
+        const paid = await fee(userDoc, 500000, 'fun:remarry');
         if (!paid.ok) {
           await reply(`${paid.reason}\n💍 Leaving somebody costs 5,000.`, event.messageID);
           return;
@@ -1460,9 +1460,9 @@ const commands = [];
         return;
       }
 
-      const paid = await fee(userDoc, 5000, 'fun:marry');
+      const paid = await fee(userDoc, FEES.marry, 'fun:marry');
       if (!paid.ok) {
-        await reply(`${paid.reason}\n💍 A wedding costs 5,000. \`!gtaheist\` is cheaper than a divorce.`, event.messageID);
+        await reply(`${paid.reason}\n💍 A wedding costs 500,000. \`!gtaheist\` is cheaper than a divorce.`, event.messageID);
         return;
       }
 
@@ -1565,10 +1565,10 @@ const commands = [];
 
       // Charged BEFORE the marriage is cleared, so a crash halfway through
       // cannot leave somebody divorced for free.
-      const paid = await fee(userDoc, 10000, 'fun:divorce');
+      const paid = await fee(userDoc, FEES.divorce, 'fun:divorce');
       if (!paid.ok) {
         await reply(
-          `${paid.reason}\n💔 The exit costs 10,000. That is what getting in costs 5,000 twice over.`,
+          `${paid.reason}\n💔 The exit costs 1,000,000. That is what getting in costs 500,000 twice over.`,
           event.messageID,
         );
         return;
@@ -1858,7 +1858,10 @@ const commands = [];
       await save(userDoc);
 
       const brags = [];
-      if (clamp(userDoc.coins) >= 1000000) brags.push('six figures. casually.');
+      if (clamp(userDoc.coins) >= 1000000000) brags.push('a billion. casually.');
+      else if (clamp(userDoc.coins) >= 100000000) brags.push('ten million and not raising them.');
+      else if (clamp(userDoc.coins) >= 10000000) brags.push('a million. casually.');
+      else if (clamp(userDoc.coins) >= 1000000) brags.push('six figures. casually.');
       else if (clamp(userDoc.coins) >= 100000) brags.push('five figures and not raising them.');
       else if (clamp(userDoc.coins) < 1000) brags.push('flexing on fumes, which takes a kind of confidence.');
       if (pet && petPower(pet) >= 600) brags.push(`${pet.name} is doing most of the work here.`);
@@ -1961,9 +1964,9 @@ const commands = [];
           return;
         }
 
-        const paid = await fee(userDoc, 500, 'fun:dare_fail');
+        const paid = await fee(userDoc, 50000, 'fun:dare_fail');
         if (!paid.ok) {
-          await reply(`${paid.reason}\n💸 Failing costs 500. Do the dare or save up.`, event.messageID);
+          await reply(`${paid.reason}\n💸 Failing costs 50,000. Do the dare or save up.`, event.messageID);
           return;
         }
         // Cleared only after the payment lands, so a broke player keeps the dare

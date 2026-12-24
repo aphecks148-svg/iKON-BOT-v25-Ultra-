@@ -5291,7 +5291,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sent.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
 
       // The committed fix sends the six as ONE batch message (one send, six
@@ -5337,7 +5337,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sent.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
 
       const batches = sent.filter((s) => s && typeof s === 'object' && Array.isArray(s.attachment));
@@ -5388,7 +5388,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sung.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
 
       const voice = sung.find((s) => s.attachment);
@@ -5406,7 +5406,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { written.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
       const out = written.join('\n');
       assert.ok(/original/i.test(out), 'a written song is labelled as original');
@@ -5458,7 +5458,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { out.push(t); },
         react: async () => true,
-        userDoc: { uid: 'u_full', name: 'Tester', coins: 100000 },
+        userDoc: { uid: 'u_full', name: 'Tester', coins: 500000 },
       });
 
       assert.ok(spoken.length, 'the voice box was asked to sing');
@@ -5605,6 +5605,8 @@ const PIKACHU = dex.find('pikachu');
     const realSong = media.songCandidates;
     const realAttachment = media.attachment;
     const realYoutube = media.youtube;
+    const realSpeech = media.speech;
+    const realLyrics = media.lyrics;
     try {
       media.songCandidates = async () => ([
         { title: 'Hello', artist: 'Adele', album: '25', preview: 'https://example.invalid/p.m4a', source: 'itunes', youtubeId: '', length: '' },
@@ -5614,6 +5616,19 @@ const PIKACHU = dex.find('pikachu');
       const stream = require('stream').Readable.from([Buffer.from('ID3fake')]);
       stream.name = 'iKON-preview.m4a';
       media.attachment = async () => stream;
+      // The preview path can also go through the speech box; stub it so the
+      // test never depends on the network and always produces a named stream.
+      const voiceStream = require('stream').Readable.from([Buffer.from('ID3fake')]);
+      voiceStream.name = 'iKON-preview.m4a';
+      media.speech = async () => voiceStream;
+      // `!sing` reads lyrics through media.lyrics; without this the test would
+      // depend on the live lyrics service and could take the "write a song"
+      // path instead of the recording path.
+      media.lyrics = async () => ({
+        found: true, ambiguous: false, plain: 'Hello from the test', synced: '',
+        title: 'Hello', artist: 'Adele', album: '25', source: 'lrclib',
+        candidates: [], alternatives: [],
+      });
 
       const sung = [];
       await loaded.registry.get('sing').execute({
@@ -5623,7 +5638,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sung.push(t); },
         react: async () => true,
-        userDoc: { uid: 'u_sing', name: 'Tester', coins: 100000, transient: true },
+        userDoc: { uid: 'u_sing', name: 'Tester', coins: 500000, transient: true },
       });
 
       const voice = sung.find((s) => s && typeof s === 'object' && s.attachment);
@@ -5637,6 +5652,8 @@ const PIKACHU = dex.find('pikachu');
       media.songCandidates = realSong;
       media.attachment = realAttachment;
       media.youtube = realYoutube;
+      media.speech = realSpeech;
+      media.lyrics = realLyrics;
     }
     return '!sing sends the recording, named, and says how long it is';
   });
@@ -5694,7 +5711,7 @@ const PIKACHU = dex.find('pikachu');
       });
       groq.ask = async () => '';
 
-      const userDoc = { uid: 'u_free', name: 'Tester', coins: 5000, transient: true, rpg: {}, stats: {} };
+      const userDoc = { uid: 'u_free', name: 'Tester', coins: 500000, transient: true, rpg: {}, stats: {} };
       const out = [];
       await loaded.registry.get('lyrics').execute({
         api: mockApi(),
@@ -5707,7 +5724,7 @@ const PIKACHU = dex.find('pikachu');
       });
 
       assert.ok(/no fee|nothing/i.test(out.join('\n')), 'and it says so');
-      assert.strictEqual(userDoc.coins, 5000, 'the money did not move');
+      assert.strictEqual(userDoc.coins, 500000, 'the money did not move');
     } finally {
       media.lyrics = realLyrics;
       groq.ask = realAsk;
@@ -5770,7 +5787,7 @@ const PIKACHU = dex.find('pikachu');
       assert.ok(/into French/.test(captured.text), 'it uses the user language by default');
       assert.ok(/Answer in French/.test(captured.opts.style), 'the model is told the target language');
       assert.ok(/FRENCH · SIMPLE/.test(out.join('\n')), 'the reply is labelled simple');
-      assert.strictEqual(userDoc.coins, 100000 - 50, 'the fee is taken once');
+      assert.strictEqual(userDoc.coins, 100000 - 50000, 'the fee is taken once');
 
       // The shorthand: `trans en` on a reply targets English, not the user's
       // language (the user here is French, so this proves the argument wins).
@@ -5793,7 +5810,7 @@ const PIKACHU = dex.find('pikachu');
       assert.ok(captured, 'the shorthand called the model');
       assert.ok(/into English/.test(captured.text), '`trans en` targets English');
       assert.ok(/ENGLISH · SIMPLE/.test(enOut.join('\n')), 'the shorthand reply is labelled English');
-      assert.strictEqual(enDoc.coins, 100000 - 50, 'the shorthand charges once');
+      assert.strictEqual(enDoc.coins, 100000 - 50000, 'the shorthand charges once');
     } finally {
       groq.ask = realAsk;
     }
@@ -5811,7 +5828,7 @@ const PIKACHU = dex.find('pikachu');
       // saying there was no answer.
       groq.ask = async () => { throw new Error('groq is down'); };
 
-      const userDoc = { uid: 'u_ai', name: 'Tester', coins: 5000, transient: true };
+      const userDoc = { uid: 'u_ai', name: 'Tester', coins: 500000, transient: true };
       const out = [];
       await ask.execute({
         api: mockApi(),
@@ -5825,11 +5842,11 @@ const PIKACHU = dex.find('pikachu');
 
       assert.ok(out.length, 'the command still answers');
       assert.ok(/no fee/i.test(out.join('\n')), 'and it says there was no fee');
-      assert.strictEqual(userDoc.coins, 5000, 'the money did not move');
+      assert.strictEqual(userDoc.coins, 500000, 'the money did not move');
 
       // And when the AI does answer, the money does move.
       groq.ask = async () => 'a real answer';
-      const paying = { uid: 'u_ai2', name: 'Tester', coins: 5000, transient: true };
+      const paying = { uid: 'u_ai2', name: 'Tester', coins: 100000, transient: true };
       const out2 = [];
       await ask.execute({
         api: mockApi(),
@@ -5841,7 +5858,7 @@ const PIKACHU = dex.find('pikachu');
         userDoc: paying,
       });
       assert.ok(/a real answer/.test(out2.join('\n')), 'the answer is sent');
-      assert.strictEqual(paying.coins, 5000 - 50, 'and the fee is taken');
+      assert.strictEqual(paying.coins, 100000 - 50000, 'and the fee is taken');
     } finally {
       groq.ask = realAsk;
     }
@@ -6699,7 +6716,7 @@ const PIKACHU = dex.find('pikachu');
       uid,
       // The worst case: a lookup that failed once and wrote the failure down.
       name: 'Facebook User',
-      coins: 90000, bank: 0, level: 5, spouse: '', marriedAt: null, transient: false,
+      coins: 900000, bank: 0, level: 5, spouse: '', marriedAt: null, transient: false,
       coupleHistory: [],
       fun: {
         shipped: 0, hugs: 0, slaps: 0, kills: 0, giftsIn: 0, giftsOut: 0,
@@ -7771,7 +7788,7 @@ const PIKACHU = dex.find('pikachu');
     const realUserFindOne = User.findOne;
 
     const mkUser = (uid, name) => ({
-      uid, name, coins: 5000, bank: 0, kingdom: '', transient: false,
+      uid, name, coins: 5000000, bank: 0, kingdom: '', transient: false,
       async save() { return this; }, markModified() {},
     });
     const founder = mkUser('111111111', 'Ada Lovelace');
@@ -7808,11 +7825,11 @@ const PIKACHU = dex.find('pikachu');
 
       const founded = await run(kingdom, ['create', 'Lovelace'], founder);
       assert.ok(/KINGDOM FOUNDED: Lovelace/.test(founded), founded);
-      assert.strictEqual(founder.coins, 4000, 'the founding fee left the wallet');
+      assert.strictEqual(founder.coins, 5000000 - 100000, 'the founding fee left the wallet');
       assert.strictEqual(founder.kingdom, 'Lovelace', 'the founder is in the kingdom');
       const k = store[0];
       assert.ok(k, 'the kingdom was persisted');
-      assert.strictEqual(k.treasury, 1000, 'the founding fee seeds the treasury');
+      assert.strictEqual(k.treasury, 100000, 'the founding fee seeds the treasury');
       assert.strictEqual(k.members.length, 1, 'the founder is the first member');
       assert.strictEqual(String(k.leaderUid), '111111111', 'the founder is the monarch');
 
@@ -7823,8 +7840,8 @@ const PIKACHU = dex.find('pikachu');
 
       const gave = await run(donate, ['500'], recruit);
       assert.ok(/DONATION TO Lovelace/.test(gave), gave);
-      assert.strictEqual(recruit.coins, 4500, 'the donation left the wallet');
-      assert.strictEqual(k.treasury, 1500, 'the donation reached the treasury');
+      assert.strictEqual(recruit.coins, 5000000 - 500, 'the donation left the wallet');
+      assert.strictEqual(k.treasury, 100000 + 500, 'the donation reached the treasury');
       assert.strictEqual(k.members.find((m) => String(m.uid) === '222222222').donated, 500, 'the donation is on the record');
 
       return 'founded, joined, and the treasury only ever grew by what was paid in';

@@ -375,7 +375,7 @@ const story = () => pick(CRIME_LORE);
 const MAX_MEMBERS = 20;    // a kingdom is a chat, not a server
 const KNIGHT_DONATION = 1000; // lifetime donations that make a knight
 const XP_PER_LEVEL = 1000;
-const FOUND_COST = 1000;   // to found: paid into the new treasury
+const FOUND_COST = 100000;   // to found: paid into the new treasury
 const WAR_COOLDOWN = 60 * 60 * 1000; // one war an hour, per kingdom
 const WAR_MIN = 100;       // ...but never less than this
 const WAR_STAKE = 2000;    // each side wagers up to this much
@@ -1813,7 +1813,7 @@ const commands = [];
         return;
       }
 
-      const paid = await spend(userDoc, 10000, 'gta:tune', { car: rec.id });
+      const paid = await spend(userDoc, 1000000, 'gta:tune', { car: rec.id });
       if (!paid.ok) {
         await reply(paid.reason, event.messageID);
         return;
@@ -1867,7 +1867,7 @@ const commands = [];
         return;
       }
 
-      const paid = await spend(userDoc, 1000, 'gta:paint', { car: rec.id, color: colour.name });
+      const paid = await spend(userDoc, 100000, 'gta:paint', { car: rec.id, color: colour.name });
       if (!paid.ok) {
         await reply(paid.reason, event.messageID);
         return;
@@ -1921,7 +1921,7 @@ const commands = [];
         return;
       }
 
-      const paid = await spend(userDoc, 5000, 'gta:nitro', { car: rec.id });
+      const paid = await spend(userDoc, 500000, 'gta:nitro', { car: rec.id });
       if (!paid.ok) {
         await reply(paid.reason, event.messageID);
         return;
@@ -3718,7 +3718,7 @@ const commands = [];
         contenders = next;
       }
       const winner = contenders[0];
-      await earn(winner, 1000000, 'gta:tournament', { winner: String(winner.uid) });
+      await earn(winner, 100000000, 'gta:tournament', { winner: String(winner.uid) });
       await bank(winner, 1000000);
       await reply(
         '🏆 **GTA TOURNAMENT — CHAMPION**\n'

@@ -1798,7 +1798,7 @@ module.exports = [
       pet.hunger = clamp(pet.hunger) - 20;
 
       // ── the run itself ──
-      const coins = rand(500, 5000);
+      const coins = rand(50000, 500000);
       const xp = rand(50, 500);
 
       // 10-ish% stone find, weighted by how deep the zone is.
@@ -5186,7 +5186,7 @@ module.exports = [
       const winner = contenders[0];
       const owner = await User.findOne({ uid: winner.ownerUid });
       if (owner) {
-        await earn(owner, 500000, 'pet:tournament_prize', { pet: winner.name, champion: winner.ownerUid });
+        await earn(owner, 50000000, 'pet:tournament_prize', { pet: winner.name, champion: winner.ownerUid });
       }
       await reply(
         '🏆 **PET TOURNAMENT — CHAMPION**\n'

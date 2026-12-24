@@ -39,27 +39,43 @@ const CASH = 'K-Cash';
 // ───────────────────────────────────────────────────────────
 // BOOSTED ECONOMY TABLE — every payout is deliberately generous
 //
-// Authored at 1x, read 10x through k() — see bot/content.js.
-// Every earning lever below was boosted ×1.5 (modest, still requires play).
-// PAYOUT.rob / PAYOUT.robFine are legacy mirrors: the live !rob command
-// hardcodes its own cap and fine, both boosted alongside here.
+// Authored at 1x, read ECONOMY_SCALE through k() — see bot/content.js.
+// The whole economy runs at 1000x the authored numbers (was 10x), so every
+// k() price and payout is 100x the old values. That keeps one choke point:
+// raising ECONOMY_SCALE scales items, shop prices, missions, claims, interest
+// and every hardcoded bonus together, and the maths stays exact for any size
+// (10k, 1m, 1b and beyond) because nothing is capped by a magic constant.
+// The few places that state a raw number instead of using k() are bumped
+// separately below.
 // ───────────────────────────────────────────────────────────
 const PAYOUT = {
-  daily: k(15000),        // 150,000   (was 100,000)
-  hourly: k(3750),        //  37,500   (was 25,000)
-  weekly: k(100000),      // 1,000,000 (was 750,000)
-  monthly: k(400000),     // 4,000,000 (was 3,000,000)
-  work: [k(750), k(2250)],        // 750–2,250   (was 500–1,500)
-  beg: [k(150), k(1650)],         // 150–1,650   (was 100–1,100)
-  fish: [k(300), k(1500)],        // 300–1,500   (was 200–1,000)
-  hunt: [k(450), k(1950)],        // 450–1,950   (was 300–1,300)
-  mine: [k(300), k(1650)],        // 300–1,650   (was 200–1,100)
-  crime: [k(750), k(6750)],       // 750–6,750   (was 500–4,500)
-  crimeFine: k(1500),             // 1,500       (was 1,000)
-  heist: [k(7500), k(22500)],     // 7,500–22,500 (was 5,000–15,000)
-  heistLoss: k(4500),             // 4,500       (was 3,000)
-  rob: [k(750), k(8250)],         // 750–8,250   (was 500–5,500; legacy mirror)
-  robFine: k(750),                // 750         (was 500; legacy mirror)
+  daily: k(1500000),       // 1,500,000   (was 150,000)
+  hourly: k(375000),       //  375,000    (was 37,500)
+  weekly: k(10000000),     // 10,000,000  (was 1,000,000)
+  monthly: k(40000000),    // 40,000,000  (was 4,000,000)
+  work: [k(75000), k(225000)],        // 75,000–225,000    (was 750–2,250)
+  beg: [k(15000), k(165000)],         // 15,000–165,000    (was 150–1,650)
+  fish: [k(30000), k(150000)],        // 30,000–150,000    (was 300–1,500)
+  hunt: [k(45000), k(195000)],        // 45,000–195,000    (was 450–1,950)
+  mine: [k(30000), k(165000)],        // 30,000–165,000    (was 300–1,650)
+  crime: [k(75000), k(675000)],       // 75,000–675,000    (was 750–6,750)
+  crimeFine: k(150000),               // 150,000           (was 1,500)
+  heist: [k(750000), k(2250000)],     // 750,000–2,250,000 (was 7,500–22,500)
+  heistLoss: k(450000),               // 450,000           (was 4,500)
+  rob: [k(75000), k(825000)],         // 75,000–825,000    (was 750–8,250; legacy mirror)
+  robFine: k(75000),                  // 75,000            (was 750; legacy mirror)
+};
+
+/** Hard missions pay far above the repeatable job table: a long, risky
+ * commitment is supposed to be the best way to make a fortune. These are
+ * deliberately 10–40x a single job payout so the ladder has a top tier. */
+const HARD_MISSION = {
+  // id -> [min, max] payout. Multiplied by the hunter's level/prestige
+  // multiplier on top, so a veteran gets proportionally more.
+  heist: [k(2500000), k(10000000)],     // 2.5m–10m
+  bank: [k(3000000), k(12000000)],      // 3m–12m
+  convoy: [k(4000000), k(15000000)],    // 4m–15m
+  dragon: [k(5000000), k(20000000)],    // 5m–20m
 };
 
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
@@ -98,9 +114,9 @@ function bizIncomeOf(owned, baseIncome) {
   return Math.floor(baseIncome * levelMult * upgradeMult * INCOME_BOOST);
 }
 
-/** Vault interest: 3% a day, capped at 37,500 K-Cash (was 2% / 25,000). */
+/** Vault interest: 3% a day, capped at 3,750,000 K-Cash (was 37,500). */
 const INTEREST_RATE = 0.03;
-const INTEREST_CAP = 37500;
+const INTEREST_CAP = k(3750000);
 
 /**
  * THE BLACK MARKET — 25 items, cheapest to dearest.
@@ -717,9 +733,9 @@ module.exports = [
       await react('💳');
       const coins = userDoc.coins || 0;
       const bank = userDoc.bank || 0;
-      const tier = coins + bank >= 1000000 ? 'LEGEND'
-        : coins + bank >= 250000 ? 'TYCOON'
-          : coins + bank >= 50000 ? 'ELITE' : 'STREET';
+      const tier = coins + bank >= 1000000000 ? 'LEGEND'
+        : coins + bank >= 250000000 ? 'TYCOON'
+          : coins + bank >= 50000000 ? 'ELITE' : 'STREET';
 
       // Fetch real Facebook profile picture and name
       const profile = require('../bot/profile');
@@ -2360,9 +2376,9 @@ module.exports = [
       const bizRate = await bizIncomeOfAll(userDoc);
       const propRate = await propIncomeOfAll(userDoc);
 
-      const tier = wallet + vault >= 1000000 ? 'LEGEND'
-        : wallet + vault >= 250000 ? 'TYCOON'
-          : wallet + vault >= 50000 ? 'ELITE' : 'STREET';
+      const tier = wallet + vault >= 1000000000 ? 'LEGEND'
+        : wallet + vault >= 250000000 ? 'TYCOON'
+          : wallet + vault >= 50000000 ? 'ELITE' : 'STREET';
 
       const total = wallet + vault + gearValue;
 
@@ -3072,16 +3088,16 @@ module.exports = [
       await react('🏠');
       await collectProp(userDoc);
       const props = [
-        { id: 'apartment', emoji: '🏢', name: 'Apartment', price: k(25000), income: 1000 },
-        { id: 'storefront', emoji: '🏪', name: 'Storefront', price: k(50000), income: 2500 },
-        { id: 'warehouse', emoji: '🏭', name: 'Warehouse', price: k(75000), income: 4000 },
-        { id: 'mansion', emoji: '🏛️', name: 'Mansion', price: k(200000), income: 10000 },
-        { id: 'penthouse', emoji: '🏙️', name: 'Penthouse', price: k(500000), income: 25000 },
-        { id: 'office building', emoji: '🏢', name: 'Office Building', price: k(1000000), income: 50000 },
-        { id: 'shopping mall', emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: 100000 },
-        { id: 'skyscraper', emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: 250000 },
-        { id: 'resort island', emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: 500000 },
-        { id: 'private island chain', emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: 1000000 },
+        { id: 'apartment', emoji: '🏢', name: 'Apartment', price: k(25000), income: k(1000) },
+        { id: 'storefront', emoji: '🏪', name: 'Storefront', price: k(50000), income: k(2500) },
+        { id: 'warehouse', emoji: '🏭', name: 'Warehouse', price: k(75000), income: k(4000) },
+        { id: 'mansion', emoji: '🏛️', name: 'Mansion', price: k(200000), income: k(10000) },
+        { id: 'penthouse', emoji: '🏙️', name: 'Penthouse', price: k(500000), income: k(25000) },
+        { id: 'office building', emoji: '🏢', name: 'Office Building', price: k(1000000), income: k(50000) },
+        { id: 'shopping mall', emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: k(100000) },
+        { id: 'skyscraper', emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: k(250000) },
+        { id: 'resort island', emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: k(500000) },
+        { id: 'private island chain', emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: k(1000000) },
       ];
       const list = props.map((p) => {
         const owned = findProp(userDoc, p.id);
@@ -3108,16 +3124,16 @@ module.exports = [
       await collectProp(userDoc);
       const id = args.slice(0).join(' ').toLowerCase();
       const props = {
-        apartment: { emoji: '🏢', name: 'Apartment', price: k(25000), income: 1000 },
-        storefront: { emoji: '🏪', name: 'Storefront', price: k(50000), income: 2500 },
-        warehouse: { emoji: '🏭', name: 'Warehouse', price: k(75000), income: 4000 },
-        mansion: { emoji: '🏛️', name: 'Mansion', price: k(200000), income: 10000 },
-        'penthouse': { emoji: '🏙️', name: 'Penthouse', price: k(500000), income: 25000 },
-        'office building': { emoji: '🏢', name: 'Office Building', price: k(1000000), income: 50000 },
-        'shopping mall': { emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: 100000 },
-        'skyscraper': { emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: 250000 },
-        'resort island': { emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: 500000 },
-        'private island chain': { emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: 1000000 },
+        apartment: { emoji: '🏢', name: 'Apartment', price: k(25000), income: k(1000) },
+        storefront: { emoji: '🏪', name: 'Storefront', price: k(50000), income: k(2500) },
+        warehouse: { emoji: '🏭', name: 'Warehouse', price: k(75000), income: k(4000) },
+        mansion: { emoji: '🏛️', name: 'Mansion', price: k(200000), income: k(10000) },
+        'penthouse': { emoji: '🏙️', name: 'Penthouse', price: k(500000), income: k(25000) },
+        'office building': { emoji: '🏢', name: 'Office Building', price: k(1000000), income: k(50000) },
+        'shopping mall': { emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: k(100000) },
+        'skyscraper': { emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: k(250000) },
+        'resort island': { emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: k(500000) },
+        'private island chain': { emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: k(1000000) },
       };
       const prop = props[id];
       if (!prop) {
@@ -3424,7 +3440,7 @@ module.exports = [
 
       if (sub === 'bid') {
         const amount = Number(args[1]);
-        if (!amount || amount < 10000) { await reply('❌ Minimum bid is 10,000 K-Cash. `!auction bid <amount>`', event.messageID); return; }
+        if (!amount || amount < 1000000) { await reply('❌ Minimum bid is 1,000,000 K-Cash. `!auction bid <amount>`', event.messageID); return; }
         if (!auc) { await reply('🔨 No active auction. Start one with `!auction start`.', event.messageID); return; }
         if (amount <= (auc.highBid || 0)) { await reply('🔨 Bid must be higher than current high bid: ' + kc(auc.highBid || 0), event.messageID); return; }
         if (clamp(userDoc.coins || 0) < amount) { await reply('💸 Not enough K-Cash. Wallet: ' + kc(userDoc.coins), event.messageID); return; }
@@ -3438,7 +3454,7 @@ module.exports = [
       if (sub === 'start') {
         if (auc && auc.endsAt > Date.now()) { await reply('🔨 Auction already running. Ends in ' + Math.ceil((auc.endsAt - Date.now()) / 1000) + 's.', event.messageID); return; }
         const item = pick(['Mystery Pet Egg', 'Revive Crystal', 'Titan Stone', '50,000 K-Cash Voucher']);
-        auc = { item, highBid: 10000, highBidder: null, highBidderName: null, endsAt: Date.now() + 60000, startedBy: String(userDoc.uid) };
+        auc = { item, highBid: 1000000, highBidder: null, highBidderName: null, endsAt: Date.now() + 60000, startedBy: String(userDoc.uid) };
         global.auctions[thread] = auc;
         await reply('🔨 **AUCTION STARTED**\\n· · · · · · ·\\nItem: ' + item + '\\nStarting bid: 10,000 K-Cash\\nEnds in 60s. Bid with `!auction bid <amount>`.', event.messageID);
         setTimeout(async () => {
@@ -3889,12 +3905,12 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'loan', async () => {
       await react('💳');
       const amount = Number(args[0]);
-      if (!amount || amount < 2500) {
-        await reply('❌ Minimum loan is 2,500 K-Cash.', event.messageID);
+      if (!amount || amount < 250000) {
+        await reply('❌ Minimum loan is 250,000 K-Cash.', event.messageID);
         return;
       }
-      if (amount > 50000) {
-        await reply('❌ Maximum loan is 50,000 K-Cash.', event.messageID);
+      if (amount > 5000000) {
+        await reply('❌ Maximum loan is 5,000,000 K-Cash.', event.messageID);
         return;
       }
       if (clamp(userDoc.loan && userDoc.loan.amount || 0) > 0) {
@@ -4041,8 +4057,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
       await react('🪙');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
@@ -4091,8 +4107,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
       await react('🎰');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:slots');
@@ -4158,8 +4174,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
       await react('🎡');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const bet = String(args[1] || '').toLowerCase();
@@ -4226,8 +4242,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
       await react('🃏');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:blackjack');
@@ -4357,8 +4373,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'insurance', async () => {
       await react('🛡️');
       const amount = Number(args[0]);
-      if (!amount || amount < 1000) {
-        await reply('❌ Minimum insurance is 1,000 K-Cash.', event.messageID);
+      if (!amount || amount < 100000) {
+        await reply('❌ Minimum insurance is 100,000 K-Cash.', event.messageID);
         return;
       }
       if (clamp(userDoc.coins || 0) < amount) {
@@ -4428,8 +4444,8 @@ module.exports = [
         await reply('❌ Usage: `!pension <amount>` to contribute, `!pension withdraw [amount]`, or `!pension status`.', event.messageID);
         return;
       }
-      if (!amount || amount < 5000) {
-        await reply('❌ Minimum pension contribution is 5,000 K-Cash.', event.messageID);
+      if (!amount || amount < 500000) {
+        await reply('❌ Minimum pension contribution is 500,000 K-Cash.', event.messageID);
         return;
       }
       if (clamp(userDoc.coins || 0) < amount) {
@@ -4470,8 +4486,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'charity', async () => {
       await react('🤲');
       const amount = Number(args[0]);
-      if (!amount || amount < 1000) {
-        await reply('❌ Minimum donation is 1,000 K-Cash.', event.messageID);
+      if (!amount || amount < 100000) {
+        await reply('❌ Minimum donation is 100,000 K-Cash.', event.messageID);
         return;
       }
       if (clamp(userDoc.coins || 0) < amount) {
@@ -4510,8 +4526,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
       await react('📊');
       const amount = Number(args[0]);
-      if (!amount || amount < 10000) {
-        await reply('❌ Minimum investment is 10,000 K-Cash.', event.messageID);
+      if (!amount || amount < 1000000) {
+        await reply('❌ Minimum investment is 1,000,000 K-Cash.', event.messageID);
         return;
       }
       if (clamp(userDoc.coins || 0) < amount) {
@@ -4609,8 +4625,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
       await react('🪙');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const call = String(args[1] || '').toLowerCase();
@@ -4671,8 +4687,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crash', async () => {
       await react('📈');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const target = Number(args[1]);
@@ -4735,8 +4751,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mines', async () => {
       await react('💣');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const mineCount = Number(args[1]);
@@ -4814,8 +4830,8 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'wheel', async () => {
       await react('🎡');
       const amount = Number(args[0]);
-      if (!amount || amount < 500) {
-        await reply('❌ Minimum bet is 500 K-Cash.', event.messageID);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
       }
       const wagerResult = await wager(userDoc, amount, 'casino:wheel');

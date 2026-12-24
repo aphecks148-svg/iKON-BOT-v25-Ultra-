@@ -468,7 +468,7 @@ const commands = [];
     category: 'games',
     description: '🔤 Hangman — guess the word one letter at a time, ropes included',
     usage: '!hangmanbet [amount]',
-    hint: 'Defaults to a 200 coin stake. Every wrong letter burns a rope; solve it with `!hangletter <a-z>` before six wrong guesses and the pot doubles. Six wrong and the rope takes you — stake lost.',
+    hint: 'Defaults to a 20,000 coin stake. Every wrong letter burns a rope; solve it with `!hangletter <a-z>` before six wrong guesses and the pot doubles. Six wrong and the rope takes you — stake lost.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangmanbet', async () => {
@@ -738,9 +738,9 @@ const commands = [];
     name: 'chainword',
     aliases: ['cw'],
     category: 'games',
-    description: '⛓️ Chain word — last letter starts the next, break it and pay 200',
+    description: '⛓️ Chain word — last letter starts the next, break it and pay 20,000',
     usage: '!chainword <word>',
-    hint: 'Opening a chain stakes 200 coins. Keep the last letter matching or pay 200 to break someone else\'s chain and end it. The chain lives ten minutes per chat. Cross: `!bank`, `!shop` to refill.',
+    hint: 'Opening a chain stakes 20,000 coins. Keep the last letter matching or pay 20,000 to break someone else\'s chain and end it. The chain lives ten minutes per chat. Cross: `!bank`, `!shop` to refill.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'chainword', async () => {
@@ -759,7 +759,7 @@ const commands = [];
       // Starting a chain, or continuing one the hunter opened themselves.
       if (!open || open.ownerUid === String(event.senderID)) {
         if (!open) {
-          const staked = await wager(userDoc, 200, 'game:chainword');
+          const staked = await wager(userDoc, 20000, 'game:chainword');
           if (!staked.ok) {
             await reply(staked.reason, event.messageID);
             return;
@@ -770,7 +770,7 @@ const commands = [];
         }, 10 * 60 * 1000);
         await sendCard(reply, event, api, userDoc, {
           title: '⛓️ CHAIN STARTED', emoji: '⛓️',
-          body: `📝 ${word}\n▶️ Next word must start with **${word.slice(-1)}**. Break it and pay 200.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          body: `📝 ${word}\n▶️ Next word must start with **${word.slice(-1)}**. Break it and pay 20,000.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           footer: story(),
           accent: '#a855f7',
         });
@@ -779,7 +779,7 @@ const commands = [];
 
       // Somebody else's chain: this hunter must supply a matching word or pay.
       if (word[0] !== open.last) {
-        const staked = await wager(userDoc, 200, 'game:chainword_break');
+        const staked = await wager(userDoc, 20000, 'game:chainword_break');
         if (!staked.ok) {
           await reply(staked.reason, event.messageID);
           return;
@@ -788,7 +788,7 @@ const commands = [];
         await recordLoss(userDoc, 'game:chainword_break');
         await sendCard(reply, event, api, userDoc, {
           title: '⛓️ CHAIN BROKEN', emoji: '💥',
-          body: `"${word}" starts with ${word[0]}, not ${open.last}.\n💸 -${kc(200)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          body: `"${word}" starts with ${word[0]}, not ${open.last}.\n💸 -${kc(20000)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           footer: story(),
           accent: '#ff4444',
         });
