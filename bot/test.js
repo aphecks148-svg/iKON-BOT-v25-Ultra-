@@ -1182,6 +1182,43 @@ function query(doc) {
         emoji: 'P', title: 'PAIRS', subtitle: 's', api, pairs: [{ a: 'a', b: 'b', score: 5 }], value: () => '5',
       })), 'pairCard must return a real PNG data URL');
 
+      const profileCard = await cards.profileCard({
+        name: 'Real Hunter', uid: 'a', pic: make(80), rank: 'Slayer',
+        level: 12, exp: 240, expNeeded: 500, remainingXP: 260, lifetimeXP: 4200,
+        money: 12345, messages: 300, stamina: 8, maxStamina: 10, prestige: 2,
+        incomeBonus: 5, joined: 'Jan 2024', class: 'Mage', titles: 'Slayer',
+        bio: 'A focused hunter', farmLevel: 4, mineLevel: 3, fishLevel: 5,
+        huntLevel: 8, gtaLevel: 2, nextTitle: 'Legend at Lv 20',
+      });
+      const bankCard = await cards.bankCard({
+        name: 'Real Hunter', uid: 'a', pic: make(100), wallet: '12,345',
+        vault: '90,000', networth: '102,345', tier: 'ELITE', level: 12,
+        interest: 1800, joined: 'Jan 2024',
+      });
+      const wantedCard = await cards.mostWantedCard({
+        api, rows: [
+          { rank: 1, uid: 'a', name: 'Hunter One', stars: 5, bounty: 755000, since: 'Jan 2' },
+          { rank: 2, uid: 'b', name: 'Hunter Two', stars: 4, bounty: 600000, since: 'Jan 3' },
+          { rank: 3, uid: 'c', name: 'Hunter Three', stars: 3, bounty: 450000, since: 'Jan 4' },
+        ],
+      });
+      const petCard = await cards.petLeaderboardCard({
+        api, rows: [
+          { rank: 1, ownerUid: 'a', ownerName: 'Owner One', power: 900, pet: { name: 'Ember', emoji: '🐉', level: 20 } },
+          { rank: 2, ownerUid: 'b', ownerName: 'Owner Two', power: 700, pet: { name: 'Moss', emoji: '🐢', level: 17 } },
+          { rank: 3, ownerUid: 'c', ownerName: 'Owner Three', power: 500, pet: { name: 'Gale', emoji: '🦅', level: 14 } },
+        ],
+      });
+      const dimensions = (data) => {
+        assert.ok(isPng(data), 'card must render a PNG');
+        const png = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
+        return [png.readUInt32BE(16), png.readUInt32BE(20)];
+      };
+      assert.deepStrictEqual(dimensions(profileCard), [1200, 1000], 'profile dossier dimensions');
+      assert.deepStrictEqual(dimensions(bankCard), [1000, 900], 'vault card dimensions');
+      assert.deepStrictEqual(dimensions(wantedCard), [1000, 1400], 'wanted bulletin dimensions');
+      assert.deepStrictEqual(dimensions(petCard), [1000, 1350], 'pet pit dimensions');
+
       // A board with no rows is a caller bug, not a card.
       assert.strictEqual(await cards.boardCard({ title: 'x', rows: [], api, value: () => '' }), null);
 
@@ -1207,7 +1244,7 @@ function query(doc) {
       axios.get = realGet;
       profile.clear();
     }
-    return 'boardCard / userCard / pairCard all emit PNGs';
+    return 'profile, bank, wanted and pet cards render alongside boardCard / userCard / pairCard';
   });
 
   await step('cards still render when Facebook has no picture', async () => {
