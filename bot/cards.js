@@ -2657,14 +2657,16 @@ async function mostWantedCard(opts) {
 }
 
 /**
- * Coin leaderboard card. 1000x1400, premium gold aesthetic.
+ * Coin leaderboard card. 1000x1500, premium mint-and-gold aesthetic.
  * Top 10 premium coin holders with owner avatars, coin emojis and balances.
  * Rows: { rank, uid, name, coin }
  */
 async function coinLeaderboardCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1400;
+  const W = 1000, H = 1500;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -2709,29 +2711,52 @@ async function coinLeaderboardCard(opts) {
     // ========== HEADER ==========
     ctx.textAlign = 'center';
     ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 26;
-    ctx.font = 'bold 62px serif';
+    ctx.font = 'bold 58px serif';
     ctx.fillStyle = '#ffd700';
-    ctx.fillText('🪙 COIN KINGS 🪙', W / 2, 86);
+    ctx.fillText('💎 MINT MASTERS 💎', W / 2, 78);
     ctx.shadowBlur = 0;
 
-    ctx.font = '26px serif';
+    ctx.font = '20px serif';
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText('iKON CITY PREMIUM COIN LEADERBOARD — Top 10 Holders', W / 2, 124);
+    ctx.fillText('THE PREMIUM LEDGER  •  TOP 10 COIN HOLDERS', W / 2, 112);
 
-    const hg = ctx.createLinearGradient(200, 144, 800, 144);
+    const hg = ctx.createLinearGradient(200, 138, 800, 138);
     hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#ffd700'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(200, 146); ctx.lineTo(800, 146); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
+
+    const totalCoins = rows.reduce((sum, row) => sum + (Number(row.coin) || 0), 0);
+    const summary = [
+      ['RANKED HOLDERS', String(rows.length)],
+      ['TOP 10 COINS', totalCoins.toLocaleString('en-US')],
+      ['MINT VALUE', `${(totalCoins * 10000).toLocaleString('en-US')} K`],
+    ];
+    for (let i = 0; i < summary.length; i += 1) {
+      const x = 60 + i * 300;
+      glassPanel(ctx, x, 158, 280, 72, 14, {
+        fill: 'rgba(255,215,0,0.07)',
+        stroke: 'rgba(255,215,0,0.28)',
+        glow: i === 1 ? 'rgba(255,215,0,0.2)' : null,
+      });
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#cbb789';
+      ctx.fillText(summary[i][0], x + 140, 179);
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(summary[i][1], x + 140, 207);
+    }
 
     // Fetch avatars
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.uid, o.api))) : o.rows.map(() => null);
+    const pics = o.api ? await Promise.all(rows.map((row) => profile.picture(row.uid, o.api))) : rows.map(() => null);
 
     // ========== TOP 3 - PODIUM ==========
-    const top3 = o.rows.slice(0, 3);
+    const top3 = rows.slice(0, 3);
     const podiumPositions = [
-      { x: 500, y: 290, radius: 106, ring: '#ffd700', ringWidth: 11, glow: 36, medal: '👑', label: 'COIN KING', podiumY: 500, podiumH: 70 },
-      { x: 250, y: 340, radius: 88, ring: '#c0c0c0', ringWidth: 8, glow: 28, medal: '🥈', label: 'VAULT LORD', podiumY: 520, podiumH: 60 },
-      { x: 750, y: 340, radius: 88, ring: '#cd7f32', ringWidth: 8, glow: 28, medal: '🥉', label: 'GOLD BARON', podiumY: 520, podiumH: 60 },
+      { x: 500, y: 430, radius: 96, ring: '#ffd700', ringWidth: 11, glow: 36, medal: '👑', label: 'MINT SOVEREIGN', podiumY: 640, podiumH: 70 },
+      { x: 250, y: 460, radius: 78, ring: '#c0c0c0', ringWidth: 8, glow: 28, medal: '🥈', label: 'SILVER VAULT', podiumY: 660, podiumH: 60 },
+      { x: 750, y: 460, radius: 78, ring: '#cd7f32', ringWidth: 8, glow: 28, medal: '🥉', label: 'GOLD BARON', podiumY: 660, podiumH: 60 },
     ];
 
     for (let i = 0; i < 3; i++) {
@@ -2743,7 +2768,7 @@ async function coinLeaderboardCard(opts) {
       ctx.font = '80px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🪙', pos.x, pos.y - pos.radius - 62);
+      ctx.fillText('🪙', pos.x, pos.y - pos.radius - 58);
 
       // Owner avatar with glowing ring
       ctx.save();
@@ -2787,8 +2812,8 @@ async function coinLeaderboardCard(opts) {
     }
 
     // ========== RANKS 4-10 - LIST ROWS ==========
-    const ranks = o.rows.slice(3, 10);
-    let rowY = 620;
+    const ranks = rows.slice(3, 10);
+    let rowY = 752;
     const rowHeight = 76;
     const rowGap = 16;
 
@@ -2879,6 +2904,466 @@ async function coinLeaderboardCard(opts) {
   } catch (err) {
     const { error } = require('./helpers');
     error(`[CARD] coinLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Tournament wealth ladder. 1000x1400 with a champions podium and ranked
+ * hunter cards.
+ * Rows: { rank, uid, name, balance, level }
+ */
+async function tournamentLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 1400;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
+
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#071a31');
+    bg.addColorStop(0.45, '#102a4a');
+    bg.addColorStop(1, '#120b2e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 64; i += 1) {
+      const x = (i * 173 + 29) % W;
+      const y = (i * 113 + 17) % H;
+      ctx.fillStyle = `rgba(116,219,255,${0.12 + (i % 4) * 0.07})`;
+      ctx.beginPath();
+      ctx.arc(x, y, i % 5 === 0 ? 2.5 : 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    cornerAccents(ctx, 20, 20, W - 40, H - 40, 24, '#52d7ff');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 22;
+    ctx.font = 'bold 54px sans-serif';
+    ctx.fillStyle = '#f3fbff';
+    ctx.fillText('🏆 CHAMPIONS CIRCUIT', W / 2, 68);
+    ctx.shadowBlur = 0;
+    ctx.font = '19px sans-serif';
+    ctx.fillStyle = '#93dfff';
+    ctx.fillText('TOURNAMENT WEALTH LADDER  •  WALLET + VAULT', W / 2, 108);
+
+    const total = rows.reduce((sum, row) => sum + (Number(row.balance) || 0), 0);
+    const summaries = [
+      ['HUNTERS ON THE LADDER', String(rows.length)],
+      ['TOTAL WEALTH', `${total.toLocaleString('en-US')} K`],
+      ['CIRCUIT LEADER', fit(ctx, rows[0].name || 'Unknown Hunter', 220)],
+    ];
+    for (let i = 0; i < summaries.length; i += 1) {
+      const x = 55 + i * 300;
+      glassPanel(ctx, x, 142, 280, 72, 14, {
+        fill: 'rgba(56,189,248,0.07)',
+        stroke: 'rgba(125,211,252,0.28)',
+        glow: i === 0 ? 'rgba(56,189,248,0.18)' : null,
+      });
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#a6cce0';
+      ctx.fillText(summaries[i][0], x + 140, 162);
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = i === 2 ? '#facc15' : '#e0f7ff';
+      ctx.fillText(summaries[i][1], x + 140, 190);
+    }
+
+    const pics = await Promise.all(rows.map((row) => row.uid
+      ? profile.picture(row.uid, o.api)
+      : null));
+    const podium = [
+      { x: 500, y: 355, radius: 86, color: '#ffd166', medal: '👑', tag: 'CHAMPION', baseY: 555 },
+      { x: 245, y: 385, radius: 70, color: '#cbd5e1', medal: '🥈', tag: 'FINALIST', baseY: 570 },
+      { x: 755, y: 385, radius: 70, color: '#d18a54', medal: '🥉', tag: 'CONTENDER', baseY: 570 },
+    ];
+    for (let i = 0; i < Math.min(3, rows.length); i += 1) {
+      const row = rows[i];
+      const place = podium[i];
+      ctx.save();
+      ctx.shadowColor = place.color;
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      ctx.arc(place.x, place.y, place.radius + 12, 0, Math.PI * 2);
+      ctx.strokeStyle = place.color;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.restore();
+      await drawAvatar(ctx, pics[i], place.x, place.y, place.radius * 2, row.uid, place.color);
+
+      ctx.font = '35px sans-serif';
+      ctx.fillStyle = place.color;
+      ctx.fillText(place.medal, place.x, place.y - place.radius - 26);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#f8fbff';
+      ctx.fillText(fit(ctx, row.name || 'Unknown Hunter', 230), place.x, place.y + place.radius + 27);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText(`${(Number(row.balance) || 0).toLocaleString('en-US')} K`, place.x, place.y + place.radius + 54);
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillStyle = place.color;
+      roundRect(ctx, place.x - 91, place.baseY, 182, 38, 12);
+      ctx.fill();
+      ctx.fillStyle = '#071a31';
+      ctx.fillText(place.tag, place.x, place.baseY + 20);
+    }
+
+    const rest = rows.slice(3);
+    const maxBalance = Math.max(1, ...rows.map((row) => Number(row.balance) || 0));
+    for (let i = 0; i < rest.length; i += 1) {
+      const row = rest[i];
+      const y = 650 + i * 88;
+      glassPanel(ctx, 54, y, 892, 76, 15, {
+        fill: i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(56,189,248,0.065)',
+        stroke: 'rgba(125,211,252,0.16)',
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(`#${row.rank || i + 4}`, 80, y + 27);
+      await drawAvatar(ctx, pics[i + 3], 152, y + 38, 50, row.uid, '#38bdf8');
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillText(fit(ctx, row.name || 'Unknown Hunter', 330), 194, y + 26);
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#93a9c1';
+      ctx.fillText(`LEVEL ${Number(row.level) || 1}  •  CIRCUIT POSITION`, 194, y + 52);
+
+      const barX = 565, barY = y + 34, barW = 170;
+      roundRect(ctx, barX, barY, barW, 8, 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fill();
+      const fillW = Math.max(0, barW * ((Number(row.balance) || 0) / maxBalance));
+      if (fillW > 0) {
+        roundRect(ctx, barX, barY, fillW, 8, 4);
+        const bar = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        bar.addColorStop(0, '#38bdf8');
+        bar.addColorStop(1, '#facc15');
+        ctx.fillStyle = bar;
+        ctx.fill();
+      }
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(`${(Number(row.balance) || 0).toLocaleString('en-US')} K`, 920, y + 38);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '15px sans-serif';
+    ctx.fillStyle = '#9db5ce';
+    ctx.fillText('⚔️ Win events • Grow your vault • Claim the crown', W / 2, H - 32);
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    error(`[CARD] tournamentLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Kingdom treasury ladder. Top three citadels take the royal gallery; ranks
+ * four to ten show treasury bars, level, roster size and war record.
+ * Rows: { rank, name, tag, emoji, treasury, level, members, warsWon, open }
+ */
+async function kingdomLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1100, H = 1320;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
+
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#071d1a');
+    bg.addColorStop(0.5, '#123a32');
+    bg.addColorStop(1, '#07131b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const aura = ctx.createRadialGradient(W / 2, 360, 12, W / 2, 360, 650);
+    aura.addColorStop(0, 'rgba(52,211,153,0.18)');
+    aura.addColorStop(1, 'rgba(52,211,153,0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, W, H);
+    cornerAccents(ctx, 22, 22, W - 44, H - 44, 24, '#6ee7b7');
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#34d399';
+    ctx.shadowBlur = 20;
+    ctx.font = 'bold 54px sans-serif';
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fillText('🏰 CROWN & COFFERS', W / 2, 70);
+    ctx.shadowBlur = 0;
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText('THE KINGDOM BOARD  •  RANKED BY TREASURY', W / 2, 110);
+
+    const totalTreasury = rows.reduce((sum, row) => sum + (Number(row.treasury) || 0), 0);
+    const totalMembers = rows.reduce((sum, row) => sum + (Number(row.members) || 0), 0);
+    const totalWars = rows.reduce((sum, row) => sum + (Number(row.warsWon) || 0), 0);
+    const summaries = [
+      ['CITADELS', String(rows.length)],
+      ['COMBINED TREASURY', `${totalTreasury.toLocaleString('en-US')} K`],
+      ['ALLIANCE ROSTER', totalMembers.toLocaleString('en-US')],
+    ];
+    for (let i = 0; i < summaries.length; i += 1) {
+      const x = 70 + i * 325;
+      glassPanel(ctx, x, 140, 300, 66, 13, {
+        fill: 'rgba(52,211,153,0.07)',
+        stroke: 'rgba(110,231,183,0.26)',
+      });
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.fillText(summaries[i][0], x + 150, 159);
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = i === 1 ? '#fcd34d' : '#ecfdf5';
+      ctx.fillText(summaries[i][1], x + 150, 185);
+    }
+
+    const heroColors = ['#fcd34d', '#cbd5e1', '#d18a54'];
+    const medals = ['👑', '🥈', '🥉'];
+    for (let i = 0; i < Math.min(3, rows.length); i += 1) {
+      const row = rows[i];
+      const x = 55 + i * 330;
+      const y = 235;
+      glassPanel(ctx, x, y, 300, 250, 20, {
+        fill: i === 0 ? 'rgba(252,211,77,0.10)' : 'rgba(255,255,255,0.045)',
+        stroke: `${heroColors[i]}99`,
+        glow: i === 0 ? 'rgba(252,211,77,0.2)' : null,
+      });
+      ctx.font = '32px sans-serif';
+      ctx.fillStyle = heroColors[i];
+      ctx.fillText(medals[i], x + 150, y + 33);
+      ctx.font = '52px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(row.emoji || '🏰'), x + 150, y + 93);
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(fit(ctx, `${row.tag ? `[${row.tag}] ` : ''}${row.name || 'Unnamed Kingdom'}`, 260), x + 150, y + 139);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`💰 ${(Number(row.treasury) || 0).toLocaleString('en-US')} K`, x + 150, y + 174);
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(`LV ${Number(row.level) || 1}  •  ${Number(row.members) || 0} MEMBERS`, x + 150, y + 207);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = row.open === false ? '#fda4af' : '#86efac';
+      ctx.fillText(`${row.open === false ? '🔒 CLOSED' : '🟢 OPEN'}  •  ⚔️ ${Number(row.warsWon) || 0} WARS WON`, x + 150, y + 232);
+    }
+
+    const rest = rows.slice(3);
+    const maxTreasury = Math.max(1, ...rows.map((row) => Number(row.treasury) || 0));
+    for (let i = 0; i < rest.length; i += 1) {
+      const row = rest[i];
+      const y = 520 + i * 94;
+      glassPanel(ctx, 66, y, 968, 80, 15, {
+        fill: i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(52,211,153,0.055)',
+        stroke: 'rgba(110,231,183,0.15)',
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`#${row.rank || i + 4}`, 90, y + 27);
+      ctx.font = '28px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(row.emoji || '🏰'), 152, y + 40);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillText(fit(ctx, `${row.tag ? `[${row.tag}] ` : ''}${row.name || 'Unnamed Kingdom'}`, 260), 190, y + 27);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.fillText(`LV ${Number(row.level) || 1} • ${Number(row.members) || 0} MEMBERS • ⚔️ ${Number(row.warsWon) || 0} WINS`, 190, y + 53);
+
+      const barX = 505, barY = y + 38, barW = 235;
+      roundRect(ctx, barX, barY, barW, 9, 5);
+      ctx.fillStyle = 'rgba(255,255,255,0.11)';
+      ctx.fill();
+      const fillW = Math.max(0, barW * ((Number(row.treasury) || 0) / maxTreasury));
+      if (fillW > 0) {
+        roundRect(ctx, barX, barY, fillW, 9, 5);
+        const bar = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        bar.addColorStop(0, '#34d399');
+        bar.addColorStop(1, '#fcd34d');
+        ctx.fillStyle = bar;
+        ctx.fill();
+      }
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(`${(Number(row.treasury) || 0).toLocaleString('en-US')} K`, 1007, y + 43);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText(`👑 ${totalWars.toLocaleString('en-US')} recorded war victories across the top ${rows.length}`, W / 2, H - 28);
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    error(`[CARD] kingdomLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Chat activity leaderboard. Six metric panels share one card; repeat podium
+ * appearances earn a chat MVP badge.
+ */
+async function chatStatsLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1200, H = 1620;
+  const metrics = Array.isArray(o.metrics) ? o.metrics.slice(0, 6) : [];
+  if (!metrics.length) return null;
+
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#170b2e');
+    bg.addColorStop(0.46, '#24113b');
+    bg.addColorStop(1, '#091a30');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 80; i += 1) {
+      const x = (i * 149 + 31) % W;
+      const y = (i * 97 + 17) % H;
+      ctx.fillStyle = `rgba(196,181,253,${0.08 + (i % 4) * 0.04})`;
+      ctx.beginPath();
+      ctx.arc(x, y, i % 7 === 0 ? 2.2 : 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    cornerAccents(ctx, 20, 20, W - 40, H - 40, 22, '#c4b5fd');
+
+    const honors = new Map();
+    for (const metric of metrics) {
+      (metric.rows || []).slice(0, 3).forEach((row, index) => {
+        const key = String(row.uid || row.name || '');
+        if (!key) return;
+        const item = honors.get(key) || { name: row.name || 'Hunter', points: 0, podiums: 0 };
+        item.name = row.name || item.name;
+        item.points += 3 - index;
+        item.podiums += 1;
+        honors.set(key, item);
+      });
+    }
+    const mvp = [...honors.values()].sort((a, b) => b.points - a.points || b.podiums - a.podiums)[0];
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#c4b5fd';
+    ctx.shadowBlur = 22;
+    ctx.font = 'bold 52px sans-serif';
+    ctx.fillStyle = '#f5f3ff';
+    ctx.fillText('📊 THIS CHAT, JUDGED', W / 2, 70);
+    ctx.shadowBlur = 0;
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#c4b5fd';
+    ctx.fillText(`${fit(ctx, o.chatName || 'CHAT HALL OF FAME', 520)}  •  SIX WAYS TO MAKE YOUR MARK`, W / 2, 110);
+
+    const stats = [
+      ['CHAT LEVEL', String(Number(o.chatLevel) || 1)],
+      ['MESSAGES', (Number(o.messageCount) || 0).toLocaleString('en-US')],
+      ['CHAT MVP', mvp ? `${fit(ctx, mvp.name, 185)} · ${mvp.podiums} boards` : '—'],
+    ];
+    for (let i = 0; i < stats.length; i += 1) {
+      const x = 50 + i * 370;
+      glassPanel(ctx, x, 140, 350, 76, 15, {
+        fill: 'rgba(196,181,253,0.07)',
+        stroke: 'rgba(196,181,253,0.25)',
+        glow: i === 2 ? 'rgba(250,204,21,0.18)' : null,
+      });
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#b9a9d5';
+      ctx.fillText(stats[i][0], x + 175, 160);
+      ctx.font = i === 2 ? 'bold 17px sans-serif' : 'bold 21px sans-serif';
+      ctx.fillStyle = i === 2 ? '#fde68a' : '#f5f3ff';
+      ctx.fillText(stats[i][1], x + 175, 190);
+    }
+
+    const uniqueUids = [...new Set(metrics.flatMap((metric) => (metric.rows || [])
+      .slice(0, 3)
+      .map((row) => String(row.uid || ''))
+      .filter(Boolean)))];
+    const avatarPairs = await Promise.all(uniqueUids.map(async (uid) => [
+      uid,
+      await profile.picture(uid, o.api),
+    ]));
+    const avatarByUid = new Map(avatarPairs);
+    const colors = ['#fbbf24', '#38bdf8', '#fb7185', '#a78bfa', '#34d399', '#f97316'];
+
+    for (let i = 0; i < metrics.length; i += 1) {
+      const metric = metrics[i];
+      const col = i % 2;
+      const line = Math.floor(i / 2);
+      const x = 48 + col * 564;
+      const y = 248 + line * 438;
+      const accent = colors[i];
+      glassPanel(ctx, x, y, 540, 410, 20, {
+        fill: 'rgba(255,255,255,0.045)',
+        stroke: `${accent}66`,
+        glow: i === 0 ? `${accent}22` : null,
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(`${metric.emoji || '◆'}  ${fit(ctx, metric.title || 'CATEGORY', 410)}`, x + 24, y + 38);
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = '#9e91b6';
+      ctx.fillText('TOP THREE IN THIS CHAT', x + 26, y + 66);
+      const rows = (metric.rows || []).slice(0, 3);
+      const maxValue = Math.max(1, ...rows.map((row) => Number(row.value) || 0));
+      if (!rows.length) {
+        ctx.font = '16px sans-serif';
+        ctx.fillStyle = '#b8aacd';
+        ctx.fillText('No activity recorded yet', x + 26, y + 150);
+      }
+      for (let j = 0; j < rows.length; j += 1) {
+        const row = rows[j];
+        const cy = y + 125 + j * 86;
+        const pic = avatarByUid.get(String(row.uid || '')) || null;
+        await drawAvatar(ctx, pic, x + 55, cy, 48, row.uid, accent);
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillStyle = j === 0 ? '#fde68a' : '#c4b5fd';
+        ctx.fillText(['🥇', '🥈', '🥉'][j], x + 92, cy - 11);
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(fit(ctx, row.name || 'Unknown Hunter', 210), x + 120, cy - 11);
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillStyle = accent;
+        ctx.fillText(fit(ctx, row.display || String(row.value || 0), 145), x + 512, cy - 11);
+
+        const barX = x + 120, barY = cy + 12, barW = 230;
+        roundRect(ctx, barX, barY, barW, 7, 4);
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.fill();
+        const fillW = Math.max(0, barW * ((Number(row.value) || 0) / maxValue));
+        if (fillW > 0) {
+          roundRect(ctx, barX, barY, fillW, 7, 4);
+          ctx.fillStyle = accent;
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#b8aacd';
+    ctx.fillText('🏆 Stand out in more than one category to claim the CHAT MVP title', W / 2, H - 28);
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    error(`[CARD] chatStatsLeaderboardCard failed: ${err.message}`);
     return null;
   }
 }
@@ -5114,6 +5599,9 @@ module.exports = {
   petLeaderboardCard,
   mostWantedCard,
   coinLeaderboardCard,
+  tournamentLeaderboardCard,
+  kingdomLeaderboardCard,
+  chatStatsLeaderboardCard,
   bankCard,
   profileCard,
   lbCard,

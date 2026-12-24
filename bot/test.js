@@ -1220,6 +1220,37 @@ function query(doc) {
           { rank: 3, ownerUid: 'c', ownerName: 'Owner Three', power: 500, pet: { name: 'Gale', emoji: '🦅', level: 14 } },
         ],
       });
+      const coinCard = await cards.coinLeaderboardCard({
+        api, rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, uid: `coin-${i}`, name: `Coin Holder ${i + 1}`, coin: 1000 - i * 50,
+        })),
+      });
+      const tournamentCard = await cards.tournamentLeaderboardCard({
+        api, rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, uid: `tour-${i}`, name: `Circuit Hunter ${i + 1}`,
+          balance: 100000 - i * 5000, level: 20 - i,
+        })),
+      });
+      const kingdomCard = await cards.kingdomLeaderboardCard({
+        rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, name: `Citadel ${i + 1}`, tag: `K${i + 1}`, emoji: '🏰',
+          treasury: 500000 - i * 25000, level: 10 - Math.floor(i / 2),
+          members: 20 - i, warsWon: 8 - Math.floor(i / 2), open: i % 2 === 0,
+        })),
+      });
+      const chatStatsCard = await cards.chatStatsLeaderboardCard({
+        api, chatName: 'Canvas Test Hall', chatLevel: 42, messageCount: 4200,
+        metrics: [
+          ['Richest', '💰'], ['Loudest', '📢'], ['Most toxic', '☠️'],
+          ['Most ghosted', '👻'], ['Link offenders', '🔗'], ['Fines paid', '💸'],
+        ].map(([title, emoji], index) => ({
+          title, emoji,
+          rows: Array.from({ length: 3 }, (_, i) => ({
+            rank: i + 1, uid: `gc-${i}`, name: `Chat Hunter ${i + 1}`,
+            value: (3 - i) * (index + 1), display: `${(3 - i) * (index + 1)} points`,
+          })),
+        })),
+      });
       const dimensions = (data) => {
         assert.ok(isPng(data), 'card must render a PNG');
         const png = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
@@ -1229,6 +1260,10 @@ function query(doc) {
       assert.deepStrictEqual(dimensions(bankCard), [1000, 900], 'vault card dimensions');
       assert.deepStrictEqual(dimensions(wantedCard), [1000, 1400], 'wanted bulletin dimensions');
       assert.deepStrictEqual(dimensions(petCard), [1000, 1350], 'pet pit dimensions');
+      assert.deepStrictEqual(dimensions(coinCard), [1000, 1500], 'premium coin podium dimensions');
+      assert.deepStrictEqual(dimensions(tournamentCard), [1000, 1400], 'tournament ladder dimensions');
+      assert.deepStrictEqual(dimensions(kingdomCard), [1100, 1320], 'kingdom treasury dimensions');
+      assert.deepStrictEqual(dimensions(chatStatsCard), [1200, 1620], 'chat activity hall dimensions');
 
       // A board with no rows is a caller bug, not a card.
       assert.strictEqual(await cards.boardCard({ title: 'x', rows: [], api, value: () => '' }), null);
@@ -1255,7 +1290,7 @@ function query(doc) {
       axios.get = realGet;
       profile.clear();
     }
-    return 'profile, bank, wanted and pet cards render alongside boardCard / userCard / pairCard';
+    return 'coin, tournament, kingdom and chat-stat leaderboard cards render as PNGs';
   });
 
   await step('cards still render when Facebook has no picture', async () => {
@@ -6175,9 +6210,11 @@ const PIKACHU = dex.find('pikachu');
     const realBoardCard = cards.boardCard;
     const realRichestCard = cards.richestCard;
     const realCoinCard = cards.coinLeaderboardCard;
+    const realTournamentCard = cards.tournamentLeaderboardCard;
     cards.boardCard = async () => null;
     cards.richestCard = async () => null;
     cards.coinLeaderboardCard = async () => null;
+    cards.tournamentLeaderboardCard = async () => null;
     const say = async (name) => {
       const cmd = loaded.registry.get(name);
       assert.ok(cmd, `${name} is registered`);
@@ -6214,10 +6251,120 @@ const PIKACHU = dex.find('pikachu');
       cards.boardCard = realBoardCard;
       cards.richestCard = realRichestCard;
       cards.coinLeaderboardCard = realCoinCard;
+      cards.tournamentLeaderboardCard = realTournamentCard;
       mongo.isReady = realReady;
     }
 
     return 'three boards name people, canvas or no canvas';
+  });
+
+  await step('eligible leaderboard commands send their canvas cards', async () => {
+    const Kingdom = require('../models/Kingdom');
+    const loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
+    const realReady = mongo.isReady;
+    const realAggregate = User.aggregate;
+    const realFind = User.find;
+    const realGroupFindOne = Group.findOne;
+    const realKingdomFind = Kingdom.find;
+    const realName = cards.realName;
+    const realCoinCard = cards.coinLeaderboardCard;
+    const realTournamentCard = cards.tournamentLeaderboardCard;
+    const realKingdomCard = cards.kingdomLeaderboardCard;
+    const realChatCard = cards.chatStatsLeaderboardCard;
+    const tourRows = [
+      { uid: 'tour-one', name: 'Ada', total: 9000, level: 12 },
+      { uid: 'tour-two', name: 'Grace', total: 6000, level: 9 },
+    ];
+    const kingdomRows = [
+      {
+        name: 'Northstar', tag: 'NOR', emoji: '🦅', treasury: 12000, xp: 400,
+        members: [{ uid: 'a' }, { uid: 'b' }], stats: { warsWon: 3 }, open: true,
+      },
+    ];
+    const hunters = [
+      { uid: 'gc-one', name: 'Lin', coins: 3000, gc: { msgs: 40, toxicity: 3, ghosted: 2, links: 1, fines: 900 } },
+      { uid: 'gc-two', name: 'Katherine', coins: 1800, gc: { msgs: 25, toxicity: 1, ghosted: 4, links: 3, fines: 500 } },
+    ];
+    const coinHolders = [
+      { uid: 'coin-one', name: 'Ada', coin: 24, coins: 4000 },
+      { uid: 'coin-two', name: 'Grace', coin: 12, coins: 2500 },
+    ];
+    const makeQuery = (rows) => {
+      const query = {
+        sort: () => query,
+        limit: () => query,
+        lean: () => query,
+        then: (resolve, reject) => Promise.resolve(rows).then(resolve, reject),
+        catch: (handler) => Promise.resolve(rows).catch(handler),
+      };
+      return query;
+    };
+    const sent = [];
+    const execute = async (name, threadID, senderID) => {
+      const command = loaded.registry.get(name);
+      assert.ok(command, `!${name} exists`);
+      const messages = [];
+      await command.execute({
+        api: {}, args: [], config, registry: loaded.registry,
+        event: { threadID, messageID: `m-${name}`, senderID, isGroup: true, mentions: {} },
+        react: async () => true,
+        userDoc: { uid: senderID, name: 'Caller' },
+        reply: async (message) => { messages.push(message); sent.push(message); },
+      });
+      return messages;
+    };
+
+    mongo.isReady = () => true;
+    User.aggregate = async () => tourRows;
+    User.find = (condition) => makeQuery(Object.keys(condition || {}).length ? hunters : coinHolders);
+    Group.findOne = async () => ({
+      tid: 't-card-chat', threadName: 'Canvas Hall',
+      gc: { msgs: 900, level: 9 },
+    });
+    Kingdom.find = () => makeQuery(kingdomRows);
+    cards.realName = async (row) => row.name;
+    cards.coinLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.rows[0].coin, 24);
+      return 'data:image/png;base64,Y29pbg==';
+    };
+    cards.tournamentLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.rows[0].balance, 9000);
+      return 'data:image/png;base64,dG91cm5hbWVudA==';
+    };
+    cards.kingdomLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.rows[0].warsWon, 3);
+      return 'data:image/png;base64,a2luZ2RvbQ==';
+    };
+    cards.chatStatsLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.metrics.length, 6);
+      assert.strictEqual(opts.metrics[0].rows[0].uid, 'gc-one');
+      return 'data:image/png;base64,Y2hhdA==';
+    };
+
+    try {
+      const coin = await execute('coinleaderboard', 't-card-coin', 'tester-coin');
+      const tour = await execute('tournboard', 't-card-tour', 'tester-tour');
+      const kingdom = await execute('kingdoms', 't-card-kingdom', 'tester-kingdom');
+      const chat = await execute('gcstatsultra', 't-card-chat', 'tester-chat');
+      assert.strictEqual(coin[0].attachment.data.url, 'data:image/png;base64,Y29pbg==');
+      assert.strictEqual(tour[0].attachment.data.url, 'data:image/png;base64,dG91cm5hbWVudA==');
+      assert.strictEqual(kingdom[0].attachment.data.url, 'data:image/png;base64,a2luZ2RvbQ==');
+      assert.strictEqual(chat[0].attachment.data.url, 'data:image/png;base64,Y2hhdA==');
+    } finally {
+      mongo.isReady = realReady;
+      User.aggregate = realAggregate;
+      User.find = realFind;
+      Group.findOne = realGroupFindOne;
+      Kingdom.find = realKingdomFind;
+      cards.realName = realName;
+      cards.coinLeaderboardCard = realCoinCard;
+      cards.tournamentLeaderboardCard = realTournamentCard;
+      cards.kingdomLeaderboardCard = realKingdomCard;
+      cards.chatStatsLeaderboardCard = realChatCard;
+    }
+
+    assert.strictEqual(sent.length, 4);
+    return 'coin, tournament, kingdom and chat-stat commands attach their canvases';
   });
 
   await step('the money board ranks by total wealth, vault included', async () => {

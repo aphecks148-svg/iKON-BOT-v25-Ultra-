@@ -1216,7 +1216,7 @@ module.exports = [
     name: 'tournboard',
     aliases: ['tournamentboard', 'tourlb'],
     category: 'economy',
-    description: '🏆 Tournament ladder — hunters ranked by total wealth.',
+    description: '🏆 Tournament ladder — hunters ranked by total wealth, with a champions canvas.',
     usage: '!tournboard',
     hint: 'Tournament and event winners climb here alongside the city rich list. See `!leaderboard` for the full wealth board.',
     cooldown: 15,
@@ -1235,7 +1235,26 @@ module.exports = [
       // and the board looked ranked anyway. Ask once per row, the same way the
       // rich list does.
       const names = await Promise.all(top.map((u) => cards.realName(u, api)));
-      const lines = top.map((u, i) => `${i + 1}. ${names[i] || u.name || 'Unknown'} — ${kc(u.total)}`).join('\n');
+      const rows = top.map((u, i) => ({
+        rank: i + 1,
+        uid: String(u.uid || ''),
+        name: names[i] || u.name || 'Unknown',
+        balance: Number(u.total) || 0,
+        level: Number(u.level) || 1,
+      }));
+      const card = await cards.tournamentLeaderboardCard({ rows, api });
+      if (card) {
+        const leader = rows[0];
+        await reply({
+          body: `🏆 **CHAMPIONS CIRCUIT** — ${rows.length} hunters on the wealth ladder.\n`
+            + `👑 Leader: ${leader.name} · ${kc(leader.balance)} total wealth\n`
+            + '💰 Wallet + vault count toward the crown.',
+          attachment: { type: 'image', data: { url: card } },
+        }, event.messageID);
+        return;
+      }
+
+      const lines = rows.map((row) => `${row.rank}. ${row.name} — ${kc(row.balance)}`).join('\n');
       await reply(
         '🏆 **TOURNAMENT LEADERBOARD**\n'
         + '· · · · · · ·\n'
@@ -3437,7 +3456,7 @@ module.exports = [
     name: 'coinleaderboard',
     aliases: ['coinlb', 'topcoin'],
     category: 'economy',
-    description: '🏆 Top premium coin holders in iKON City',
+    description: '🏆 Premium coin kings, ranked on the Mint Masters canvas',
     usage: '!coinleaderboard',
     hint: 'Ranked by premium coin balance — the hardest currency in the city.',
     cooldown: 30,

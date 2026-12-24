@@ -1894,12 +1894,12 @@ const commands = [];
     name: 'gcstatsultra',
     aliases: ['gcstats', 'gcleaderboard'],
     category: 'group',
-    description: '🏆 Richest, loudest, most toxic and most ghosted hunters in this chat',
+    description: '🏆 Chat hall canvas: richest, loudest, most toxic and most ghosted hunters',
     usage: '!gcstatsultra',
-    hint: 'Top 3 at once: richest (coins), loudest (messages), most toxic, most ghosted, plus link offenders and fines paid — hunters whose last chat is this one. Cross: `!bank`, `!gclevel`.',
+    hint: 'Six chat leaderboards in one canvas, with a Chat MVP badge for repeat podiums: richest, loudest, most toxic, most ghosted, link offenders and fines paid. Cross: `!bank`, `!gclevel`.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'gcstatsultra', async () => {
+    execute: async ({ event, reply, react, api }) => guard(reply, event.messageID, 'gcstatsultra', async () => {
       await react('🏆');
       const group = await liveGroup(event);
       if (!group) {
@@ -1926,25 +1926,60 @@ const commands = [];
       // for every hunter, which would rank them all equal and print an
       // arbitrary three names as though they were the loudest.
       const val = (e, path) => path.split('.').reduce((o, k) => (o == null ? 0 : o[k]), e) || 0;
-      // `word` is either a noun to pluralise ('msg' -> "4 msgs") or a
-      // formatter for anything that is not a bare count, such as coins.
-      const top = (path, word) => [...hunters]
-        .sort((a, b) => val(b, path) - val(a, path))
-        .slice(0, 3)
-        .map((e) => `• ${e.name} — ${typeof word === 'function'
-          ? word(val(e, path))
-          : plural(val(e, path), word)}`)
+      const specs = [
+        { title: 'Richest', emoji: '💰', path: 'coins', format: (n) => kc(n) },
+        { title: 'Loudest', emoji: '📢', path: 'gc.msgs', unit: 'msg' },
+        { title: 'Most toxic', emoji: '☠️', path: 'gc.toxicity', unit: 'command' },
+        { title: 'Most ghosted', emoji: '👻', path: 'gc.ghosted', unit: 'time' },
+        { title: 'Link offenders', emoji: '🔗', path: 'gc.links', unit: 'link' },
+        { title: 'Fines paid', emoji: '💸', path: 'gc.fines', unit: 'fine' },
+      ];
+      const metrics = specs.map((spec) => ({
+        title: spec.title,
+        emoji: spec.emoji,
+        rows: [...hunters]
+          .sort((a, b) => val(b, spec.path) - val(a, spec.path))
+          .slice(0, 3)
+          .map((hunter, index) => {
+            const value = val(hunter, spec.path);
+            return {
+              rank: index + 1,
+              uid: String(hunter.uid || ''),
+              name: hunter.name || 'Unknown Hunter',
+              value,
+              display: spec.format ? spec.format(value) : plural(value, spec.unit),
+            };
+          }),
+      }));
+      const card = await cards.chatStatsLeaderboardCard({
+        chatName: group.threadName || 'CHAT HALL OF FAME',
+        chatLevel: cfg.level,
+        messageCount: cfg.msgs,
+        metrics,
+        api,
+      });
+      if (card) {
+        await reply({
+          body: `🏆 **THIS CHAT, JUDGED** — six leaderboards, one chat MVP.\n`
+            + `📈 Level ${cfg.level} · ${num(cfg.msgs)} messages recorded.`,
+          attachment: { type: 'image', data: { url: card } },
+        }, event.messageID);
+        return;
+      }
+
+      const top = (index) => metrics[index].rows
+        .map((hunter) => `• ${hunter.name} — ${hunter.display}`)
         .join('\n');
 
       await reply(
         `🏆 **THIS CHAT, JUDGED**\n`
         + '· · · · · · ·\n'
-        + `💰 Richest\n${top('coins', (n) => kc(n))}\n\n`
-        + `📢 Loudest\n${top('gc.msgs', 'msg')}\n\n`
-        + `☠️ Most toxic\n${top('gc.toxicity', 'command')}\n\n`
-        + `👻 Most ghosted\n${top('gc.ghosted', 'time')}\n\n`
-        + `🔗 Link offenders\n${top('gc.links', 'link')}\n\n`
-        + `💸 Fines paid\n${top('gc.fines', 'fine')}\n\n`
+        + `💰 Richest\n${top(0)}\n\n`
+        + `📢 Loudest\n${top(1)}\n\n`
+        + `☠️ Most toxic\n${top(2)}\n\n`
+        + `👻 Most ghosted\n${top(3)}\n\n`
+        + `🔗 Link offenders\n${top(4)}\n\n`
+        + `💸 Fines paid\n${top(5)}\n\n`
         + `📈 Chat level ${cfg.level} · ${num(cfg.msgs)} messages\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,

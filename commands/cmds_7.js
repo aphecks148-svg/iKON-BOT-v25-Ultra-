@@ -4905,7 +4905,7 @@ commands.push({
   name: 'kingdoms',
   aliases: ['kings', 'kleaderboard', 'kingdomsboard', 'kboard', 'topkingdoms'],
   category: 'kingdom',
-  description: '🏆 The kingdom board, ranked by treasury',
+  description: '🏆 Royal treasury leaderboard with a canvas citadel gallery',
   usage: '!kingdoms',
   hint: 'Every kingdom, ranked by treasury. The one at the top has the most money, which is not the same as the best.',
   cooldown: 10,
@@ -4928,15 +4928,39 @@ commands.push({
       return;
     }
 
-    const rows = top
-      .map((k, i) => `${num(i + 1)}. ${k.emoji || '🏰'} **${k.name}** — ${kc(k.treasury)} · level ${levelOf(k)} · ${num((k.members || []).length)} members`)
+    const rows = top.map((kingdom, i) => ({
+      rank: i + 1,
+      name: kingdom.name,
+      tag: kingdom.tag || '',
+      emoji: kingdom.emoji || '🏰',
+      treasury: Number(kingdom.treasury) || 0,
+      level: levelOf(kingdom),
+      members: (kingdom.members || []).length,
+      warsWon: Number(kingdom.stats && kingdom.stats.warsWon) || 0,
+      open: kingdom.open !== false,
+    }));
+    const card = await cards.kingdomLeaderboardCard({ rows });
+    if (card) {
+      const leader = rows[0];
+      const totalTreasury = rows.reduce((sum, kingdom) => sum + kingdom.treasury, 0);
+      await react('📜');
+      await reply({
+        body: `🏰 **CROWN & COFFERS** — ${rows.length} kingdoms ranked by treasury.\n`
+          + `👑 ${leader.name} leads with ${kc(leader.treasury)} · ${kc(totalTreasury)} held across the top kingdoms.`,
+        attachment: { type: 'image', data: { url: card } },
+      }, event.messageID);
+      return;
+    }
+
+    const lines = rows
+      .map((kingdom) => `${num(kingdom.rank)}. ${kingdom.emoji} **${kingdom.name}** — ${kc(kingdom.treasury)} · level ${kingdom.level} · ${num(kingdom.members)} members`)
       .join('\n');
 
     await react('📜');
     await reply(
       `🏆 **THE KINGDOM BOARD**\n`
       + '· · · · · · ·\n'
-      + `${rows}\n\n`
+      + `${lines}\n\n`
       + `📖 Ranked by treasury. \`!kingdominfo <name>\` reads a kingdom's card.`,
       event.messageID,
     );
