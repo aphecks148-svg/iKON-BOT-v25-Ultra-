@@ -5313,6 +5313,63 @@ const PIKACHU = dex.find('pikachu');
     return 'six real images, each its own attachment';
   });
 
+  await step('!images searches the whole web and sends up to 10 in ONE message', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const media = require('./media');
+    const realWeb = media.webPictures;
+    try {
+      // Twelve from the source, ten out of the bot: the send layer caps it.
+      media.webPictures = async () => ({
+        source: 'web',
+        pictures: Array.from({ length: 12 }, (_, i) => ({
+          url: `https://example.com/pic/${i}.jpg`,
+          page: `https://example.com/post/${i}`,
+          title: `pic ${i + 1}`,
+        })),
+      });
+
+      const sent = [];
+      const cmd = loaded.registry.get('images');
+      await cmd.execute({
+        api: mockApi(),
+        args: ['cats', 'site:example.com'],
+        event: { threadID: 't1', messageID: 'm1', senderID: '9', isGroup: false },
+        config,
+        reply: async (t) => { sent.push(t); },
+        react: async () => true,
+        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+      });
+
+      const batches = sent.filter((s) => s && typeof s === 'object' && Array.isArray(s.attachment));
+      assert.strictEqual(batches.length, 1, 'exactly ONE message carries the pictures, not a queue');
+      assert.strictEqual(batches[0].attachment.length, 10, 'and it caps at 10 even though the source returned 12');
+      assert.ok(batches[0].attachment.every((a) => a && a.type === 'image' && a.data && a.data.url),
+        'and every attachment is a real image, not a bare link');
+      const text = sent.map((s) => (typeof s === 'string' ? s : String((s && s.body) || ''))).join('\n');
+      assert.ok(/PICTURE/.test(text), 'the header names the result');
+      assert.ok(/cats/i.test(text), 'and the query is in the header');
+
+      // Nothing found: no images, no fee.
+      media.webPictures = async () => ({ source: 'none', pictures: [] });
+      const before = { coins: 1000 };
+      const sent2 = [];
+      await cmd.execute({
+        api: mockApi(),
+        args: ['nothing', 'here'],
+        event: { threadID: 't1', messageID: 'm2', senderID: '9', isGroup: false },
+        config,
+        reply: async (t) => { sent2.push(t); },
+        react: async () => true,
+        userDoc: before,
+      });
+      assert.ok(!sent2.some((s) => s && typeof s === 'object' && Array.isArray(s.attachment)), 'no picture message when empty');
+      assert.strictEqual(before.coins, 1000, 'and nothing was charged for nothing');
+    } finally {
+      media.webPictures = realWeb;
+    }
+    return 'up to 10 web images, all in one message, and nothing charged when empty';
+  });
+
   await step('!sing sings, and !lyrics writes when it cannot find', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
     const media = require('./media');
