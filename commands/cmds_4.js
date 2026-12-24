@@ -2035,8 +2035,8 @@ module.exports = [
       }
 
       // Who is being attacked? Prefer the reply-to target, then a tag.
-      const repliedUid = cache.ownerOfMessage(event.messageID);
-      let victimUid = repliedUid;
+      const repliedUid = cache.ownerOfMessage(event.messageReply && event.messageReply.messageID);
+      let victimUid = repliedUid || (event.messageReply && event.messageReply.senderID ? String(event.messageReply.senderID) : null);
       let victim = null;
 
       if (victimUid) victim = await User.findOne({ uid: victimUid });
