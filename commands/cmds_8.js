@@ -2220,7 +2220,7 @@ const commands = [];
     category: 'downloader',
     description: '⬇️ Download a video or audio file from a link and send the actual file — not a link',
     usage: '!download <url>',
-    hint: 'Resolves the link, uploads the real bytes, and sends them. A link is not a download. 50 K-Cash, charged only once a file is ready; a failed upload refunds.',
+    hint: 'Resolves the link, uploads the real bytes, and sends them. A link is not a download. 50,000 K-Cash, charged only once a file is ready; a failed upload refunds.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'download', async () => {
@@ -2278,7 +2278,7 @@ const commands = [];
     category: 'downloader',
     description: '🎵 Download the audio from a song link and send it — the file, not a link',
     usage: '!songdown <url>',
-    hint: 'The audio track from YouTube or a supported page, uploaded and sent. 50 K-Cash, charged only when the file is ready; a failed lookup refunds.',
+    hint: 'The audio track from YouTube or a supported page, uploaded and sent. 50,000 K-Cash, charged only when the file is ready; a failed lookup refunds.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'songdown', async () => {
@@ -2332,7 +2332,7 @@ const commands = [];
     category: 'downloader',
     description: '⚡ Same mind as !ask but it plans first and answers harder',
     usage: '!ai <prompt>',
-    hint: 'The same mind as `!ask`, except that it plans the answer first and then hits harder. Fifty coins.',
+    hint: 'The same mind as `!ask`, except that it plans the answer first and then hits harder. Fifty thousand coins.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'ai', async () => {
@@ -2389,7 +2389,7 @@ const commands = [];
     category: 'downloader',
     description: '🌐 Translate and simplify any message into plain, short language',
     usage: '!translate <lang> <text> | !trans <lang> <text> | reply to a message with !translate [lang]',
-    hint: 'Fifty coins. `trans en` means translate to English; reply with `!trans` and it uses your language, simple and short. Name any language: `!trans fr bonjour`.',
+    hint: 'Fifty coins. `trans en` means translate to English; reply with `!trans` and it uses your language, simple and short. Name any language: `!trans fr bonjour`. Fifty thousand coins.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'translate', async () => {

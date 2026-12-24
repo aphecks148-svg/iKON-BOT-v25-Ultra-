@@ -2699,16 +2699,16 @@ const commands = [];
       }
 
       const JOBS = {
-        miner: { emoji: '⛏️', name: 'Quarry Shift', pay: 6000, xp: 120, ammo: 5, desc: 'Digging ore for the company.' },
-        fisher: { emoji: '🎣', name: 'Dock Fisher', pay: 5000, xp: 100, ammo: 5, desc: 'Casting lines off the pier.' },
-        cleaner: { emoji: '🧹', name: 'Street Cleaner', pay: 4000, xp: 90, ammo: 0, desc: 'Sweeping up after everyone else.' },
-        driver: { emoji: '🚚', name: 'Courier Driver', pay: 7000, xp: 130, ammo: 5, desc: 'Moving boxes, no questions.' },
-        cook: { emoji: '🍳', name: 'Food Stall Cook', pay: 4500, xp: 95, ammo: 0, desc: 'Flipping burgers for the crowd.' },
-        guard: { emoji: '🛡️', name: 'Shop Guard', pay: 8000, xp: 150, ammo: 5, desc: 'Standing outside a shop, looking intimidating.' },
-        laborer: { emoji: '🧱', name: 'Construction Laborer', pay: 5500, xp: 110, ammo: 0, desc: 'Hauling materials up stairs.' },
-        cashier: { emoji: '💳', name: 'Store Cashier', pay: 5000, xp: 100, ammo: 0, desc: 'Ringing up purchases, ringing up trouble.' },
-        mechanic: { emoji: '🔧', name: 'Parts Mechanic', pay: 7500, xp: 140, ammo: 5, desc: 'Fixing the very things you steal.' },
-        pilot: { emoji: '✈️', name: 'Airfield Tug', pay: 9000, xp: 170, ammo: 10, desc: 'Towing planes that do not want to move.' },
+        miner: { emoji: '⛏️', name: 'Quarry Shift', pay: 600000, xp: 120, ammo: 5, desc: 'Digging ore for the company.' },
+        fisher: { emoji: '🎣', name: 'Dock Fisher', pay: 500000, xp: 100, ammo: 5, desc: 'Casting lines off the pier.' },
+        cleaner: { emoji: '🧹', name: 'Street Cleaner', pay: 400000, xp: 90, ammo: 0, desc: 'Sweeping up after everyone else.' },
+        driver: { emoji: '🚚', name: 'Courier Driver', pay: 700000, xp: 130, ammo: 5, desc: 'Moving boxes, no questions.' },
+        cook: { emoji: '🍳', name: 'Food Stall Cook', pay: 450000, xp: 95, ammo: 0, desc: 'Flipping burgers for the crowd.' },
+        guard: { emoji: '🛡️', name: 'Shop Guard', pay: 800000, xp: 150, ammo: 5, desc: 'Standing outside a shop, looking intimidating.' },
+        laborer: { emoji: '🧱', name: 'Construction Laborer', pay: 550000, xp: 110, ammo: 0, desc: 'Hauling materials up stairs.' },
+        cashier: { emoji: '💳', name: 'Store Cashier', pay: 500000, xp: 100, ammo: 0, desc: 'Ringing up purchases, ringing up trouble.' },
+        mechanic: { emoji: '🔧', name: 'Parts Mechanic', pay: 750000, xp: 140, ammo: 5, desc: 'Fixing the very things you steal.' },
+        pilot: { emoji: '✈️', name: 'Airfield Tug', pay: 900000, xp: 170, ammo: 10, desc: 'Towing planes that do not want to move.' },
       };
 
       const sub = String(args[0] || '').toLowerCase();
@@ -3578,13 +3578,13 @@ const commands = [];
 
       // Where the fare is going, and what the drive pays.
       const fares = [
-        { to: 'the mall on Fifth', pay: 900, tip: 200 },
-        { to: 'the hospital', pay: 1200, tip: 400 },
-        { to: 'the airport', pay: 2600, tip: 600 },
-        { to: 'the docks', pay: 1800, tip: 100 },
-        { to: 'the old warehouse', pay: 2100, tip: 0 },
-        { to: 'the stadium', pay: 1500, tip: 800 },
-        { to: 'the Klerk building', pay: 3000, tip: 0 },
+        { to: 'the mall on Fifth', pay: 90000, tip: 20000 },
+        { to: 'the hospital', pay: 120000, tip: 40000 },
+        { to: 'the airport', pay: 260000, tip: 60000 },
+        { to: 'the docks', pay: 180000, tip: 10000 },
+        { to: 'the old warehouse', pay: 210000, tip: 0 },
+        { to: 'the stadium', pay: 150000, tip: 80000 },
+        { to: 'the Klerk building', pay: 300000, tip: 0 },
       ];
       const fare = pick(fares);
       const trouble = Math.random() < 0.1;
@@ -3639,7 +3639,7 @@ const commands = [];
     category: 'gta',
     description: '🏆 GTA tournament — huge prize pool, top drivers race',
     usage: '!gtatournament',
-    hint: 'A tournament of drivers. Huge prize pool — 1,000,000 K-Cash and the Carbon RS for the winner. Top drivers race; the rest watch. The prize feeds straight back into `!gtacarshop`.',
+    hint: 'A tournament of drivers. Huge prize pool — 100,000,000 K-Cash and the Carbon RS for the winner. Top drivers race; the rest watch. The prize feeds straight back into `!gtacarshop`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtatournament', async () => {
@@ -3669,7 +3669,7 @@ const commands = [];
         + rounds.join('\n') + '\n'
         + '· · · · · · ·\n'
         + `👑 Winner: ${winner.name}\n`
-        + '💰 Prize: 1,000,000 K-Cash + Carbon RS\n'
+        + '💰 Prize: 100,000,000 K-Cash + Carbon RS\n'
         + '📖 May the fastest win.',
         event.messageID,
       );
@@ -4155,7 +4155,7 @@ const commands = [];
         return;
       }
 
-      const payout = rand(3000, 12000);
+      const payout = rand(300000, 1200000);
       await earn(userDoc, payout, 'gta:fence', { payout });
       await bank(userDoc, payout);
       await addWanted(userDoc, 1);
@@ -4190,8 +4190,8 @@ const commands = [];
         return;
       }
       const cost = Math.floor((userDoc.coins || 0) * 0.05);
-      if (cost < 1000) {
-        await reply(`❌ Protection costs at least 1,000 K-Cash (5% of wallet). Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
+      if (cost < 100000) {
+        await reply(`❌ Protection costs at least 100,000 K-Cash (5% of wallet). Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
         return;
       }
       if (userDoc.protectedUntil && Date.now() < userDoc.protectedUntil) {

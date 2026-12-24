@@ -49,33 +49,34 @@ const CASH = 'K-Cash';
 // separately below.
 // ───────────────────────────────────────────────────────────
 const PAYOUT = {
-  daily: k(1500000),       // 1,500,000   (was 150,000)
-  hourly: k(375000),       //  375,000    (was 37,500)
-  weekly: k(10000000),     // 10,000,000  (was 1,000,000)
-  monthly: k(40000000),    // 40,000,000  (was 4,000,000)
-  work: [k(75000), k(225000)],        // 75,000–225,000    (was 750–2,250)
-  beg: [k(15000), k(165000)],         // 15,000–165,000    (was 150–1,650)
-  fish: [k(30000), k(150000)],        // 30,000–150,000    (was 300–1,500)
-  hunt: [k(45000), k(195000)],        // 45,000–195,000    (was 450–1,950)
-  mine: [k(30000), k(165000)],        // 30,000–165,000    (was 300–1,650)
-  crime: [k(75000), k(675000)],       // 75,000–675,000    (was 750–6,750)
-  crimeFine: k(150000),               // 150,000           (was 1,500)
-  heist: [k(750000), k(2250000)],     // 750,000–2,250,000 (was 7,500–22,500)
-  heistLoss: k(450000),               // 450,000           (was 4,500)
-  rob: [k(75000), k(825000)],         // 75,000–825,000    (was 750–8,250; legacy mirror)
-  robFine: k(75000),                  // 75,000            (was 750; legacy mirror)
+  daily: k(15000),        // 15,000,000 at the 1000x scale (was 150,000)
+  hourly: k(3750),        //  3,750,000    (was 37,500)
+  weekly: k(100000),      // 100,000,000   (was 1,000,000)
+  monthly: k(400000),     // 400,000,000   (was 4,000,000)
+  work: [k(750), k(2250)],        // 750,000–2,250,000      (was 750–2,250)
+  beg: [k(150), k(1650)],         // 150,000–1,650,000      (was 150–1,650)
+  fish: [k(300), k(1500)],        // 300,000–1,500,000      (was 300–1,500)
+  hunt: [k(450), k(1950)],        // 450,000–1,950,000      (was 450–1,950)
+  mine: [k(300), k(1650)],        // 300,000–1,650,000      (was 300–1,650)
+  crime: [k(750), k(6750)],       // 750,000–6,750,000      (was 750–6,750)
+  crimeFine: k(1500),             // 1,500,000              (was 1,500)
+  heist: [k(7500), k(22500)],     // 7,500,000–22,500,000   (was 7,500–22,500)
+  heistLoss: k(4500),             // 4,500,000              (was 4,500)
+  rob: [k(750), k(8250)],         // 750,000–8,250,000      (was 750–8,250; legacy mirror)
+  robFine: k(750),                // 750,000                (was 750; legacy mirror)
 };
 
 /** Hard missions pay far above the repeatable job table: a long, risky
  * commitment is supposed to be the best way to make a fortune. These are
  * deliberately 10–40x a single job payout so the ladder has a top tier. */
 const HARD_MISSION = {
-  // id -> [min, max] payout. Multiplied by the hunter's level/prestige
-  // multiplier on top, so a veteran gets proportionally more.
-  heist: [k(2500000), k(10000000)],     // 2.5m–10m
-  bank: [k(3000000), k(12000000)],      // 3m–12m
-  convoy: [k(4000000), k(15000000)],    // 4m–15m
-  dragon: [k(5000000), k(20000000)],    // 5m–20m
+  // id -> [min, max] payout. Authored at 1x and read through k(), so at the
+  // 1000x economy scale these land ~10-40x a single job payout, which is what
+  // makes a hard mission the top of the earnings ladder without being absurd.
+  heist: [k(25000), k(100000)],     // 25,000,000–100,000,000
+  bank: [k(30000), k(120000)],      // 30,000,000–120,000,000
+  convoy: [k(40000), k(150000)],    // 40,000,000–150,000,000
+  dragon: [k(50000), k(200000)],    // 50,000,000–200,000,000
 };
 
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
@@ -116,7 +117,11 @@ function bizIncomeOf(owned, baseIncome) {
 
 /** Vault interest: 3% a day, capped at 3,750,000 K-Cash (was 37,500). */
 const INTEREST_RATE = 0.03;
-const INTEREST_CAP = k(3750000);
+// 100x the old 37,500 cap. A plain number, not k(): it is compared against
+// vault * rate where vault is already a balance in the current (1000x) units,
+// and the original 37,500 was likewise a plain cap in those units — so it
+// moves with the 100x, not with k()'s extra 1000.
+const INTEREST_CAP = 3750000;
 
 /**
  * Shop-price scale.
@@ -1719,7 +1724,7 @@ module.exports = [
     category: 'economy',
     description: '💣 Crew bank heist — start one, tag allies with !heist join, split the haul.',
     usage: '!heist [user...]',
-    hint: '40% shot at 7,500–22,500 split among the crew; 60% costs the leader 4,500. Tag hunters you trust, and bring money you can afford to lose.',
+    hint: '40% shot at 7,500,000–22,500,000 split among the crew; 60% costs the leader 4,500,000. Tag hunters you trust, and bring money you can afford to lose.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
@@ -1845,7 +1850,7 @@ module.exports = [
     category: 'economy',
     description: '🎣 Cast at iKON Lake — peaceful catches, steady small coins.',
     usage: '!fish',
-    hint: 'No energy cost, no risk: 300–1,500 per catch. The calm alternative to !hunt and !mine between !daily claims.',
+    hint: 'No energy cost, no risk: 300,000–1,500,000 per catch. The calm alternative to !hunt and !mine between !daily claims.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'fish', async () => {
@@ -1887,7 +1892,7 @@ module.exports = [
     name: 'hunt',
     aliases: [],
     category: 'economy',
-    description: '🏹 Hunt street beasts for bounty — 450–1,950 per kill plus XP.',
+    description: '🏹 Hunt street beasts for bounty — 450,000–1,950,000 per kill plus XP.',
     usage: '!hunt',
     hint: 'One arrow, one bounty — and it costs energy. `!farm` to recover, then stash the haul with !deposit or spend it at !shop.',
     cooldown: 300,
@@ -1936,7 +1941,7 @@ module.exports = [
     name: 'mine',
     aliases: [],
     category: 'economy',
-    description: '⛏️ Mine K-Crystals in the tunnels — 300–1,650 per ore.',
+    description: '⛏️ Mine K-Crystals in the tunnels — 300,000–1,650,000 per ore.',
     usage: '!mine',
     hint: 'Wide swings per strike: some veins pay dust, others pay dirt-cheap fortunes. XP on every rock.',
     cooldown: 300,
@@ -2157,7 +2162,7 @@ module.exports = [
     name: 'reseteco',
     aliases: [],
     category: 'economy',
-    description: "🔄 [OWNER] Wipe a hunter back to the 10,000-coin starter state.",
+    description: "🔄 [OWNER] Wipe a hunter back to the 1,000,000-coin starter state.",
     usage: '!reseteco <user>',
     hint: 'Owner only: zeroes wallet and vault, clears all claim clocks. The nuclear option for cheating hunters.',
     cooldown: 10,
@@ -2641,7 +2646,7 @@ module.exports = [
     name: 'split',
     aliases: ['splitbill', 'splitmoney'],
     category: 'economy',
-    description: '🍕 Split a bill — `!split 500 @Alice @Bob` pays everyone their share',
+    description: '🍕 Split a bill — `!split 50,000 @Alice @Bob` pays everyone their share',
     usage: '!split <amount> <user> [user...]',
     hint: 'You pay the whole amount and the bot divides it. Tag the people you owe — the remainder stays with you, so nothing is ever created.',
     cooldown: 15,
@@ -2727,7 +2732,7 @@ module.exports = [
     category: 'economy',
     description: '🏦 Let the vault pay 3% a day — straight back into the vault',
     usage: '!interest',
-    hint: 'Vault money is safe from robbers AND earns 3% daily, capped at 37,500 K-Cash. Loose wallet cash earns nothing — `!deposit` first, then `!interest` once a day.',
+    hint: 'Vault money is safe from robbers AND earns 3% daily, capped at 3,750,000 K-Cash. Loose wallet cash earns nothing — `!deposit` first, then `!interest` once a day.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'interest', async () => {

@@ -282,15 +282,15 @@ const GUNS = [
 const PLOT_COST = 1000000;
 const MAX_PLOTS = 10;
 const LAND_TAX = 200000;
-const STEAL_FINE = 500;
-const HOSPITAL = 1000;
-const DUEL_ENTRY = 2500;
+const STEAL_FINE = 50000;
+const HOSPITAL = 100000;
+const DUEL_ENTRY = 250000;
 const DUEL_HUNTS = 3;
-const TOURNAMENT_POT = 10000;
-const HUNT_LICENSE = 1000;
-const PRESTIGE_COINS = 1000000;
+const TOURNAMENT_POT = 1000000;
+const HUNT_LICENSE = 100000;
+const PRESTIGE_COINS = 100000000;
 const PRESTIGE_LEVEL = 50;
-const DAILY_COINS = 6000;
+const DAILY_COINS = 6000000;
 const DAILY_MS = 24 * 60 * 60 * 1000;
 
 /** What share of a catch is paid out on the spot, the rest stays in the barn. */
@@ -1469,7 +1469,7 @@ commands.push({
   category: 'farming',
   description: '📐 Buy another plot — 10k each, 10 max',
   usage: '!farmexpand',
-  hint: 'Another plot for 10,000, ten plots max. Land is the only real upgrade. !plant to fill it.',
+  hint: 'Another plot for 1,000,000, ten plots max. Land is the only real upgrade. !plant to fill it.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmexpand', async () => {
@@ -1561,9 +1561,9 @@ commands.push({
   name: 'dailyfarm',
   aliases: ['dailyharvest', 'farmdaily'],
   category: 'farming',
-  description: '📅 Daily: free seeds, tool refills and 6k coins',
+  description: '📅 Daily: free seeds, tool refills and 6,000,000 coins',
   usage: '!dailyfarm',
-  hint: 'Free seeds, refilled tools and 6,000 coins. The daily, for the farm instead of the wallet. !farm !daily.',
+  hint: 'Free seeds, refilled tools and 6,000,000 coins. The daily, for the farm instead of the wallet. !farm !daily.',
   cooldown: 10,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'dailyfarm', async () => {
@@ -2181,7 +2181,7 @@ commands.push({
   category: 'farming',
   description: '🏆 GC tournament — 10k to whoever lands the rarest fish',
   usage: '!fishtournament',
-  hint: '10,000 to whoever lands the rarest fish before the clock runs out. !fishultra to enter.',
+  hint: '1,000,000 to whoever lands the rarest fish before the clock runs out. !fishultra to enter.',
   cooldown: 10,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishtournament', async () => {
@@ -2299,7 +2299,7 @@ commands.push({
   category: 'farming',
   description: '🎫 Hunting licence — 1k, the most expensive way to shoot a squirrel',
   usage: '!huntstart',
-  hint: 'Hunting licence for 1,000. Most expensive way to shoot a squirrel. !huntultra after.',
+  hint: 'Hunting licence for 100,000. Most expensive way to shoot a squirrel. !huntultra after.',
   cooldown: 5,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntstart', async () => {
