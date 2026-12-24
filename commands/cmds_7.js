@@ -48,7 +48,6 @@ const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
 const { k } = require('../bot/content');
-const { BUSINESSES, BIZ_UPGRADES, bizIncome } = require('./bizdata');
 
 const CASH = 'K-Cash';
 const ULTRA = 'iKON-BOT v2 Ultra';
@@ -294,12 +293,28 @@ const MISSIONS = [
     steps: ['Casing the truck...', 'Cutting the locks...', 'Off the back...'] },
   { id: 'med2', name: 'Vault Raid', rarity: 'rare', level: 50, risk: 0.65, reward: [k(600000), k(1200000)], wanted: 5,
     steps: ['The alarm code...', 'The vault door...', 'Out the service tunnel...'] },
+  // ── Ten new contracts: easy, medium, hard ─────────────────────────────
+  { id: 'ezrun', name: 'Easy Drop', rarity: 'common', level: 10, risk: 0.10, reward: [k(25000), k(60000)], wanted: 0,
+    steps: ['Pick up the package...', 'Cross town quietly...', 'Hand it over, no questions...'] },
+  { id: 'ezhit', name: 'Easy Score', rarity: 'common', level: 12, risk: 0.15, reward: [k(30000), k(70000)], wanted: 1,
+    steps: ['Find the mark...', 'Take what is owed...', 'Vanish into the crowd...'] },
+  { id: 'ezrun2', name: 'Easy Run', rarity: 'common', level: 14, risk: 0.20, reward: [k(35000), k(80000)], wanted: 1,
+    steps: ['Load the trunk...', 'Beat the lights...', 'Deliver before dawn...'] },
+  { id: 'ezsmash', name: 'Easy Smash', rarity: 'common', level: 16, risk: 0.25, reward: [k(40000), k(90000)], wanted: 1,
+    steps: ['Break the window...', 'Grab the goods...', 'Out before the sirens...'] },
+  { id: 'medrun', name: 'Medium Haul', rarity: 'uncommon', level: 30, risk: 0.35, reward: [k(200000), k(450000)], wanted: 2,
+    steps: ['Case the warehouse...', 'Cut the fence...', 'Load the truck...'] },
+  { id: 'medhit', name: 'Medium Payday', rarity: 'uncommon', level: 35, risk: 0.40, reward: [k(250000), k(550000)], wanted: 3,
+    steps: ['Follow the courier...', 'Take the briefcase...', 'Lose the tail...'] },
+  { id: 'medrun2', name: "Medium Run", rarity: 'uncommon', level: 40, risk: 0.45, reward: [k(300000), k(650000)], wanted: 3,
+    steps: ['Hit the drop point...', 'Secure the package...', 'Make the exchange...'] },
+  { id: 'hardsmash', name: 'Hard Score', rarity: 'rare', level: 55, risk: 0.65, reward: [k(500000), k(1100000)], wanted: 4,
+    steps: ['Crack the safe...', 'Bag the cash...', 'Out the back door...'] },
+  { id: 'hardhit', name: 'Hard Contract', rarity: 'rare', level: 60, risk: 0.70, reward: [k(600000), k(1300000)], wanted: 4,
+    steps: ['Find the target...', 'Make it clean...', 'Leave no witnesses...'] },
+  { id: 'hardrun', name: 'Hard Haul', rarity: 'rare', level: 70, risk: 0.75, reward: [k(700000), k(1500000)], wanted: 5,
+    steps: ['Load the contraband...', 'Run the blockade...', 'Deliver to the dock...'] },
 ];
-
-const HARD_MISSION = {
-  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(36000), k(48000)], wanted: 5,
-  steps: ['Cutting the power...', 'Inside the vault...', 'The alarm. All of it...', 'Running.'],
-};
 
 const CRIME_LORE = [
   'The vault district counts its money twice a day. So does everyone else.',
@@ -931,6 +946,44 @@ function ownedCars(userDoc) {
   return slots.map((id) => t.cars.find((c) => c && String(c.id) === id)).filter(Boolean);
 }
 
+/** Use one life from the active car. Removes it from inventory when life hits 0.
+ * Returns 'destroyed' when the car is gone, otherwise the remaining life. */
+function wearCar(userDoc) {
+  const t = g(userDoc);
+  const rec = ownedCar(userDoc);
+  if (!rec) return null;
+  rec.life = clamp(rec.life || 3) - 1;
+  if (rec.life <= 0) {
+    t.cars = t.cars.filter((c) => c && c.id !== rec.id);
+    if (t.activeCar === rec.id) t.activeCar = '';
+    if (Array.isArray(t.activeCars)) {
+      t.activeCars = t.activeCars.filter((id) => id !== rec.id);
+      t.activeCar = t.activeCars[0] || '';
+    }
+    return 'destroyed';
+  }
+  return rec.life;
+}
+
+/** Use one life from the active weapon. Removes it from inventory when life hits 0.
+ * Returns 'destroyed' when the weapon is gone, otherwise the remaining life. */
+function wearWeapon(userDoc) {
+  const t = g(userDoc);
+  const rec = ownedWeapon(userDoc);
+  if (!rec) return null;
+  rec.life = clamp(rec.life || 3) - 1;
+  if (rec.life <= 0) {
+    t.weapons = t.weapons.filter((w) => w && w.id !== rec.id);
+    if (t.activeWeapon === rec.id) t.activeWeapon = '';
+    if (Array.isArray(t.activeWeapons)) {
+      t.activeWeapons = t.activeWeapons.filter((id) => id !== rec.id);
+      t.activeWeapon = t.activeWeapons[0] || '';
+    }
+    return 'destroyed';
+  }
+  return rec.life;
+}
+
 /** Damage of the primary equipped weapon, 0 when they own nothing. */
 function weaponDmg(userDoc) {
   const rec = ownedWeapon(userDoc);
@@ -1204,8 +1257,8 @@ const commands = [];
       t.cars = [];
       t.weapons = [];
       // Everyone starts with a beater and a sidearm. The garage does the rest.
-      t.cars.push({ id: 'sultanrs', fuel: 100, nitro: false, tuned: false, crashed: false, carbon: false, color: '#9aa0b5' });
-      t.weapons.push({ id: 'pistol', ammo: 12 });
+      t.cars.push({ id: 'sultanrs', fuel: 100, nitro: false, tuned: false, crashed: false, carbon: false, color: '#9aa0b5', life: 3 });
+      t.weapons.push({ id: 'pistol', ammo: 12, life: 3 });
       t.activeCar = 'sultanrs';
       t.activeWeapon = 'pistol';
       await save(userDoc);
@@ -1287,7 +1340,7 @@ const commands = [];
         return;
       }
 
-      if (!t.cars.length || !t.weapons.length) {
+      if (!ownedCar(userDoc) || !ownedWeapon(userDoc)) {
         await reply('❌ You need a car and a weapon for missions. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
         return;
       }
@@ -1337,6 +1390,20 @@ const commands = [];
         + `📖 ${story()}`,
         event.messageID,
       );
+
+      // Wear one life from the active car and weapon. They die after 3 missions.
+      const carLife = wearCar(userDoc);
+      const weaponLife = wearWeapon(userDoc);
+      if (carLife === 'destroyed' || weaponLife === 'destroyed') {
+        await reply(
+          `💀 **YOUR GEAR DIED.**\n`
+          + '· · · · · · ·\n'
+          + `${carLife === 'destroyed' ? 'Your car is worn out and scrapped.\n' : ''}`
+          + `${weaponLife === 'destroyed' ? 'Your weapon is worn out and scrapped.\n' : ''}`
+          + `📖 Buy replacements at \`!gtacarshop\` and \`!gtaweaponshop\`.`,
+          event.messageID,
+        );
+      }
 
       // ── Simulate steps (no extra messages, just timing) ─────────────
       for (const step of m.steps) {
@@ -1414,114 +1481,6 @@ const commands = [];
       } catch (err) {
         if (!outcomeSent) {
           await reply(`⚠️ \`gtamission\` hit an error and did not pay out: ${err.message}`, event.messageID);
-        }
-      }
-    }),
-  });
-
-  commands.push({
-    name: 'gtamissionhard',
-    aliases: ['gtahard', 'gtacoup'],
-    category: 'gta',
-    description: '💀 The vault coup — 400 power car and a real gun required, 60% bust rate',
-    usage: '!gtamissionhard',
-    hint: 'The vault coup: a 400-power car and a real gun are required, and it busts 60% of the time. When it pays, it pays into the economy you built with `!gtawork` and `!gtadaily`.',
-    cooldown: 600,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtamissionhard', async () => {
-      await react('💀');
-      const t = g(userDoc);
-      if (!t.started) {
-        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
-        return;
-      }
-      if (jailed(userDoc)) {
-        await reply(`🔒 **Still in the cell.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
-        return;
-      }
-
-      if (!t.cars.length || !t.weapons.length) {
-        await reply('❌ You need a car and a weapon for the vault coup. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
-        return;
-      }
-      if (!await mainPet(userDoc.uid)) {
-        await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
-        return;
-      }
-
-      // The gates are checked before the roll, so a player without the hardware
-      // is told exactly what to buy instead of watching a 60% bust.
-      const power = carPower(userDoc);
-      if (power < 400) {
-        const need = CARS.filter((c) => c.power + 20 >= 400).slice(0, 4).map((c) => c.name).join(', ');
-        await reply(`❌ **Not the car for this.** You have ${num(power)} power, this needs 400.\n🏎️ ${need}`, event.messageID);
-        return;
-      }
-      const dmg = weaponDmg(userDoc);
-      if (dmg < 150) {
-        const need = WEAPONS.filter((w) => w.dmg >= 150).slice(0, 4).map((w) => w.name).join(', ');
-        await reply(`❌ **Not the gun for this.** You have ${num(dmg)} damage, this needs 150.\n🔫 ${need}`, event.messageID);
-        return;
-      }
-
-      await reply('💀 **THE VAULT COUP**\n· · · · · · ·\n📍 60% bust rate\n📖 Somebody in here is definitely watching.', event.messageID);
-      for (const step of HARD_MISSION.steps) {
-        await sleep(700);
-        await reply(`▸ ${step}`);
-      }
-
-      t.missions = clamp(t.missions) + 1;
-      await save(userDoc);
-
-      if (Math.random() < HARD_MISSION.risk) {
-        const stars2 = await addWanted(userDoc, 5);
-        const loss = await failLoss(userDoc, 'gta:mission_hard_fail');
-        t.copsHuntUntil = new Date(Date.now() + 10 * 60 * 1000);
-        await save(userDoc);
-        await reply(
-          `🚨 **THE COPS ARE ALL OVER YOU.**\n`
-          + '· · · · · · ·\n'
-          + `⭐ Wanted ${stars(stars2)} (5/5)\n`
-          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
-          + `👮 They will take half your coins unless you bribe or run.\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
-      }
-
-      // Wrap the outcome in try/catch so a helper that throws never leaves
-      // the player hanging on the STARTING message with no result.
-      let outcomeSent = false;
-      try {
-        const pet = await petBonus(userDoc);
-        let reward = rand(HARD_MISSION.reward[0], HARD_MISSION.reward[1]) * 10;
-        reward = Math.floor(reward * pet.mult);
-        const tax = await cartelTax(userDoc, event, reward);
-        const net = Math.max(0, reward - tax);
-
-        await earn(userDoc, net, 'gta:mission_hard', { reward: net });
-        await bank(userDoc, net);
-        const ups = await grantXp(userDoc, 900);
-        const stars2 = await addWanted(userDoc, 2);
-
-        await reply(
-          `🏆 **THE COUP LANDED.** · CHAPTER 4: SAVAGE MODE\n`
-          + '· · · · · · ·\n'
-          + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
-          + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
-          + `🎖️ XP +900${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + (pet.note ? `${pet.note}\n` : '')
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        outcomeSent = true;
-      } catch (err) {
-        if (!outcomeSent) {
-          await reply(`⚠️ \`gtamissionhard\` hit an error and did not pay out: ${err.message}`, event.messageID);
         }
       }
     }),
@@ -1624,7 +1583,7 @@ const commands = [];
         return;
       }
 
-      t.cars.push({ id: car.id, fuel: 100, nitro: false, tuned: false, crashed: false, carbon: false, color: car.color });
+      t.cars.push({ id: car.id, fuel: 100, nitro: false, tuned: false, crashed: false, carbon: false, color: car.color, life: 3 });
       t.activeCar = car.id;
       await save(userDoc);
 
@@ -1719,6 +1678,7 @@ const commands = [];
           c.tuned ? '+20 tuned' : '',
           c.nitro ? '💨 nitro' : '',
           c.crashed ? '💥 crashed' : '',
+          c.life !== undefined ? `❤️ ${clamp(c.life)}/3 life` : '',
           `⛽ ${clamp(c.fuel)}%`,
         ].filter(Boolean).join(' · ');
         return `• 🚗 **${base.name}** — ${num(base.power)} pwr — ${flags}`;
@@ -1726,7 +1686,7 @@ const commands = [];
       const weaponRows = weapons.map((w) => {
         const base = WEAPON_BY_ID.get(w.id);
         if (!base) return `• ??? (${w.id})`;
-        return `• 🔫 **${base.name}** — ${num(base.dmg)} dmg · ${num(w.ammo)} rounds · ${base.rarity}${w.id === t.activeWeapon ? ' — ▶ equipped' : ''}`;
+        return `• 🔫 **${base.name}** — ${num(base.dmg)} dmg · ${num(w.ammo)} rounds · ${base.rarity} · ❤️ ${clamp(w.life || 3)}/3 life${w.id === t.activeWeapon ? ' — ▶ equipped' : ''}`;
       });
 
       await reply(
@@ -1825,42 +1785,6 @@ const commands = [];
         + `🚙 ${base.name}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  });
-
-  commands.push({
-    name: 'gtacrash',
-    aliases: ['gtacrashed'],
-    category: 'gta',
-    description: '💥 Crash your car — damage report and mechanic verdict',
-    usage: '!gtacrash',
-    hint: 'Crash your car on purpose to see the damage. The mechanic tells you how wrecked it is — then `!gtarepair` to fix it. Damage costs money; that is the economy working.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacrash', async () => {
-      await react('💥');
-      const t = g(userDoc);
-      const rec = ownedCar(userDoc);
-      if (!rec) {
-        await reply('🔑 No active car. `!gtainv equip` to pick one.', event.messageID);
-        return;
-      }
-      const base = CAR_BY_ID.get(rec.id);
-
-      if (t.cars.filter((c) => c && c.crashed).length) {
-        const wrecked = t.cars.filter((c) => c && c.crashed)
-          .map((c) => `• ${(CAR_BY_ID.get(c.id) || {}).name || c.id}`).join('\n');
-        await reply(`💥 **ON THE LIFT**\n· · · · · · ·\n${wrecked}\n🔧 \`!gtarepair\``, event.messageID);
-        return;
-      }
-
-      await reply(
-        `💥 **NOTHING IS ON THE LIFT.**\n`
-        + '· · · · · · ·\n'
-        + `🚙 ${base.name} is running.\n⛽ Fuel ${num(rec.fuel)}%\n`
-        + `📖 The mechanic charges 500 an hour to look at it and find nothing.`,
         event.messageID,
       );
     }),
@@ -2092,7 +2016,7 @@ const commands = [];
         return;
       }
 
-      t.weapons.push({ id: gun.id, ammo: 3 });
+      t.weapons.push({ id: gun.id, ammo: 3, life: 3 });
       t.activeWeapon = gun.id;
       await save(userDoc);
 
@@ -2493,7 +2417,7 @@ const commands = [];
         return;
       }
 
-      if (!t.cars.length || !t.weapons.length) {
+      if (!ownedCar(userDoc) || !ownedWeapon(userDoc)) {
         await reply('❌ You need a car and a weapon to rob a bank. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
         return;
       }
@@ -2534,6 +2458,20 @@ const commands = [];
         + `📖 ${story()}`,
         event.messageID,
       );
+
+      // Wear one life from the active car and weapon. They die after 3 missions.
+      const carLife = wearCar(userDoc);
+      const weaponLife = wearWeapon(userDoc);
+      if (carLife === 'destroyed' || weaponLife === 'destroyed') {
+        await reply(
+          `💀 **YOUR GEAR DIED.**\n`
+          + '· · · · · · ·\n'
+          + `${carLife === 'destroyed' ? 'Your car is worn out and scrapped.\n' : ''}`
+          + `${weaponLife === 'destroyed' ? 'Your weapon is worn out and scrapped.\n' : ''}`
+          + `📖 Buy replacements at \`!gtacarshop\` and \`!gtaweaponshop\`.`,
+          event.messageID,
+        );
+      }
 
       // ── Simulate steps (no extra messages, just timing) ─────────────
       for (const step of ['Case the front...', 'The teller stops talking...', 'Back to the car...', 'Running the checkpoints...']) {
@@ -2607,7 +2545,7 @@ const commands = [];
     description: '🎩 The big heist — once a day, 40% bust rate, huge payout',
     usage: '!heist [!gtaheist]',
     hint: 'The big one: once a day, a 40% bust rate, and a payout that makes the risk worth it. Win or lose, the heat goes up — check `!gtawanted` and `!gtabribe` before your next `!gtamission`.',
-    cooldown: 600,
+    cooldown: 43200,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtaheist', async () => {
       await react('🎩');
@@ -2620,7 +2558,7 @@ const commands = [];
         await reply(`🔒 **Still in the cell.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
         return;
       }
-      if (!t.cars.length || !t.weapons.length) {
+      if (!ownedCar(userDoc) || !ownedWeapon(userDoc)) {
         await reply('❌ You need a car and a weapon for the big heist. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
         return;
       }
@@ -2664,6 +2602,20 @@ const commands = [];
         + `📖 Everyone gets one good idea a year.`,
         event.messageID,
       );
+
+      // Wear one life from the active car and weapon. They die after 3 missions.
+      const carLife = wearCar(userDoc);
+      const weaponLife = wearWeapon(userDoc);
+      if (carLife === 'destroyed' || weaponLife === 'destroyed') {
+        await reply(
+          `💀 **YOUR GEAR DIED.**\n`
+          + '· · · · · · ·\n'
+          + `${carLife === 'destroyed' ? 'Your car is worn out and scrapped.\n' : ''}`
+          + `${weaponLife === 'destroyed' ? 'Your weapon is worn out and scrapped.\n' : ''}`
+          + `📖 Buy replacements at \`!gtacarshop\` and \`!gtaweaponshop\`.`,
+          event.messageID,
+        );
+      }
 
       // ── Simulate steps (no extra messages, just timing) ─────────────
       for (const step of ['The plan takes four minutes...', 'The van is loaded...', 'The whole job is on one minute...', 'And it is now that minute.']) {
@@ -3857,243 +3809,8 @@ const commands = [];
   });
 
   // ─────────────────────────────────────────────────────────
-  // GTA businesses — buy, resupply, collect passive income
+  // GTA vehicle theft — steal and export cars
   // ─────────────────────────────────────────────────────────
-  commands.push({
-    name: 'business',
-    aliases: ['biz', 'businesses'],
-    category: 'gta',
-    description: '🏢 Buy and manage criminal businesses — your passive income empire',
-    usage: '!business [buy <type> | upgrade <name> <type> | resupply | collect | list]',
-    hint: 'Buy a business, resupply it, and collect passive income every 4 hours. Businesses: diner, pawn shop, gun shop, nightclub, casino, bank, shipping company, tech corp, media empire, luxury hotel chain. Income flows to `!gtadaily`-scale payouts over time.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'business', async () => {
-      await react('🏢');
-      const t = g(userDoc);
-      if (!t.started) {
-        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
-        return;
-      }
-      const sub = String(args[0] || 'list').toLowerCase();
-
-      const CYCLE_MS = 4 * 60 * 60 * 1000;
-
-      if (sub === 'list') {
-        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
-        if (!owned.length) {
-          await reply(
-            `🏢 **BUSINESSES**\n`
-            + '· · · · · · ·\n'
-            + `💰 Wallet: ${kc(clamp(userDoc.coins || 0))}\n`
-            + `🚗 GTA purse: ${kc(clamp(t.money))}\n`
-            + `📭 You own no businesses yet.\n`
-            + `💡 Buy one with \`!business buy <type>\` — diner, pawn shop, gun shop, nightclub, casino, bank, shipping company, tech corp, media empire, luxury hotel chain.\n`
-            + `📖 ${story()}`,
-            event.messageID,
-          );
-          return;
-        }
-        const lines = owned.map((b) => {
-          const data = BUSINESSES[b.id];
-          if (!data) return `• ??? (${b.id})`;
-          const income = bizIncome(b);
-          const last = b.lastCollect ? new Date(b.lastCollect).getTime() : 0;
-          const ready = Date.now() - last >= CYCLE_MS;
-          const wait = Math.ceil(Math.max(0, CYCLE_MS - (Date.now() - last)) / 60000);
-          const tags = [
-            `Lv ${b.level || 1}`,
-            (b.upgrades || []).map((u) => BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].name : u).join(' '),
-            ready ? `💰 ${kc(income)} ready` : `⏳ ${wait}m`,
-          ].filter(Boolean).join(' · ');
-          return `• ${data.emoji} **${data.name}** — ${kc(income)}/cycle (${tags})`;
-        }).join('\n');
-        await reply(
-          `🏢 **YOUR BUSINESSES**\n`
-          + '· · · · · · ·\n'
-          + `${lines}\n`
-          + `📖 Use \`!business upgrade <name> <type>\` to raise income, \`!business collect\` to claim, \`!business resupply\` to restock.`,
-          event.messageID,
-        );
-        return;
-      }
-
-      if (sub === 'buy') {
-        const type = String(args[1] || '').toLowerCase();
-        const spec = BUSINESSES[type];
-        if (!spec) {
-          await reply(
-            `❌ Unknown business type.\n`
-            + `💡 Available: ${Object.values(BUSINESSES).map((b) => `${b.name} ${kc(b.price)}`).join(' · ')}`,
-            event.messageID,
-          );
-          return;
-        }
-        if (clamp(userDoc.coins || 0) < spec.price) {
-          await reply(`❌ You need ${kc(spec.price)} to buy a ${spec.name}. Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
-          return;
-        }
-        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
-        if (owned.some((b) => b.id === type)) {
-          await reply(`❌ You already own a ${spec.name}.`, event.messageID);
-          return;
-        }
-        const paid = await spend(userDoc, spec.price, 'gta:business_buy', { type, name: spec.name });
-        if (!paid.ok) {
-          await reply(paid.reason, event.messageID);
-          return;
-        }
-        owned.push({
-          id: type,
-          name: spec.name,
-          emoji: spec.emoji,
-          level: 1,
-          lastCollect: 0,
-          upgrades: [],
-        });
-        if (!userDoc.business) userDoc.business = { owned: [] };
-        userDoc.business.owned = owned;
-        await save(userDoc);
-
-        await reply(
-          `🏢 **BOUGHT ${spec.name.toUpperCase()}**\n`
-          + '· · · · · · ·\n'
-          + `💰 Cost: ${kc(spec.price)}\n`
-          + `📈 Income: ${kc(spec.income)} / 4h cycle\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 Collect with \`!business collect\`. Upgrade with \`!business upgrade <name> <type>\`.`,
-          event.messageID,
-        );
-        return;
-      }
-
-      if (sub === 'upgrade') {
-        const upgradeTypes = Object.keys(BIZ_UPGRADES);
-        let requestedUpgrade = null;
-        let nameArgs = args.slice(1);
-        if (args.length > 1 && upgradeTypes.includes(String(args[args.length - 1]).toLowerCase())) {
-          requestedUpgrade = String(args[args.length - 1]).toLowerCase();
-          nameArgs = args.slice(1, -1);
-        }
-        const id = nameArgs.slice(0).join(' ').toLowerCase();
-        const biz = (userDoc.business && userDoc.business.owned || []).find((b) => {
-          const data = BUSINESSES[b.id];
-          const label = data ? String(data.name).toLowerCase() : '';
-          return String(b.id).toLowerCase() === id || label === id || label.includes(id);
-        });
-        if (!biz) {
-          await reply(`❌ You do not own a \`${id}\`. \`!business list\` shows what you own.`, event.messageID);
-          return;
-        }
-        const data = BUSINESSES[biz.id];
-        const current = biz.upgrades || [];
-        if (current.length >= upgradeTypes.length) {
-          await reply(`🏢 The ${data.name} is fully upgraded.`, event.messageID);
-          return;
-        }
-        let next = requestedUpgrade;
-        if (!next) next = upgradeTypes.find((u) => !current.includes(u));
-        if (current.includes(next)) {
-          await reply(`🏢 The ${data.name} already has ${BIZ_UPGRADES[next].name}.`, event.messageID);
-          return;
-        }
-        const up = BIZ_UPGRADES[next];
-        const cost = Math.floor(data.price * Math.pow(up.costMult, (biz.level || 1) - 1));
-        if (clamp(userDoc.coins || 0) < cost) {
-          await reply(`❌ Upgrading to ${up.name} costs ${kc(cost)}. You have ${kc(clamp(userDoc.coins || 0))}.`, event.messageID);
-          return;
-        }
-        const paid = await spend(userDoc, cost, 'gta:business_upgrade', { biz: biz.id, upgrade: next });
-        if (!paid.ok) {
-          await reply(paid.reason, event.messageID);
-          return;
-        }
-        biz.upgrades = [...current, next];
-        await save(userDoc);
-        await reply(
-          `🔧 **UPGRADED: ${up.name.toUpperCase()}**\n`
-          + '· · · · · · ·\n'
-          + `🏢 ${data.name} — ${kc(bizIncome(biz))}/cycle now\n`
-          + `💸 Cost: ${kc(cost)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins || 0))}\n`
-          + `📖 Collect with \`!business collect\`.`,
-          event.messageID,
-        );
-        return;
-      }
-
-      if (sub === 'resupply') {
-        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
-        if (!owned.length) {
-          await reply('❌ You own no businesses. Buy one with `!business buy <type>`.', event.messageID);
-          return;
-        }
-        const cost = 5000;
-        if (clamp(userDoc.coins || 0) < cost) {
-          await reply(`❌ Resupply costs ${kc(cost)}. Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
-          return;
-        }
-        const paid = await spend(userDoc, cost, 'gta:business_resupply', { businesses: owned.length });
-        if (!paid.ok) {
-          await reply(paid.reason, event.messageID);
-          return;
-        }
-        await save(userDoc);
-
-        await reply(
-          `📦 **BUSINESSES RESUPPLIED**\n`
-          + '· · · · · · ·\n'
-          + `💸 Cost: ${kc(cost)}\n`
-          + `🏢 ${num(owned.length)} business(es) restocked\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 Income will flow again. Collect with \`!business collect\`.`,
-          event.messageID,
-        );
-        return;
-      }
-
-      if (sub === 'collect') {
-        const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
-        if (!owned.length) {
-          await reply('❌ You own no businesses. Buy one with `!business buy <type>`.', event.messageID);
-          return;
-        }
-        const now = Date.now();
-        let total = 0;
-        let collected = 0;
-        for (const b of owned) {
-          const last = b.lastCollect ? new Date(b.lastCollect).getTime() : 0;
-          if (now - last < CYCLE_MS) continue;
-          total += bizIncome(b);
-          b.lastCollect = now;
-          collected += 1;
-        }
-        if (total <= 0) {
-          await reply('🏢 No business income ready yet. Come back in four hours.', event.messageID);
-          return;
-        }
-        await earn(userDoc, total, 'gta:business_collect', { collected });
-        await save(userDoc);
-
-        await reply(
-          `🏢 **BUSINESS INCOME COLLECTED**\n`
-          + '· · · · · · ·\n'
-          + `🏢 Businesses: ${num(collected)}\n`
-          + `💰 Income: ${kc(total)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      await reply(
-        `❌ Unknown subcommand: \`${sub}\`.\n`
-        + `💡 Usage: \`!business [buy <type> | upgrade <name> <type> | resupply | collect | list]\``,
-        event.messageID,
-      );
-    }),
-  });
 
   // ─────────────────────────────────────────────────────────
   // GTA vehicle theft — steal and export cars
@@ -4225,7 +3942,7 @@ const commands = [];
         return;
       }
 
-      t.weapons.push({ id: gun.id, ammo: 3 });
+      t.weapons.push({ id: gun.id, ammo: 3, life: 3 });
       await save(userDoc);
       await grantXp(userDoc, 50);
 
