@@ -1609,7 +1609,6 @@ const commands = [];
       t.activeCar = car.id;
       await save(userDoc);
 
-      const card = await carCard(car, car.power, t.wanted, 'NEW');
       const text = `🛒 **${car.name} IS PARKED OUTSIDE.** · CHAPTER 2: FIRST WHIP\n`
         + '· · · · · · ·\n'
         + `💸 -${kc(car.price)}\n`
@@ -1617,11 +1616,7 @@ const commands = [];
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`;
 
-      if (card) {
-        await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
-      } else {
-        await reply(text, event.messageID);
-      }
+      await reply(text, event.messageID);
     }),
   });
 
