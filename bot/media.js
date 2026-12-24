@@ -86,8 +86,13 @@ const TTS_HOST = 'https://translate.google.com/translate_tts';
  */
 const TTS_CHUNK = 180;
 
-/** Ceiling on how much a voice note says, so a full song does not become a novel. */
-const TTS_MAX_CHARS = 1400;
+/**
+ * Safety ceiling on how much a voice note says. A full lyric sheet is a few
+ * thousand characters at most, so 20,000 never cuts a song — it only stops a
+ * runaway database entry from turning into a very long voice note. The old
+ * 1,400-character ceiling chopped every song down to a verse.
+ */
+const TTS_MAX_CHARS = 20000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

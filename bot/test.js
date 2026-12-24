@@ -5361,6 +5361,85 @@ const PIKACHU = dex.find('pikachu');
     return '!sing attaches a voice note; !lyrics write composes';
   });
 
+  await step('!sing sings every line of the song, not just the first verse', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const media = require('./media');
+    const realSong = media.songCandidates;
+    const realLyrics = media.lyrics;
+    const realSpeech = media.speech;
+    const realAsk = groq.ask;
+    const LINES = [
+      'Verse one the room was quiet and the clock was running slow',
+      'Verse two I kept your voice inside a song I could not hold',
+      'Chorus sing it higher till the ceiling learns the tune',
+      'Chorus every echo comes back saying you are still here',
+      'Bridge maybe time is just a song we sing out of key',
+      'Bridge and I will hum it softly when the piano stops',
+      'Final chorus sing it higher till the ceiling learns the tune',
+      'Final chorus every echo comes back saying you are still here',
+      'Outro and the last line is the one that has to be heard: the bridge comes down and the chorus returns',
+    ];
+    const LAST = LINES[LINES.length - 1];
+    try {
+      groq.ask = async () => 'key feel: minor. tempo: 92. hardest line: the bridge.';
+      media.songCandidates = async () => ([
+        { title: 'Whole Song', artist: 'Someone', album: '', preview: '', source: 'itunes', youtubeId: '', length: '' },
+      ]);
+      media.lyrics = async () => ({
+        found: true, ambiguous: false, plain: LINES.join('\n'), synced: '',
+        title: 'Whole Song', artist: 'Someone', album: '', source: 'lrclib',
+        candidates: [], alternatives: [],
+      });
+      const spoken = [];
+      media.speech = async (text) => { spoken.push(String(text)); return Buffer.from('fake-mp3'); };
+
+      const out = [];
+      await loaded.registry.get('sing').execute({
+        api: mockApi(),
+        args: ['whole', 'song'],
+        event: { threadID: 't1', messageID: 'm1', senderID: 'u_full', isGroup: false },
+        config,
+        reply: async (t) => { out.push(t); },
+        react: async () => true,
+        userDoc: { uid: 'u_full', name: 'Tester', coins: 100000 },
+      });
+
+      assert.ok(spoken.length, 'the voice box was asked to sing');
+      const said = spoken.join('\n');
+      assert.ok(said.includes(LAST), `the last line is spoken, not cut off: ${said.slice(-200)}`);
+      assert.ok(LINES.every((l) => said.includes(l)), 'every line reaches the voice box, not just the first verse');
+
+      const voice = out.find((s) => s && typeof s === 'object' && s.attachment);
+      assert.ok(voice, 'a voice note is sent');
+      assert.ok(String(voice.body || '').includes(LAST), 'the full lyrics are shown in the reply, not just the first verse');
+    } finally {
+      media.songCandidates = realSong;
+      media.lyrics = realLyrics;
+      media.speech = realSpeech;
+      groq.ask = realAsk;
+    }
+    return 'the whole lyric sheet is sung and shown, not just the first verse';
+  });
+
+  await step('the voice box no longer truncates a song at 1400 characters', async () => {
+    const media = require('./media');
+    const axios = require('axios');
+    const realGet = axios.get;
+    let calls = 0;
+    try {
+      // Google TTS is asked once per ~180-character chunk. A 3,000-character
+      // lyric sheet is 17 chunks; the old 1,400-character ceiling stopped at 8.
+      axios.get = async () => { calls += 1; return { data: Buffer.alloc(300, 65) }; };
+      const audio = await media.speech('x'.repeat(3000));
+      assert.ok(audio && audio.length > 0, 'speech still produces audio');
+      assert.strictEqual(calls, Math.ceil(3000 / 180), 'every chunk is synthesised, not sliced off at 1,400');
+      assert.ok(calls > 8, 'and the old eight-chunk ceiling is gone');
+    } finally {
+      axios.get = realGet;
+    }
+    return 'a full-length lyric sheet is chunked and spoken in full';
+  });
+
   await step('the lyrics lookup asks for the URL that exists', async () => {
     const media = require('./media');
     const axios = require('axios');
