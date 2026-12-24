@@ -164,7 +164,6 @@ const UserSchema = new mongoose.Schema(
       stones: { type: Number, default: 0, min: 0 },    // evolution currency
       stolen: { type: Number, default: 0, min: 0 },
       taxAt: { type: Date, default: null },
-      dailyAt: { type: Date, default: null },
     },
 
     mine: {
@@ -306,8 +305,6 @@ const UserSchema = new mongoose.Schema(
       // Cartel this player founded or joined.
       cartel: { type: String, default: '' },
       cartelRank: { type: String, default: '' },
-      // Daily claim marker for !gtadaily.
-      gtadaily: { type: Date, default: null },
       lastTaxi: { type: Date, default: null },
       // Street sweep marker for !gtapickup. Separate from the cab: a player
       // who just finished a shift can still walk the street.

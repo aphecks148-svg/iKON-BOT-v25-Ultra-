@@ -1238,7 +1238,7 @@ const commands = [];
     category: 'gta',
     description: '🚗 Start your life of crime — unlock the garage, missions, and the street economy',
     usage: '!gtastart',
-    hint: 'The only free command in this module. After this, everything costs money — start with `!gtawork` to earn, `!gtadaily` to collect, and `!gtacarshop` to see what your garage needs. The loop is earn → buy car → run missions → spend on repairs → earn again.',
+    hint: 'The only free command in this module. After this, everything costs money — start with `!gtawork` to earn, and `!gtacarshop` to see what your garage needs. The loop is earn → buy car → run missions → spend on repairs → earn again.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtastart', async () => {
@@ -1325,7 +1325,7 @@ const commands = [];
     category: 'gta',
     description: '🎯 Take a GTA job — drive, shoot, escape, and hope the heat stays off you',
     usage: '!gtamission',
-    hint: 'The day job. Drive, shoot, escape — and hope the heat stays off you. Success pays into your GTA purse; failure adds wanted stars. Run `!gtamission` → `!gtacarshop` → `!gtawork` → `!gtadaily` to keep the economy turning.',
+    hint: 'The day job. Drive, shoot, escape — and hope the heat stays off you. Success pays into your GTA purse; failure adds wanted stars. Run `!gtamission` → `!gtacarshop` → `!gtawork` to keep the economy turning.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ event, userDoc, reply, react, api, args }) => guard(reply, event.messageID, 'gtamission', async () => {
@@ -2234,7 +2234,7 @@ const commands = [];
     category: 'gta',
     description: '🛡️ Bribe the cops — your wanted heat clears completely',
     usage: '!gtabribe',
-    hint: 'Buys your way out of a hunt. The heat clears completely, and it is not cheap. When `!gtawanted` shows five stars, this is the fast way back to `!gtamission` and `!gtadaily`.',
+    hint: 'Buys your way out of a hunt. The heat clears completely, and it is not cheap. When `!gtawanted` shows five stars, this is the fast way back to `!gtamission`.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtabribe', async () => {
@@ -2746,63 +2746,6 @@ const commands = [];
         + `📖 ${job.desc}`,
         event.messageID,
       );
-    }),
-  });
-
-  commands.push({
-    name: 'gtadaily',
-    aliases: ['gtaclaim', 'gtabonus', 'daily'],
-    category: 'gta',
-    description: '🎁 Daily GTA payout — scales with your level, worth more later',
-    usage: '!daily [!gtadaily]',
-    hint: 'The daily payout scales with your level, so it is worth more later than now. Collect every day — it is the steady half of the earn → `!gtabuycar` → `!gtamission` → `!gtafuel` economy loop.',
-    cooldown: 300,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtadaily', async () => {
-      await react('🎁');
-      const t = g(userDoc);
-      if (!t.started) {
-        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
-        return;
-      }
-
-      const readyAt = t.dailyAt ? new Date(t.dailyAt).getTime() + 86400000 : 0;
-      if (readyAt > Date.now()) {
-        const hrs = Math.ceil((readyAt - Date.now()) / 3600000);
-        await reply(`🎁 **Already claimed.** Next one in ${hrs} hour(s).`, event.messageID);
-        return;
-      }
-
-      // 2000 + 500 per level. At level 10 that is a thousand more than the
-      // legal shift, which is the reason to keep levelling.
-      const reward = 4000 + clamp(t.level) * 1000;
-      t.dailyAt = new Date();
-      await save(userDoc);
-
-      // Wrap the payout in try/catch so a helper that throws never leaves
-      // the player with no reply at all.
-      let outcomeSent = false;
-      try {
-        await earn(userDoc, reward, 'gta:daily', { reward });
-        await bank(userDoc, reward);
-        const ups = await grantXp(userDoc, 200);
-
-        await reply(
-          `🎁 **DAILY.** · CHAPTER 1: START\n`
-          + '· · · · · · ·\n'
-          + `💰 +${kc(reward)} (level ${t.level})\n`
-          + `🎖️ XP +200${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        outcomeSent = true;
-      } catch (err) {
-        if (!outcomeSent) {
-          await reply(`⚠️ \`gtadaily\` hit an error and did not pay out: ${err.message}`, event.messageID);
-        }
-      }
     }),
   });
 
