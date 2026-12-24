@@ -159,6 +159,8 @@ const UserSchema = new mongoose.Schema(
       totalHarvest: { type: Number, default: 0, min: 0 },
       prestige: { type: Number, default: 0, min: 0 },  // +10% yield each
       food: { type: Number, default: 0, min: 0 },      // feeds !petheal
+      petFood: { type: Object, default: {} },  // foodId -> count (pet inventory)
+      petWater: { type: Number, default: 0, min: 0 }, // water bottles
       stones: { type: Number, default: 0, min: 0 },    // evolution currency
       stolen: { type: Number, default: 0, min: 0 },
       taxAt: { type: Date, default: null },
