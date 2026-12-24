@@ -4661,24 +4661,11 @@ async function pairCard(opts) {
     ctx.beginPath(); ctx.moveTo(200, 116); ctx.lineTo(800, 116); ctx.stroke();
 
     // ========== AVATARS: real Facebook pictures ==========
-    // Fetch real Facebook photos through the logged-in api.
-    // Prefer the direct thumbSrc CDN URL (no access_token needed), then fall
-    // back to profile.picture (Graph API or generated avatar).
+    // Use the shared profile lookup so every card handles ws3-fca's
+    // profilePicUrl response as well as thumbSrc.
     async function fetchAvatarBuf(uid) {
       if (!uid || !o.api) return null;
-      const id = String(uid);
-      // 1. Direct thumbSrc from getUserInfo — fastest, no auth needed
-      try {
-        const info = await o.api.getUserInfo(id);
-        const entry = info && info[id];
-        const thumbSrc = entry && entry.thumbSrc;
-        if (thumbSrc) {
-          const buf = await thumbBuffer(thumbSrc);
-          if (buf) return buf;
-        }
-      } catch { /* fall through to profile.picture */ }
-      // 2. profile.picture — Graph API or generated fallback avatar
-      return await profile.picture(id, o.api);
+      return profile.picture(String(uid), o.api);
     }
 
     const leftBuf = await fetchAvatarBuf(o.leftUid);

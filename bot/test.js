@@ -1138,10 +1138,21 @@ function query(doc) {
       // Facebook answers a missing photo with a tiny body; caching it would pin
       // a blank avatar for the whole TTL, so it must be rejected.
       axios.get = async () => ({ data: Buffer.alloc(100, 1) });
-      assert.strictEqual(await profile.fetchPicture('tiny', { getUserInfo: async () => ({ profilePicUrl: 'x' }) }), null);
-      axios.get = async () => ({ data: Buffer.alloc(2048, 7) });
-      const pic = await profile.fetchPicture('ok', { getUserInfo: async () => ({ profilePicUrl: 'x' }) });
+      assert.strictEqual(await profile.fetchPicture('tiny', {
+        getUserInfo: async () => ({ id: 'tiny', profilePicUrl: 'https://cdn.example/tiny.jpg' }),
+      }), null);
+
+      const requestedUrls = [];
+      axios.get = async (url) => {
+        requestedUrls.push(url);
+        return { data: Buffer.alloc(2048, 7) };
+      };
+      const pic = await profile.fetchPicture('ok', {
+        getUserInfo: async () => ({ id: 'ok', name: 'Real Name', profilePicUrl: 'https://cdn.example/ok.jpg' }),
+      });
       assert.ok(Buffer.isBuffer(pic) && pic.length === 2048, 'a real body must be cached as bytes');
+      assert.strictEqual(requestedUrls[0], 'https://cdn.example/ok.jpg',
+        'fetch the profilePicUrl returned by ws3-fca instead of falling back to uid initials');
 
       // No api must not throw.
       assert.strictEqual(await profile.fetchRealName('x', null), null);
