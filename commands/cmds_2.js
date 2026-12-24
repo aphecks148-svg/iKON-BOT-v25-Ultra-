@@ -119,6 +119,21 @@ const INTEREST_RATE = 0.03;
 const INTEREST_CAP = k(3750000);
 
 /**
+ * Shop-price scale.
+ *
+ * The economy reads 1000x through k(), but the black market has to stay
+ * buyable: a potion that cost a whole job's shift is not a potion, it is a
+ * wall. Shop prices therefore use their own, much smaller scale (100x the
+ * authored number) so the cheap tier stays a few hundred thousand and the
+ * endgame stays six figures, while payouts, deductions and the high end of
+ * the economy run at the full 1000x. This is the one place the two scales
+ * deliberately differ, and the reason is fairness — an item you can never
+ * afford is not an item.
+ */
+const SHOP_SCALE = 100;
+const sk = (n) => Math.round((Number(n) || 0) * SHOP_SCALE);
+
+/**
  * THE BLACK MARKET — 25 items, cheapest to dearest.
  *
  * `rarity` is a stated property, not a guess from position, so adding rows
@@ -128,43 +143,43 @@ const INTEREST_CAP = k(3750000);
  */
 const SHOP_ITEMS = {
   // ── common ────────────────────────────────────────────────
-  potion: { emoji: '🧪', name: 'iKON Potion', rarity: 'common', level: 1, price: k(1000), desc: 'Restores a hunter in the middle of a dungeon run.', use: { rpg: { heal: 40 }, pets: { heal: 20 } } },
-  ration: { emoji: '🍞', name: 'Field Ration', rarity: 'common', level: 1, price: k(800), desc: 'Tastes like cardboard. Works like gold.', use: { pets: { feed: 20 }, rpg: { stamina: 2 } } },
-  bandage: { emoji: '🩹', name: 'Field Bandage', rarity: 'common', level: 1, price: k(600), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 15 }, pets: { heal: 10 } } },
-  flare: { emoji: '🧯', name: 'Signal Flare', rarity: 'common', level: 1, price: k(1200), desc: 'Visible from three districts away. Mostly useful for running away.', use: { hunt: { successBonus: 0.05 }, gta: { escapeBonus: 0.05 } } },
-  lockpick: { emoji: '🗝️', name: 'Lockpick Set', rarity: 'common', level: 3, price: k(2500), desc: 'Opens doors. Doors do not open themselves.', use: { gta: { crimeBonus: 0.05, fineReduction: 0.2 } } },
+  potion: { emoji: '🧪', name: 'iKON Potion', rarity: 'common', level: 1, price: sk(1000), desc: 'Restores a hunter in the middle of a dungeon run.', use: { rpg: { heal: 40 }, pets: { heal: 20 } } },
+  ration: { emoji: '🍞', name: 'Field Ration', rarity: 'common', level: 1, price: sk(800), desc: 'Tastes like cardboard. Works like gold.', use: { pets: { feed: 20 }, rpg: { stamina: 2 } } },
+  bandage: { emoji: '🩹', name: 'Field Bandage', rarity: 'common', level: 1, price: sk(600), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 15 }, pets: { heal: 10 } } },
+  flare: { emoji: '🧯', name: 'Signal Flare', rarity: 'common', level: 1, price: sk(1200), desc: 'Visible from three districts away. Mostly useful for running away.', use: { hunt: { successBonus: 0.05 }, gta: { escapeBonus: 0.05 } } },
+  lockpick: { emoji: '🗝️', name: 'Lockpick Set', rarity: 'common', level: 3, price: sk(2500), desc: 'Opens doors. Doors do not open themselves.', use: { gta: { crimeBonus: 0.05, fineReduction: 0.2 } } },
 
   // ── uncommon ──────────────────────────────────────────────
-  shield: { emoji: '🛡️', name: 'Vault Shield', rarity: 'uncommon', level: 3, price: k(3000), desc: 'Robbers bounce off this one. Mostly.', use: { rpg: { battleBonus: 0.04 }, gta: { robberyDefense: 0.1 } } },
-  sword: { emoji: '⚔️', name: 'iKON Sword', rarity: 'uncommon', level: 5, price: k(5000), desc: 'Forged in the factory back room. RPG battles will love it.', use: { rpg: { battleBonus: 0.08 }, gta: { robberyOffense: 0.05 } } },
-  duffelbag: { emoji: '🎒', name: 'Burglar Duffel', rarity: 'uncommon', level: 8, price: k(9000), desc: 'Everything fits. Evidence does not.', use: { gta: { carryBonus: 0.15, crimeBonus: 0.05 } } },
-  nightvision: { emoji: '🥽', name: 'Night Goggles', rarity: 'uncommon', level: 10, price: k(12000), desc: 'iKON City is dark because of policy.', use: { gta: { nightBonus: 0.1 }, hunt: { successBonus: 0.05 } } },
-  crowbar: { emoji: '🪓', name: 'Crowbar', rarity: 'uncommon', level: 12, price: k(15000), desc: 'For prying and for settling arguments.', use: { gta: { crimeBonus: 0.08, robberyOffense: 0.05 }, rpg: { battleBonus: 0.03 } } },
+  shield: { emoji: '🛡️', name: 'Vault Shield', rarity: 'uncommon', level: 3, price: sk(3000), desc: 'Robbers bounce off this one. Mostly.', use: { rpg: { battleBonus: 0.04 }, gta: { robberyDefense: 0.1 } } },
+  sword: { emoji: '⚔️', name: 'iKON Sword', rarity: 'uncommon', level: 5, price: sk(5000), desc: 'Forged in the factory back room. RPG battles will love it.', use: { rpg: { battleBonus: 0.08 }, gta: { robberyOffense: 0.05 } } },
+  duffelbag: { emoji: '🎒', name: 'Burglar Duffel', rarity: 'uncommon', level: 8, price: sk(9000), desc: 'Everything fits. Evidence does not.', use: { gta: { carryBonus: 0.15, crimeBonus: 0.05 } } },
+  nightvision: { emoji: '🥽', name: 'Night Goggles', rarity: 'uncommon', level: 10, price: sk(12000), desc: 'iKON City is dark because of policy.', use: { gta: { nightBonus: 0.1 }, hunt: { successBonus: 0.05 } } },
+  crowbar: { emoji: '🪓', name: 'Crowbar', rarity: 'uncommon', level: 12, price: sk(15000), desc: 'For prying and for settling arguments.', use: { gta: { crimeBonus: 0.08, robberyOffense: 0.05 }, rpg: { battleBonus: 0.03 } } },
 
   // ── rare ──────────────────────────────────────────────────
-  diamond: { emoji: '💎', name: 'K-Crystal Diamond', rarity: 'rare', level: 15, price: k(10000), desc: 'Pure compressed wealth. Glows in the dark alleys.', use: { rpg: { craftMaterial: true }, gta: { fenceBonus: 0.1 } } },
-  medkit: { emoji: '🩺', name: 'Trauma Kit', rarity: 'rare', level: 18, price: k(28000), desc: 'Everything a hospital would use, in one metal case.', use: { rpg: { heal: 100 }, pets: { heal: 50 }, gta: { robberyDefense: 0.15 } } },
-  incendiary: { emoji: '🔥', name: 'Thermite Charge', rarity: 'rare', level: 22, price: k(40000), desc: 'Melts one vault door. Loudly.', use: { gta: { heistBonus: 0.15, robberyOffense: 0.1 } } },
-  decrypter: { emoji: '💻', name: 'Ledger Decrypter', rarity: 'rare', level: 26, price: k(60000), desc: 'Reads the bank\'s books. Nobody asked it to.', use: { gta: { bankBonus: 0.1 }, rpg: { coinBonus: 0.05 } } },
-  vigilstone: { emoji: '💠', name: 'Vigil Stone', rarity: 'rare', level: 30, price: k(85000), desc: 'Warm. Not psychic. Probably.', use: { rpg: { lossReduction: 0.25 }, hunt: { successBonus: 0.08 } } },
+  diamond: { emoji: '💎', name: 'K-Crystal Diamond', rarity: 'rare', level: 15, price: sk(10000), desc: 'Pure compressed wealth. Glows in the dark alleys.', use: { rpg: { craftMaterial: true }, gta: { fenceBonus: 0.1 } } },
+  medkit: { emoji: '🩺', name: 'Trauma Kit', rarity: 'rare', level: 18, price: sk(28000), desc: 'Everything a hospital would use, in one metal case.', use: { rpg: { heal: 100 }, pets: { heal: 50 }, gta: { robberyDefense: 0.15 } } },
+  incendiary: { emoji: '🔥', name: 'Thermite Charge', rarity: 'rare', level: 22, price: sk(40000), desc: 'Melts one vault door. Loudly.', use: { gta: { heistBonus: 0.15, robberyOffense: 0.1 } } },
+  decrypter: { emoji: '💻', name: 'Ledger Decrypter', rarity: 'rare', level: 26, price: sk(60000), desc: 'Reads the bank\'s books. Nobody asked it to.', use: { gta: { bankBonus: 0.1 }, rpg: { coinBonus: 0.05 } } },
+  vigilstone: { emoji: '💠', name: 'Vigil Stone', rarity: 'rare', level: 30, price: sk(85000), desc: 'Warm. Not psychic. Probably.', use: { rpg: { lossReduction: 0.25 }, hunt: { successBonus: 0.08 } } },
 
   // ── epic ──────────────────────────────────────────────────
-  ghostwire: { emoji: '🕸️', name: 'Ghostwire', rarity: 'epic', level: 35, price: k(120000), desc: 'Trip a vault alarm without tripping the vault.', use: { gta: { heistBonus: 0.1, fineReduction: 0.5 } } },
-  nullsuit: { emoji: '🥷', name: 'Null Suit', rarity: 'epic', level: 40, price: k(180000), desc: 'Bends one shadow. Yours, ideally.', use: { gta: { robberyDefense: 0.2, stealthBonus: 0.1 }, rpg: { battleBonus: 0.05 } } },
-  titanplate: { emoji: '🛡️', name: 'Titan Plate', rarity: 'epic', level: 45, price: k(260000), desc: 'Absorbs a car. Twice.', use: { rpg: { lossReduction: 0.5, battleBonus: 0.06 }, gta: { robberyDefense: 0.15 } } },
-  chronolock: { emoji: '⏳', name: 'Chrono Lock', rarity: 'epic', level: 50, price: k(340000), desc: 'Slows one thing down by one second. Choose well.', use: { rpg: { cooldownReduction: 0.1 }, gta: { cooldownReduction: 0.1 } } },
+  ghostwire: { emoji: '🕸️', name: 'Ghostwire', rarity: 'epic', level: 35, price: sk(120000), desc: 'Trip a vault alarm without tripping the vault.', use: { gta: { heistBonus: 0.1, fineReduction: 0.5 } } },
+  nullsuit: { emoji: '🥷', name: 'Null Suit', rarity: 'epic', level: 40, price: sk(180000), desc: 'Bends one shadow. Yours, ideally.', use: { gta: { robberyDefense: 0.2, stealthBonus: 0.1 }, rpg: { battleBonus: 0.05 } } },
+  titanplate: { emoji: '🛡️', name: 'Titan Plate', rarity: 'epic', level: 45, price: sk(260000), desc: 'Absorbs a car. Twice.', use: { rpg: { lossReduction: 0.5, battleBonus: 0.06 }, gta: { robberyDefense: 0.15 } } },
+  chronolock: { emoji: '⏳', name: 'Chrono Lock', rarity: 'epic', level: 50, price: sk(340000), desc: 'Slows one thing down by one second. Choose well.', use: { rpg: { cooldownReduction: 0.1 }, gta: { cooldownReduction: 0.1 } } },
 
   // ── legendary ─────────────────────────────────────────────
-  goldpass: { emoji: '🎫', name: 'Gold Pass', rarity: 'legendary', level: 60, price: k(500000), desc: 'Opens every door in the district. Doors open.', use: { gta: { crimeBonus: 0.2, heistBonus: 0.2 }, rpg: { coinBonus: 0.1 } } },
-  klerkey: { emoji: '🔑', name: "Klerk's Key", rarity: 'legendary', level: 70, price: k(750000), desc: 'Owner Aphecks lost it. Twice. This is the second.', use: { rpg: { coinBonus: 0.15 }, gta: { shopDiscount: 0.2 } } },
-  blackstar: { emoji: '🌟', name: 'Black Star Shard', rarity: 'legendary', level: 80, price: k(1200000), desc: 'A piece of something that used to shine.', use: { rpg: { coinBonus: 0.2, xpBonus: 0.1 }, gta: { crimeBonus: 0.15 } } },
+  goldpass: { emoji: '🎫', name: 'Gold Pass', rarity: 'legendary', level: 60, price: sk(500000), desc: 'Opens every door in the district. Doors open.', use: { gta: { crimeBonus: 0.2, heistBonus: 0.2 }, rpg: { coinBonus: 0.1 } } },
+  klerkey: { emoji: '🔑', name: "Klerk's Key", rarity: 'legendary', level: 70, price: sk(750000), desc: 'Owner Aphecks lost it. Twice. This is the second.', use: { rpg: { coinBonus: 0.15 }, gta: { shopDiscount: 0.2 } } },
+  blackstar: { emoji: '🌟', name: 'Black Star Shard', rarity: 'legendary', level: 80, price: sk(1200000), desc: 'A piece of something that used to shine.', use: { rpg: { coinBonus: 0.2, xpBonus: 0.1 }, gta: { crimeBonus: 0.15 } } },
 
   // ── mythic ────────────────────────────────────────────────
-  archiver: { emoji: '🗄️', name: 'The Archiver', rarity: 'mythic', level: 90, price: k(2000000), desc: 'Remembers every transaction in the city. Including yours.', use: { rpg: { coinBonus: 0.25, xpBonus: 0.15 }, gta: { bankBonus: 0.2 } } },
-  ikonforge: { emoji: '⚒️', name: 'iKON Forge', rarity: 'mythic', level: 95, price: k(3200000), desc: 'Mints nothing. Forges everything. Do not ask how.', use: { rpg: { coinBonus: 0.3, craftBonus: 0.5 }, gta: { heistBonus: 0.25 } } },
+  archiver: { emoji: '🗄️', name: 'The Archiver', rarity: 'mythic', level: 90, price: sk(2000000), desc: 'Remembers every transaction in the city. Including yours.', use: { rpg: { coinBonus: 0.25, xpBonus: 0.15 }, gta: { bankBonus: 0.2 } } },
+  ikonforge: { emoji: '⚒️', name: 'iKON Forge', rarity: 'mythic', level: 95, price: sk(3200000), desc: 'Mints nothing. Forges everything. Do not ask how.', use: { rpg: { coinBonus: 0.3, craftBonus: 0.5 }, gta: { heistBonus: 0.25 } } },
 
   // ── divine ────────────────────────────────────────────────
-  ownerssignet: { emoji: '👑', name: "Owner's Signet", rarity: 'divine', level: 100, price: k(5000000), desc: 'One exists and it is not for sale. Listed anyway.', use: { rpg: { coinBonus: 0.5, xpBonus: 0.3 }, gta: { crimeBonus: 0.5, heistBonus: 0.5 } } },
+  ownerssignet: { emoji: '👑', name: "Owner's Signet", rarity: 'divine', level: 100, price: sk(5000000), desc: 'One exists and it is not for sale. Listed anyway.', use: { rpg: { coinBonus: 0.5, xpBonus: 0.3 }, gta: { crimeBonus: 0.5, heistBonus: 0.5 } } },
 };
 
 // ───────────────────────────────────────────────────────────

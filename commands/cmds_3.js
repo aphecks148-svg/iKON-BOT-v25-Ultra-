@@ -39,6 +39,7 @@ const Kingdom = require('../models/Kingdom');
 const Economy = require('../models/Economy');
 const War = require('../models/War');
 const world = require('../bot/world');
+const { k } = require('../bot/content');
 
 const CASH = 'K-Cash';
 
@@ -233,26 +234,26 @@ const MONSTERS = [
   // Twenty, by level. Ordered low to high, because the boss fallback picks the
   // hardest thing in here — an unsorted list would send a level 3 hunter to
   // fight the iKON Dragon.
-  { name: 'Street Slime', emoji: '🟢', level: 1, coin: [200, 400] },
-  { name: 'Pigeon Golem', emoji: '🐦', level: 2, coin: [240, 480] },
-  { name: 'Sewer Rat King', emoji: '🐀', level: 4, coin: [300, 600] },
-  { name: 'Dumpster Bear', emoji: '🐻', level: 6, coin: [360, 720] },
-  { name: 'Factory Wraith', emoji: '👻', level: 8, coin: [440, 880] },
-  { name: 'Forklift Golem', emoji: '🚜', level: 10, coin: [520, 1040] },
-  { name: 'Vault Warden', emoji: '🗝️', level: 12, coin: [620, 1240] },
-  { name: 'Tarmac Basilisk', emoji: '🦈', level: 14, coin: [700, 1400] },
-  { name: 'Neon Hydra', emoji: '🐍', level: 17, coin: [820, 1640] },
-  { name: 'Casino Baron', emoji: '🎩', level: 20, coin: [940, 1880] },
-  { name: 'Klerk Colossus', emoji: '🗿', level: 23, coin: [1060, 2120] },
-  { name: 'Freighter Chimera', emoji: '🦩', level: 26, coin: [1180, 2360] },
-  { name: 'Interest Golem', emoji: '💸', level: 29, coin: [1300, 2600] },
-  { name: 'Skyline Behemoth', emoji: '🌍', level: 32, coin: [1420, 2840] },
-  { name: 'Klerk Ascendant', emoji: '🗿', level: 35, coin: [1560, 3120] },
-  { name: 'Blacksite Leviathan', emoji: '🐏', level: 38, coin: [1700, 3400] },
-  { name: 'Debt Reaper', emoji: '🔫', level: 42, coin: [1850, 3700] },
-  { name: 'Neon Sovereign', emoji: '👑', level: 46, coin: [2000, 4000] },
-  { name: 'iKON Wyrm', emoji: '🐉', level: 50, coin: [2600, 5200] },
-  { name: 'iKON Dragon', emoji: '🐉', level: 55, coin: [3400, 6800] },
+  { name: 'Street Slime', emoji: '🟢', level: 1, coin: [k(200), k(400)] },
+  { name: 'Pigeon Golem', emoji: '🐦', level: 2, coin: [k(240), k(480)] },
+  { name: 'Sewer Rat King', emoji: '🐀', level: 4, coin: [k(300), k(600)] },
+  { name: 'Dumpster Bear', emoji: '🐻', level: 6, coin: [k(360), k(720)] },
+  { name: 'Factory Wraith', emoji: '👻', level: 8, coin: [k(440), k(880)] },
+  { name: 'Forklift Golem', emoji: '🚜', level: 10, coin: [k(520), k(1040)] },
+  { name: 'Vault Warden', emoji: '🗝️', level: 12, coin: [k(620), k(1240)] },
+  { name: 'Tarmac Basilisk', emoji: '🦈', level: 14, coin: [k(700), k(1400)] },
+  { name: 'Neon Hydra', emoji: '🐍', level: 17, coin: [k(820), k(1640)] },
+  { name: 'Casino Baron', emoji: '🎩', level: 20, coin: [k(940), k(1880)] },
+  { name: 'Klerk Colossus', emoji: '🗿', level: 23, coin: [k(1060), k(2120)] },
+  { name: 'Freighter Chimera', emoji: '🦩', level: 26, coin: [k(1180), k(2360)] },
+  { name: 'Interest Golem', emoji: '💸', level: 29, coin: [k(1300), k(2600)] },
+  { name: 'Skyline Behemoth', emoji: '🌍', level: 32, coin: [k(1420), k(2840)] },
+  { name: 'Klerk Ascendant', emoji: '🗿', level: 35, coin: [k(1560), k(3120)] },
+  { name: 'Blacksite Leviathan', emoji: '🐏', level: 38, coin: [k(1700), k(3400)] },
+  { name: 'Debt Reaper', emoji: '🔫', level: 42, coin: [k(1850), k(3700)] },
+  { name: 'Neon Sovereign', emoji: '👑', level: 46, coin: [k(2000), k(4000)] },
+  { name: 'iKON Wyrm', emoji: '🐉', level: 50, coin: [k(2600), k(5200)] },
+  { name: 'iKON Dragon', emoji: '🐉', level: 55, coin: [k(3400), k(6800)] },
 ];
 
 // ───────────────────────────────────────────────────────────
@@ -2173,9 +2174,10 @@ module.exports = [
       const level = userDoc.level || 1;
       const data = rpg(userDoc);
 
-      const scale = rand(0, 5) * 5;
-      const bossLevel = Math.max(1, level + scale);
-      const bossPool = MONSTERS.filter((m) => Math.abs(m.level - bossLevel) <= 10);
+      // A boss near your level: within +-5 of your own level, so a newcomer is
+      // not handed a boss they cannot possibly beat.
+      const bossLevel = Math.max(1, level + rand(-2, 4));
+      const bossPool = MONSTERS.filter((m) => Math.abs(m.level - bossLevel) <= 5);
       const boss = pick(bossPool.length ? bossPool : [MONSTERS[MONSTERS.length - 1]]);
 
       let chance = winChance(userDoc);
@@ -2197,8 +2199,13 @@ module.exports = [
 
       data.stats.battles += 1;
       if (Math.random() < chance) {
-        const baseCoins = rand(3000, 8000) + bossLevel * 400;
-        const coins = Math.floor(coinReward(userDoc, baseCoins) * (1 + coinBonus));
+        // Pay from the monster's own table so the reward is tied to what was
+        // actually slain and stays consistent with !monster's listing. The
+        // coin ranges are already economy-scaled (k()), so pay them directly
+        // plus the equipped-item bonus rather than running them through
+        // coinReward again, which would double-scale the payout.
+        const baseCoins = rand(boss.coin[0], boss.coin[1]);
+        const coins = Math.floor(baseCoins * (1 + coinBonus));
         const xp = xpReward(userDoc, 300 + bossLevel * 20);
         data.stats.wins += 1;
         data.stats.bosses += 1;
@@ -2221,7 +2228,9 @@ module.exports = [
         return;
       }
 
-      const loss = lossPenalty(userDoc, 1000);
+      // The penalty scales with the boss so a harder fight costs more, and it
+      // stays meaningful at the 1000x economy (was a flat 1,000).
+      const loss = lossPenalty(userDoc, Math.max(1000, bossLevel * 250));
       data.stats.losses += 1;
       userDoc.coins = clamp((userDoc.coins || 0) - loss);
       const xp = xpReward(userDoc, 60);
