@@ -1649,7 +1649,7 @@ async function handleGroupChange(api, event) {
       // because the gate also asked for a message that only the second command
       // writes — so "welcome is on" and "nothing is ever announced" were both
       // true at once.
-      if (group.settings?.welcome) {
+      if (group.settings?.welcome && !group.autoAddLeavers) {
         if (people.length) {
           const info = await threadInfo(threadID, api);
           // Facebook can report several people at once — an admin import adds
@@ -1707,7 +1707,7 @@ async function handleGroupChange(api, event) {
         }
       }
 
-      if (group?.settings?.goodbye) {
+      if (group?.settings?.goodbye && !group.autoAddLeavers) {
         // Use already computed `people` from above
         // A dead account this bot just cleared out of the roster is not a loss.
         // It comes back as the same log:unsubscribe a person leaving does, with
