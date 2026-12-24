@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 /**
  * Canvas cards for the RPG boards — profile, xp, rank and richest.
  *
@@ -190,9 +193,16 @@ function paintBackground(ctx, h, d = theme) {
   ctx.fillRect(0, 0, W, h);
 }
 
-/** Paint a header band with a title and neon glow. `d` is the resolved
- *  per-command design, falling back to the brand theme. */
-function paintHeader(ctx, emoji, title, subtitle, d = theme) {
+/**
+ * Paint a header band with a title and neon glow. `d` is the resolved
+ * per-command design, falling back to the brand theme.
+ *
+ * `fontFamily` lets a card use a registered display face (the couple card uses
+ * Roboto Bold so the title has weight); the generic default keeps every other
+ * card exactly as it was. Long titles shrink to fit instead of running off the
+ * edge.
+ */
+function paintHeader(ctx, emoji, title, subtitle, d = theme, fontFamily = 'sans-serif') {
   // Outer neon glow in the command's accent colour.
   ctx.save();
   ctx.shadowColor = d.accent;
@@ -235,14 +245,20 @@ function paintHeader(ctx, emoji, title, subtitle, d = theme) {
 
   const size = 44;
   const emojiWidth = canvasKit.drawEmoji(ctx, emoji, 48, 68, size);
-  ctx.font = `bold ${size}px sans-serif`;
+  let titleSize = size;
+  const maxTitleWidth = W - 48 - emojiWidth - 14 - 24;
+  ctx.font = `bold ${titleSize}px ${fontFamily}`;
+  while (titleSize > 24 && ctx.measureText(String(title)).width > maxTitleWidth) {
+    titleSize -= 2;
+    ctx.font = `bold ${titleSize}px ${fontFamily}`;
+  }
   ctx.shadowColor = d.accent;
   ctx.shadowBlur = 10;
   ctx.fillText(String(title), 48 + emojiWidth + 14, 66);
   ctx.shadowBlur = 0;
 
   if (subtitle) {
-    ctx.font = '22px sans-serif';
+    ctx.font = `italic 22px ${fontFamily}`;
     const subGrad = ctx.createLinearGradient(48, 0, W - 48, 0);
     subGrad.addColorStop(0, d.accent2);
     subGrad.addColorStop(1, d.accent);
@@ -397,8 +413,8 @@ async function drawAvatar(ctx, buf, x, y, d, uid, accent = theme.accent) {
   ctx.beginPath();
   ctx.arc(x, y, r - 1, 0, Math.PI * 2);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = `rgba(${hexToRgb(theme.accent)},0.7)`;
-  ctx.shadowColor = `rgba(${hexToRgb(theme.accent)},0.4)`;
+  ctx.strokeStyle = `rgba(${hexToRgb(accent)},0.7)`;
+  ctx.shadowColor = `rgba(${hexToRgb(accent)},0.4)`;
   ctx.shadowBlur = 8;
   ctx.stroke();
   ctx.restore();
@@ -441,6 +457,88 @@ async function realName(row, api) {
   return `Hunter ${String(row.uid || '').slice(-4)}`;
 }
 
+/** rgba from a hex colour. */
+function rgba(hex, alpha) {
+  return `rgba(${hexToRgb(hex)},${alpha})`;
+}
+
+/** Heart path centred at (x, y); `s` is roughly the half-width. */
+function heartPath(ctx, x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.78);
+  ctx.bezierCurveTo(x - s * 1.15, y - s * 0.10, x - s * 0.78, y - s * 1.02, x, y - s * 0.30);
+  ctx.bezierCurveTo(x + s * 0.78, y - s * 1.02, x + s * 1.15, y - s * 0.10, x, y + s * 0.78);
+  ctx.closePath();
+}
+
+/** A small four-point sparkle. */
+function sparkle(ctx, x, y, r, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x + r * 0.18, y - r * 0.18, x + r, y);
+  ctx.quadraticCurveTo(x + r * 0.18, y + r * 0.18, x, y + r);
+  ctx.quadraticCurveTo(x - r * 0.18, y + r * 0.18, x - r, y);
+  ctx.quadraticCurveTo(x - r * 0.18, y - r * 0.18, x, y - r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+const CARD_FONT_DIR = path.join(__dirname, 'fonts');
+let cardFontFamilies = null;
+
+/**
+ * Register the bundled display faces.
+ *
+ * Roboto is the workhorse; a display serif and a script face are layered on top
+ * when they are present so the couple card can use a real title/quote pairing
+ * instead of one weight. If a file is missing (or the canvas build refuses it)
+ * the serif falls back to a system serif, then to `sans-serif`, which the rest
+ * of the bot already resolves to a real face, so a card never loses its text.
+ *
+ * @returns {Promise<{display:string,text:string,serif:string,script:string}>}
+ */
+async function ensureCardFonts() {
+  if (cardFontFamilies) return cardFontFamilies;
+  const fallback = 'sans-serif';
+  const families = { display: fallback, text: fallback, serif: fallback, script: fallback };
+  const c = canvasKit.lib();
+  if (c && c.GlobalFonts) {
+    try { if (typeof c.GlobalFonts.loadSystemFonts === 'function') c.GlobalFonts.loadSystemFonts(); } catch { /* already loaded */ }
+    const listed = (() => {
+      try {
+        const raw = c.GlobalFonts.families
+          || (typeof c.GlobalFonts.getFamilies === 'function' ? c.GlobalFonts.getFamilies() : []);
+        return (raw || []).map((f) => (typeof f === 'string' ? f : f.family)).filter(Boolean);
+      } catch { return []; }
+    })();
+    const systemSerif = ['Georgia', 'DejaVu Serif', 'Noto Serif', 'Liberation Serif', 'FreeSerif']
+      .find((f) => listed.includes(f));
+    const candidates = [
+      ['display', 'iKonDisplay', 'Roboto-Bold.ttf'],
+      ['text', 'iKonText', 'Roboto-Regular.ttf'],
+      ['serif', 'iKonSerif', 'DMSerifDisplay-Regular.ttf'],
+      ['script', 'iKonScript', 'Sacramento-Regular.ttf'],
+    ];
+    for (const [key, family, file] of candidates) {
+      try {
+        const full = path.join(CARD_FONT_DIR, file);
+        if (fs.existsSync(full)) {
+          c.GlobalFonts.registerFromPath(full, family);
+          families[key] = family;
+        }
+      } catch { /* a missing face must not blank the card */ }
+    }
+    // No bundled serif (for example a text-only checkout): use a system serif
+    // if one is registered, so the quote still gets a lovely display face.
+    if (families.serif === fallback && systemSerif) families.serif = systemSerif;
+  }
+  cardFontFamilies = families;
+  return families;
+}
+
 /**
  * A two-person card for the social commands: real Facebook photos of both
  * people, their real Facebook names, and the thread the whole thing happened in.
@@ -452,6 +550,10 @@ async function realName(row, api) {
  *
  * Pass `right: null` for a command that acts on one person only (a dare, a
  * pickup line); the layout then centres the single photo.
+ *
+ * The couple command passes `status` (what the pair is) and `quote` (a savage
+ * or lovely line) to get the taller, decorated layout; every other caller gets
+ * the same card in its compact form.
  *
  * @param {object} opts
  * @param {string} opts.title
@@ -466,10 +568,15 @@ async function realName(row, api) {
  *        is the only source that works for somebody who has no cached profile.
  * @param {string} [opts.body] one or two lines of context
  * @param {string} [opts.footer] the disclaimer line
+ * @param {string} [opts.status] short label rendered in a ribbon under the header
+ * @param {string} [opts.quote] italic serif line inside the glass panel
  * @param {object} opts.api ws3-fca client
  * @returns {Promise<string|null>} PNG data URL, or null without the canvas binary
  */
-async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatName = '', left, right = null, body = '', footer = '', api, design }) {
+async function duoCard({
+  title, emoji = '❤️', subtitle = '', threadID, chatName = '', left, right = null,
+  body = '', footer = '', api, design, status = '', quote = '',
+}) {
   if (!canvasKit.available()) return null;
   if (!left) return null;
 
@@ -477,13 +584,109 @@ async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatN
   const H = 510;
   const solo = !right;
   const d = cardDesign(design);
+  const fonts = await ensureCardFonts();
+  const display = fonts.display;
+  const text = fonts.text;
+  const serif = fonts.serif;
 
   try {
     const cv = canvasKit.create(W2, H);
     const ctx = cv.ctx;
 
-    paintBackground(ctx, H, d);
-    paintHeader(ctx, emoji, title, subtitle, d);
+    // ── backdrop: a deep, glowing gradient with bokeh and a watermark ──
+    const bg = ctx.createLinearGradient(0, 0, W2, H);
+    bg.addColorStop(0, d.bg1);
+    bg.addColorStop(0.45, d.bg2);
+    bg.addColorStop(1, d.bg1);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W2, H);
+
+    const sheen = ctx.createLinearGradient(0, 0, W2, H);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.10)');
+    sheen.addColorStop(0.35, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W2, H);
+
+    const wash = (x, y, r, color, alpha) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba(color, alpha));
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    wash(W2 * 0.22, H * 0.22, 360, d.accent, 0.16);
+    wash(W2 * 0.82, H * 0.82, 380, d.accent2, 0.13);
+    wash(W2 / 2, H / 2, 420, d.accent2, 0.07);
+
+    // Bokeh discs, deterministic so the same pair always gets the same card.
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 173 + 40) % W2;
+      const y = (i * 97 + 60) % H;
+      const r = 26 + (i % 6) * 20;
+      const color = i % 3 === 0 ? d.accent : i % 3 === 1 ? d.accent2 : '#ffffff';
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba(color, 0.10 + (i % 4) * 0.025));
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Floating symbols, placed deterministically.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const symbols = ['♥', '★', '✦', '·', '♥', '✧', '•', '♥'];
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 137 + 24) % (W2 - 40) + 20;
+      const y = (i * 89 + 36) % (H - 40) + 20;
+      ctx.font = `${14 + (i % 4) * 5}px ${text}`;
+      ctx.fillStyle = rgba(i % 2 ? d.accent : d.accent2, 0.16 + (i % 4) * 0.05);
+      ctx.fillText(symbols[i % symbols.length], x, y);
+    }
+
+    // A huge, very faint heart behind the couple for depth.
+    ctx.save();
+    ctx.globalAlpha = 0.05;
+    heartPath(ctx, W2 / 2, H * 0.52, 250);
+    ctx.fillStyle = d.accent2;
+    ctx.fill();
+    ctx.restore();
+
+    // Frame: a thin inner rule plus corner brackets in the command's colours.
+    roundRect(ctx, 18, 18, W2 - 36, H - 36, 26);
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    cornerAccents(ctx, 8, 8, W2 - 16, H - 16, 20, d.border);
+
+    // Header, in the display face when one is registered.
+    paintHeader(ctx, emoji, title, subtitle, d, display);
+
+    // Status ribbon: what this pair is, in one line.
+    if (status) {
+      ctx.font = `bold 16px ${text}`;
+      const tw = ctx.measureText(status).width;
+      const pw = Math.min(W2 - 120, tw + 58);
+      const px = (W2 - pw) / 2;
+      const py = 138;
+      const pill = ctx.createLinearGradient(px, 0, px + pw, 0);
+      pill.addColorStop(0, rgba(d.accent, 0.30));
+      pill.addColorStop(0.5, rgba(d.accent2, 0.22));
+      pill.addColorStop(1, rgba(d.accent, 0.30));
+      roundRect(ctx, px, py, pw, 32, 16);
+      ctx.fillStyle = pill;
+      ctx.fill();
+      ctx.strokeStyle = rgba(d.accent2, 0.65);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = `bold 16px ${text}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = d.text;
+      ctx.fillText(fit(ctx, status, pw - 32), W2 / 2, py + 17);
+    }
 
     // One round trip for both people: name and photo together, in parallel.
     const person = async (p) => {
@@ -504,93 +707,170 @@ async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatN
 
     const [a, b] = await Promise.all([person(left), person(right)]);
 
-    // Geometry, all fixed so nothing overlaps:
-    //   header band ends y=132, photo top y=224
-    //   avatars 128px at x 355 / 545 — 62px of clear space between them for
-    //   the arrow, rather than a gap narrower than the circles themselves
-    //   names baseline y=390, body y=430, footer y=472
-    const cy = 288;
-    const size = 128;
-    const xs = solo ? [W2 / 2] : [W2 / 2 - 95, W2 / 2 + 95];
+    // Geometry. A status ribbon takes a slice of the vertical space, so the
+    // avatars sit a little higher and the body gets a taller glass panel.
+    const fancy = Boolean(status) || Boolean(quote);
+    const cy = fancy ? 254 : 288;
+    const size = fancy ? 112 : 128;
+    const xs = solo ? [W2 / 2] : [W2 / 2 - 100, W2 / 2 + 100];
+    const nameY = fancy ? 332 : 390;
 
-    await drawAvatar(ctx, a.pic, xs[0], cy, size, a.uid);
-    if (b) await drawAvatar(ctx, b.pic, xs[1], cy, size, b.uid);
+    await drawAvatar(ctx, a.pic, xs[0], cy, size, a.uid, d.accent);
+    if (b) await drawAvatar(ctx, b.pic, xs[1], cy, size, b.uid, d.accent);
 
     // Names, under the photos but pushed outwards so two long names cannot
     // collide in the middle of the card.
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 30px sans-serif';
+    ctx.font = `bold 27px ${display}`;
     ctx.fillStyle = d.text;
-    const nameY = 390;
+    ctx.shadowColor = d.accent;
+    ctx.shadowBlur = 8;
     if (solo) {
       ctx.fillText(fit(ctx, a.name, 460), W2 / 2, nameY);
     } else {
       ctx.fillText(fit(ctx, a.name, 300), xs[0] - 60, nameY);
       ctx.fillText(fit(ctx, b.name, 300), xs[1] + 60, nameY);
     }
+    ctx.shadowBlur = 0;
 
     // The heart sits in the clear space between the two, so the direction of
     // the action is unambiguous.
     if (!solo) {
-      ctx.font = 'bold 34px sans-serif';
-      ctx.fillStyle = d.accent;
-      ctx.textAlign = 'center';
-      ctx.fillText('♥', W2 / 2, cy);
+      const hg = ctx.createLinearGradient(xs[0] - 50, cy - 60, xs[1] + 50, cy + 60);
+      hg.addColorStop(0, d.accent);
+      hg.addColorStop(0.5, d.accent2);
+      hg.addColorStop(1, d.accent);
+      ctx.save();
+      ctx.shadowColor = d.accent;
+      ctx.shadowBlur = 26;
+      heartPath(ctx, W2 / 2, cy, 30);
+      ctx.fillStyle = hg;
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      heartPath(ctx, W2 / 2 - 8, cy - 9, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+
+      // A little script word above the heart: the typography the couple card
+      // is named for. Skipped on the compact layout so hug/slap cards stay clean.
+      if (fancy) {
+        ctx.font = `26px ${fonts.script}`;
+        ctx.fillStyle = rgba(d.accent2, 0.9);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('us', W2 / 2, cy - 62);
+      }
     }
 
     // Glass panel behind the body text.
-    if (body) {
-      glassPanel(ctx, 40, 408, W2 - 80, 56, 14, { fill: 'rgba(255,255,255,0.04)', stroke: 'rgba(255,255,255,0.06)' });
+    const bodyText = String(body || '').trim();
+    const quoteText = String(quote || '').trim();
+    const hasQuote = Boolean(quoteText);
+    ctx.font = `${fancy ? 21 : 22}px ${text}`;
+    const lines = bodyText ? wrapText(ctx, bodyText, W2 - 120).slice(0, 2) : [];
+    const panelY = fancy ? 356 : 408;
+    const panelH = fancy
+      ? (hasQuote ? 96 : 76)
+      : (lines.length > 1 ? 68 : 56);
+
+    if (bodyText || hasQuote) {
+      glassPanel(ctx, 40, panelY, W2 - 80, panelH, 16, {
+        fill: 'rgba(255,255,255,0.045)',
+        stroke: 'rgba(255,255,255,0.08)',
+        glow: d.accent,
+      });
+      // A one-pixel accent rule along the top edge of the panel.
+      const ruleGrad = ctx.createLinearGradient(60, panelY, W2 - 60, panelY);
+      ruleGrad.addColorStop(0, 'transparent');
+      ruleGrad.addColorStop(0.2, d.accent);
+      ruleGrad.addColorStop(0.8, d.accent2);
+      ruleGrad.addColorStop(1, 'transparent');
+      ctx.strokeStyle = ruleGrad;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(80, panelY + 1);
+      ctx.lineTo(W2 - 80, panelY + 1);
+      ctx.stroke();
     }
 
-    // The body often arrives with hard newlines (a coin total, a rank, a pet
-    // line). fillText does not honour \n, so it is wrapped by hand into at most
-    // two lines — the alternative is a single ellipsised line that throws away
-    // the most interesting part of the card.
-    if (body) {
-      ctx.font = '22px sans-serif';
+    if (bodyText) {
+      ctx.font = `${fancy ? 21 : 22}px ${text}`;
       ctx.fillStyle = d.muted;
       ctx.textAlign = 'center';
       const maxW = W2 - 120;
-      const words = String(body).split(/\s+/).filter(Boolean);
-      const out = [];
-      let line = '';
-      for (const word of words) {
-        const test = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(test).width > maxW) {
-          out.push(line);
-          line = word;
-          if (out.length === 2) break;
-        } else {
-          line = test;
-        }
-      }
-      if (line && out.length < 2) out.push(line);
-      out.slice(0, 2).forEach((l, i) => {
-        ctx.fillText(fit(ctx, l, maxW), W2 / 2, 424 + i * 26);
+      const start = panelY + (fancy ? 26 : 24);
+      lines.slice(0, 2).forEach((l, i) => {
+        ctx.fillText(fit(ctx, l, maxW), W2 / 2, start + i * 26);
       });
     }
 
-    cornerAccents(ctx, 8, 8, W2 - 16, H - 16, 18, d.border);
+    if (hasQuote) {
+      ctx.font = `italic 19px ${serif}`;
+      ctx.fillStyle = d.accent2;
+      ctx.textAlign = 'center';
+      ctx.fillText(fit(ctx, quoteText, W2 - 140), W2 / 2, panelY + panelH - 20);
+    }
 
-    // Footer: the disclaimer, and the thread this all belongs to.
+    // A few sparkles at the edges keep the frame from feeling empty.
+    sparkle(ctx, 32, 200, 7, rgba(d.accent2, 0.55));
+    sparkle(ctx, W2 - 32, 200, 5, rgba(d.accent, 0.45));
+    sparkle(ctx, 32, H - 70, 5, rgba(d.accent2, 0.4));
+    sparkle(ctx, W2 - 32, H - 70, 7, rgba(d.accent, 0.5));
+
+    // Footer rule and the disclaimer, plus the chat name in the other corner.
+    // The rule only belongs on the tall layout: a compact two-line body panel
+    // runs close to the footer, which would leave no room for a divider.
+    if (fancy) {
+      const fy = H - 48;
+      const fdg = ctx.createLinearGradient(48, fy, W2 - 48, fy);
+      fdg.addColorStop(0, 'transparent');
+      fdg.addColorStop(0.25, d.accent);
+      fdg.addColorStop(0.5, d.accent2);
+      fdg.addColorStop(0.75, d.accent);
+      fdg.addColorStop(1, 'transparent');
+      ctx.strokeStyle = fdg;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(48, fy);
+      ctx.lineTo(W2 - 48, fy);
+      ctx.stroke();
+
+      // Small diamonds at the ends of the rule.
+      for (const x of [48, W2 - 48]) {
+        ctx.save();
+        ctx.translate(x, fy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = d.accent2;
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+    }
+
+    const footerY = fancy ? H - 24 : H - 20;
     ctx.textAlign = 'left';
-    ctx.font = 'bold 19px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold 15px ${text}`;
     ctx.fillStyle = d.accent2;
-    ctx.fillText(fit(ctx, footer || 'REAL FACES. QUESTIONABLE GROUP-CHAT CONTEXT.', 560), 48, H - 20);
-    // The chat's name, not its id.
-    //
-    // This corner used to read "chat t_9xKq2mZ". The picture already carries two
-    // real faces and two real names; finishing with an internal identifier is the
-    // same mistake boardCard made printing a uid under every hunter, and it is
-    // the one part of this card a viewer cannot do anything with.
+    ctx.fillText(fit(ctx, footer || 'REAL FACES. QUESTIONABLE GROUP-CHAT CONTEXT.', W2 - 260), 48, footerY);
+
+    // The chat's NAME, not its id. This corner used to read "chat t_9xKq2mZ";
+    // the picture already carries two real faces and two real names, and an
+    // internal identifier is the one part of the card a viewer cannot use.
     if (chatName) {
       ctx.textAlign = 'right';
-      ctx.font = '17px sans-serif';
+      ctx.font = `italic 14px ${serif}`;
       ctx.fillStyle = d.muted;
-      ctx.fillText(fit(ctx, `in ${chatName}`, 420), W2 - 48, H - 20);
+      ctx.fillText(fit(ctx, `in ${chatName}`, 420), W2 - 48, footerY);
     }
+
+    ctx.textAlign = 'center';
+    ctx.font = `11px ${text}`;
+    ctx.fillStyle = 'rgba(154,160,181,0.55)';
+    ctx.fillText('iKON-BOT v2 Ultra', W2 / 2, fancy ? H - 8 : H - 6);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {

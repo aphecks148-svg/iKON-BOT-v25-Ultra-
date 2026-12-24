@@ -2519,6 +2519,11 @@ commands.push({
       // nameOf, so a chat with sixty couples spent 180 round trips to print
       // sixty lines. Every uid the board can print is fetched at once.
       const wanted = new Set();
+      // Always resolve the asker and their stored spouse, even if the married
+      // query's limit pushed their own row out of the top 60: the card must
+      // still show the caller's current partner, not somebody else's.
+      wanted.add(String(userDoc.uid));
+      if (userDoc.spouse) wanted.add(String(userDoc.spouse));
       for (const d of married) {
         wanted.add(String(d.uid));
         if (d.spouse) wanted.add(String(d.spouse));
@@ -2580,67 +2585,44 @@ commands.push({
         return names.get(uid);
       };
 
-      // The asker's own row, named the same way on both paths.
-      const mine = userDoc.spouse
-        ? `💖 You are married to ${await nameFor(String(userDoc.spouse))}.`
-        : '💔 You are single. 5,000 fixes that.';
-
-      // Build a card for the user's own marriage (if married) or first couple in list
-      let card = null;
-      if (userDoc.spouse) {
-        // User is married - show their marriage
-        const spouseUid = String(userDoc.spouse);
-        const [myName, spouseName] = await Promise.all([
-          nameFor(userDoc.uid),
-          nameFor(spouseUid)
-        ]);
-        const [myPic, spousePic] = await Promise.all([
-          profile.fetchPictureUrl(userDoc.uid, api),
-          profile.fetchPictureUrl(spouseUid, api)
-        ]);
+      // The asker's current partner: their marriage first, then the highest
+      // ship they are part of in this chat, and only when they have neither a
+      // marriage nor a ship does the card fall back to a couple on the board.
+      // Presenting somebody else's couple as the caller's was the old bug; a
+      // single caller with a ship still sees who the matchmaker paired them.
+      const selfUid = String(userDoc.uid);
+      const ownShips = ships
+        .filter((r) => r.a && r.b && (String(r.a) === selfUid || String(r.b) === selfUid))
+        .sort((x, y) => clamp(y.score) - clamp(x.score));
+      const ownShip = ownShips[0] || null;
+      let current = null;
+      if (userDoc.spouse && exists(String(userDoc.spouse))) {
+        const partnerUid = String(userDoc.spouse);
         const marriedDays = userDoc.marriedAt
           ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000))
           : 0;
-        card = await cards.duoCard({
-          title: '💍 YOUR MARRIAGE',
-          subtitle: `${myName} + ${spouseName}`,
-          body: `Married ${marriedDays} day(s) · shared calendar synced; chores still pending.`,
-          footer: 'CHORE CHART STILL PENDING. MATCHMAKER NOT LIABLE.',
-          api,
-          left: { uid: userDoc.uid, name: myName, thumbSrc: myPic || '' },
-          right: { uid: spouseUid, name: spouseName, thumbSrc: spousePic || '' },
-          design: { bg1: '#0a160a', bg2: '#0f2a0f', accent: '#00e676', accent2: '#69f0ae', border: '#00e676' },
-        });
+        current = { a: selfUid, b: partnerUid, married: true, days: marriedDays, score: 0, foreign: false };
+      } else if (ownShip) {
+        current = {
+          a: selfUid,
+          b: String(ownShip.b === selfUid ? ownShip.a : ownShip.b),
+          married: false,
+          days: 0,
+          score: clamp(ownShip.score),
+          foreign: false,
+        };
       } else if (rows.length > 0) {
-        // User not married - show first couple from the list
-        const first = rows[0];
-        const [an, bn] = await Promise.all([nameFor(first.a), nameFor(first.b)]);
-        const [aPic, bPic] = await Promise.all([
-          profile.fetchPictureUrl(first.a, api),
-          profile.fetchPictureUrl(first.b, api)
-        ]);
-        card = await cards.duoCard({
-          title: first.married ? '💍 MARRIED COUPLE' : '💘 SHIPPED PAIR',
-          subtitle: `${an} + ${bn}`,
-          body: first.married 
-            ? (first.days > 0 ? `Married ${first.days} day(s) ago · still sharing the calendar.` : 'Just married today. The chores can wait.')
-            : `Ship score: ${num(first.score)} · the group chat is taking notes.`,
-          footer: first.married ? 'TWO NAMES ON THE LEASE. ZERO CHORES DONE.' : 'THE ALGORITHM SHIPS IT. THE CHAT HAS QUESTIONS.',
-          api,
-          left: { uid: first.a, name: an, thumbSrc: aPic || '' },
-          right: { uid: first.b, name: bn, thumbSrc: bPic || '' },
-          design: { bg1: '#170d2b', bg2: '#2e1650', accent: '#a78bfa', accent2: '#e9d5ff', border: '#a78bfa' },
-        });
+        current = {
+          a: rows[0].a,
+          b: rows[0].b,
+          married: rows[0].married,
+          days: rows[0].days,
+          score: rows[0].score,
+          foreign: true,
+        };
       }
 
-      if (card) {
-        await reply({
-          body: `💑 **THE COUPLES (${rows.length})**\n${mine}`,
-          attachment: { type: 'image', data: { url: card } },
-        }, event.messageID);
-        return;
-      }
-
+      // The lines for the list, shared by the card reply and the text reply.
       const lines = await Promise.all(rows.slice(0, 15).map(async (p) => {
         const [an, bn] = await Promise.all([nameFor(p.a), nameFor(p.b)]);
         const tail = p.married
@@ -2649,13 +2631,97 @@ commands.push({
         return `${p.married ? '💍' : '💘'} **${an}** ${p.married ? '+' : 'x'} **${bn}** — ${tail}`;
       }));
 
+      const partnerName = current && !current.foreign ? await nameFor(current.b) : '';
+      const currentLine = !current
+        ? ''
+        : current.foreign
+          ? (userDoc.spouse
+            ? '💘 CURRENT PARTNER: your spouse record is missing. A COUPLE IN THE CHAT is listed below, not yours.'
+            : '💘 CURRENT PARTNER: none — you are single. A COUPLE IN THE CHAT is listed below, not yours.')
+          : current.married
+            ? `💘 CURRENT PARTNER: ${partnerName} — married ${current.days} day(s). The group chat has seen the wedding photos.`
+            : `💘 CURRENT PARTNER: ${partnerName} — ship score ${num(current.score)}. Permanent, no take-backs, no appeals.`;
+
+      const mine = current && current.foreign
+        ? (userDoc.spouse
+          ? '💔 The spouse record is missing. 5,000 fixes that.'
+          : '💔 You are single. 5,000 fixes that.')
+        : current && current.married
+          ? `💖 You are married to ${partnerName}. The group chat has seen the wedding photos.`
+          : current
+            ? `💘 You are shipped to ${partnerName}. The algorithm made it official-ish.`
+            : '💔 You are single. 5,000 fixes that.';
+
+      // Build a card for the asker's own current partner. A single caller with
+      // no ship of their own gets the top couple, but it is labelled as the
+      // chat's couple rather than theirs.
+      let card = null;
+      if (current) {
+        const [an, bn] = await Promise.all([nameFor(current.a), nameFor(current.b)]);
+        const [aPic, bPic] = await Promise.all([
+          profile.fetchPictureUrl(current.a, api),
+          profile.fetchPictureUrl(current.b, api),
+        ]);
+        const detail = current.married
+          ? (current.days > 0 ? `married ${current.days} day(s)` : 'just married')
+          : `ship score ${num(current.score)}`;
+        card = await cards.duoCard({
+          title: current.foreign ? 'A COUPLE IN THE CHAT' : 'CURRENT PARTNER',
+          emoji: '💘',
+          subtitle: `${an} + ${bn}`,
+          body: `${an} + ${bn} · ${detail}`,
+          quote: current.foreign
+            ? 'The matchmaker\'s pick, not yours. 5,000 fixes that.'
+            : current.married
+              ? (current.days > 0
+                ? 'Logistics, pending chores, and a love that is still sweet.'
+                : 'Calendars synced, chores negotiable, romance loading.')
+              : 'Permanent, no take-backs, no appeals. The chat has receipts.',
+          status: current.foreign
+            ? 'A COUPLE IN THE CHAT'
+            : current.married
+              ? `CURRENT MARRIAGE · ${current.days} DAY(S)`
+              : `SHIPPED · ${num(current.score)} PTS`,
+          footer: current.married
+            ? 'THE MATCHMAKER TAKES NO RESPONSIBILITY FOR THE CHORES.'
+            : 'NO TAKE-BACKS. NO APPEALS. THE CHAT HAS THE RECEIPTS.',
+          api,
+          left: { uid: current.a, name: an, thumbSrc: aPic || '' },
+          right: { uid: current.b, name: bn, thumbSrc: bPic || '' },
+          design: {
+            bg1: '#1b0b1f', bg2: '#3b0f2e', accent: '#ff5c8a', accent2: '#ffd166',
+            border: '#ff5c8a', text: '#fff5f7', muted: '#f2c6d6',
+          },
+        });
+      }
+
+      if (card) {
+        await reply({
+          body: [
+            `💑 **THE COUPLES (${rows.length})**`,
+            '· · · · · · ·',
+            currentLine,
+            ...lines,
+            rows.length > 15 ? `…and ${rows.length - 15} more.` : '',
+            shipped.length
+              ? `💘 ${shipped.length} of those ${shipped.length === 1 ? 'is a' : 'are'} \`!ship\` pair${shipped.length === 1 ? '' : 's'} from this chat.`
+              : '',
+            '',
+            mine,
+          ].filter((l) => l !== '').join('\n'),
+          attachment: { type: 'image', data: { url: card } },
+        }, event.messageID);
+        return;
+      }
+
       await reply(
         `💑 **THE COUPLES (${rows.length})**\n`
         + '· · · · · · ·\n'
+        + `${currentLine}\n`
         + `${lines.join('\n')}\n`
         + (rows.length > 15 ? `…and ${rows.length - 15} more.\n` : '')
         + (shipped.length
-          ? `\n💘 ${shipped.length} of those ${shipped.length === 1 ? 'is a' : 'are'} \`!ship\` pair${shipped.length === 1 ? '' : 's'} from this chat.\n`
+          ? `💘 ${shipped.length} of those ${shipped.length === 1 ? 'is a' : 'are'} \`!ship\` pair${shipped.length === 1 ? '' : 's'} from this chat.\n`
           : '')
         + `\n${mine}`,
         event.messageID,
@@ -2705,15 +2771,24 @@ commands.push(    // ───────────────────�
             profile.fetchPictureUrl(userDoc.uid, api),
             profile.fetchPictureUrl(latest.partnerUid, api),
           ]);
+          const daysTogether = latest.marriedAt
+            ? Math.max(0, Math.floor((Date.now() - new Date(latest.marriedAt).getTime()) / 86400000))
+            : 0;
           card = await cards.duoCard({
-            title: '💘 CURRENT PARTNER',
+            title: 'CURRENT PARTNER',
+            emoji: '💘',
             subtitle: `${userDoc.name} + ${latest.partnerName}`,
-            body: `Married since ${started(latest.marriedAt)}`,
+            body: `${userDoc.name} + ${latest.partnerName} · married since ${started(latest.marriedAt)}`,
+            quote: 'The ledger remembers, and the group chat has notes.',
+            status: `CURRENT · ${daysTogether} DAY(S)`,
             footer: 'THE LEDGER REMEMBERS. YOUR GROUP CHAT DOES TOO.',
             api,
             left: { uid: userDoc.uid, name: userDoc.name, thumbSrc: myPic || '' },
             right: { uid: latest.partnerUid, name: latest.partnerName, thumbSrc: partnerPic || '' },
-            design: { bg1: '#1a0a1a', bg2: '#2a0f2a', accent: '#ff4d94', accent2: '#ffb3e6', border: '#ff4d94' },
+            design: {
+              bg1: '#1a0a1a', bg2: '#2a0f2a', accent: '#ff4d94', accent2: '#ffb3e6',
+              border: '#ff4d94', text: '#fff5f7', muted: '#f2c6d6',
+            },
           });
         }
 
