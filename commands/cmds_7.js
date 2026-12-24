@@ -1343,69 +1343,79 @@ const commands = [];
         await sleep(700);
       }
 
-      const failed = Math.random() < risk;
-      t.missions = clamp(t.missions) + 1;
-      await save(userDoc);
-
-      if (failed) {
-        const stars2 = await addWanted(userDoc, m.wanted);
-        const loss = await failLoss(userDoc, 'gta:mission_fail');
+      // Wrap the whole outcome in try/catch so a helper that throws never
+      // leaves the player hanging on the STARTING message with no result.
+      let outcomeSent = false;
+      try {
+        const failed = Math.random() < risk;
+        t.missions = clamp(t.missions) + 1;
         await save(userDoc);
-        // ── Message 2: failed outcome ─────────────────────────────────
+
+        if (failed) {
+          const stars2 = await addWanted(userDoc, m.wanted);
+          const loss = await failLoss(userDoc, 'gta:mission_fail');
+          await save(userDoc);
+          await reply(
+            `💥 **IT WENT WRONG.**\n`
+            + '· · · · · · ·\n'
+            + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
+            + `💸 Nothing paid.${loss ? ` -${kc(loss)} cleanup fee.` : ' The car is scratched.'}\n`
+            + `📖 ${story()}`,
+            + `🔫 _In iKON City, a pet is family — and family fights back._`,
+            event.messageID,
+          );
+          outcomeSent = true;
+          return;
+        }
+
+        const pet = await petBonus(userDoc);
+        let reward = rand(m.reward[0], m.reward[1]) * 10;
+        reward = Math.floor(reward * pet.mult * rarityMult);
+        const crew = [];
+        const crewArgs = (args || []).filter((a) => !['easy', 'hard', 'legendary', 'normal'].includes(String(a).toLowerCase()));
+        if (crewArgs.length) {
+          for (const ref of crewArgs) {
+            try { const tgt = await targetOr(reply, event.messageID, ref, event, 'gtamission', api); if (tgt) crew.push(tgt); } catch {}
+          }
+        }
+        const tax = await cartelTax(userDoc, event, reward);
+        const net = Math.max(0, reward - tax);
+
+        const shares = [userDoc, ...crew];
+        const perShare = Math.floor(net / shares.length);
+        const leaderBonus = net - perShare * shares.length;
+
+        await earn(userDoc, perShare + leaderBonus, 'gta:mission', { mission: m.id, reward: net, crew: crew.map((c) => c.uid) });
+        await bank(userDoc, perShare + leaderBonus);
+        for (const c of crew) {
+          await earn(c, perShare, 'gta:mission_share', { from: userDoc.uid, mission: m.id });
+          await bank(c, perShare);
+        }
+        // XP is deliberately NOT coin-derived. Missions now pay 10x, and if XP
+        // rode the payout every level gate in the game would be worthless.
+        const ups = await grantXp(userDoc, 120 + Math.round(reward / 10));
+        // A clean run still leaves a little heat, which is the tax on greed.
+        const stars2 = await addWanted(userDoc, 1);
+
         await reply(
-          `💥 **IT WENT WRONG.**\n`
+          `✅ **CLEAN GETAWAY.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
+          + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
+          + (crew.length ? `👥 Crew split: leader ${kc(perShare + leaderBonus)}, each ${kc(perShare)} x${crew.length}\n` : '')
           + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
-          + `💸 Nothing paid.${loss ? ` -${kc(loss)} cleanup fee.` : ' The car is scratched.'}\n`
+          + `🎖️ XP +${num(120 + Math.round(reward / 10))}${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + (pet.note ? `${pet.note}\n` : '')
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
-        return;
-      }
-
-      const pet = await petBonus(userDoc);
-      let reward = rand(m.reward[0], m.reward[1]) * 10;
-      reward = Math.floor(reward * pet.mult * rarityMult);
-      const crew = [];
-      const crewArgs = (args || []).filter((a) => !['easy', 'hard', 'legendary', 'normal'].includes(String(a).toLowerCase()));
-      if (crewArgs.length) {
-        for (const ref of crewArgs) {
-          try { const tgt = await targetOr(reply, event.messageID, ref, event, 'gtamission', api); if (tgt) crew.push(tgt); } catch {}
+        outcomeSent = true;
+      } catch (err) {
+        if (!outcomeSent) {
+          await reply(`⚠️ \`gtamission\` hit an error and did not pay out: ${err.message}`, event.messageID);
         }
       }
-      const tax = await cartelTax(userDoc, event, reward);
-      const net = Math.max(0, reward - tax);
-
-      const shares = [userDoc, ...crew];
-      const perShare = Math.floor(net / shares.length);
-      const leaderBonus = net - perShare * shares.length;
-
-      await earn(userDoc, perShare + leaderBonus, 'gta:mission', { mission: m.id, reward: net, crew: crew.map((c) => c.uid) });
-      await bank(userDoc, perShare + leaderBonus);
-      for (const c of crew) {
-        await earn(c, perShare, 'gta:mission_share', { from: userDoc.uid, mission: m.id });
-        await bank(c, perShare);
-      }
-      // XP is deliberately NOT coin-derived. Missions now pay 10x, and if XP
-      // rode the payout every level gate in the game would be worthless.
-      const ups = await grantXp(userDoc, 120 + Math.round(reward / 10));
-      // A clean run still leaves a little heat, which is the tax on greed.
-      const stars2 = await addWanted(userDoc, 1);
-
-      await reply(
-        `✅ **CLEAN GETAWAY.** · CHAPTER 4: SAVAGE MODE\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
-        + (crew.length ? `👥 Crew split: leader ${kc(perShare + leaderBonus)}, each ${kc(perShare)} x${crew.length}\n` : '')
-        + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
-        + `🎖️ XP +${num(120 + Math.round(reward / 10))}${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + (pet.note ? `${pet.note}\n` : '')
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
     }),
   });
 
@@ -1481,30 +1491,39 @@ const commands = [];
         return;
       }
 
-      const pet = await petBonus(userDoc);
-      let reward = rand(HARD_MISSION.reward[0], HARD_MISSION.reward[1]) * 10;
-      reward = Math.floor(reward * pet.mult);
-      const tax = await cartelTax(userDoc, event, reward);
-      const net = Math.max(0, reward - tax);
+      // Wrap the outcome in try/catch so a helper that throws never leaves
+      // the player hanging on the STARTING message with no result.
+      let outcomeSent = false;
+      try {
+        const pet = await petBonus(userDoc);
+        let reward = rand(HARD_MISSION.reward[0], HARD_MISSION.reward[1]) * 10;
+        reward = Math.floor(reward * pet.mult);
+        const tax = await cartelTax(userDoc, event, reward);
+        const net = Math.max(0, reward - tax);
 
-      await earn(userDoc, net, 'gta:mission_hard', { reward: net });
-      await bank(userDoc, net);
-      const ups = await grantXp(userDoc, 900);
-      const stars2 = await addWanted(userDoc, 2);
+        await earn(userDoc, net, 'gta:mission_hard', { reward: net });
+        await bank(userDoc, net);
+        const ups = await grantXp(userDoc, 900);
+        const stars2 = await addWanted(userDoc, 2);
 
-      await reply(
-        `🏆 **THE COUP LANDED.** · CHAPTER 4: SAVAGE MODE\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
-        + (crew.length ? `👥 Crew split: leader ${kc(perShare + leaderBonus)}, each ${kc(perShare)} x${crew.length}\n` : '')
-        + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
-        + `🎖️ XP +900${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + (pet.note ? `${pet.note}\n` : '')
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
+        await reply(
+          `🏆 **THE COUP LANDED.** · CHAPTER 4: SAVAGE MODE\n`
+          + '· · · · · · ·\n'
+          + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}\n`
+          + `⭐ Wanted ${stars(stars2)} (${stars2}/5)\n`
+          + `🎖️ XP +900${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + (pet.note ? `${pet.note}\n` : '')
+          + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          event.messageID,
+        );
+        outcomeSent = true;
+      } catch (err) {
+        if (!outcomeSent) {
+          await reply(`⚠️ \`gtamissionhard\` hit an error and did not pay out: ${err.message}`, event.messageID);
+        }
+      }
     }),
   });
 
@@ -2401,44 +2420,55 @@ const commands = [];
       );
       await sleep(800);
 
-      t.racesLost = clamp(t.racesLost) + (Math.random() < chance ? 0 : 1);
-      await save(userDoc);
+      // Wrap the outcome in try/catch so a helper that throws never leaves
+      // the player hanging on the STARTING message with no result.
+      let outcomeSent = false;
+      try {
+        t.racesLost = clamp(t.racesLost) + (Math.random() < chance ? 0 : 1);
+        await save(userDoc);
 
-      if (Math.random() < chance) {
-        t.wanted = Math.max(0, clamp(t.wanted) - 2);
+        if (Math.random() < chance) {
+          t.wanted = Math.max(0, clamp(t.wanted) - 2);
+          t.copsHuntUntil = null;
+          if (t.wanted === 0) t.wantedAt = null;
+          await save(userDoc);
+          await reply(
+            `🏆 **YOU LOST THEM.** · CHAPTER 4: SAVAGE MODE\n`
+            + '· · · · · · ·\n'
+            + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
+            + `🚨 The hunt is called off.\n`
+            + `📖 ${story()}`,
+            + `🔫 _In iKON City, a pet is family — and family fights back._`,
+            event.messageID,
+          );
+          outcomeSent = true;
+          return;
+        }
+
+        // Caught, not busted: the sentence is what a failed escape buys.
+        await jail(userDoc, 10, 'gta:jail_escape');
+        const loss = await failLoss(userDoc, 'gta:escape_fail');
+        t.wanted = 0;
+        t.wantedAt = null;
         t.copsHuntUntil = null;
-        if (t.wanted === 0) t.wantedAt = null;
         await save(userDoc);
         await reply(
-          `🏆 **YOU LOST THEM.** · CHAPTER 4: SAVAGE MODE\n`
+          `🚔 **BOXED IN ON WHEELER AVENUE.**\n`
           + '· · · · · · ·\n'
-          + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
-          + `🚨 The hunt is called off.\n`
+          + `🔒 10 minutes in the cell.\n`
+          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
+          + `⭐ The heat is off your record.\n`
+          + (rec && !rec.crashed ? '' : '🕳️ You had nothing fast to run in.\n')
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
-        return;
+        outcomeSent = true;
+      } catch (err) {
+        if (!outcomeSent) {
+          await reply(`⚠️ \`gtaescape\` hit an error and did not complete: ${err.message}`, event.messageID);
+        }
       }
-
-      // Caught, not busted: the sentence is what a failed escape buys.
-      await jail(userDoc, 10, 'gta:jail_escape');
-      const loss = await failLoss(userDoc, 'gta:escape_fail');
-      t.wanted = 0;
-      t.wantedAt = null;
-      t.copsHuntUntil = null;
-      await save(userDoc);
-      await reply(
-        `🚔 **BOXED IN ON WHEELER AVENUE.**\n`
-        + '· · · · · · ·\n'
-        + `🔒 10 minutes in the cell.\n`
-        + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
-        + `⭐ The heat is off your record.\n`
-        + (rec && !rec.crashed ? '' : '🕳️ You had nothing fast to run in.\n')
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
     }),
   });
 
@@ -2510,49 +2540,59 @@ const commands = [];
         await sleep(650);
       }
 
-      await addWanted(userDoc, 2);
-      if (Math.random() < risk) {
-        await jail(userDoc, 5, 'gta:jail_bank');
-        const loss = await failLoss(userDoc, 'gta:bankrob_fail');
-        await save(userDoc);
+      // Wrap the outcome in try/catch so a helper that throws never leaves
+      // the player hanging on the STARTING message with no result.
+      let outcomeSent = false;
+      try {
+        await addWanted(userDoc, 2);
+        if (Math.random() < risk) {
+          await jail(userDoc, 5, 'gta:jail_bank');
+          const loss = await failLoss(userDoc, 'gta:bankrob_fail');
+          await save(userDoc);
+          await reply(
+            `🚔 **YOU GOT THE DOOR BUT NOT THE STREET.**\n`
+            + '· · · · · · ·\n'
+            + `🔒 5 minutes in the cell.\n`
+            + `💸 Nothing taken.\n`
+            + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
+            + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
+            + `📖 ${story()}`,
+            + `🔫 _In iKON City, a pet is family — and family fights back._`,
+            event.messageID,
+          );
+          outcomeSent = true;
+          return;
+        }
+
+        const pet = await petBonus(userDoc);
+        let reward = Math.floor(payout * pet.mult);
+        const tax = await cartelTax(userDoc, event, reward);
+        const net = Math.max(0, reward - tax);
+
+        await earn(userDoc, net, 'gta:bankrob', { reward: net });
+        await bank(userDoc, net);
+        await warScore(userDoc, event, net);
+        const ups = await grantXp(userDoc, 1000);
+
         await reply(
-          `🚔 **YOU GOT THE DOOR BUT NOT THE STREET.**\n`
+          `💰 **THE VAULT WAS LIGHT.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
-          + `🔒 5 minutes in the cell.\n`
-          + `💸 Nothing taken.\n`
-          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
+          + `💵 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
+          + `🎖️ XP +1000${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
+          + (pet.note ? `${pet.note}\n` : '')
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
-        return;
+        outcomeSent = true;
+      } catch (err) {
+        if (!outcomeSent) {
+          await reply(`⚠️ \`gtabankrob\` hit an error and did not pay out: ${err.message}`, event.messageID);
+        }
       }
-
-      const pet = await petBonus(userDoc);
-      let reward = Math.floor(payout * pet.mult);
-      const tax = await cartelTax(userDoc, event, reward);
-      const net = Math.max(0, reward - tax);
-
-      await earn(userDoc, net, 'gta:bankrob', { reward: net });
-      await bank(userDoc, net);
-      await warScore(userDoc, event, net);
-      const ups = await grantXp(userDoc, 1000);
-
-      // ── Message 2: success outcome ──────────────────────────────────
-      await reply(
-        `💰 **THE VAULT WAS LIGHT.** · CHAPTER 4: SAVAGE MODE\n`
-        + '· · · · · · ·\n'
-        + `💵 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
-        + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
-        + `🎖️ XP +1000${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
-        + (pet.note ? `${pet.note}\n` : '')
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
     }),
   });
 
@@ -2630,53 +2670,62 @@ const commands = [];
         await sleep(700);
       }
 
-      t.lastHeist = new Date();
-      await save(userDoc);
-
-      if (Math.random() < risk) {
-        await jail(userDoc, 15, 'gta:jail_heist');
-        await addWanted(userDoc, 3);
-        const loss = await failLoss(userDoc, 'gta:heist_fail');
+      // Wrap the outcome in try/catch so a helper that throws never leaves
+      // the player hanging on the STARTING message with no result.
+      let outcomeSent = false;
+      try {
+        t.lastHeist = new Date();
         await save(userDoc);
-        // ── Message 2: failed outcome ─────────────────────────────────
+
+        if (Math.random() < risk) {
+          await jail(userDoc, 15, 'gta:jail_heist');
+          await addWanted(userDoc, 3);
+          const loss = await failLoss(userDoc, 'gta:heist_fail');
+          await save(userDoc);
+          await reply(
+            `🚔 **THE JOB WAS A SETUP.**\n`
+            + '· · · · · · ·\n'
+            + `🔒 15 minutes in the cell.\n`
+            + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
+            + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
+            + `📖 ${story()}`,
+            + `🔫 _In iKON City, a pet is family — and family fights back._`,
+            event.messageID,
+          );
+          outcomeSent = true;
+          return;
+        }
+
+        const pet = await petBonus(userDoc);
+        let reward = rand(2500000, 6000000);
+        reward = Math.floor(reward * pet.mult * rarityMult);
+        const tax = await cartelTax(userDoc, event, reward);
+        const net = Math.max(0, reward - tax);
+
+        await earn(userDoc, net, 'gta:heist', { reward: net });
+        await bank(userDoc, net);
+        await warScore(userDoc, event, net);
+        const ups = await grantXp(userDoc, 2000);
+
         await reply(
-          `🚔 **THE JOB WAS A SETUP.**\n`
+          `🎩 **CLEAN.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
-          + `🔒 15 minutes in the cell.\n`
-          + (loss ? `💸 -${kc(loss)} cleanup.\n` : '')
-          + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
+          + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
+          + `🎖️ XP +2000${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
+          + `📅 The van is a write-off. Another one will do.\n`
+          + (pet.note ? `${pet.note}\n` : '')
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
-        return;
+        outcomeSent = true;
+      } catch (err) {
+        if (!outcomeSent) {
+          await reply(`⚠️ \`gtaheist\` hit an error and did not pay out: ${err.message}`, event.messageID);
+        }
       }
-
-      const pet = await petBonus(userDoc);
-      let reward = rand(2500000, 6000000);
-      reward = Math.floor(reward * pet.mult * rarityMult);
-      const tax = await cartelTax(userDoc, event, reward);
-      const net = Math.max(0, reward - tax);
-
-      await earn(userDoc, net, 'gta:heist', { reward: net });
-      await bank(userDoc, net);
-      await warScore(userDoc, event, net);
-      const ups = await grantXp(userDoc, 2000);
-
-      // ── Message 2: success outcome ──────────────────────────────────
-      await reply(
-        `🎩 **CLEAN.** · CHAPTER 4: SAVAGE MODE\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(net)}${tax ? ` (${kc(tax)} to the cartel)` : ''}${rarityMult > 1 ? ` · ${Math.round((rarityMult - 1) * 100)}% weapon bonus` : ''}\n`
-        + `🎖️ XP +2000${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🏦 GTA purse: ${kc((g(userDoc).money || 0))}\n`
-        + `📅 The van is a write-off. Another one will do.\n`
-        + (pet.note ? `${pet.note}\n` : '')
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
     }),
   });
 
@@ -2778,20 +2827,30 @@ const commands = [];
       t.dailyAt = new Date();
       await save(userDoc);
 
-      await earn(userDoc, reward, 'gta:daily', { reward });
-      await bank(userDoc, reward);
-      const ups = await grantXp(userDoc, 200);
+      // Wrap the payout in try/catch so a helper that throws never leaves
+      // the player with no reply at all.
+      let outcomeSent = false;
+      try {
+        await earn(userDoc, reward, 'gta:daily', { reward });
+        await bank(userDoc, reward);
+        const ups = await grantXp(userDoc, 200);
 
-      await reply(
-        `🎁 **DAILY.** · CHAPTER 1: START\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(reward)} (level ${t.level})\n`
-        + `🎖️ XP +200${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
+        await reply(
+          `🎁 **DAILY.** · CHAPTER 1: START\n`
+          + '· · · · · · ·\n'
+          + `💰 +${kc(reward)} (level ${t.level})\n`
+          + `🎖️ XP +200${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `📖 ${story()}`,
+          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          event.messageID,
+        );
+        outcomeSent = true;
+      } catch (err) {
+        if (!outcomeSent) {
+          await reply(`⚠️ \`gtadaily\` hit an error and did not pay out: ${err.message}`, event.messageID);
+        }
+      }
     }),
   });
 
