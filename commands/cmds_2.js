@@ -240,15 +240,15 @@ const story = () => pick([
 // Stock market — module-level state and helpers
 // ─────────────────────────────────────────────────────────
 const STONKS = [
-  { ticker: 'IKON', name: 'iKON Corp', price: 100 },
-  { ticker: 'PET', name: 'Pet Syndicate', price: 50 },
-  { ticker: 'GTA', name: 'GTA Motors', price: 75 },
-  { ticker: 'MINE', name: 'MineCo', price: 30 },
-  { ticker: 'BANK', name: 'Vault Bank', price: 120 },
-  { ticker: 'CAS', name: 'Casino Inc', price: 90 },
-  { ticker: 'FOOD', name: 'Street Eats', price: 40 },
-  { ticker: 'TECH', name: 'Tech Hub', price: 150 },
-  { ticker: 'REAL', name: 'Real Estate Co', price: 200 },
+  { ticker: 'IKON', name: 'iKON Corp', price: 200 },
+  { ticker: 'PET', name: 'Pet Syndicate', price: 100 },
+  { ticker: 'GTA', name: 'GTA Motors', price: 150 },
+  { ticker: 'MINE', name: 'MineCo', price: 60 },
+  { ticker: 'BANK', name: 'Vault Bank', price: 240 },
+  { ticker: 'CAS', name: 'Casino Inc', price: 180 },
+  { ticker: 'FOOD', name: 'Street Eats', price: 80 },
+  { ticker: 'TECH', name: 'Tech Hub', price: 300 },
+  { ticker: 'REAL', name: 'Real Estate Co', price: 400 },
 ];
 const stockPrices = new Map();
 let stockUpdatedAt = 0;
@@ -2880,7 +2880,7 @@ module.exports = [
     category: 'business',
     description: '🏢 Businesses for sale — buy and earn passive income',
     usage: '!bizlist',
-    hint: 'See every business you can buy. Each pays out every 4 hours.',
+    hint: 'See every business you can buy. Each pays out every 12 hours.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizlist', async () => {
@@ -2900,7 +2900,7 @@ module.exports = [
   {
     name: 'bizbuy',    aliases: ['buybusiness'],
     category: 'business',
-    description: '🏢 Buy a business — passive income every 4 hours',
+    description: '🏢 Buy a business — passive income every 12 hours',
     usage: '!bizbuy <name>',
     hint: 'Pick a business from !bizlist. It pays out on a timer; collect with !bizcollect.',
     cooldown: 5,
@@ -3357,7 +3357,7 @@ module.exports = [
     category: 'business',
     description: '🏢 What business income is ready to collect right now',
     usage: '!bizstatus',
-    hint: 'Reads your businesses without paying out: shows each one, its rate, and whether the 4-hour timer has come round. `!bizcollect` then takes the ready ones.',
+    hint: 'Reads your businesses without paying out: shows each one, its rate, and whether the 12-hour timer has come round. `!bizcollect` then takes the ready ones.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizstatus', async () => {

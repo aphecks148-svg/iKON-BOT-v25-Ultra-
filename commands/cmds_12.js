@@ -98,10 +98,10 @@ const STOCKS = {
 };
 
 const CRYPTO = {
-  BTC: { name: 'InGame Bitcoin', emoji: '🪙', base: 50000, vol: 15 },
-  ETH: { name: 'InGame Ether',   emoji: '🔷', base: 30000, vol: 12 },
-  DOG: { name: 'InGame Doge',    emoji: '🐕', base: 100,   vol: 40 },
-  SOL: { name: 'InGame Sol',     emoji: '☀️', base: 8000,  vol: 18 },
+  BTC: { name: 'InGame Bitcoin', emoji: '🪙', base: 100000, vol: 15 },
+  ETH: { name: 'InGame Ether',   emoji: '🔷', base: 60000, vol: 12 },
+  DOG: { name: 'InGame Doge',    emoji: '🐕', base: 200,   vol: 40 },
+  SOL: { name: 'InGame Sol',     emoji: '☀️', base: 16000, vol: 18 },
 };
 
 const PROPERTIES = {
