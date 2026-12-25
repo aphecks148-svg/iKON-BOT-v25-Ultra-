@@ -36,6 +36,11 @@ const PetSchema = new mongoose.Schema(
     // Temporary combat modifiers.
     blessedUntil: { type: Date, default: null },
     cursedUntil: { type: Date, default: null },
+    // Temporary power boost (owned by !petboost, separate from a blessing).
+    boostUntil: { type: Date, default: null },
+
+    // Equipped costume item (hat / bowtie / hoodie / crown) — cosmetic, +mood.
+    costume: { type: String, default: null },
 
     // Safe mode: while true, nobody can attack this pet. Unsafe pets can be
     // attacked by anyone replying `!petfight` to one of their messages.

@@ -373,7 +373,11 @@ function powerOf(pet, owner) {
 
   const now = Date.now();
   if (pet.blessedUntil && now < new Date(pet.blessedUntil).getTime()) power *= 1.1;
-  if (owner && owner.cursedUntil && now < new Date(owner.cursedUntil).getTime()) power *= 0.9;
+  if (pet.boostUntil && now < new Date(pet.boostUntil).getTime()) power *= 1.25;
+  // A curse lands on the pet (petcurse writes pet.cursedUntil); the owner
+  // field is kept as a fallback for any caller that passes the userDoc.
+  const cursedUntil = pet.cursedUntil || (owner && owner.cursedUntil) || null;
+  if (cursedUntil && now < new Date(cursedUntil).getTime()) power *= 0.9;
   if (pet.hunger !== undefined && clamp(pet.hunger) <= 0) power *= 0.5;
 
   return Math.floor(power);
@@ -1652,7 +1656,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'petfight',
-    aliases: ['pfight', 'stealpet'],
+    aliases: ['pfight', 'attackpet'],
     category: 'pets',
     description: '🔪 REPLY to an unsafe pet owner with this to attack their pet — instant, 1 turn',
     usage: '!petfight (as a reply to the victim\'s message)',
@@ -2920,8 +2924,8 @@ module.exports = [
       }
 
       const now = Date.now();
-      if (pet.blessedUntil && now < new Date(pet.blessedUntil).getTime()) {
-        await reply(`✨ ${pet.name} is already blessed. The boost cannot stack.`, event.messageID);
+      if (pet.boostUntil && now < new Date(pet.boostUntil).getTime()) {
+        await reply(`⚡ ${pet.name} is already boosted. The boost cannot stack — wait for it to wear off.`, event.messageID);
         return;
       }
 
@@ -2932,7 +2936,7 @@ module.exports = [
       }
 
       await spend(userDoc, cost, 'pet:boost', { pet: pet.name });
-      pet.blessedUntil = new Date(now + 60 * 60 * 1000); // 1 hour
+      pet.boostUntil = new Date(now + 60 * 60 * 1000); // 1 hour
       await save(pet);
 
       const before = powerOf(pet);
@@ -3270,11 +3274,12 @@ module.exports = [
         return;
       }
 
-      // Existing curse stacks are refreshed, not compounded.
-      const theirUser = target;
-      theirUser.cursedUntil = new Date(Date.now() + 2 * 3600 * 1000);
+      // Existing curse stacks are refreshed, not compounded. The curse lands on
+      // the PET (powerOf reads pet.cursedUntil), not on the owner — cursing the
+      // user had no effect on battle power.
+      theirPet.cursedUntil = new Date(Date.now() + 2 * 3600 * 1000);
       await spend(userDoc, cost, 'pet:curse', { to: target.uid });
-      await save(theirUser);
+      await save(theirPet);
 
       await reply(
         `🧿 **CURSE LANDED** · CHAPTER 4: SAVAGE WAR\n`
@@ -3866,6 +3871,101 @@ module.exports = [
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 36b — COSTUME / OUTFIT
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'petoutfit',
+    aliases: ['petcostume', 'petwardrobe'],
+    category: 'pets',
+    description: '👗 List or equip a costume item (hat/bowtie/hoodie/crown) on one of your pets',
+    usage: '!petoutfit [list|equip <item> <pet>|off <pet>]',
+    hint: 'Costumes are cosmetic. Buy one with `!petbuy <item>` (they also show in the Market), then equip it here with `!petoutfit equip hat <pet>`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petoutfit', async () => {
+      await react('👗');
+      const sub = String(args[0] || 'list').toLowerCase();
+      const COSTUMES = ['hat', 'bowtie', 'hoodie', 'crown'];
+      const COSTUME_LABEL = { hat: 'Tiny Hat', bowtie: 'Bowtie', hoodie: 'Hoodie', crown: 'Royal Crown' };
+
+      const inv = await getInv(userDoc.uid);
+      const owned = (inv.items || []).filter((i) => COSTUMES.includes(i.itemId) && (i.qty || 0) > 0);
+
+      if (sub === 'list' || sub === 'off') {
+        // off with no pet just lists; otherwise handled below
+        if (sub === 'off' && args[1]) {
+          // fall through to equip/off handling
+        } else {
+          const lines = COSTUMES.map((c) => {
+            const qty = (inv.items || []).find((i) => i.itemId === c);
+            const have = qty && qty.qty > 0 ? ` (x${qty.qty})` : '';
+            return `  👗 ${COSTUME_LABEL[c]} — \`${c}\`${have}`;
+          }).join('\n');
+          await reply(
+            `👗 **COSTUMES**\n· · · · · · ·\n${lines}\n\n`
+            + `💡 Buy one with \`!petbuy <item>\` or the Market, then equip: \`!petoutfit equip <item> <pet>\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+      }
+
+      if (sub === 'off') {
+        const petName = args.slice(1).join(' ');
+        const pet = await getPet(userDoc.uid, petName);
+        if (!pet) { await reply(`🐾 No pet named \`${petName}\`.`, event.messageID); return; }
+        if (Array.isArray(pet)) { await reply(ambiguousPetList(pet, petName)); return; }
+        if (pet.isDead) { await reply(`💀 ${pet.name} is dead.`, event.messageID); return; }
+        pet.costume = null;
+        await save(pet);
+        await reply(`👗 **${pet.name} is out of its costume.**`, event.messageID);
+        return;
+      }
+
+      if (sub === 'equip') {
+        const item = String(args[1] || '').toLowerCase();
+        const petName = args.slice(2).join(' ');
+        if (!COSTUMES.includes(item)) {
+          await reply(`❌ Unknown costume. Try: ${COSTUMES.join(', ')}`, event.messageID);
+          return;
+        }
+        if (!petName) { await reply('❌ Usage: `!petoutfit equip <item> <pet>`', event.messageID); return; }
+        // Require ownership.
+        const stack = (inv.items || []).find((i) => i.itemId === item);
+        if (!stack || (stack.qty || 0) < 1) {
+          await reply(`🎒 You don't own a \`${item}\`. Buy one with \`!petbuy ${item}\` or the Market.`, event.messageID);
+          return;
+        }
+        const pet = await getPet(userDoc.uid, petName);
+        if (!pet) { await reply(`🐾 No pet named \`${petName}\`.`, event.messageID); return; }
+        if (Array.isArray(pet)) { await reply(ambiguousPetList(pet, petName)); return; }
+        if (pet.isDead) { await reply(`💀 ${pet.name} is dead.`, event.messageID); return; }
+
+        // Consume one item.
+        stack.qty -= 1;
+        if (stack.qty <= 0) inv.items = (inv.items || []).filter((i) => i.itemId !== item);
+        await inv.save();
+
+        pet.costume = item;
+        pet.hunger = clamp(pet.hunger); // touch for save consistency
+        await save(pet);
+
+        await reply(
+          `👗 **${pet.emoji || '🐉'} ${pet.name} wears the ${COSTUME_LABEL[item]}!**\n`
+          + '· · · · · · ·\n'
+          + `💨 Costume equipped (cosmetic). Off with \`!petoutfit off <pet>\`.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await reply('❌ Usage: `!petoutfit [list|equip <item> <pet>|off <pet>]`', event.messageID);
     }),
   },
 

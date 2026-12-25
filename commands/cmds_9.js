@@ -1768,6 +1768,7 @@ const commands = [];
 //
   commands.push({
     name: 'rizz',
+    aliases: [],
     category: 'fun',
     description: '😏 Rizz score — presence, gifts and whether you actually have a pet',
     usage: '!rizz @user',
