@@ -36,6 +36,7 @@ const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
 const xp = require('../bot/xp');
 const world = require('../bot/world');
+const petCleanup = require('../bot/petCleanup');
 const cards = require('../bot/cards');
 
 const CASH = 'K-Cash';
@@ -695,23 +696,19 @@ async function petXp(pet, amount) {
   return levels;
 }
 
-/** Has a dead pet been dead long enough to be deleted forever? */
-const graveExpired = (pet) => (
-  pet.isDead && pet.diedAt && (Date.now() - new Date(pet.diedAt).getTime() > 48 * 3600 * 1000)
-);
+const { DEAD_PET_TTL_MS, UNSOLD_PET_TTL_MS, reapGraves, sweepExpiredPets } = petCleanup;
 
-/** Delete any pet that has been dead past the 48h window. */
-async function reapGraves(uid) {
-  if (!mongo.isReady()) return [];
-  const gone = await Pet.find({ ownerUid: String(uid), isDead: true });
-  const reaped = [];
-  for (const pet of gone) {
-    if (graveExpired(pet)) {
-      reaped.push(pet.name);
-      await Pet.deleteOne({ _id: pet._id });
-    }
-  }
-  return reaped;
+/**
+ * Delete every pet that has expired city-wide: dead pets past the 24h TTL and
+ * pets listed for sale that went unsold past the 3-day TTL. The housekeeping
+ * tick calls this once a minute, so it is also the backstop for a hunter who
+ * never opens the bot.
+ *
+ * @returns {Promise<{dead:string[], unsold:string[]}>}
+ */
+async function reapExpiredPets() {
+  if (!mongo.isReady()) return { dead: [], unsold: [] };
+  return sweepExpiredPets(Pet);
 }
 
 /** Resolve a tag, a typed name, or a bare id to a User document.
@@ -856,7 +853,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
       loserPet.diedAt = new Date();
     }
     if (loserIsDead) {
-      payoutText += `💀 **${loserPet.name} IS DEAD.** Revive it: \`!petrevive\` (48h before it is gone).\n`;
+      payoutText += `💀 **${loserPet.name} IS DEAD.** Revive it: \`!petrevive\` (24h before it is gone).\n`;
     }
   }
 
@@ -2214,9 +2211,9 @@ module.exports = [
     name: 'petrevive',
     aliases: [],
     category: 'pets',
-    description: '💀 Revive a dead pet — 20k + Revive Crystal, or 50k alone. Dead pets vanish after 48h',
+    description: '💀 Revive a dead pet — 20k + Revive Crystal, or 50k alone. Dead pets vanish after 24h',
     usage: '!petrevive [name]',
-    hint: '20,000 and a Revive Crystal, or 50,000 without one. A dead pet is gone for good after 48 hours.',
+    hint: '20,000 and a Revive Crystal, or 50,000 without one. A dead pet is gone for good after 24 hours.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrevive', async () => {
@@ -2226,10 +2223,10 @@ module.exports = [
         return;
       }
 
-      // Anything past the 48h window is gone for good.
-      const reaped = await reapGraves(userDoc.uid);
+      // Anything past the 24h window is gone for good.
+      const reaped = await reapGraves(Pet, userDoc.uid);
       if (reaped.length) {
-        await reply(`🪦 **${reaped.join(', ')}** crossed the 48-hour line and was deleted forever.`, event.messageID);
+        await reply(`🪦 **${reaped.join(', ')}** crossed the 24-hour line and was deleted forever.`, event.messageID);
         return;
       }
 
@@ -2273,7 +2270,7 @@ module.exports = [
           `💸 Resurrection costs ${kc(cost)}${hasCrystal ? ' (Crystal discount applied)' : ' — buy a Revive Crystal to pay 20,000'}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `🛒 Crystals: \`!petshop revive\`\n`
-          + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, 48 * 3600 * 1000 - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
+          + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, DEAD_PET_TTL_MS - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
           event.messageID,
         );
         return;
@@ -2494,6 +2491,45 @@ module.exports = [
     }),
   },
 
+
+  // ─────────────────────────────────────────────────────────
+  // 14.5 — petfood: show your food and water inventory
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'petfood',
+    aliases: ['petinventoryfood', 'food'],
+    category: 'pets',
+    description: '🍖 Show your pet food and water inventory',
+    usage: '!petfood',
+    hint: 'Lists every food you own and how many, plus your water. This is the stock that !petfeed and !petwater draw from, so you can check it before you feed.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'petfood', async () => {
+      await react('🍖');
+      const food = userDoc.petFood || {};
+      const owned = Object.keys(FOODS).filter((id) => (food[id] || 0) > 0);
+      const water = userDoc.petWater || 0;
+      if (!owned.length && water <= 0) {
+        await reply(
+          '🍖 You have no food or water in your inventory.\n'
+          + '🛒 Buy some with `!petshop <food> [qty]` or `!petshop water`.\n'
+          + `🍖 Feed with \`!petfeed <food>\` and water with \`!petwater\`.`,
+          event.messageID,
+        );
+        return;
+      }
+      const lines = owned.map((id) => `${FOODS[id].emoji} ${FOODS[id].name} — ${food[id]}x (fills ${FOODS[id].fill}% hunger)`);
+      if (water > 0) lines.push(`💧 Water — ${water}x (fills thirst to 100%)`);
+      await reply(
+        `🎒 **PET FOOD & WATER**\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `🍖 Feed with \`!petfeed <food> [pet]\`. 💧 Water with \`!petwater [pet]\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
 
   // ─────────────────────────────────────────────────────────
   // 15
@@ -3437,22 +3473,32 @@ module.exports = [
     category: 'pets',
     description: '🏷️ List your pet on the pet market for sale',
     usage: '!petsell <name> <price>',
-    hint: 'Sets a price in K-Cash. Other hunters can buy it with !petbuy. 5% listing fee.',
+    hint: 'Sets a price in K-Cash. Other hunters can buy it with !petbuy. 5% listing fee. The price is the LAST argument, so names with spaces work: `!petsell Tiny Dragon 5000`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petsell', async () => {
       await react('🏷️');
-      if (!args[0] || !args[1]) {
-        await reply('❌ Usage: `!petsell <name> <price>`', event.messageID);
+      if (!args[0]) {
+        await reply('❌ Usage: `!petsell <pet name> <price>` — the name may have spaces, the price is the last argument.', event.messageID);
         return;
       }
-      const pet = await getPet(userDoc.uid, args);
+      // The last argument is always the price; everything before it is the
+      // (possibly multi-word) pet name. Splitting on the last arg keeps
+      // "!petsell Tiny Dragon 5000" working instead of looking for a pet
+      // named "Tiny Dragon 5000".
+      const price = Number(args[args.length - 1]);
+      const nameArgs = args.slice(0, -1);
+      if (!Number.isFinite(price) || price < 1000) {
+        await reply('❌ Minimum listing price is 1,000 K-Cash. Usage: `!petsell <pet name> <price>`.', event.messageID);
+        return;
+      }
+      const pet = await getPet(userDoc.uid, nameArgs);
       if (!pet) {
-        await reply(`🐾 You have no pet named \`${args.join(' ')}\`.`, event.messageID);
+        await reply(`🐾 You have no pet named \`${nameArgs.join(' ')}\`.`, event.messageID);
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
+        await reply(ambiguousPetList(pet, nameArgs.join(' ')));
         return;
       }
       if (pet.isDead) {
@@ -3465,12 +3511,6 @@ module.exports = [
       }
       if (pet.forSale) {
         await reply(`🏷️ ${pet.name} is already on the market for ${kc(pet.salePrice)}.`, event.messageID);
-        return;
-      }
-
-      const price = Number(args[args.length - 1]);
-      if (!price || price < 1000) {
-        await reply('❌ Minimum listing price is 1,000 K-Cash.', event.messageID);
         return;
       }
 
@@ -3510,7 +3550,7 @@ module.exports = [
     category: 'pets',
     description: '🛒 Buy a pet listed on the pet market',
     usage: '!petbuy <name>',
-    hint: 'Buys a pet another hunter has listed with !petsell. Pays the seller directly.',
+    hint: 'Buys a pet another hunter has listed with !petsell. Pays the seller directly. The name may have spaces: `!petbuy Tiny Dragon`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbuy', async () => {
@@ -3581,6 +3621,114 @@ module.exports = [
         + `🛡️ Safe mode ON — run \`!petsafe off\` to expose it.\n`
         + `📖 ${story()}`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ───────────────────────────────────────────────────────────
+  // 22.11 — petmarket: list every pet you own and what it would sell for
+  // ───────────────────────────────────────────────────────────
+  {
+    name: 'petmarket',
+    aliases: ['petselllist', 'mypets'],
+    category: 'pets',
+    description: '🏪 Every pet you own, with the price you could sell it for',
+    usage: '!petmarket',
+    hint: 'Lists each of your pets (alive or dead) with its base sale price from the bestiary, its current listing price if it is on the market, and whether it is sellable. Use this to decide what to list with !petsell.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'petmarket', async () => {
+      await react('🏪');
+      if (!mongo.isReady()) {
+        await reply('💾 The pet registry is offline.', event.messageID);
+        return;
+      }
+      const pets = await Pet.find({ ownerUid: String(userDoc.uid) }).sort({ isDead: 1, basePower: -1 });
+      if (!pets.length) {
+        await reply(
+          '🏪 You own no pets.\n'
+          + `🥚 \`!petegg\` for a mystery egg, or \`!adopt starter\` for 1,000 ${CASH}.`,
+          event.messageID,
+        );
+        return;
+      }
+      const lines = pets.map((p) => {
+        const spec = PET_BY_ID.get(p.type);
+        // 'dragon' is the starter adopted via !adopt starter; it is not part of
+        // the 50-pet bestiary (see the roster test), so it gets its own price.
+        const basePrice = spec ? spec.price : (p.type === 'dragon' ? 1000 : 0);
+        // A level-1 pet sells for its base price; each level above 1 adds a
+        // little, so a trained pet is worth more than a freshly adopted one.
+        const levelMult = 1 + Math.max(0, (p.level || 1) - 1) * 0.25;
+        const suggested = Math.floor(basePrice * levelMult);
+        const mark = p.isDead ? '💀 dead (not sellable)' : (p.forSale ? `🏷️ listed at ${kc(p.salePrice)}` : '✅ sellable');
+        return `${p.isDead ? '💀' : (p.equipped ? '🎯' : '🐾')} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} — base ${kc(basePrice)}, suggest ${kc(suggested)} · ${mark}`;
+      });
+      const listed = pets.filter((p) => p.forSale).length;
+      await reply(
+        `🏪 **YOUR PET MARKET** · ${pets.length} pet(s)\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `🏷️ ${listed} on the market.`
+        + `💡 List one with \`!petsell <name> <price>\`. Unlist with \`!petunlist <name>\`.`
+        + (pets.some((p) => p.forSale) ? ' Unlist any of them with `!petunlist <name>`.' : '')
+        + `\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ───────────────────────────────────────────────────────────
+  // 22.12 — petunlist: take your pet off the market before the 3-day sweep
+  // ───────────────────────────────────────────────────────────
+  {
+    name: 'petunlist',
+    aliases: ['petdelist', 'petsellstop'],
+    category: 'pets',
+    description: '🏷️ Take your pet off the pet market before it is auto-removed',
+    usage: '!petunlist <name>',
+    hint: 'If a pet of yours is listed for sale and you have not sold it, this pulls it off the market so it is not deleted after 3 days. Nothing is refunded and the pet stays yours.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petunlist', async () => {
+      await react('🏷️');
+      if (!mongo.isReady()) {
+        await reply('💾 The pet registry is offline.', event.messageID);
+        return;
+      }
+      if (!args[0]) {
+        await reply('❌ Usage: `!petunlist <name>`', event.messageID);
+        return;
+      }
+      const pet = await getPet(userDoc.uid, args);
+      if (!pet) {
+        await reply(`🐾 You have no pet named \`${args.join(' ')}\`.`, event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args.join(' ')));
+        return;
+      }
+      if (!pet.forSale) {
+        await reply(`🏷️ ${pet.name} is not on the market.`, event.messageID);
+        return;
+      }
+      const price = pet.salePrice;
+      pet.forSale = false;
+      pet.salePrice = 0;
+      pet.saleListedBy = '';
+      pet.saleListedAt = null;
+      await save(pet);
+      await ledger(userDoc.uid, 'pet:market_unlist', 0, userDoc.coins, { pet: pet.name, wasListedAt: price });
+      const age = pet.saleListedAt ? fmt.dur(Math.max(0, (Date.now() - new Date(pet.saleListedAt).getTime()) / 1000)) : 'unknown';
+      await reply(
+        `🏷️ **${pet.name} taken off the market.**\n`
+        + '· · · · · · ·\n'
+        + `💰 It was listed at ${kc(price)} and is now yours again.\n`
+        + `⏳ It had been listed for ${age}; the 3-day auto-remove will not touch it.\n`
+        + `💡 List it again later with \`!petsell ${pet.name} <price>\`.\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -4336,7 +4484,7 @@ module.exports = [
         return;
       }
       if (pet.isDead) {
-        await reply(`💀 ${pet.name} is already dead. It will be removed after 48 hours.`, event.messageID);
+        await reply(`💀 ${pet.name} is already dead. It will be removed after 24 hours.`, event.messageID);
         return;
       }
       if (pet.equipped) {
@@ -4490,14 +4638,14 @@ module.exports = [
         const stones = held ? held : '💎0';
         return `${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stones} (id: ${shortId})`;
       });
-      const reaped = await reapGraves(userDoc.uid);
+      const reaped = await reapGraves(Pet, userDoc.uid);
 
       await reply(
         `🎒 **${userDoc.name || 'Hunter'}'S PET REGISTRY** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
         + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
-        + (reaped.length ? `🪦 Deleted past 48h: ${reaped.join(', ')}\n` : '')
+        + (reaped.length ? `🪦 Deleted past 24h: ${reaped.join(', ')}\n` : '')
         + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
         + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
         + `📖 ${story()}`

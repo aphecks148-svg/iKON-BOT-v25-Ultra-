@@ -37,6 +37,8 @@ const moderation = require('./bot/moderation');
 const compliance = require('./bot/compliance');
 const media = require('./bot/media');
 const footballCmds = require('./commands/cmds_8');
+const petCleanup = require('./bot/petCleanup');
+const Pet = require('./models/Pet');
 
 const { log, error, reply, react, safe } = helpers;
 
@@ -2110,6 +2112,9 @@ async function boot() {
       if (api && footballCmds && footballCmds.football) {
         footballCmds.football.tick(api).catch((err) => error(`[FOOTBALL] tick: ${err.message}`));
       }
+      // Pet lifecycle: delete dead pets past 24h and unsold listings past 3
+      // days, so neither can linger in the database without an owner acting.
+      petCleanup.sweepExpiredPets(Pet).catch((err) => error(`[PETS] sweep: ${err.message}`));
     }, 60 * 1000);
     if (typeof housekeeping.unref === 'function') housekeeping.unref();
   }
