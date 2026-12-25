@@ -221,22 +221,44 @@ async function fetchPicture(uid, api) {
 }
 
 /**
- * A deterministic avatar for a uid, used when Facebook has no picture.
+ * A deterministic avatar for a person, used when Facebook has no picture.
  *
- * The colour is derived from the id so the same person always gets the same
- * avatar instead of a random one that changes every render.
+ * The colour is derived from the NAME, not the id, and the letters are the
+ * name's initials. An id is never drawn on a card: last-two-digits circles and
+ * "Hunter 1234" labels are exactly the leak this module exists to prevent.
  *
- * @param {string|number} uid
+ * @param {string|number|object} uid user id, or a name when called as (name, size)
  * @param {number} [size]
  * @returns {Promise<Buffer|null>} PNG bytes, or null if the canvas binary is missing
  */
-async function fallbackAvatar(uid, size = PIC_SIZE) {
+async function fallbackAvatar(uidOrName, size = PIC_SIZE) {
   if (!canvasKit.available()) return null;
   try {
-    const id = String(uid || '?');
+    let id;
+    let label = '';
+    if (typeof uidOrName === 'object' && uidOrName !== null) {
+      label = String(uidOrName.name || '');
+      id = String(uidOrName.uid || uidOrName._id || '?');
+    } else if (String(uidOrName || '').trim() && !/^\d+$/.test(String(uidOrName).trim())) {
+      label = String(uidOrName).trim();
+      id = label;
+    } else {
+      id = String(uidOrName || '?');
+    }
+
+    // Initials come from the real name only. With no name we still avoid a UID
+    // by drawing a single neutral "?".
+    const initials = (() => {
+      const parts = label.trim().split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return '?';
+    })();
+
+    const hashSource = label || id;
     let hash = 0;
-    for (let i = 0; i < id.length; i += 1) {
-      hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
+    for (let i = 0; i < hashSource.length; i += 1) {
+      hash = ((hash << 5) - hash + hashSource.charCodeAt(i)) | 0;
     }
     const hue = Math.abs(hash) % 360;
 
@@ -248,8 +270,8 @@ async function fallbackAvatar(uid, size = PIC_SIZE) {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Initial letter, so the fallback still identifies the person.
-    const letter = id.replace(/\D/g, '').slice(-2) || id.slice(0, 1).toUpperCase() || '?';
+    // Initials from the real name. A missing name is "?", never digits.
+    const letter = initials;
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = `bold ${Math.round(size * 0.34)}px sans-serif`;
     ctx.textAlign = 'center';
@@ -273,9 +295,13 @@ async function fallbackAvatar(uid, size = PIC_SIZE) {
  * @param {object} api ws3-fca client
  * @returns {Promise<Buffer|null>}
  */
-async function picture(uid, api) {
+async function picture(uid, api, name) {
   const real = await fetchPicture(uid, api);
-  return real || fallbackAvatar(uid);
+  if (real) return real;
+  // Draw the real name's initials, never digits from the id.
+  if (typeof uid === 'object' && uid !== null) return fallbackAvatar(uid, PIC_SIZE);
+  if (name) return fallbackAvatar(name, PIC_SIZE);
+  return fallbackAvatar(uid, PIC_SIZE);
 }
 
 /** Clear the caches. Exposed for tests and !reload. */

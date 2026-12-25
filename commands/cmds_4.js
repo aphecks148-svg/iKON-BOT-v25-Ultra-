@@ -1338,7 +1338,7 @@ module.exports = [
           + `📊 Needs Level ${next.level}, you are Level ${pet.level} (${short} short).\n`
           + `${next.stone ? `💎 Requires 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n` : ''}`
           + `${line}\n`
-          + `💪 Train with \`!trainpet\`. Stones from \`!petshop\` or \`!petexplore\`.`,
+          + `💪 Train with \`!trainpet\`. Stones from \`!market stones\` or \`!petexplore\`.`,
           event.messageID,
         );
         return;
@@ -1350,7 +1350,7 @@ module.exports = [
           `🔥 **EVOLUTION HALTED — missing stone**\n`
           + '· · · · · · ·\n'
           + `📊 Level ${pet.level} ✅ — but you need 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n`
-          + `👛 Buy it for ${kc(STONES[next.stone].price)} with \`!petshop ${next.stone}\`.\n`
+          + `👛 Buy it for ${kc(STONES[next.stone].price)} with \`!market stones${next.stone}\`.\n`
           + `🗺️ Or find one in \`!petexplore\` (${Math.round(deepestZone().stones * 100)}% in ${deepestZone().name}).\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -1377,93 +1377,6 @@ module.exports = [
         + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+150 base)\n`
         + `📊 Level ${pet.level} · Hunger restored to ${clamp(pet.hunger)}\n`
         + (next.level >= 100 ? '👑 **iKON TITAN ASCENDED.** There is no next tier.\n' : `🔥 Next: Level ${(EVOLUTIONS.find((e) => e.level > next.level) || {}).level || '??'} evolution.\n`)
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 6
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'petshop',
-    aliases: [],
-    category: 'pets',
-    description: '🛒 Feed, evolution stones and Revive Crystals — the whole dangerous supply table',
-    usage: '!petshop [item] [qty]',
-    hint: 'Food, evolution stones and Revive Crystals. The whole dangerous supply table, and the prices that come with it.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petshop', async () => {
-      await react('🛒');
-      const catalogue = [
-        { id: 'feed', name: 'Raw Feed', emoji: '🍖', price: 100, desc: '+25 hunger. The reason pets stay alive.' },
-        ...Object.keys(STONES).map((id) => ({ id, ...STONES[id] })),
-      ];
-      const wantId = String(args[0] || '').toLowerCase();
-
-      if (!wantId) {
-        const lines = catalogue.map((i) => `${i.emoji} **${i.name}** — ${kc(i.price)}\n   \`!petshop ${i.id} [qty]\``);
-        await reply(
-          `🛒 **iKON PET SUPPLY**\n`
-          + '· · · · · · ·\n'
-          + `${lines.join('\n')}\n`
-          + `💎 Stones unlock evolution. Crystals bring back the dead.\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
-      }
-
-      const item = catalogue.find((i) => i.id === wantId);
-      if (!item) {
-        await reply(
-          `❌ Unknown item \`${wantId}\`. Stock: ${catalogue.map((i) => `\`${i.id}\``).join(', ')}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      const qty = Math.max(1, Number.parseInt(args[1], 10) || 1);
-      const cost = item.price * qty;
-      if ((userDoc.coins || 0) < cost) {
-        await reply(`❌ ${qty}x ${item.name} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-
-      const pet = await mainPet(userDoc.uid);
-      if (!pet && item.id !== 'feed') {
-        await reply('🐾 You need a pet to carry items. Adopt one with `!adopt`.', event.messageID);
-        return;
-      }
-
-      await spend(userDoc, cost, 'pet:shop', { item: item.id, qty, cost });
-
-      if (item.id === 'feed') {
-        pet.hunger = Math.min(100, clamp(pet.hunger) + 25 * qty);
-        pet.lastFeed = new Date();
-        await save(pet);
-        await reply(
-          `🍖 Fed ${pet.name} ${qty} time(s).\n`
-          + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
-          + `💸 ${kc(cost)} · Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
-      }
-
-      giveStone(pet, item.id, qty);
-      await save(pet);
-      await reply(
-        `🛒 Bought ${qty}x ${item.emoji} **${item.name}** for ${kc(cost)}.\n`
-        + `💎 ${pet.name} now holds ${clamp(pet.stones[item.id])}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + (item.id === 'revive' ? '💀 A dead pet revives for 20,000 + 1 Crystal (or 50,000 bare).\n' : '🔥 Ready for `!petevolve`.\n')
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
@@ -1513,7 +1426,7 @@ module.exports = [
       if (clamp(pet.hunger) < 10) {
         await reply(
           `🍖 ${pet.name} is too hungry to travel (${clamp(pet.hunger)}/100 hunger).\n`
-          + `🛒 Feed it: \`!petshop feed\``,
+          + `🛒 Feed it: \`!market buy pet_food\``,
           event.messageID,
         );
         return;
@@ -1973,7 +1886,7 @@ module.exports = [
         await reply(
           `💸 Resurrection costs ${kc(cost)}${hasCrystal ? ' (Crystal discount applied)' : ' — buy a Revive Crystal to pay 20,000'}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🛒 Crystals: \`!petshop revive\`\n`
+          + `🛒 Crystals: \`!market buy revive_crystal\`\n`
           + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, 48 * 3600 * 1000 - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
           event.messageID,
         );
@@ -2089,7 +2002,7 @@ module.exports = [
       if (clamp(pet.hunger) < 20) {
         await reply(
           `🍖 ${pet.name} is too hungry to train (${clamp(pet.hunger)}/100).\n`
-          + `🛒 \`!petshop feed\` first.`,
+          + `🛒 \`!market buy pet_food\` first.`,
           event.messageID,
         );
         return;
@@ -2979,166 +2892,6 @@ module.exports = [
   },
 
   // ─────────────────────────────────────────────────────────
-  // 22.9 — petsell (list pet on the market)
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'petsell',
-    aliases: ['listpet'],
-    category: 'pets',
-    description: '🏷️ List your pet on the pet market for sale',
-    usage: '!petsell <name> <price>',
-    hint: 'Sets a price in K-Cash. Other hunters can buy it with !petbuy. 5% listing fee.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petsell', async () => {
-      await react('🏷️');
-      if (!args[0] || !args[1]) {
-        await reply('❌ Usage: `!petsell <name> <price>`', event.messageID);
-        return;
-      }
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply(`🐾 You have no pet named \`${args.join(' ')}\`.`, event.messageID);
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-      if (pet.isDead) {
-        await reply(`💀 Cannot list a dead pet.`, event.messageID);
-        return;
-      }
-      if (pet.equipped) {
-        await reply(`⚔️ ${pet.name} is equipped. Unequip it first.`, event.messageID);
-        return;
-      }
-      if (pet.forSale) {
-        await reply(`🏷️ ${pet.name} is already on the market for ${kc(pet.salePrice)}.`, event.messageID);
-        return;
-      }
-
-      const price = Number(args[args.length - 1]);
-      if (!price || price < 1000) {
-        await reply('❌ Minimum listing price is 1,000 K-Cash.', event.messageID);
-        return;
-      }
-
-      const fee = Math.floor(price * 0.05);
-      if (clamp(userDoc.coins || 0) < fee) {
-        await reply(`💸 Listing fee is ${kc(fee)} (5%). Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-
-      await spend(userDoc, fee, 'pet:market_list', { pet: pet.name, price });
-      pet.forSale = true;
-      pet.salePrice = price;
-      pet.saleListedBy = String(userDoc.uid);
-      pet.saleListedAt = new Date();
-      await save(pet);
-
-      await reply(
-        `🏷️ **${pet.name} listed on the Pet Market!** · CHAPTER 3: TITAN AWAKENS\n`
-        + '· · · · · · ·\n'
-        + `💰 Price: ${kc(price)}\n`
-        + `💸 Listing fee (5%): ${kc(fee)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `💡 Others can buy it with \`!petbuy ${pet.name}\`\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 22.10 — petbuy (buy a listed pet from the market)
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'petbuy',
-    aliases: ['buypet'],
-    category: 'pets',
-    description: '🛒 Buy a pet listed on the pet market',
-    usage: '!petbuy <name>',
-    hint: 'Buys a pet another hunter has listed with !petsell. Pays the seller directly.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbuy', async () => {
-      await react('🛒');
-      if (!args[0]) {
-        await reply('❌ Usage: `!petbuy <name>`', event.messageID);
-        return;
-      }
-      const petName = args.join(' ');
-
-      // Find a pet listed for sale with this name
-      const listed = await Pet.findOne({
-        forSale: true,
-        name: new RegExp(`^${petName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-        isDead: false,
-      }).sort({ saleListedAt: 1 });
-
-      if (!listed) {
-        await reply(`🏷️ No pet named \`${petName}\` is for sale on the market.`, event.messageID);
-        return;
-      }
-
-      if (String(listed.saleListedBy) === String(userDoc.uid)) {
-        await reply('❌ You cannot buy your own pet.', event.messageID);
-        return;
-      }
-
-      const price = Number(listed.salePrice || 0);
-      if (clamp(userDoc.coins || 0) < price) {
-        await reply(`💸 ${petName} costs ${kc(price)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-
-      // Receiver cannot have more than 5 living pets.
-      const owned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
-      if (owned >= 5) {
-        await reply('🚫 You already have 5 pets — zoning limit reached.', event.messageID);
-        return;
-      }
-
-      // 5% market fee goes to the city (burned), rest to seller
-      const fee = Math.floor(price * 0.05);
-      const sellerPayout = price - fee;
-
-      await spend(userDoc, price, 'pet:market_buy', { pet: listed.name, from: String(listed.saleListedBy) });
-      const seller = await User.findOne({ uid: String(listed.saleListedBy) });
-      if (seller) {
-        seller.coins = clamp((seller.coins || 0) + sellerPayout);
-        await save(seller);
-        await ledger(String(listed.saleListedBy), 'pet:market_sold', sellerPayout, seller.coins, { pet: listed.name, to: String(userDoc.uid) });
-      }
-
-      listed.forSale = false;
-      listed.salePrice = 0;
-      listed.saleListedBy = '';
-      listed.saleListedAt = null;
-      listed.ownerUid = String(userDoc.uid);
-      listed.ownerName = ownerNameOf(userDoc);
-      listed.isSafe = true;
-      listed.equipped = false;
-      await save(listed);
-
-      await reply(
-        `🛒 **Bought ${listed.emoji || '🐉'} ${listed.name} from the Pet Market!** · CHAPTER 3: TITAN AWAKENS\n`
-        + '· · · · · · ·\n'
-        + `💰 Price: ${kc(price)}\n`
-        + `🏛️ Market fee (5%): ${kc(fee)}\n`
-        + `💸 Seller received: ${kc(sellerPayout)}\n`
-        + `⚡ Power: ${num(powerOf(listed))} · Lv ${listed.level}\n`
-        + `🛡️ Safe mode ON — run \`!petsafe off\` to expose it.\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
   // 22.13 — petboost (temporary power boost using coins)
   // ─────────────────────────────────────────────────────────
   {
@@ -3223,7 +2976,7 @@ module.exports = [
         return;
       }
       if (clamp(pet.hunger) < 15) {
-        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!petshop feed\``, event.messageID);
+        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!market buy pet_food\``, event.messageID);
         return;
       }
 
@@ -3896,7 +3649,7 @@ module.exports = [
         return;
       }
       if (pet.forSale) {
-        await reply(`🏷️ ${pet.name} is listed on the pet market. Unlist it first with \`!petsell\`.`, event.messageID);
+        await reply(`🏷️ ${pet.name} is listed on the pet market. Unlist it first with \`!market petlist\`.`, event.messageID);
         return;
       }
 

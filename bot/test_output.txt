@@ -1,0 +1,239 @@
+[CONFIG] APPSTATE missing — bot cannot log into Facebook.
+
+=== iKON-BOT core system test ===
+
+  ✅ config loads without credentials hard-coded — iKON-BOT prefix=! admins=1
+[2026-12-07 14:22:43] [LOADER] Loaded 351 commands from 10 module(s), 445 aliases, 10 categories
+  ✅ loader scans commands/cmds_1..10 — 351 commands, 445 aliases
+  ✅ router parses commands — prefix + args + rejects plain text
+  ✅ a space after the prefix is not the end of the command — ! pet, ! profile, / ping and tabs all parse; junk is still rejected
+  ✅ command resolves by name and alias — ping / p -> ping, 3s authored -> 12s effective
+  ✅ cooldown blocks a second call and expires — 3s remaining then cleared
+  ✅ permissions resolves owner / groupAdmin / deny — all / owner / groupAdmin / deny
+  ✅ admin ids come from the environment, with no hard-coded fallback — ADMIN_IDS + OWNER_ID resolve from env
+  ✅ protectedIds exempts env admins from moderation — env admins exempt even when thread lookup fails
+  ✅ canModerate grants env admins and thread admins, denies members — owner / thread admin allowed, member and DM denied
+[2026-12-07 14:22:57] [HELPER] sendMessage failed on thread t_1234567890: Dissallowed props: `messageID`
+[2026-12-07 14:22:58] [ERROR] test: kaboom
+Error: kaboom
+    at /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/test.js:436:57
+    at Object.safe (/data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/helpers.js:287:26)
+    at /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/test.js:436:32
+    at async step (/data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/test.js:109:20)
+    at async main (/data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/test.js:407:3)
+  ✅ helpers reply + react + safe() error boundary — reply, react, and crash isolation
+"/data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/node_modules/@napi-rs/canvas-android-arm64/skia.android-arm64.node" has invalid shdr offset/size: 28915424/1728
+[CANVAS] @napi-rs/canvas unavailable: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.
+[CANVAS] canvas unavailable: Cannot find module '../build/Release/canvas.node'
+Require stack:
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/node_modules/canvas/lib/bindings.js
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/node_modules/canvas/lib/canvas.js
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/node_modules/canvas/index.js
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/canvas.js
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/profile.js
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/cache.js
+- /data/data/com.androidharness.app/files/github-projects/iKON-BOT-v25-Ultra--b7fa1456/bot/test.js
+  ✅ canvas wrapper exposes a safe API — native binding absent — image commands will report unavailable
+  ✅ User schema fields, defaults and indexes — paths=146, uid unique
+  ✅ Group schema fields, defaults and indexes — paths=123, tid unique
+  ✅ Economy / Pet / Inventory schemas — all three schemas valid
+  ✅ schema validation rejects bad documents — required uid enforced
+
+  ⏭️  Database tests skipped — set TEST_MONGO_URI or MONGO_URI to run them.
+
+  ✅ groq targets a model that still exists on GroqCloud — openai/gpt-oss-120b, fallbacks: openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b
+[2026-12-07 14:23:03] [GROQ] using openai/gpt-oss-120b
+  ✅ groq sends an OpenAI-shaped body Groq accepts — max_completion_tokens=4096, model=openai/gpt-oss-120b, temperature=0.6
+[2026-12-07 14:23:03] [GROQ] using openai/gpt-oss-120b
+  ✅ groq authenticates with a bearer header and no key in the url — bearer header, key out of the url, no Google leftovers
+  ✅ groq extracts the answer and tolerates a part-array body — string and part-array bodies both read
+[2026-12-07 14:23:03] [GROQ] using qwen/qwen3.8-27b
+  ✅ groq walks the model ladder when one 404s — recovered on the third of 3 models
+[2026-12-07 14:23:03] [GROQ] request failed: Rate limit reached
+  ✅ a rate limit does not burn the whole model ladder — one request, reason recorded
+  ✅ groq returns empty with no key instead of throwing — no key = empty answer, no crash
+  ❌ the Gemini provider is gone from the running code — !ask must exist
+[2026-12-07 14:23:03] [LOADER] Loaded 351 commands from 10 module(s), 445 aliases, 10 categories
+  ❌ the cleanup retired the duplicate commands and kept their spellings alive — !chat should still answer
+  ✅ profile rejects the placeholder name the API invents — "Facebook User" never treated as a name
+  ✅ fetchRealName prefers the live name and rejects placeholders — live name wins, placeholder and tiny image rejected
+  ✅ cards render real PNGs with the canvas binary — skipped — no canvas binary
+  ✅ cards still render when Facebook has no picture — skipped — no canvas binary
+[2026-12-07 14:23:03] [PROFILE] getUserInfo(123456789) failed: offline
+  ✅ cards never render a stored placeholder name — short uid instead of a fake name
+  ✅ send errors are readable, never "[object Object]" — readable across every throw shape
+  ✅ fcaDiag summarises Facebook error bodies — codes extracted, successes not misreported
+  ✅ lastSent tracks the bot's own messages, not the command — newest bot message is the unsend target
+[2026-12-07 14:23:11] [GROUP-CHANGE] action=log:unsubscribe threadID=t_auto dataKeys=leftParticipantFbId
+[2026-12-07 14:23:11] [GROUP-CHANGE] leave detected: (1234567890)
+[2026-12-07 14:23:11] [GROUP] re-invited 1234567890 to t_auto (autoAddLeavers)
+[2026-12-07 14:23:11] [GROUP] log:unsubscribe failed: Cannot access 'profile' before initialization
+[2026-12-07 14:23:11] [GROUP-CHANGE] action=log:unsubscribe threadID=t_auto dataKeys=leftParticipantFbId
+[2026-12-07 14:23:11] [GROUP-CHANGE] leave detected: 
+[2026-12-07 14:23:11] [GROUP] autoAddLeavers could not re-invite "999000111" — unusable id
+[2026-12-07 14:23:11] [GROUP-CHANGE] action=log:unsubscribe threadID=t_auto dataKeys=leftParticipantFbId
+[2026-12-07 14:23:11] [GROUP-CHANGE] leave detected: 
+[2026-12-07 14:23:11] [GROUP] autoAddLeavers could not re-invite "not-an-id" — unusable id
+[2026-12-07 14:23:11] [GROUP-CHANGE] action=log:unsubscribe threadID=t_auto dataKeys=leftParticipantFbId,actorFbId
+[2026-12-07 14:23:11] [GROUP-CHANGE] leave detected: (555000999)
+[2026-12-07 14:23:11] [GROUP] 555000999 was removed by 777000888 in t_auto — not re-invited
+[2026-12-07 14:23:11] [GROUP] log:unsubscribe failed: Cannot access 'profile' before initialization
+  ✅ autoadd re-invites a leaver but never one an admin removed — re-invites leavers, skips self, bad ids and admin removals
+  ✅ the compliance policy stays quiet on tags and unrequested pushes — tags are not commands, groups are quiet, pushes are opt-in
+[2026-12-07 14:23:12] [LOADER] Loaded 351 commands from 10 module(s), 445 aliases, 10 categories
+  ✅ the engine does not answer an unknown command in a group — silent on an unknown command in a group
+  ✅ the gate fails open so a group can never be locked out — fails open; owners can always lift it
+error: expected absolute path: "-e"
+  ❌ "Not logged in" is detected from the tap, not the thrown Error — appstate.json was not written
+  ✅ a bare-numeric GROUP id is not mistaken for a DM — production group id handled correctly
+[2026-12-07 14:23:20] [LOADER] Loaded 351 commands from 10 module(s), 445 aliases, 10 categories
+  ✅ the engine sends a bare-numeric group as a group — group reply addressed correctly
+[2026-12-07 14:23:23] [LOADER] Loaded 351 commands from 10 module(s), 445 aliases, 10 categories
+  ❌ cmds_9 carries no "ultra" in any command name — cmds_9 should hold 35 commands
+
+23 !== 35
+
+  ✅ a tag resolves to the uid behind it, not to the name — uid 1001, and the leading @ and casing do not matter
+[2026-12-07 14:23:23] [CACHE] getUserInfoCached(1002) failed: no per-member lookup should be needed
+  ✅ a typed name resolves through the thread member list — Bob Mensah -> 1002, with his real picture, in one request
+  ✅ a bare id resolves with no thread lookup at all — resolved straight from the id
+  ✅ a nickname set in this chat is how that member is addressed — Zee -> 1003
+  ✅ somebody who is not here resolves to nobody — unknown names and empty arguments both return null
+  ✅ a name with regex characters in it is matched literally — no crash, no false match
+  ✅ a tag still works with the database asleep — stubbed profile with a working save()
+  ✅ every username command now shares one resolver — no module resolves a uid from a display name any more
+  ✅ nothing resolves a target through an undefined api — every target command has api in scope, so guard() cannot hide it
+  ✅ every category has a unique name, emoji, blurb and hint — 10 unique labels, 10 unique emojis
+  ❌ a folded-away category still finds the deck that took it — football commands are in the games deck
+  ✅ every category in use has display metadata — all ten decks resolve to a name and hold commands
+  ✅ a deck is findable by its key, its name and a loose word — key, label, squashed label and any case all resolve
+  ✅ no help page draws a box — 32 pages checked, none draw a frame
+  ✅ every page is short enough to read on a phone — 32 pages, longest 2488 chars
+  ✅ every command page carries an icon, a name and a way back — 351 pages, all with a whole icon and a way back; 351 carry a hint
+  ✅ a hint is never inherited from the deck — deck hints stay on the deck page
+  ✅ every page that needs a prefix uses the live one — ! / and . all render correctly in the call forms
+  ✅ help resolves a deck, a command and an alias without colliding — economy opens the deck and still points at the command
+  ✅ an exact command name beats a loose deck word — commands win over loose words, decks win over same-named commands
+  ✅ a deck that needs more than one page says so — paged deck: page 1 and page 2 are genuinely different
+  ✅ an unknown topic suggests the closest decks — near misses get suggestions
+  ✅ no user-facing string draws a box or a heavy rule — no command message draws a rule or a frame
+  ✅ two of the same command cannot run at once — two simultaneous !heist -> ran and busy, 1 payout
+  ✅ two different commands for one user cannot overlap — never two writers on one profile at once
+  ✅ one person never blocks another — alice and bob are independent
+  ✅ a lock from a command that never finished does not lock anyone out — held while in use, free once released
+  ✅ releasing a lock twice cannot free another command's lock — a stale release cannot unlock a live command
+  ✅ no command has a cooldown short enough to spam — 351 commands, none under 8s, ladder is idempotent
+  ✅ the cooldown ladder only raises, and leaves action limits alone — short cooldowns raised, long ones untouched
+[2026-12-07 14:23:28] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ a spaced command reaches its handler, not just the parser — ! pet, ! profile and ! p all match their unspaced output exactly
+  ✅ a join names the person and the chat, not their uid — five payload shapes resolve to a uid; {user} and {group} both resolve
+[2026-12-07 14:23:51] [GROUP] getThreadInfo(1234567890) failed: nope
+  ✅ the chat name comes from the thread, not the id — resolves the title, falls back to the id
+[2026-12-07 14:23:51] [GROUP-CHANGE] action=log:subscribe threadID=1234567890 dataKeys=addedParticipants
+[2026-12-07 14:23:51] [GROUP-CHANGE] join detected: (5551234)
+[2026-12-07 14:23:51] [GROUP] log:subscribe failed: Cannot access 'profile' before initialization
+[2026-12-07 14:23:51] [GROUP-CHANGE] action=log:unsubscribe threadID=1234567890 dataKeys=leftParticipantFbId
+[2026-12-07 14:23:51] [GROUP-CHANGE] leave detected: (7778889)
+[2026-12-07 14:23:51] [GROUP] log:unsubscribe failed: Cannot access 'profile' before initialization
+  ❌ a join sends the name, the chat name and a canvas card — one message per event, got 0
+
+0 !== 2
+
+[2026-12-07 14:23:51] [GROUP-CHANGE] action=log:subscribe threadID=1234567890 dataKeys=addedParticipants
+[2026-12-07 14:23:51] [GROUP-CHANGE] join detected: (5551234)
+[2026-12-07 14:23:51] [GROUP] log:subscribe failed: Cannot access 'profile' before initialization
+[2026-12-07 14:23:51] [GROUP-CHANGE] action=log:unsubscribe threadID=1234567890 dataKeys=leftParticipantFbId
+[2026-12-07 14:23:51] [GROUP-CHANGE] leave detected: (7778889)
+[2026-12-07 14:23:51] [GROUP] log:unsubscribe failed: Cannot access 'profile' before initialization
+  ❌ the built-in welcome line says hello, and honours no configuration at all — a default line still gets announced, got 0
+
+0 !== 2
+
+[2026-12-07 14:23:51] [GROUP-CHANGE] action=log:unsubscribe threadID=1234567890 dataKeys=leftParticipantFbId
+[2026-12-07 14:23:51] [GROUP-CHANGE] leave detected: (999)
+[2026-12-07 14:23:51] [GROUP-CHANGE] action=log:unsubscribe threadID=1234567890 dataKeys=leftParticipantFbId
+[2026-12-07 14:23:51] [GROUP-CHANGE] leave detected: (7778889)
+[2026-12-07 14:23:51] [GROUP] log:unsubscribe failed: Cannot access 'profile' before initialization
+  ❌ a member the bot itself removed does not get a goodbye — a person leaving is still announced
+
+0 !== 1
+
+[2026-12-07 14:23:51] [GROUP] getThreadInfo(1234567890) failed: nope
+  ✅ the card takes the face off the thread member list — name, count and thumbSrc from one cached lookup
+  ✅ the arrival card refuses to render without a uid — refuses rather than rendering an unusable card
+[2026-12-07 14:23:51] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+[2026-12-07 14:23:52] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+[2026-12-07 14:24:11] [GCS] cleanup: 0 chat(s), 0 dead account(s), 0 removed, 0 could not be removed.
+  ✅ no command reports a ReferenceError to the chat — 351 commands ran without one
+  ✅ a two-word name is found and the value after it survives — names with spaces resolve and leave the trailing value alone
+[2026-12-07 14:24:28] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ❌ the admin list never prints an object — Cannot read properties of undefined (reading 'execute')
+[2026-12-07 14:24:28] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ admins-only can be switched off by either spelling — aliases: allusers, adminonlyoff
+  ✅ the bot is not in its own welcome or goodbye list — announcements skip the bot and keep everyone else
+  ✅ a join or leave never names the admin who caused it — silence beats announcing the wrong person
+[2026-12-07 14:24:28] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ the pet list answers both with and without a rarity — grouped, filtered and rejected rarities all answer
+  ✅ the roster is 151 Pokemon and every one is catchable — 151 Pokemon, 6 rarities
+  ✅ a Pokemon answers to the way people actually type it — every spelling and prefix rule holds
+  ❌ a group is due fifteen minutes after its last spawn — the interval is fifteen minutes
++ actual - expected
+
++ 1200000
+- 900000
+
+  ✅ only a reply naming the live Pokemon catches it — seven rejections and two catches, all correct
+[2026-12-07 14:24:29] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ❌ the hall of fame answers to every name it ever had — rank exists
+[2026-12-07 14:24:29] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ❌ level, rank and XP are one card, spelled three ways — !rank is still its own command
+  ✅ the profile card shows rank, level, banked XP and lifetime — rank Slayer, level 5 at 48%, 240/500 banked, 1,240 lifetime, 260 to go
+  ✅ lifetime XP counts the whole curve, not a rectangle — 1,240 not 2,240 at level 5 — the triangle, not the rectangle
+  ❌ the XP board ranks by lifetime, not by what is left in the bank — the topxp command block must be locatable
+  ✅ a group admin is recognised from the shape Messenger actually sends — both shapes, and the gate that was failing
+[2026-12-07 14:24:30] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+[2026-12-07 14:24:30] [UNSEND] FOREIGN in t1 failed: not your message
+  ✅ unsend targets the message that was replied to — reply wins, and a refusal is explained
+[2026-12-07 14:24:30] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ calladmin tags real admins and neither the caller nor the bot — two admins tagged, bot and caller excluded
+[2026-12-07 14:24:30] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ broadcast is owner-only, previews, and paces itself — preview sends nothing, a real send reaches everyone
+[2026-12-07 14:24:38] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ a broadcast refuses to start unless the whole batch fits the budget — refuses rather than sending half of it
+  ✅ the gate marks switches as overridable and maintenance as not — switches are overridable, shutdowns are not
+[2026-12-07 14:24:38] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ disabling a command warns when it takes the undo command away — owner-only refused, self-harm warned, ordinary case unchanged
+[2026-12-07 14:24:38] [GROUP-CHANGE] action=log:subscribe threadID=t_mn dataKeys=addedParticipants
+[2026-12-07 14:24:38] [GROUP-CHANGE] join detected: (111)
+[2026-12-07 14:24:38] [GROUP] log:subscribe failed: Cannot access 'profile' before initialization
+  ❌ a welcome with {mention} actually tags the person — a welcome went out
+  ✅ a profile is always available, even with no database — money 500, save() works, never null
+[2026-12-07 14:24:38] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+[2026-12-07 14:24:38] [POKEMON] scheduler started (checking every 60s)
+[2026-12-07 14:24:46] [PROFILE] picture fetch failed for stranger_!profile: Request failed with status code 400
+[PENDING] hydrate failed: database did not answer
+[2026-12-07 14:24:53] [PROFILE] picture fetch failed for stranger_!balance: Request failed with status code 400
+[2026-12-07 14:24:59] [GCS] disable-pokemon sweep failed: Operation `groups.updateMany()` buffering timed out after 10000ms
+[2026-12-07 14:25:04] [PROFILE] picture fetch failed for stranger_!xp: Request failed with status code 400
+  ✅ no command ever replies "could not load your profile" — 5 replies to a stranger with no database, none of them an apology
+  ✅ a chat already in service is not gated behind an approval list — role 0 runs anywhere; established groups are approved by default
+[2026-12-07 14:25:11] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ the lock only answers the three commands that can end it — pending, approve, deny — and nothing else
+  ✅ a locked chat is refused, and an unlocked one is not — refused to strangers, silent to owners, closed to unknown commands
+  ✅ the pending list names chats instead of listing ids — name, who added it, how long it has waited
+[PENDING] 1 chat(s) waiting for approval
+  ✅ the lock survives a restart — a locked chat is still locked after the process restarts
+[PENDING] database did not answer for t_new: Operation `groups.findOne()` buffering timed out after 10000ms
+[2026-12-07 14:25:21] [PENDING] t_new is waiting for approval (New Group)
+  ✅ the bot only locks chats it was just added to — locks a chat the bot joins, never one it already serves
+  ✅ the bot's own uid is a uid, not a promise — no call site ever compares against "[object Promise]"
+[2026-12-07 14:25:23] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+  ✅ a locked chat cannot run a command at all, through the engine — a locked chat is told why and gets nothing else
+[2026-12-07 14:25:29] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories
+[2026-12-07 14:25:39] [CACHE] getUser(999000111) failed: Operation `users.findOne()` buffering timed out after 10000ms
+[2026-12-07 14:25:39] [CACHE] no database for 999000111 — serving a temporary in-memory profile.
+  ✅ an operator can approve the locked chat they are standing in — the lock can be lifted from inside the chat
+  ✅ an approved chat is switched on, not just unlocked — the document is enabled, approved and no longer pending
+  ✅ approving a chat with no document at all creates one — a chat nobody had a record for is approved into one
+  ✅ a pending chat that was never approved cannot be approved by a lie — the file is read as the durable source of truth
+[2026-12-07 14:26:51] [LOADER] Loaded 351 commands from 10 module(s), 444 aliases, 10 categories

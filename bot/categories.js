@@ -142,6 +142,24 @@ const CATEGORIES = [
     hint: 'Farm first, hunt second — hunting costs energy that farming earns back.',
     lookfor: ['farming', 'farm', 'hunt', 'mine', 'fish', 'farm & hunt'],
   },
+  {
+    key: 'market',
+    label: 'Universal Market',
+    emoji: '🛒',
+    symbol: '❖',
+    blurb: 'One marketplace for everything — browse, buy, sell, crates, stones, and player listings.',
+    hint: '`!market` opens the market. `!marketadmin` manages it (owner only).',
+    lookfor: ['market', 'marketplace', 'shop', 'buy', 'sell', 'universal market'],
+  },
+  {
+    key: 'marketadmin',
+    label: 'Market Administration',
+    emoji: '👑',
+    symbol: '◈',
+    blurb: 'Owner-only tools to manage the market catalog, prices, stock, discounts, and settings.',
+    hint: '`!marketadmin` — add, edit, price, stock, feature, and remove market items.',
+    lookfor: ['marketadmin', 'market administration', 'market admin'],
+  },
 ];
 
 const BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));

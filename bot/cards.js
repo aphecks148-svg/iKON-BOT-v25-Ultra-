@@ -322,7 +322,7 @@ async function thumbBuffer(url) {
  * @param {string|number} [uid] user id for initial letter fallback
  * @returns {Promise<void>}
  */
-async function drawAvatar(ctx, buf, x, y, d, uid) {
+async function drawAvatar(ctx, buf, x, y, d, uid, name) {
   let img = await loadImage(buf);
   const r = d / 2;
 
@@ -365,12 +365,20 @@ async function drawAvatar(ctx, buf, x, y, d, uid) {
     const w = img.width * scale;
     const h = img.height * scale;
     ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
-  } else if (uid) {
-    // Generated avatar with initial letter
-    const id = String(uid);
+  } else if (uid || name) {
+    // Generated avatar with the real name's initials. The colour is hashed
+    // from the name, and a missing name draws "?" — never digits from a uid.
+    const label = String(name || '').trim();
+    const parts = label.split(/\s+/).filter(Boolean);
+    const letter = parts.length >= 2
+      ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+      : parts.length === 1
+        ? parts[0].slice(0, 2).toUpperCase()
+        : '?';
+    const hashSource = label || String(uid || 'avatar');
     let hash = 0;
-    for (let i = 0; i < id.length; i += 1) {
-      hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
+    for (let i = 0; i < hashSource.length; i += 1) {
+      hash = ((hash << 5) - hash + hashSource.charCodeAt(i)) | 0;
     }
     const hue = Math.abs(hash) % 360;
     const grad = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
@@ -379,13 +387,12 @@ async function drawAvatar(ctx, buf, x, y, d, uid) {
     ctx.fillStyle = grad;
     ctx.fillRect(x - r, y - r, d, d);
 
-    // Initial letter
-    const letter = id.replace(/\D/g, '').slice(-2) || id.slice(0, 1).toUpperCase() || '?';
+    // Initials, not the last digits of an id.
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = `bold ${Math.round(d * 0.34)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(letter).slice(-2), x, y + 2);
+    ctx.fillText(String(letter).slice(0, 2), x, y + 2);
   } else {
     ctx.fillStyle = '#2a2a44';
     ctx.fillRect(x - r, y - r, d, d);
@@ -434,11 +441,16 @@ function fit(ctx, text, maxWidth) {
  * @returns {Promise<string>}
  */
 async function realName(row, api) {
-  const live = await profile.fetchRealName(row.uid, api, { force: true });
-  if (live) return live;
   const stored = row.name;
-  if (stored && !profile.isPlaceholderName(stored)) return stored;
-  return `Hunter ${String(row.uid || '').slice(-4)}`;
+  const storedReal = stored && !profile.isPlaceholderName(stored);
+  // Prefer the API, but never force a lookup for a stored real name: that
+  // request can fail and the stored name is still the person's real name.
+  const live = storedReal
+    ? await profile.fetchRealName(row.uid, api).catch(() => null)
+    : await profile.fetchRealName(row.uid, api, { force: true }).catch(() => null);
+  if (live) return live;
+  if (storedReal) return stored;
+  return 'Unknown Player';
 }
 
 /**
@@ -1943,7 +1955,7 @@ async function profileCard(opts) {
 async function richestCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1200;
+  const W = 1000, H = o.h || (o.caller ? 1500 : 1200);
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -2029,8 +2041,17 @@ async function richestCard(opts) {
     // Fetch real Facebook pictures for every row through the logged-in api,
     // concurrently, so each avatar is a real photo on Messenger instead of a
     // blank box. global.access_token is never set, so the old graph-URL path
-    // never drew anything.
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+    // never drew anything. Pass `pics` from the shared helper when available;
+    // otherwise a failed photo becomes name initials, never a blank or a uid.
+    let pics;
+    if (o.pics) {
+      pics = await Promise.all(o.pics.map((b, i) => (b ? b : profile.fallbackAvatar(o.rows[i] && o.rows[i].name))));
+    } else {
+      pics = await Promise.all(o.rows.map(async (row) => {
+        const buf = o.api ? await profile.picture(row.uid, o.api, row.name) : null;
+        return buf || profile.fallbackAvatar(row.name);
+      }));
+    }
 
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
@@ -2117,7 +2138,7 @@ async function richestCard(opts) {
 
       // Rank number (gold)
       ctx.font = 'bold 24px serif';
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = (o.caller && String(user.uid) === String(o.caller.uid)) ? '#ffd700' : '#fbbf24';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(user.rank), 110, y + rh / 2);
@@ -2140,6 +2161,57 @@ async function richestCard(opts) {
       ctx.fillStyle = '#fbbf24';
       ctx.textAlign = 'right';
       ctx.fillText(user.balance.toLocaleString() + ' K-Cash', 910, avatarY);
+    }
+
+    // ========== CALLER STRIP ==========
+    if (o.caller && !o.caller.inTop) {
+      const sy = rowY + ranks4to10.length * (rowHeight + rowGap) + 12;
+      roundRect(ctx, 50, sy, W - 100, 180, 24);
+      ctx.fillStyle = 'rgba(255,215,0,0.13)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      if (o.caller.avatar) {
+        await drawAvatar(o.caller.avatar, 150, sy + 90, 110, '#ffd700', 8);
+      } else {
+        const label = String(o.caller.name || '').trim();
+        const parts = label.split(/\s+/).filter(Boolean);
+        const letter = parts.length >= 2
+          ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+          : parts.length === 1 ? parts[0].slice(0, 2).toUpperCase() : '?';
+        let hash = 0;
+        for (let i = 0; i < label.length; i += 1) hash = ((hash << 5) - hash + label.charCodeAt(i)) | 0;
+        const hue = Math.abs(hash) % 360;
+        const g = ctx.createLinearGradient(150 - 55, sy + 90 - 55, 150 + 55, sy + 90 + 55);
+        g.addColorStop(0, `hsl(${hue},62%,34%)`);
+        g.addColorStop(1, `hsl(${(hue + 48) % 360},62%,18%)`);
+        ctx.save();
+        ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.arc(150, sy + 90, 60, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(letter.slice(0, 2), 150, sy + 91);
+      }
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText('YOU ARE', 250, sy + 60);
+      ctx.font = 'bold 32px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(o.caller.name, 250, sy + 98);
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillStyle = '#fbbf24';
+      ctx.textAlign = 'right';
+      ctx.fillText(o.caller.subtitle ?? (Number(o.caller.score || 0).toLocaleString('en-US')) + ' K-Cash', W - 110, sy + 90);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(`#${o.caller.rank}${o.caller.total ? ` / ${o.caller.total}` : ''}`, W - 110, sy + 56);
     }
 
     // ========== FOOTER ==========
@@ -2459,8 +2531,12 @@ async function coinLeaderboardCard(opts) {
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 146); ctx.lineTo(800, 146); ctx.stroke();
 
-    // Fetch avatars
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+    // Fetch avatars. Pass `pics` from the shared helper when the command already
+    // resolved them, and never leave a row blank: a failed photo becomes the
+    // real name's initials on a name-hashed circle, never uid digits.
+    const pics = o.pics
+      ? await Promise.all(o.pics.map((b, i) => (b ? b : profile.fallbackAvatar(o.rows[i] && o.rows[i].name))))
+      : await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api, row.name).then((b) => b || profile.fallbackAvatar(row.name))));
 
     // ========== TOP 3 - PODIUM ==========
     const top3 = o.rows.slice(0, 3);
@@ -2720,7 +2796,7 @@ async function leaderboardCard(opts) {
 async function lbCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1200;
+  const W = 1000, H = o.h || (o.caller ? 1500 : 1200);
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -2806,8 +2882,17 @@ async function lbCard(opts) {
     // Fetch real Facebook pictures for every row through the logged-in api,
     // concurrently, so each avatar is a real photo on Messenger instead of a
     // blank box. global.access_token is never set, so the old graph-URL path
-    // never drew anything.
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api))) : o.rows.map(() => null);
+    // never drew anything. Pass `pics` from the shared helper when available;
+    // otherwise a failed photo becomes name initials, never a blank or a uid.
+    let pics;
+    if (o.pics) {
+      pics = await Promise.all(o.pics.map((b, i) => (b ? b : profile.fallbackAvatar(o.rows[i] && o.rows[i].name))));
+    } else {
+      pics = await Promise.all(o.rows.map(async (row) => {
+        const buf = o.api ? await profile.picture(row.uid, o.api, row.name) : null;
+        return buf || profile.fallbackAvatar(row.name);
+      }));
+    }
 
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
@@ -2894,7 +2979,7 @@ async function lbCard(opts) {
 
       // Rank number (cyan)
       ctx.font = 'bold 24px serif';
-      ctx.fillStyle = '#00c8ff';
+      ctx.fillStyle = (o.caller && String(user.uid) === String(o.caller.uid)) ? '#ffd700' : '#00c8ff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(user.rank), 110, y + rh / 2);
@@ -2919,15 +3004,63 @@ async function lbCard(opts) {
       ctx.fillText(user.balance.toLocaleString() + ' K-Cash', 910, avatarY);
     }
 
+    // ========== CALLER STRIP ==========
+    // Always show the caller, even outside the top ten, with their real
+    // avatar/name/value and their exact rank.
+    if (o.caller && !o.caller.inTop) {
+      const cy = 520 + ranks4to10.length * (rowHeight + rowGap) + 12;
+      const ch = 92;
+      ctx.save();
+      ctx.shadowColor = '#ffd700';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = 'rgba(255,215,0,0.14)';
+      ctx.beginPath();
+      ctx.moveTo(74, cy + 16);
+      ctx.lineTo(926, cy + 16);
+      ctx.quadraticCurveTo(940, cy + 16, 940, cy + 30);
+      ctx.lineTo(940, cy + ch - 30);
+      ctx.quadraticCurveTo(940, cy + ch, 926, cy + ch);
+      ctx.lineTo(74, cy + ch);
+      ctx.quadraticCurveTo(60, cy + ch, 60, cy + ch - 30);
+      ctx.lineTo(60, cy + 30);
+      ctx.quadraticCurveTo(60, cy + 16, 74, cy + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(255,215,0,0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(74, cy + 22);
+      ctx.lineTo(926, cy + 22);
+      ctx.stroke();
+
+      const cx = 120, cy2 = cy + ch / 2;
+      await drawAvatar(o.caller.avatar || null, cx, cy2, 44, '#ffd700', 3, 12);
+
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('YOU', 190, cy2 - 18);
+
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(o.caller.name, 190, cy2 + 12);
+
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#00c8ff';
+      ctx.textAlign = 'right';
+      ctx.fillText(o.caller.subtitle ?? (Number(o.caller.score || 0).toLocaleString('en-US')), 910, cy2 + 10);
+
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'left';
+      ctx.fillText(`#${o.caller.rank}${o.caller.total ? ` / ${o.caller.total}` : ''}`, 910, cy2 - 34);
+    }
+
     // ========== FOOTER ==========
     const fy = H - 50;
-    const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#00c8ff'); fdg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-
-    ctx.font = '16px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
-    ctx.fillText('📊 iKON Leaderboard • Made with ⚡ by iKON BOT', W / 2, fy + 12);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
