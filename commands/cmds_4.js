@@ -1957,9 +1957,17 @@ module.exports = [
 
       await spend(userDoc, cost, 'pet:revive', { pet: pet.name, crystal: hasCrystal });
       if (hasCrystal) takeStone(pet, 'revive', 1);
+      // Fully restore the pet so it is not instantly re-killed by the decay
+      // pass (which treats hunger OR thirst at 0 as death). Without resetting
+      // thirst/lastDrink a pet that died of thirst would be dead again on the
+      // very next lookup.
+      const now = new Date();
       pet.isDead = false;
       pet.diedAt = null;
       pet.hunger = 40;
+      pet.thirst = 100;
+      pet.lastFeed = now;
+      pet.lastDrink = now;
       await save(pet);
 
       await reply(
