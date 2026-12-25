@@ -403,7 +403,29 @@ function g(userDoc) {
   // Solo mission state (the 15-mission gtamission system).
   if (!t.activeMission || typeof t.activeMission !== 'object') t.activeMission = null;
   if (!Array.isArray(t.missionHistory)) t.missionHistory = [];
+  // Cars and weapons have 3 lives (3 hits before they are destroyed/stripped).
+  for (const c of (t.cars || [])) if (typeof c.lives !== 'number' || c.lives < 1) c.lives = 3;
+  for (const w of (t.weapons || [])) if (typeof w.lives !== 'number' || w.lives < 1) w.lives = 3;
   return t;
+}
+
+/** Damage a car: return true if it is now destroyed (lives hit 0). */
+function damageCar(userDoc, rec, hits = 1) {
+  if (!rec) return false;
+  rec.lives = clamp((rec.lives == null ? 3 : rec.lives) - hits);
+  if (rec.lives <= 0) rec.crashed = true;
+  return rec.lives <= 0;
+}
+
+/** Damage a weapon: return true if it is now destroyed (lives hit 0). */
+function damageWeapon(userDoc, rec, hits = 1) {
+  if (!rec) return false;
+  rec.lives = clamp((rec.lives == null ? 3 : rec.lives) - hits);
+  if (rec.lives <= 0) {
+    // destroyed: strip it from the inventory so it cannot be fired/equipped again
+    userDoc.gta.weapons = (userDoc.gta.weapons || []).filter((w) => w !== rec);
+  }
+  return rec.lives <= 0;
 }
 
 /** Persist a document, tolerating offline mode. */
@@ -1448,9 +1470,9 @@ const commands = [];
     name: 'gtashoot',
     aliases: ['gtashootgun', 'gtapistol'],
     category: 'gta',
-    description: '💥 Fire the equipped gun. Ammo runs out. Someone usually runs',
+    description: '💥 Fire the equipped gun — ammo, misses, loot, and 3 lives on your weapon',
     usage: '!gtashoot [@user]',
-    hint: 'Fire the equipped gun. The ammo runs out, and somebody usually runs.',
+    hint: 'Fire the equipped gun. Each shot costs a round and can cost a weapon life. Missed shots may drop loot. A dry gun needs resupply via !gtamission or a shop.',
     cooldown: 45,
     permission: 'all',
     execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtashoot', async () => {
@@ -1472,25 +1494,34 @@ const commands = [];
       }
       const base = WEAPON_BY_ID.get(rec.id);
       if (clamp(rec.ammo) <= 0) {
-        await reply(`🈳 **EMPTY.** The ${base.name} is dry. \`!gtamission\` for ammo.`, event.messageID);
+        await reply(`🈳 **EMPTY.** The ${base.name} is dry. Resupply with \`!gtamission\` (or a weapon shop) — ammo does not refill by itself.`, event.messageID);
         return;
       }
 
+      // Fire.
       rec.ammo = clamp(rec.ammo) - 1;
       const stars2 = await addWanted(userDoc, 1);
       const target = args[0] ? await targetOr(reply, event.messageID, args[0], event, 'gtashoot') : null;
+      const dmg = weaponDmg(userDoc);
 
-      await reply(`💥 **BANG.** · CHAPTER 3: GET ARMED ${base.name}, one round gone. ${num(rec.ammo)} left.`, event.messageID);
+      await reply(`💥 **BANG.** ${base.name} · ${num(dmg)} dmg · ${num(rec.ammo)} rounds left · weapon lives ${clamp(rec.lives == null ? 3 : rec.lives)}/3`, event.messageID);
       await sleep(500);
 
       const hit = Math.random() < 0.65;
+
       if (target && hit) {
-        // Nothing is deleted. A hit costs them the draft and raises their heat,
-        // which is enough of a consequence without touching anyone's account.
+        // Hit: damage the target's weapon life and raise their heat.
+        const frec = ownedWeapon(target);
+        let note = '';
+        if (frec) {
+          const dead = damageWeapon(target, frec, 1);
+          await save(target);
+          note = dead ? `\n💥 Their ${WEAPON_BY_ID.get(frec.id).name} was DESTROYED.` : `\n🔫 Their weapon lost a life.`;
+        }
         await addWanted(target, 2);
         await save(target);
         await reply(
-          `🎯 **YOU HIT ${target.name}.**\n`
+          `🎯 **YOU HIT ${target.name}.**${note}\n`
           + '· · · · · · ·\n'
           + `⭐ They are now wanted ${stars(target.gta.wanted)} (${target.gta.wanted}/5)\n`
           + `⭐ You are wanted ${stars(stars2)} (${stars2}/5)\n`
@@ -1502,6 +1533,7 @@ const commands = [];
       }
 
       if (Math.random() < 0.25) {
+        // A miss or a hit on nobody can drop loot.
         const loot = rand(100, 600);
         await earn(userDoc, loot, 'gta:shoot_loot', {});
         await bank(userDoc, loot);
@@ -1509,6 +1541,7 @@ const commands = [];
         return;
       }
 
+      // Miss / nothing.
       await reply(`💨 **Nothing but noise.** ⭐ Wanted ${stars(stars2)} (${stars2}/5)\n📖 ${story()}`, event.messageID);
     }),
   });
@@ -1619,9 +1652,9 @@ const commands = [];
     name: 'gtaescape',
     aliases: ['gtaflee', 'gtarun'],
     category: 'gta',
-    description: '🏃 Outrun the police — the faster the car, the better the odds',
+    description: '🏃 Outrun the police — multi-stage chase, the faster the car the better the odds',
     usage: '!gtaescape',
-    hint: 'Outrun the police. The faster the car, the better the odds, and the odds are never great.',
+    hint: 'Outrun a five-star hunt in stages. Your car lives (3 hits) and your speed matters. Lose a stage and the cops close in; get cornered and it is jail.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtaescape', async () => {
@@ -1633,7 +1666,7 @@ const commands = [];
       }
       const hunting = t.copsHuntUntil && new Date(t.copsHuntUntil).getTime() > Date.now();
       if (clamp(t.wanted) < 5 && !hunting) {
-        await reply(`🏃 Nobody is chasing you. Go and start something.`, event.messageID);
+        await reply('🏃 Nobody is chasing you. Go and start something.', event.messageID);
         return;
       }
 
@@ -1647,19 +1680,57 @@ const commands = [];
         return;
       }
 
+      const base = CAR_BY_ID.get(rec.id);
       const pwr = carPower(userDoc);
-      // Nitro buys a flat 15 points, tuning 5. At 1500 power with nitro this is
-      // close to certain, which is exactly what a million-coin car should feel.
-      const bonus = (rec.nitro ? 15 : 0) + (rec.tuned ? 5 : 0);
+      const bonus = (rec.nitro ? 15 : 0) + (rec.tuned ? 5 : 0) + (rec.carbon ? 10 : 0);
       const chance = Math.max(0.02, Math.min(0.95, pwr / 1200 + bonus / 100));
+      // Cars have 3 lives: each lost stage costs one. At 0 the car is totaled.
+      const lives = clamp(rec.lives == null ? 3 : rec.lives);
 
-      await reply(`🏃 Tearing off from the sirens with the ${CAR_BY_ID.get(rec.id).name}...`, event.messageID);
-      await sleep(800);
+      await reply(
+        `🏃 **THE CHASE** · ${base.name} ⚡ ${num(pwr)} power\n`
+        + '· · · · · · ·\n'
+        + `🚔 ${clamp(t.wanted)}/5 wanted · 🚗 Car lives: ${lives}/3\n`
+        + `📍 Stage 1: Shake the tail...`,
+        event.messageID,
+      );
 
-      t.racesLost = clamp(t.racesLost) + (Math.random() < chance ? 0 : 1);
-      await save(userDoc);
+      let caught = false;
+      for (let stage = 1; stage <= 3 && !caught; stage += 1) {
+        await sleep(700);
+        const stageChance = Math.max(0.03, Math.min(0.95, chance - stage * 0.12));
+        if (Math.random() < stageChance) {
+          await reply(`▸ Stage ${stage}: you lose them. The gap opens up.`, event.messageID);
+        } else {
+          // A lost stage costs a car life.
+          const dead = damageCar(userDoc, rec, 1);
+          await save(userDoc);
+          await reply(
+            `▸ Stage ${stage}: they cut you off!\n`
+            + `💥 The ${base.name} takes a hit. Car lives: ${rec.lives}/3\n`
+            + (dead ? `💥 THE CAR IS TOTALED — ${t.wanted} wanted.` : ''),
+            event.messageID,
+          );
+          if (dead) {
+            caught = true;
+            await jail(userDoc, 15, 'gta:jail_escape_total');
+            t.wanted = 0; t.wantedAt = null; t.copsHuntUntil = null;
+            await save(userDoc);
+            await reply(
+              `🚔 **CAR TOTALED — YOU ARE IN THE CELL.**\n`
+              + '· · · · · · ·\n'
+              + `🔒 15 minutes.\n`
+              + `⭐ The heat is off your record.\n`
+              + `📖 ${story()}`,
+              event.messageID,
+            );
+            return;
+          }
+        }
+      }
 
-      if (Math.random() < chance) {
+      if (!caught) {
+        // Survived the whole chase.
         t.wanted = Math.max(0, clamp(t.wanted) - 2);
         t.copsHuntUntil = null;
         if (t.wanted === 0) t.wantedAt = null;
@@ -1668,29 +1739,12 @@ const commands = [];
           `🏆 **YOU LOST THEM.** · CHAPTER 4: SAVAGE MODE\n`
           + '· · · · · · ·\n'
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
-          + `🚨 The hunt is called off.\n`
+          + `🚨 The hunt is called off. Car intact.\n`
           + `📖 ${story()}`,
           + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
-        return;
       }
-
-      // Caught, not busted: the sentence is what a failed escape buys.
-      await jail(userDoc, 10, 'gta:jail_escape');
-      t.wanted = 0;
-      t.wantedAt = null;
-      t.copsHuntUntil = null;
-      await save(userDoc);
-      await reply(
-        `🚔 **BOXED IN ON WHEELER AVENUE.**\n`
-        + '· · · · · · ·\n'
-        + `🔒 10 minutes in the cell.\n`
-        + `⭐ The heat is off your record.\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
     }),
   });
 
@@ -1701,52 +1755,6 @@ const commands = [];
 
 
 
-  commands.push({
-    name: 'gtadaily',
-    aliases: ['gtaclaim', 'gtabonus', 'daily'],
-    category: 'gta',
-    description: '🎁 Daily payout. Scales with your level, so it matters later',
-    usage: '!daily [!gtadaily]',
-    hint: 'The daily payout. It scales with your level, so it is worth more later than it is now.',
-    cooldown: 300,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtadaily', async () => {
-      await react('🎁');
-      const t = g(userDoc);
-      if (!t.started) {
-        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
-        return;
-      }
-
-      const readyAt = t.dailyAt ? new Date(t.dailyAt).getTime() + 86400000 : 0;
-      if (readyAt > Date.now()) {
-        const hrs = Math.ceil((readyAt - Date.now()) / 3600000);
-        await reply(`🎁 **Already claimed.** Next one in ${hrs} hour(s).`, event.messageID);
-        return;
-      }
-
-      // 2000 + 500 per level. At level 10 that is a thousand more than the
-      // legal shift, which is the reason to keep levelling.
-      const reward = 2000 + clamp(t.level) * 500;
-      t.dailyAt = new Date();
-      await save(userDoc);
-
-      await earn(userDoc, reward, 'gta:daily', { reward });
-      await bank(userDoc, reward);
-      const ups = await grantXp(userDoc, 200);
-
-      await reply(
-        `🎁 **DAILY.** · CHAPTER 1: START\n`
-        + '· · · · · · ·\n'
-        + `💰 +${kc(reward)} (level ${t.level})\n`
-        + `🎖️ XP +200${ups.length ? ` — **LEVEL ${ups[ups.length - 1]}**` : ''}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  });
 
 // ───────────────────────────────────────────────────────────
 // RACING AND PVP
@@ -1758,136 +1766,7 @@ const commands = [];
   // ─────────────────────────────────────────────────────────
 
 
-  commands.push({
-    name: 'gtapvp',
-    aliases: ['gtapvpareal', 'gtacheat'],
-    category: 'gta',
-    description: '🔫 PvP — damage rolls against the other player, coins change hands',
-    usage: '!gtapvp @user',
-    hint: 'Damage is rolled against the other player, and coins change hands either way.',
-    cooldown: 180,
-    permission: 'all',
-    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtapvp', async () => {
-      await react('🔫');
-      const t = g(userDoc);
-      if (!t.started) {
-        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
-        return;
-      }
-      if (jailed(userDoc)) {
-        await reply(`🔒 **Still in the cell.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
-        return;
-      }
 
-      const foe = await targetOr(reply, event.messageID, args[0], event, 'gtapvp', api);
-      if (!foe) return;
-      if (String(foe.uid) === String(userDoc.uid)) {
-        await reply('🔫 Shooting yourself is not PvP, and the armoury charges full price for it.', event.messageID);
-        return;
-      }
-
-      const rec = ownedWeapon(userDoc);
-      if (!rec) {
-        await reply('🔫 No gun equipped. `!gtabuyweapon pistol` first.', event.messageID);
-        return;
-      }
-      if (clamp(rec.ammo) <= 0) {
-        await reply(`🈳 **EMPTY.** The ${WEAPON_BY_ID.get(rec.id).name} is dry.`, event.messageID);
-        return;
-      }
-
-      const myDmg = weaponDmg(userDoc);
-      const theirRec = ownedWeapon(foe);
-      const theirDmg = theirRec ? weaponDmg(foe) : 25; // unarmed is a valid target
-      rec.ammo = clamp(rec.ammo) - 1;
-      await save(userDoc);
-
-      await reply(`🔫 **PVP** · CHAPTER 4: SAVAGE MODE\n· · · · · · ·\n🎯 Your ${myDmg} dmg vs their ${theirDmg} dmg\n📖 No weapons on the ground.`, event.messageID);
-      await sleep(800);
-
-      const total = myDmg + theirDmg || 1;
-      const won = Math.random() < myDmg / total;
-
-      // Winner takes a percentage of the loser's wallet. Capped by what the
-      // loser actually has, so the transfer can never mint coins.
-      const taken = won ? Math.floor(clamp(foe.coins) * 0.1) : Math.floor(clamp(userDoc.coins) * 0.1);
-      await addWanted(foe, won ? 2 : 0);
-      await addWanted(userDoc, won ? 1 : 2);
-      await save(foe);
-
-      let line;
-      if (won) {
-        const ok = await spend(foe, taken, 'gta:pvp_loss', { from: userDoc.name });
-        await earn(userDoc, taken, 'gta:pvp_win', { from: foe.name });
-        await bank(userDoc, taken);
-        t.pvpWins = clamp(t.pvpWins) + 1;
-        line = `🏆 **YOU WON THE FIGHT.**\n💰 +${kc(taken)} taken from ${foe.name}${taken ? '' : ' — they had nothing on them'}`;
-      } else {
-        const ok = await spend(userDoc, taken, 'gta:pvp_loss', { from: foe.name });
-        await earn(foe, taken, 'gta:pvp_win', { from: userDoc.name });
-        foe.gta.pvpWins = clamp(foe.gta.pvpWins) + 1;
-        await save(foe);
-        line = `💀 **YOU LOST THE FIGHT.**\n💸 -${kc(taken)} to ${foe.name}${taken ? '' : ' — you had nothing on you'}`;
-      }
-      t.pvpLosses = clamp(t.pvpLosses) + (won ? 0 : 1);
-      await grantXp(userDoc, 200);
-      await save(userDoc);
-
-      await reply(
-        `${line}\n`
-        + '· · · · · · ·\n'
-        + `⭐ They are wanted ${stars(foe.gta.wanted)} (${foe.gta.wanted}/5)\n`
-        + `⭐ You are wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
-        + `🔫 ${num(rec.ammo)} rounds left\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  });
-
-  commands.push({
-    name: 'gtacarbon',
-    aliases: ['gtacarbonfibre', 'gtabodykit'],
-    category: 'gta',
-    description: '🧊 Carbon fiber body kit — halves crash chance, once per car, 15,000',
-    usage: '!gtacarbon [car]',
-    hint: 'Carbon fiber cuts crash chance in half on the driven car. One kit per car.',
-    cooldown: 120,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacarbon', async () => {
-      await react('🧊');
-      const t = g(userDoc);
-      const rec = ownedCar(userDoc, args[0]);
-      if (!rec) {
-        await reply('🔑 You do not own that car, or you have not started.', event.messageID);
-        return;
-      }
-      const base = CAR_BY_ID.get(rec.id);
-      if (rec.carbon) {
-        await reply(`🧊 The ${base.name} already has carbon fiber.`, event.messageID);
-        return;
-      }
-
-      const paid = await spend(userDoc, 15000, 'gta:carbon', { car: rec.id });
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
-      rec.carbon = true;
-      await save(userDoc);
-
-      await reply(
-        `🧊 **CARBON FIBER.** · CHAPTER 4: SAVAGE MODE\n`
-        + '· · · · · · ·\n'
-        + `🚙 ${base.name}\n`
-        + `💸 -15,000\n`
-        + `📖 Crash chance halved on this car.`,
-        event.messageID,
-      );
-    }),
-  });
 
 // ───────────────────────────────────────────────────────────
 // CARTEL CREATE — start a cartel in this chat
@@ -2460,12 +2339,12 @@ const commands = [];
     name: 'stealcar',
     aliases: ['boost', 'jack'],
     category: 'gta',
-    description: '🚗 Steal a vehicle for your garage or export',
-    usage: '!stealcar',
-    hint: 'Boost a car off the street. Store it in your garage or export it for quick cash.',
+    description: '🚗 Steal a car from another hunter (needs a weapon + a hit)',
+    usage: '!stealcar @user',
+    hint: 'Boost a car off a tagged hunter. They keep 3 lives on each car; strip one and you can take it. Bigger cars are harder.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'stealcar', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stealcar', async () => {
       await react('🚗');
       const t = g(userDoc);
       if (!t.started) {
@@ -2476,27 +2355,51 @@ const commands = [];
         await reply(`🔒 You are in the can for ${num(jailLeft(userDoc))} more minute(s).`, event.messageID);
         return;
       }
+      if (userDoc.protectedUntil && Date.now() < userDoc.protectedUntil) {
+        await reply(`🤝 Your garage is protected until ${new Date(userDoc.protectedUntil).toLocaleString()} — you cannot be robbed.`, event.messageID);
+        return;
+      }
       if (!t.weapons.length) {
         await reply('❌ You need a weapon to boost a car. `!gtabuyweapon` first.', event.messageID);
         return;
       }
+      const foe = await targetOr(reply, event.messageID, args[0], event, 'stealcar', api);
+      if (!foe) return;
+      if (String(foe.uid) === String(userDoc.uid)) {
+        await reply('❌ You cannot steal from yourself.', event.messageID);
+        return;
+      }
+      const ft = g(foe);
+      if (!ft.cars || !ft.cars.length) {
+        await reply('🚗 That hunter has no cars in their garage.', event.messageID);
+        return;
+      }
+      // Pick one of their cars, preferring one that is not already stripped.
+      const pool = ft.cars.filter((c) => c.lives == null || c.lives > 0);
+      if (!pool.length) {
+        await reply('🚗 Every car in that garage has been stripped.', event.messageID);
+        return;
+      }
+      const car = pool[Math.floor(Math.random() * pool.length)];
+      const base = CAR_BY_ID.get(car.id);
+      if (!base) {
+        await reply('🚗 Unknown car in that garage.', event.messageID);
+        return;
+      }
 
-      const CARS = [
-        { id: 'sentinel', name: 'Sentinel', emoji: '🚗', base: 4000 },
-        { id: 'infernus', name: 'Infernus', emoji: '🏎️', base: 12000 },
-        { id: 'bulletgt', name: 'Bullet GT', emoji: '🏁', base: 25000 },
-        { id: 'supergt', name: 'Super GT', emoji: '🚓', base: 50000 },
-      ];
-      const car = CARS[Math.floor(Math.random() * CARS.length)];
-
-      const roll = Math.random();
-      if (roll < 0.30) {
+      // Bigger cars are harder to boost.
+      const risk = Math.max(0.15, Math.min(0.8, 0.55 - (base.power || 0) / 20000));
+      if (Math.random() < risk) {
+        // Failed boost: you get a hit, they do not lose the car.
+        const hit = damageWeapon(userDoc, ownedWeapon(userDoc), 1);
+        await save(userDoc);
         await addWanted(userDoc, 1);
         await reply(
-          `🚗 **CAR BOOST — BUSTED**\n`
+          `🚗 **CAR BOOST FAILED — YOU GOT CAUGHT**\n`
           + '· · · · · · ·\n'
-          + `👮 The owner had an alarm.\n`
-          + `⭐ Wanted: ${stars(t.wanted)}${Math.min(5, t.wanted + 1)}/5\n`
+          + `👮 The owner had an alarm on the ${base.name}.\n`
+          + `🔫 Your weapon${hit ? ' was destroyed' : ' lost a life'}.\n`
+          + `⭐ Wanted: ${stars(t.wanted + 1)}\n`
           + `📖 The car got away.`,
           event.messageID,
         );
@@ -2508,27 +2411,153 @@ const commands = [];
         return;
       }
 
+      // Damage the victim's car by one life; if it reaches 0 it is stripped and
+      // moved to you.
+      const destroyed = damageCar(foe, car, 1);
+      await save(foe);
+      await addWanted(userDoc, 1);
+
+      if (!destroyed) {
+        await reply(
+          `🚗 **CAR BOOSTED — ONE LIFE LOST**\n`
+          + '· · · · · · ·\n'
+          + `🚙 ${base.name} (their car now has ${car.lives} life left)\n`
+          + `💰 You can keep chipping: \`!stealcar @${foe.name}\`\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // Car is stripped: move it to your garage (fresh, full lives reset to 3
+      // for the copy you now own).
       t.cars.push({
         id: car.id,
         name: car.name,
-        emoji: car.emoji,
+        emoji: car.emoji || '🚗',
         fuel: 100,
         nitro: false,
-        color: 'stock',
+        color: car.color || 'stock',
         tuned: false,
         crashed: false,
-        value: car.base,
+        carbon: false,
+        lives: 3,
+        value: car.value || base.price || 5000,
       });
       await save(userDoc);
-      await grantXp(userDoc, 50);
+      await grantXp(userDoc, 75);
 
       await reply(
-        `🚗 **CAR BOOSTED**\n`
+        `🚗 **CAR STOLEN**\n`
         + '· · · · · · ·\n'
-        + `${car.emoji} ${car.name}\n`
-        + `💰 Street value: ${kc(car.base)}\n`
+        + `🚙 ${car.emoji || '🚗'} ${base.name}\n`
+        + `💰 Street value: ${kc(car.value || base.price || 5000)}\n`
         + `🏁 Stored in garage (${num(t.cars.length)}/10)\n`
         + `💡 Export with \`!exportcar ${car.id}\` or keep it.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // GTA weapon theft — steal a weapon from another hunter
+  // ─────────────────────────────────────────────────────────
+  commands.push({
+    name: 'stealweapon',
+    aliases: ['stolengun', 'jackweapon'],
+    category: 'gta',
+    description: '🔫 Steal a weapon from another hunter (3 lives each)',
+    usage: '!stealweapon @user',
+    hint: 'Pick a gun off a tagged hunter. They keep 3 lives per weapon; strip one and you can take it.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stealweapon', async () => {
+      await react('🔫');
+      const t = g(userDoc);
+      if (!t.started) {
+        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      if (jailed(userDoc)) {
+        await reply(`🔒 You are in the can for ${num(jailLeft(userDoc))} more minute(s).`, event.messageID);
+        return;
+      }
+      if (userDoc.protectedUntil && Date.now() < userDoc.protectedUntil) {
+        await reply(`🤝 Your arsenal is protected until ${new Date(userDoc.protectedUntil).toLocaleString()} — you cannot be robbed.`, event.messageID);
+        return;
+      }
+      const foe = await targetOr(reply, event.messageID, args[0], event, 'stealweapon', api);
+      if (!foe) return;
+      if (String(foe.uid) === String(userDoc.uid)) {
+        await reply('❌ You cannot steal from yourself.', event.messageID);
+        return;
+      }
+      const ft = g(foe);
+      if (!ft.weapons || !ft.weapons.length) {
+        await reply('🔫 That hunter has no weapons.', event.messageID);
+        return;
+      }
+      const pool = ft.weapons.filter((w) => w.lives == null || w.lives > 0);
+      if (!pool.length) {
+        await reply('🔫 Every weapon in that arsenal has been stripped.', event.messageID);
+        return;
+      }
+      const rec = pool[Math.floor(Math.random() * pool.length)];
+      const base = WEAPON_BY_ID.get(rec.id);
+      if (!base) {
+        await reply('🔫 Unknown weapon in that arsenal.', event.messageID);
+        return;
+      }
+
+      const risk = Math.max(0.15, Math.min(0.8, 0.55 - (base.dmg || 0) / 3000));
+      if (Math.random() < risk) {
+        const destroyed = damageWeapon(userDoc, ownedWeapon(userDoc), 1);
+        await save(userDoc);
+        await addWanted(userDoc, 1);
+        await reply(
+          `🔫 **STEAL FAILED — YOU GOT SHOT**\n`
+          + '· · · · · · ·\n'
+          + `👮 The owner was ready.\n`
+          + `🔫 Your weapon${destroyed ? ' was destroyed' : ' lost a life'}.\n`
+          + `⭐ Wanted: ${stars(t.wanted + 1)}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const destroyed = damageWeapon(foe, rec, 1);
+      await save(foe);
+      await addWanted(userDoc, 1);
+
+      if (!destroyed) {
+        await reply(
+          `🔫 **WEAPON HIT — ONE LIFE LOST**\n`
+          + '· · · · · · ·\n'
+          + `🔫 ${base.name} (their weapon now has ${rec.lives} lives left)\n`
+          + `💡 Keep chipping with \`!stealweapon @${foe.name}\`\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // Weapon stripped: give it to you (fresh, 3 lives).
+      t.weapons.push({
+        id: rec.id,
+        ammo: clamp(rec.ammo) || 12,
+        lives: 3,
+        stolen: true,
+      });
+      await save(userDoc);
+      await grantXp(userDoc, 75);
+
+      await reply(
+        `🔫 **WEAPON STOLEN**\n`
+        + '· · · · · · ·\n'
+        + `🔫 ${base.name}${base.emoji ? ' ' + base.emoji : ''}\n`
+        + `🔢 Ammo: ${clamp(rec.ammo) || 12}\n`
+        + `🛠️ Your arsenal now has ${num(t.weapons.length)} weapon(s).\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -2601,11 +2630,11 @@ const commands = [];
 
   commands.push({
     name: 'protection',
-    aliases: ['protectme', 'mobprotection'],
+    aliases: ['protectme', 'mobprotection', 'protectgarage'],
     category: 'gta',
-    description: '🤝 Pay for protection — immunity from robbery for 24 hours',
+    description: '🤝 Pay for protection — shields your cars AND weapons from being stolen for 24 hours',
     usage: '!protection',
-    hint: 'Pay the mob for protection. You cannot be robbed for 24 hours. Cost: 5% of wallet money.',
+    hint: 'Pay the mob to protect your garage and arsenal. While protected, `!stealcar` and `!stealweapon` cannot strip your stuff. Cost: 5% of wallet.',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'protection', async () => {
@@ -2631,12 +2660,14 @@ const commands = [];
       await ledger(userDoc.uid, 'gta:protection', -cost, clamp(userDoc.coins), { cost });
 
       await reply(
-        `🤝 **PROTECTION BOUGHT**\n`
+        `🤝 **PROTECTION BOUGHT — GARAGE + ARSENAL**\n`
         + '· · · · · · ·\n'
         + `💸 Cost: ${kc(cost)} (5% of wallet)\n`
-        + `⏳ Protected: 24 hours\n`
+        + `⏳ Protected: 24 hours (until ${new Date(userDoc.protectedUntil).toLocaleString()})\n`
+        + `🚗 Cars protected: ${num((t.cars || []).length)}\n`
+        + `🔫 Weapons protected: ${num((t.weapons || []).length)}\n`
         + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-        + `📖 Robbers will think twice before targeting you.`,
+        + `📖 \`!stealcar\` / \`!stealweapon\` will fail on you while protected.`,
         event.messageID,
       );
     }),
