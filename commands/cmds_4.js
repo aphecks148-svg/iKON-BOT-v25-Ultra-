@@ -398,16 +398,18 @@ function powerOf(pet, owner) {
  */
 function moodOf(pet) {
   const hunger = clamp(pet && pet.hunger);
+  const thirst = clamp(pet && pet.thirst);
   const bond = clamp(pet && pet.bond);
   const battles = clamp(pet && pet.stats && pet.stats.battles);
   const fedAgo = pet && pet.lastFeed ? Date.now() - new Date(pet.lastFeed).getTime() : null;
 
   if (hunger <= 15) return { emoji: '😿', label: 'STARVING', note: 'It has not eaten properly in days. Feed it before it decides to eat your boot.' };
+  if (thirst <= 20) return { emoji: '🥀', label: 'DEHYDRATED', note: 'It is dry as the desert. Water it with `!petwater`.' };
   if (hunger <= 35) return { emoji: '😾', label: 'PECKISH', note: 'Hungry, and not hiding it.' };
   if (bond >= 8) return { emoji: '😻', label: 'DEVOTED', note: 'It would follow you into a raid.' };
   if (bond >= 3) return { emoji: '😸', label: 'BONDED', note: 'It knows your footsteps by now.' };
-  if (hunger >= 85 && (fedAgo === null || fedAgo < 6 * 3600 * 1000)) {
-    return { emoji: '😺', label: 'CONTENT', note: 'Fed, rested, and still standing.' };
+  if (hunger >= 85 && thirst >= 85 && (fedAgo === null || fedAgo < 6 * 3600 * 1000)) {
+    return { emoji: '😺', label: 'CONTENT', note: 'Fed, watered, rested, and still standing.' };
   }
   if (battles > 20) return { emoji: '😤', label: 'BATTLED', note: 'It has been in more fights than you have.' };
   return { emoji: '🐱', label: 'CALM', note: 'Nothing much to report.' };
@@ -494,30 +496,39 @@ async function ownerLabel(pet, api) {
  * apart. A plain name matches both the full name and its base (ignoring a
  * trailing ` #N`), so `!pet Tiny Dragon` still finds every `Tiny Dragon #N`.
  */
-/** Apply hunger decay to every living pet and return the survivors.
+/** Apply hunger + thirst decay to every living pet and return the survivors.
  *
- * Hunger decays 4 pts/hour since last feed. Pets at hunger 0 die.
- * Runs on every pet lookup so neglected pets die even when the owner
- * never opens !pet.
+ * Hunger decays 4 pts/hour since last feed, thirst 3 pts/hour since last
+ * drink; a pet at either 0 dies. Runs on every pet lookup so neglected pets
+ * die even when the owner never opens !pet.
  */
 async function applyHungerDecay(pets) {
   const now = Date.now();
   const HUNGER_DECAY_PER_HOUR = 4; // 100 hunger / 24 hours ≈ 4 per hour
+  const THIRST_DECAY_PER_HOUR = 3; // 100 thirst / ~33 hours ≈ 3 per hour
   for (const p of pets) {
     if (p.isDead) continue;
 
     const lastFeed = p.lastFeed ? new Date(p.lastFeed).getTime()
       : p.createdAt ? new Date(p.createdAt).getTime() : now;
+    const lastDrink = p.lastDrink ? new Date(p.lastDrink).getTime()
+      : p.createdAt ? new Date(p.createdAt).getTime() : now;
     const hoursIdle = Math.max(0, (now - lastFeed) / (60 * 60 * 1000));
-    const decay = Math.floor(hoursIdle * HUNGER_DECAY_PER_HOUR);
-    if (decay > 0) {
-      p.hunger = Math.max(0, clamp(p.hunger) - decay);
+    const hoursThirsty = Math.max(0, (now - lastDrink) / (60 * 60 * 1000));
+    const hungerDecay = Math.floor(hoursIdle * HUNGER_DECAY_PER_HOUR);
+    const thirstDecay = Math.floor(hoursThirsty * THIRST_DECAY_PER_HOUR);
+    if (hungerDecay > 0) {
+      p.hunger = Math.max(0, clamp(p.hunger) - hungerDecay);
       p.lastFeed = new Date(now);
       p.markModified('hunger');
-      await p.save();
+    }
+    if (thirstDecay > 0) {
+      p.thirst = Math.max(0, clamp(p.thirst) - thirstDecay);
+      p.lastDrink = new Date(now);
+      p.markModified('thirst');
     }
 
-    if (clamp(p.hunger) <= 0) {
+    if (clamp(p.hunger) <= 0 || clamp(p.thirst) <= 0) {
       p.isDead = true;
       p.diedAt = new Date();
       await p.save();
@@ -2000,6 +2011,60 @@ module.exports = [
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 14b — petwater (fill the unused thirst stat)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'petwater',
+    aliases: ['drink'],
+    category: 'pets',
+    description: '💧 Water your pet — refills its thirst bar',
+    usage: '!petwater [name]',
+    hint: 'Refills thirst. Thirst decays over time and a pet that runs dry dies, so water it before it gets parched. Free.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petwater', async () => {
+      await react('💧');
+      const pet = await getPet(userDoc.uid, args);
+      if (!pet) {
+        await reply('🐾 No pet to water. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+        skipCooldown();
+        return;
+      }
+      if (pet.isDead) {
+        await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\`.`, event.messageID);
+        skipCooldown();
+        return;
+      }
+
+      const before = clamp(pet.thirst);
+      if (before >= 100) {
+        await reply(`💧 ${pet.name} is already fully watered (${before}/100).`, event.messageID);
+        skipCooldown();
+        return;
+      }
+
+      pet.thirst = 100;
+      pet.lastDrink = new Date();
+      await save(pet);
+
+      await reply(
+        `💧 **${pet.name} drank deeply.** CHAPTER 2: GRIND\n`
+        + '· · · · · · ·\n'
+        + `💦 Thirst: ${before}/100 → **100/100**\n`
+        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -4216,7 +4281,20 @@ module.exports = [
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
+        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+        return;
+      }
+
+      // Learning is work for the pet: it must be healthy (fed AND watered)
+      // before it can focus on a new skill. Ties the coin cost to real care.
+      if (clamp(pet.hunger) < 30 || clamp(pet.thirst) < 30) {
+        await reply(
+          `🩹 ${pet.name} is too worn out to learn right now `
+          + `(hunger ${clamp(pet.hunger)}/100, thirst ${clamp(pet.thirst)}/100).\n`
+          + `🍖 Feed it: \`!petfeed\`  ·  💧 Water it: \`!petwater\`\n`
+          + `📖 Then come back and teach it the skill.`,
+          event.messageID,
+        );
         return;
       }
 
