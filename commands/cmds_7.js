@@ -1882,44 +1882,6 @@ const commands = [];
     }),
   });
 
-  commands.push({
-    name: 'gtawork',
-    aliases: ['gtajobshift', 'gtashift'],
-    category: 'business',
-    description: '🔧 A legal shift at the chop shop. Small money, zero heat',
-    usage: '!work [!gtawork]',
-    hint: 'A legal shift at the chop shop. Small money, and not one star of heat.',
-    cooldown: 900,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtawork', async () => {
-      await react('🔧');
-      const t = g(userDoc);
-      if (!t.started) {
-        await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
-        return;
-      }
-
-      // The shift pays a flat 2,000 and does nothing else. It exists so that a
-      // player who has blown everything on cars is never completely stuck, and
-      // it is deliberately worth less than one store robbery.
-      const pay = 2000;
-      await earn(userDoc, pay, 'gta:work', { pay });
-      await bank(userDoc, pay);
-      await grantXp(userDoc, 100);
-      await giveAmmo(userDoc, 10);
-
-      await reply(
-        `🔧 **SHIFT DONE.** · CHAPTER 1: START\n`
-        + '· · · · · · ·\n'
-        + `💼 +${kc(pay)} for a full shift\n`
-        + `🔫 +10 rounds\n`
-        + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5) — unchanged\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 The foreman asks why you smell like petrol. You tell him it is the shop.`,
-        event.messageID,
-      );
-    }),
-  });
 
   commands.push({
     name: 'gtadaily',
