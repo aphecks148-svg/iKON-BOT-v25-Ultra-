@@ -86,8 +86,13 @@ const TTS_HOST = 'https://translate.google.com/translate_tts';
  */
 const TTS_CHUNK = 180;
 
-/** Ceiling on how much a voice note says, so a full song does not become a novel. */
-const TTS_MAX_CHARS = 1400;
+/**
+ * Safety ceiling on how much a voice note says. A full lyric sheet is a few
+ * thousand characters at most, so 20,000 never cuts a song — it only stops a
+ * runaway database entry from turning into a very long voice note. The old
+ * 1,400-character ceiling chopped every song down to a verse.
+ */
+const TTS_MAX_CHARS = 20000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -1187,6 +1192,46 @@ async function pictures(topic, want = 6) {
 }
 
 /**
+ * Pictures from across the whole web — any site or platform, not just Pinterest.
+ *
+ * `!pinterestsearch` is Pinterest-first. This is the general one: Bing (which
+ * indexes the open web and understands `site:domain` operators) is the
+ * workhorse, topped up with Openverse, then ranked by relevance and capped at
+ * `want`. Every URL is a real image served by some site; nothing is generated,
+ * and nothing is Pinterest-only.
+ *
+ * @param {string} topic the query, optionally with a `site:` operator
+ * @param {number} [want] how many, capped at 10
+ * @returns {Promise<{pictures:Array, source:string}>}
+ */
+async function webPictures(topic, want = 10) {
+  const need = Math.max(1, Math.min(10, Number(want) || 10));
+  const q = String(topic || '').trim();
+  if (!q) return { pictures: [], source: 'none' };
+
+  const found = [];
+  const push = (list, source) => {
+    for (const pic of list || []) {
+      if (found.length >= need) break;
+      if (!pic || !pic.url) continue;
+      if (found.some((f) => f.url === pic.url)) continue;
+      found.push({ ...pic, source });
+    }
+  };
+
+  // Bing is the workhorse: it covers the whole open web and honours
+  // `site:example.com` when the person wants one platform specifically.
+  push(await bingImages(q, { first: 36 }), 'bing');
+  if (found.length < need) {
+    await sleep(400);
+    push(await openverse(q, need), 'openverse');
+  }
+
+  const pictures = rankForTopic(dedupeByUrl(found), q).slice(0, need);
+  return { pictures, source: pictures.length ? 'web' : 'none' };
+}
+
+/**
  * Pinterest only, no fallback.
  *
  * `!pinterestsearch` is a mixed bag: it tops up with Bing and Openverse when
@@ -1524,6 +1569,7 @@ module.exports = {
   bingImages,
   openverse,
   pictures,
+  webPictures,
   picturesPinterestOnly,
   pinImage,
   videoHost,

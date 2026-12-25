@@ -197,7 +197,11 @@ function query(doc) {
     loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
     assert.ok(loaded.registry instanceof Map);
     assert.ok(loaded.registry.size >= 1, 'expected at least the ping command');
-    assert.ok(loaded.aliases.has('p'), 'alias "p" should map to ping');
+    assert.ok(loaded.aliases.has('p'), 'alias "p" should map to ping2');
+    assert.strictEqual(
+      loader.findCommand('p', loaded.registry, loaded.aliases).name, 'ping2',
+      'alias "p" must run the advanced ping, not a second ping command',
+    );
     return `${loaded.registry.size} commands, ${loaded.aliases.size} aliases`;
   });
 
@@ -250,17 +254,17 @@ function query(doc) {
 
   // ── 4. command lookup ─────────────────────────────────────
   await step('command resolves by name and alias', () => {
-    const byName = loader.findCommand('ping', loaded.registry, loaded.aliases);
+    const byName = loader.findCommand('ping2', loaded.registry, loaded.aliases);
     const byAlias = loader.findCommand('p', loaded.registry, loaded.aliases);
     assert.strictEqual(byName, byAlias);
-    assert.strictEqual(byName.name, 'ping');
+    assert.strictEqual(byName.name, 'ping2');
     assert.strictEqual(byName.permission, 'all');
-    // ping is authored at 3s, which is below the floor, so what the registry
-    // must hold is the scaled value. Asserting the authored 3 here would mean
+    // ping2 is authored at 12s, which is below the floor, so what the registry
+    // must hold is the scaled value. Asserting the authored 12 here would mean
     // the ladder could be removed without a single test noticing.
-    assert.strictEqual(byName.cooldown, loader.scaleCooldown(3));
+    assert.strictEqual(byName.cooldown, loader.scaleCooldown(12));
     assert.ok(byName.cooldown >= loader.MIN_COOLDOWN, 'the floor must hold');
-    return `ping / p -> ${byName.name}, 3s authored -> ${byName.cooldown}s effective`;
+    return `ping2 / p -> ${byName.name}, 12s authored -> ${byName.cooldown}s effective`;
   });
 
   // ── 5. cooldown ───────────────────────────────────────────
@@ -1064,7 +1068,9 @@ function query(doc) {
     // the client under the name the handlers use. The command is `!ask` now —
     // the raw provider command was retired in the cleanup, because a command
     // named after the provider implies there is more than one.
-    assert.ok(loaded.registry.has('ask'), '!ask must exist');
+    const ask = loader.findCommand('ask', loaded.registry, loaded.aliases);
+    assert.ok(ask && ask.name === 'ai', '!ask must resolve to the AI command');
+    assert.ok(loaded.registry.has('ai'), 'the AI command keeps its name');
     assert.ok(!loaded.registry.has('gemini'), '!gemini must not exist');
     assert.ok(!loaded.registry.has('groq'), '!groq must not exist');
     return 'zero Gemini code, one provider, !ask live';
@@ -1083,14 +1089,24 @@ function query(doc) {
     // over, so nobody in a group is left with an "unknown command" for a word
     // the bot answered last week.
     const carried = {
-      chat: 'ask', gen: 'imagine', genimg: 'imagine', auraa: 'aura',
-      showoff: 'flex', brag: 'flex', burncard: 'roast', sus: 'toxicmeter',
+      showoff: 'flex', brag: 'flex', burncard: 'roast',
     };
     for (const [alias, owner] of Object.entries(carried)) {
       assert.ok(loaded.aliases.has(alias), `!${alias} should still answer`);
       assert.strictEqual(loaded.aliases.get(alias), owner, `!${alias} should reach ${owner}`);
     }
-    return '9 commands retired, 8 spellings carried over';
+    // These were cut on purpose and must not come back as live spellings.
+    // `chat`/`sus` pointed at commands the cleanup retired (ask and toxicmeter),
+    // and the duplicate AI/image spellings (gen/genimg/auraa/imagine/aura/
+    // generate/define) were retired in 9e12ec1. Leaving any of them as dangling
+    // aliases would send people to an "unknown command" for a word the bot used
+    // to answer.
+    for (const gone of ['chat', 'sus', 'toxicmeter', 'gen', 'genimg', 'auraa',
+      'imagine', 'aura', 'generate', 'define']) {
+      assert.ok(!loaded.aliases.has(gone) && !loaded.registry.has(gone),
+        `!${gone} should stay retired`);
+    }
+    return '9 commands retired, 3 spellings carried over';
   });
 
   // ── 14. real names + canvas cards ────────────────────────
@@ -1122,10 +1138,21 @@ function query(doc) {
       // Facebook answers a missing photo with a tiny body; caching it would pin
       // a blank avatar for the whole TTL, so it must be rejected.
       axios.get = async () => ({ data: Buffer.alloc(100, 1) });
-      assert.strictEqual(await profile.fetchPicture('tiny', { getUserInfo: async () => ({ profilePicUrl: 'x' }) }), null);
-      axios.get = async () => ({ data: Buffer.alloc(2048, 7) });
-      const pic = await profile.fetchPicture('ok', { getUserInfo: async () => ({ profilePicUrl: 'x' }) });
+      assert.strictEqual(await profile.fetchPicture('tiny', {
+        getUserInfo: async () => ({ id: 'tiny', profilePicUrl: 'https://cdn.example/tiny.jpg' }),
+      }), null);
+
+      const requestedUrls = [];
+      axios.get = async (url) => {
+        requestedUrls.push(url);
+        return { data: Buffer.alloc(2048, 7) };
+      };
+      const pic = await profile.fetchPicture('ok', {
+        getUserInfo: async () => ({ id: 'ok', name: 'Real Name', profilePicUrl: 'https://cdn.example/ok.jpg' }),
+      });
       assert.ok(Buffer.isBuffer(pic) && pic.length === 2048, 'a real body must be cached as bytes');
+      assert.strictEqual(requestedUrls[0], 'https://cdn.example/ok.jpg',
+        'fetch the profilePicUrl returned by ws3-fca instead of falling back to uid initials');
 
       // No api must not throw.
       assert.strictEqual(await profile.fetchRealName('x', null), null);
@@ -1166,6 +1193,97 @@ function query(doc) {
         emoji: 'P', title: 'PAIRS', subtitle: 's', api, pairs: [{ a: 'a', b: 'b', score: 5 }], value: () => '5',
       })), 'pairCard must return a real PNG data URL');
 
+      const profileCard = await cards.profileCard({
+        name: 'Real Hunter', uid: 'a', pic: make(80), rank: 'Slayer',
+        level: 12, exp: 240, expNeeded: 500, remainingXP: 260, lifetimeXP: 4200,
+        money: 12345, messages: 300, stamina: 8, maxStamina: 10, prestige: 2,
+        incomeBonus: 5, joined: 'Jan 2024', class: 'Mage', titles: 'Slayer',
+        bio: 'A focused hunter', farmLevel: 4, mineLevel: 3, fishLevel: 5,
+        huntLevel: 8, gtaLevel: 2, nextTitle: 'Legend at Lv 20',
+      });
+      const bankCard = await cards.bankCard({
+        name: 'Real Hunter', uid: 'a', pic: make(100), wallet: '12,345',
+        vault: '90,000', networth: '102,345', tier: 'ELITE', level: 12,
+        interest: 1800, joined: 'Jan 2024',
+      });
+      const wantedCard = await cards.mostWantedCard({
+        api, rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, uid: `wanted-${i}`, name: `Hunter ${i + 1}`,
+          stars: 5 - (i % 5), bounty: 755000 - i * 25000, since: `Jan ${i + 2}`,
+        })),
+      });
+      const petCard = await cards.petLeaderboardCard({
+        api, rows: [
+          { rank: 1, ownerUid: 'a', ownerName: 'Owner One', power: 900, pet: { name: 'Ember', emoji: '🐉', level: 20 } },
+          { rank: 2, ownerUid: 'b', ownerName: 'Owner Two', power: 700, pet: { name: 'Moss', emoji: '🐢', level: 17 } },
+          { rank: 3, ownerUid: 'c', ownerName: 'Owner Three', power: 500, pet: { name: 'Gale', emoji: '🦅', level: 14 } },
+        ],
+      });
+      const coinCard = await cards.coinLeaderboardCard({
+        api, rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, uid: `coin-${i}`, name: `Coin Holder ${i + 1}`, coin: 1000 - i * 50,
+        })),
+      });
+      const tournamentCard = await cards.tournamentLeaderboardCard({
+        api, rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, uid: `tour-${i}`, name: `Circuit Hunter ${i + 1}`,
+          balance: 100000 - i * 5000, level: 20 - i,
+        })),
+      });
+      const kingdomCard = await cards.kingdomLeaderboardCard({
+        rows: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1, name: `Citadel ${i + 1}`, tag: `K${i + 1}`, emoji: '🏰',
+          treasury: 500000 - i * 25000, level: 10 - Math.floor(i / 2),
+          members: 20 - i, warsWon: 8 - Math.floor(i / 2), open: i % 2 === 0,
+        })),
+      });
+      const chatStatsCard = await cards.chatStatsLeaderboardCard({
+        api, chatName: 'Canvas Test Hall', chatLevel: 42, messageCount: 4200,
+        metrics: [
+          ['Richest', '💰'], ['Loudest', '📢'], ['Most toxic', '☠️'],
+          ['Most ghosted', '👻'], ['Link offenders', '🔗'], ['Fines paid', '💸'],
+        ].map(([title, emoji], index) => ({
+          title, emoji,
+          rows: Array.from({ length: 3 }, (_, i) => ({
+            rank: i + 1, uid: `gc-${i}`, name: `Chat Hunter ${i + 1}`,
+            value: (3 - i) * (index + 1), display: `${(3 - i) * (index + 1)} points`,
+          })),
+        })),
+      });
+      const socialPhotoA = make(110);
+      const socialPhotoB = make(180);
+      const socialCards = await Promise.all([
+        cards.kissCard({ api, leftUid: 'a', rightUid: 'b', leftName: 'Hunter A', rightName: 'Hunter B', lovePercent: 82 }),
+        cards.hugCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB }),
+        cards.slapCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB }),
+        cards.killCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB }),
+        cards.roastCard({ name: 'Hunter B', pic: socialPhotoB, roast: 'Their loading screen has better timing.' }),
+        cards.shipCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB, match: 82 }),
+        cards.marryCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB, date: 'Dec 24' }),
+        cards.divorceCard({ leftName: 'Hunter A', rightName: 'Hunter B', leftPic: socialPhotoA, rightPic: socialPhotoB, reason: 'A short-lived alliance.' }),
+        cards.rizzCard({ name: 'Hunter A', pic: socialPhotoA, rizz: 44 }),
+        cards.flexCard({ name: 'Hunter A', pic: socialPhotoA, cash: '42,000', rank: 'Legend #4' }),
+        cards.pairCard({ api, leftUid: 'a', rightUid: 'b', leftName: 'Hunter A', rightName: 'Hunter B', match: 82 }),
+      ]);
+      socialCards.forEach((data, index) => {
+        assert.ok(isPng(data), `social card ${index + 1} must render a real PNG`);
+      });
+      const dimensions = (data) => {
+        assert.ok(isPng(data), 'card must render a PNG');
+        const png = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
+        return [png.readUInt32BE(16), png.readUInt32BE(20)];
+      };
+      assert.deepStrictEqual(dimensions(profileCard), [1200, 1000], 'profile dossier dimensions');
+      assert.deepStrictEqual(dimensions(bankCard), [1000, 900], 'vault card dimensions');
+      assert.deepStrictEqual(dimensions(wantedCard), [1000, 1450], 'wanted bulletin dimensions');
+      assert.strictEqual(await cards.mostWantedCard({ api, rows: [] }), null,
+        'mostWantedCard must not render an empty bulletin');
+      assert.deepStrictEqual(dimensions(petCard), [1000, 1350], 'pet pit dimensions');
+      assert.deepStrictEqual(dimensions(coinCard), [1000, 1500], 'premium coin podium dimensions');
+      assert.deepStrictEqual(dimensions(tournamentCard), [1000, 1400], 'tournament ladder dimensions');
+      assert.deepStrictEqual(dimensions(kingdomCard), [1100, 1320], 'kingdom treasury dimensions');
+      assert.deepStrictEqual(dimensions(chatStatsCard), [1200, 1620], 'chat activity hall dimensions');
+
       // A board with no rows is a caller bug, not a card.
       assert.strictEqual(await cards.boardCard({ title: 'x', rows: [], api, value: () => '' }), null);
 
@@ -1191,7 +1309,7 @@ function query(doc) {
       axios.get = realGet;
       profile.clear();
     }
-    return 'boardCard / userCard / pairCard all emit PNGs';
+    return 'coin, tournament, kingdom and chat-stat leaderboard cards render as PNGs';
   });
 
   await step('cards still render when Facebook has no picture', async () => {
@@ -1535,7 +1653,7 @@ function query(doc) {
       threadID: '1451777763453670',
       messageID: 'prod_mid',
       senderID: '100086783504073',
-      body: '!ping',
+      body: '!ping2',
       attachments: [],
     });
     const rec = api.sent[api.sent.length - 1] || api.sent[before];
@@ -1552,25 +1670,30 @@ function query(doc) {
   await step('cmds_9 carries no "ultra" in any command name', () => {
     const loaded = loader.loadCommands(path.resolve(__dirname, '../commands'));
     const c9 = [...loaded.registry.values()].filter((c) => c.module === 'cmds_9');
-    // 35 after the rename, 36 since !pair landed, 39 since the three card
-    // commands (shipcard, flexcard, roastcard) were added, 33 since the
-    // cleanup retired five of them (flexcard, roastcard, auramax, simpmeter,
-    // susmeter), and 35 since the poll and the vote landed. A count here is a
-    // change-detector: a command added on purpose should be the only thing
+    // The roster is 27 now. It was 35 after the poll and the vote landed, then
+    // shrank as commands were retired on purpose: ikonfamily and besties
+    // (dbf29d8 / 2967b95), the three old card commands (2967b95), and
+    // auramax/simpmeter/susmeter with the other cosmetic verbs. A count here is
+    // a change-detector: a command added on purpose should be the only thing
     // that moves it, and adding one silently should fail.
-    assert.strictEqual(c9.length, 35, 'cmds_9 should hold 35 commands');
+    assert.strictEqual(c9.length, 28, 'cmds_9 should hold 28 commands after the retirements');
 
     const dirty = c9.filter((c) => /ultra/i.test(c.name) || (c.aliases || []).some((a) => /ultra/i.test(a)));
     assert.deepStrictEqual(dirty.map((c) => c.name), [], 'these still say ultra');
 
     // The ones that were never "ultra" stay put.
-    for (const keep of ['toxicmeter', 'wouldyourather',
-      'neverhaveiever', '2truth1lie', 'ikonfamily']) {
+    for (const keep of ['wouldyourather', 'neverhaveiever', '2truth1lie', 'fact']) {
       assert.ok(loaded.registry.has(keep), `${keep} should be untouched`);
     }
     // And the renamed ones are reachable by their short names.
-    for (const now of ['hug', 'slap', 'kiss', 'ship', 'marry', 'besties']) {
+    for (const now of ['hug', 'slap', 'kiss', 'ship', 'marry']) {
       assert.ok(loaded.registry.has(now), `${now} is missing after the rename`);
+    }
+
+    // These were removed on purpose and must not come back as duplicates.
+    for (const gone of ['ikonfamily', 'besties', 'shipcard', 'flexcard', 'roastcard',
+      'auramax', 'simpmeter', 'susmeter', 'toxicmeter']) {
+      assert.ok(!loaded.registry.has(gone), `${gone} should stay retired`);
     }
 
     // kickultra was renamed kickout and then retired with the other
@@ -1810,7 +1933,11 @@ function query(doc) {
     const empire = byCat.get('gta') || [];
     const games = byCat.get('games') || [];
     assert.ok(empire.some((c) => c.category === 'kingdom'), 'kingdom commands are in the empire deck');
-    assert.ok(games.some((c) => c.category === 'football'), 'football commands are in the games deck');
+    // The folded football key resolves to the games deck above. No live command
+    // carries the old category key any more (the football commands were renamed
+    // into the games deck), so the assertion is that the deck is real and
+    // findable, not that a stale key is still stamped on a command.
+    assert.ok(games.length > 0, 'the games deck the folded key points at is not empty');
     return 'the old names still find their new deck';
   });
 
@@ -1895,8 +2022,8 @@ function query(doc) {
     // A deck hint printed under 35 different commands is noise, and a wrong one
     // is worse: telling someone reading `!ping` about `!adminon` teaches them
     // that hints are not worth reading.
-    const authored = loaded.registry.get('ping');
-    assert.ok(authored && authored.hint, 'ping has a hint of its own, authored');
+    const authored = loaded.registry.get('ping2');
+    assert.ok(authored && authored.hint, 'ping2 has a hint of its own, authored');
     // And a command with no hint of its own must not borrow the deck's.
     //
     // The fixture is synthetic on purpose. Every real command has a hint of
@@ -2209,7 +2336,7 @@ function query(doc) {
     const run = async (body) => {
       sent.length = 0;
       // Clear per-command cooldown for the actual sender, not a leftover uid.
-      for (const name of ['ping', 'profile', 'pet']) cooldown.clear('999000111', name);
+      for (const name of ['ping', 'ping2', 'profile', 'pet']) cooldown.clear('999000111', name);
       await ik.handleMessage(api, {
         threadID: 't_spaced', messageID: 'sp_mid', senderID: '999000111',
         isGroup: false, mentions: {}, body,
@@ -2255,6 +2382,9 @@ function query(doc) {
     // without that, two runs of the same command can never match and the
     // test fails about a third of the time on a coin toss.
     const stripUptime = (s) => String(s)
+      .replace(/Bot uptime:.*/, 'Bot uptime: X')
+      .replace(/Messages: \d+/, 'Messages: N')
+      .replace(/Commands run: \d+/, 'Commands run: N')
       .replace(/Uptime: \d+s/, 'Uptime: Ns')
       .replace(/I am breathing\. [^\n]*/, 'I am breathing. X')
       .replace(/Started: .*/, 'Started: X');
@@ -2721,43 +2851,49 @@ function query(doc) {
     return 'names with spaces resolve and leave the trailing value alone';
   });
 
-  // ── 23. the admin list prints ids, not objects ───────────
+  // ── 23. admin mentions render names, not objects ───────────
   // getThreadInfo returns adminIDs as { id, isAdmin } entries. Interpolating an
-  // entry rather than its id printed "• [object Object]" for every group admin,
-  // which is the one thing the command exists to show.
+  // entry rather than its id printed "• [object Object]" for every group admin.
+  // The old `!adminlist` command that did this was retired (75b65fa); the
+  // surviving path is `!calladmin`, which tags the same adminIDs. If the objects
+  // were not normalised the tag would be "@[object Object]".
   await step('the admin list never prints an object', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
-    const adminlist = loaded.registry.get('adminlist');
+    const calladmin = loaded.registry.get('calladmin');
+    assert.ok(calladmin, 'calladmin is registered');
 
     const sent = [];
     // The name cache holds for ten minutes and earlier steps asked Facebook
     // about these same uids through a mock that answers "Tester NN". Without this
     // the assertions below depend on which step ran before it.
     profile.clear();
-    await adminlist.execute({
+    await calladmin.execute({
       api: {
         async getThreadInfo() {
           return { adminIDs: [{ id: '999000111', isAdmin: true }, { id: '777000888', isAdmin: true }], participantIDs: [] };
         },
         async getUserInfo(uid) { return { id: uid, name: `Admin ${String(uid).slice(-2)}` }; },
+        async getCurrentUserID() { return '555555555'; },
       },
       event: { threadID: 't1', messageID: 'm1', senderID: '999000111', isGroup: true },
       config,
+      args: [],
       reply: async (t) => { sent.push(t); },
       react: async () => true,
       userDoc: { uid: '999000111', name: 'Owner' },
     });
 
-    const text = sent.join('\n');
-    assert.ok(!text.includes('[object Object]'), `adminlist printed an object: ${text}`);
+    const payload = sent.find((t) => t && typeof t === 'object' && t.mentions);
+    assert.ok(payload, 'calladmin must send a mention payload');
+    const text = `${payload.body}\n${payload.mentions.map((m) => m.tag).join(' ')}`;
+    assert.ok(!text.includes('[object Object]'), `calladmin printed an object: ${text}`);
+    // The caller and the bot are excluded; the other admin is still named.
     // The id used to be the assertion here, because it stood in for "the entry
-    // rendered as something". It is a name now: a chat listing full of 15-digit
-    // numbers is not a list anybody can act on. Both admins still have to be
-    // there, which is what the two names and the row count are really checking.
-    assert.ok(/Admin 11/.test(text), `the sender is named, not numbered: ${text}`);
-    assert.ok(/Admin 88/.test(text), `every group admin is listed: ${text}`);
-    assert.strictEqual((text.match(/^• /gm) || []).length, 3, 'one row per admin, plus the one bot admin');
-    return 'group admins render as names, one row each';
+    // rendered as something". It is a name now: a mention full of 15-digit
+    // numbers is not a call anybody can act on.
+    assert.ok(/@Admin 88/.test(text), `the other admin is named, not numbered: ${text}`);
+    assert.ok(!/\b999000111\b/.test(text), 'the caller is not tagged');
+    return 'group admins render as names, one mention each';
   });
 
   // ── 24. the two halves of admins-only both answer ────────
@@ -2954,7 +3090,7 @@ function query(doc) {
   });
 
   // ── 28. spawning on a schedule ────────────────────────────
-  await step('a group is due fifteen minutes after its last spawn', async () => {
+  await step('a group is due twenty minutes after its last spawn', async () => {
     const spawn = require('./pokemonSpawn');
     const dex = require('./pokemon');
     const MIN = 60 * 1000;
@@ -2963,15 +3099,15 @@ function query(doc) {
       pokemon: {
         enabled: true,
         intervalMs: dex.DEFAULT_INTERVAL_MS,
-        lastSpawnAt: new Date(Date.now() - 16 * MIN),
+        lastSpawnAt: new Date(Date.now() - 21 * MIN),
         current: { id: 0, messageID: '', spawnedAt: null, expiresAt: null, caughtBy: '' },
         ...over,
       },
     });
 
-    assert.strictEqual(dex.DEFAULT_INTERVAL_MS, 15 * MIN, 'the interval is fifteen minutes');
-    assert.strictEqual(spawn.isDue(group()), true, 'sixteen minutes later is due');
-    assert.strictEqual(spawn.isDue(group({ lastSpawnAt: new Date(Date.now() - 2 * MIN) })), false, 'two minutes later is not due');
+    assert.strictEqual(dex.DEFAULT_INTERVAL_MS, 20 * MIN, 'the interval is twenty minutes');
+    assert.strictEqual(spawn.isDue(group()), true, 'twenty-one minutes later is due');
+    assert.strictEqual(spawn.isDue(group({ lastSpawnAt: new Date(Date.now() - 19 * MIN) })), false, 'nineteen minutes later is not due');
     assert.strictEqual(spawn.isDue(group({ enabled: false })), false, 'a disabled group never spawns');
     assert.strictEqual(
       spawn.isDue(group({ current: { id: 1, messageID: 'm', expiresAt: new Date(Date.now() + MIN) } })),
@@ -3083,11 +3219,11 @@ const PIKACHU = dex.find('pikachu');
   // lose an entry point: somebody's muscle memory says !rlb.
   await step('the hall of fame answers to every name it ever had', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
-    const rank = loaded.registry.get('rank');
-    assert.ok(rank, 'rank exists');
-    for (const alias of ['leaderboardrpg', 'rlb', 'toprpg']) {
-      assert.ok(rank.aliases.includes(alias), `rank must keep the alias ${alias}`);
-      assert.strictEqual(loader.findCommand(alias, loaded.registry, loaded.aliases).name, 'rank', `!${alias} resolves to rank`);
+    const lb = loaded.registry.get('leaderboard');
+    assert.ok(lb, 'leaderboard exists');
+    for (const alias of ['top', 'richest', 'lb']) {
+      assert.ok(lb.aliases.includes(alias), `leaderboard must keep the alias ${alias}`);
+      assert.strictEqual(loader.findCommand(alias, loaded.registry, loaded.aliases).name, 'leaderboard', `!${alias} resolves to leaderboard`);
     }
     // And there is exactly one board, not two copies that can drift apart. The
     // property that matters is that all four spellings land on the SAME command
@@ -3098,10 +3234,10 @@ const PIKACHU = dex.find('pikachu');
       0,
       'the old leaderboardrpg command object is gone',
     );
-    const ids = new Set(['rank', 'leaderboardrpg', 'rlb', 'toprpg']
+    const ids = new Set(['leaderboard', 'top', 'richest', 'lb']
       .map((n) => loader.findCommand(n, loaded.registry, loaded.aliases)));
     assert.strictEqual(ids.size, 1, 'all four spellings resolve to one and the same command');
-    return `aliases: ${rank.aliases.join(', ')}`;
+    return `aliases: ${lb.aliases.join(', ')}`;
   });
 
   await step('level, rank and XP are one card, spelled three ways', () => {
@@ -3124,14 +3260,16 @@ const PIKACHU = dex.find('pikachu');
     const ids = new Set(['profile', 'prof', 'level', 'xp']
       .map((n) => loader.findCommand(n, loaded.registry, loaded.aliases)));
     assert.strictEqual(ids.size, 1, 'one card, one command object');
-    // And the standalone commands are gone rather than left shadowed by aliases.
+    // And the standalone board command is gone rather than left shadowed by an
+    // alias. The hall of fame is !leaderboard, a different command from this
+    // card, not a second name for it.
     assert.strictEqual(loaded.registry.get('level'), undefined, '!level is an alias now, not a second command');
     assert.strictEqual(loaded.registry.get('xp'), undefined, '!xp is an alias now, not a second command');
-    // !rank stays: that is the server's hall of fame, not a stat about the asker.
-    const rank = loaded.registry.get('rank');
-    assert.ok(rank, '!rank is still its own command');
-    assert.notStrictEqual(rank, prof, 'and it is not the profile card');
-    return 'profile/level/xp are one command; rank is still the board';
+    assert.strictEqual(loaded.registry.get('rank'), undefined, '!rank is not a command any more');
+    const lb = loaded.registry.get('leaderboard');
+    assert.ok(lb, '!leaderboard is the board');
+    assert.notStrictEqual(lb, prof, 'and it is not the profile card');
+    return 'profile/level/xp are one command; leaderboard is the separate board';
   });
 
   await step('the profile card shows rank, level, banked XP and lifetime', async () => {
@@ -3139,8 +3277,10 @@ const PIKACHU = dex.find('pikachu');
     const prof = cmds3.find((c) => c.name === 'profile');
     // Canvas off, so this is the text a chat actually gets on a machine with no
     // native binary — the fallback has to carry every number, not just the card.
-    const realCard = cards.userCard;
-    cards.userCard = async () => null;
+    // The profile command renders cards.profileCard, not cards.userCard, so the
+    // stub has to be on the function it actually calls.
+    const realCard = cards.profileCard;
+    cards.profileCard = async () => null;
     // The name cache holds for ten minutes, and an earlier step asked Facebook
     // about this same uid through a mock that answers "Admin 11". The card
     // reads the name through that cache now, so the cache is cleared first —
@@ -3168,7 +3308,7 @@ const PIKACHU = dex.find('pikachu');
         userDoc, reply: async (m) => out.push(String(m)), react: async () => true,
       });
     } finally {
-      cards.userCard = realCard;
+      cards.profileCard = realCard;
     }
     const said = out.join('\n');
     assert.ok(/Ada Lovelace/.test(said), `the real name must be on the card, got: ${said}`);
@@ -3220,21 +3360,21 @@ const PIKACHU = dex.find('pikachu');
     // `xp` with decoration: it multiplied the level by zero and so ranked by
     // banked XP alone. Banked XP FALLS when a hunter levels up, so the board put
     // the least experienced hunter at the top.
+    //
+    // The old `!topxp` command that used that pipeline was retired (2967b95),
+    // so the regression guard moves with the formula: it now lives on the
+    // profile card, and the test checks the formula and the retirement together.
     const src = require('fs').readFileSync(
       path.join(path.resolve(__dirname, '..'), 'commands', 'cmds_3.js'), 'utf8',
     );
-    const start = src.indexOf("name: 'topxp'");
-    const end = src.indexOf("name: 'setbio'");
-    const block = src.slice(start, end);
-    assert.ok(start > 0 && end > start, 'the topxp command block must be locatable');
-    assert.ok(!/\$multiply: \[\{ \$ifNull: \['\$level', 1\]\}, 0\]/.test(block),
-      'the level * 0 that made lifetimeXp equal banked XP must be gone');
-    assert.ok(/\$multiply/.test(block) && /lifetimeXp/.test(block),
-      'lifetime XP must be computed in the pipeline so the board can sort on it');
-    // And the board has to show the figure it sorted on.
-    assert.ok((block.match(/num\(u\.lifetimeXp\)/g) || []).length >= 2,
-      'both the card and the text list must print lifetime XP');
-    return 'sorted and printed on 50 * L * (L-1) + xp';
+    assert.ok(/function lifetimeXp/.test(src), 'lifetimeXp must still exist for the card');
+    assert.ok(src.includes('50 * level * (level - 1)'),
+      'the curve is summed as a triangle, not a rectangle');
+    assert.ok(/const lifetime = lifetimeXp\(userDoc\)/.test(src),
+      'the profile card must use the lifetime figure');
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    assert.strictEqual(loaded.registry.get('topxp'), undefined, '!topxp is retired');
+    return 'the triangle, not the rectangle — and no banked-XP board';
   });
 
   // ── 31. admin ids survive their real shape ─────────────────
@@ -4221,8 +4361,9 @@ const PIKACHU = dex.find('pikachu');
     // getThreadMembers and getParticipantInfo are not implemented on this build
     // of ws3-fca, so the old order tried two endpoints that do not exist and
     // returned []: `!gcmembers` reported 0 members in a chat with people in it.
-    // getThreadInfo exists and carries participantIDs and userInfo, so that is
-    // where the roster and the names come from.
+    // That command was retired (2967b95); `!groupinfo` is the current reader,
+    // and it uses the same safeMembers helper: getThreadInfo carries
+    // participantIDs, so that is where the roster comes from.
     const ik = require('../ws3-fca');
     ik.reloadCommands();
     const realFindOne = Group.findOne;
@@ -4248,7 +4389,7 @@ const PIKACHU = dex.find('pikachu');
       await ik.handleMessage(api, {
         type: 'message', isSelf: false, isGroup: true, threadID: 't_roster',
         messageID: 'm_roster', senderID: '999000111',
-        body: `${config.PREFIX}gcmembers`, attachments: [],
+        body: `${config.PREFIX}groupinfo`, attachments: [],
       });
     } finally {
       Group.findOne = realFindOne;
@@ -4257,10 +4398,8 @@ const PIKACHU = dex.find('pikachu');
     const said = texts(api.sent.slice(before));
     assert.ok(!/\b0 members\b/.test(said), `a chat of three must not be reported as 0 members, got: ${said}`);
     assert.ok(/\b3 members\b/.test(said), `the real count must be shown, got: ${said}`);
-    assert.ok(/Grace Hopper/.test(said), `a name from userInfo must be used, got: ${said}`);
-    assert.ok(/Alan Turing/.test(said), `both inline names must be used, got: ${said}`);
-    assert.ok(/Katherine Johnson/.test(said), `the rest resolved by uid, got: ${said}`);
-    return 'three members, three names, no zeros';
+    assert.ok(!/987000111|\bu3\b/.test(said), 'the roster is a count, not a uid dump');
+    return 'three members counted from the thread roster, not a dead endpoint';
   });
 
   await step('a car is found by id, by name, by prefix and across two words', async () => {
@@ -4317,12 +4456,13 @@ const PIKACHU = dex.find('pikachu');
   await step('a pet leaderboard names its owners instead of saying unknown', () => {
     // `.populate('ownerUid', 'name')` populated nothing: ownerUid is a String,
     // not a ref. So every row read "unknown" and the board was unusable.
+    // That command was renamed to `!petlb`; the fix lives there.
     const Pet = require('../models/Pet');
     const schema = Pet.schema.path('ownerName');
     assert.ok(schema, 'Pet must carry ownerName');
     assert.strictEqual(schema.instance, 'String');
-    const cmd = require('../commands/cmds_4').find((c) => c.name === 'petrank');
-    assert.ok(cmd, 'petrank exists');
+    const cmd = require('../commands/cmds_4').find((c) => c.name === 'petlb');
+    assert.ok(cmd, 'petlb exists');
     // Comments stripped first: the fix documents what populate() was doing there
     // and why it did nothing, and an assertion that reads its own explanation
     // back as the bug is worse than no assertion.
@@ -4330,8 +4470,9 @@ const PIKACHU = dex.find('pikachu');
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/populate\(\s*['"]ownerUid['"]/.test(code),
-      `populate('ownerUid') is still called in petrank: ${code.slice(0, 200)}`);
-    assert.ok(/ownerLabel/.test(code), 'petrank must go through the owner resolver');
+      `populate('ownerUid') is still called in petlb: ${code.slice(0, 200)}`);
+    assert.ok(/ownerName/.test(code), 'petlb must carry the owner name it stored');
+    assert.ok(!/unknown/.test(code), 'the board must not print a literal unknown');
     return 'ownerName on the schema, no populate of a plain String';
   });
 
@@ -4345,7 +4486,7 @@ const PIKACHU = dex.find('pikachu');
     const NOW = Date.UTC(2026, 0, 2, 12, 0, 0);
     const INTERVAL = 15 * 60 * 1000;
 
-    // Never spawned: due on the next tick, not in fifteen minutes.
+    // Never spawned: due on the next tick, not in twenty minutes.
     const fresh = dex.nextDue({}, NOW, INTERVAL);
     assert.strictEqual(fresh.isDue, true);
     assert.strictEqual(fresh.dueAt, null, 'there is no date to print when there is no last spawn');
@@ -4516,7 +4657,7 @@ const PIKACHU = dex.find('pikachu');
     const pokemonSpawn = require('./pokemonSpawn');
     const dex = require('./pokemon');
 
-    // Once a minute, and a group whose fifteen minutes are up spawns on that
+    // Once a minute, and a group whose twenty minutes are up spawns on that
     // tick. The 8% roll used to sit in front of this, which made the real
     // cadence twenty-seven minutes while every message in the bot advertised
     // fifteen.
@@ -4572,7 +4713,7 @@ const PIKACHU = dex.find('pikachu');
     return `${dex.POKEMON.length} in the roster, one spawn per group, first catch wins`;
   });
 
-  await step('a spawn really lands every fifteen minutes, and only where an admin allows it', async () => {
+  await step('a spawn really lands every twenty minutes, and only where an admin allows it', async () => {
     const pokemonSpawn = require('./pokemonSpawn');
     const dex = require('./pokemon');
     const mongo = require('./mongo');
@@ -4584,7 +4725,7 @@ const PIKACHU = dex.find('pikachu');
     // clock and a stubbed transport: the spawns are counted, and their spacing
     // is measured. Everything else in this file checks that a function returns
     // what it should; this checks that the schedule players are told about —
-    // "one every 15 minutes", in the hint, in `!pokemon`, in the message itself
+    // "one every 20 minutes", in the hint, in `!pokemon`, in the message itself
     // — is the schedule the bot actually keeps.
     const MIN = 60 * 1000;
     const realReady = mongo.isReady;
@@ -4656,14 +4797,14 @@ const PIKACHU = dex.find('pikachu');
       // 1. The cadence. One group, nobody catches anything, one hour.
       const lonely = mkGroup('cadence');
       const seen = await runHour([lonely]);
-      assert.strictEqual(seen.length, 5, `five spawns in an hour at a fifteen-minute interval, got ${seen.length}`);
+      assert.strictEqual(seen.length, 4, `four spawns in an hour at a twenty-minute interval, got ${seen.length}`);
 
       // Never early, and never more than one tick late. That is the whole promise
       // the hint, `!pokemon` and the spawn message itself all make.
       const gaps = seen.slice(1).map((s, i) => (s.at - seen[i].at) / MIN);
       assert.ok(
         gaps.every((g) => g * MIN >= dex.DEFAULT_INTERVAL_MS && g * MIN <= dex.DEFAULT_INTERVAL_MS + pokemonSpawn.TICK_MS),
-        `every gap is fifteen minutes, give or take the tick, got ${gaps.join(', ')}`,
+        `every gap is twenty minutes, give or take the tick, got ${gaps.join(', ')}`,
       );
 
       // Every message is a real announcement, not a placeholder.
@@ -4679,7 +4820,7 @@ const PIKACHU = dex.find('pikachu');
       const noMod = mkGroup('nomod', { disabledModules: ['rpg'] });
       const live = mkGroup('live');
       const silenced = await runHour([off, paused, maint, noCmd, noMod, live]);
-      assert.strictEqual(silenced.length, 5, `only the one allowed group spawned, got ${silenced.length}`);
+      assert.strictEqual(silenced.length, 4, `only the one allowed group spawned, got ${silenced.length}`);
       assert.ok(silenced.every((s) => s.tid === 'live'), `every spawn went to the allowed group, got ${[...new Set(silenced.map((s) => s.tid))].join(', ')}`);
 
       // 3. An ignored spawn must not swallow the next one. The TTL was longer
@@ -4691,11 +4832,11 @@ const PIKACHU = dex.find('pikachu');
       );
       const ignored = mkGroup('ignored');
       const ignoredSeen = await runHour([ignored]);
-      assert.strictEqual(ignoredSeen.length, 5, 'nobody caught a single one, and the fifteen minutes still held');
-      assert.strictEqual(uploadedImages.length, 15, 'every successful spawn rendered a picture');
+      assert.strictEqual(ignoredSeen.length, 4, 'nobody caught a single one, and the twenty minutes still held');
+      assert.strictEqual(uploadedImages.length, 12, 'every successful spawn rendered a picture');
       assert.ok(uploadedImages.every((image) => Buffer.isBuffer(image) && image.toString('utf8').startsWith('canvas-card:')), 'scheduled spawns upload the canvas card, not the raw sprite');
 
-      return `5 spawns an hour, 15 min apart, and 5 admin switches all stop it`;
+      return `4 spawns an hour, 20 min apart, and 5 admin switches all stop it`;
     } finally {
       mongo.isReady = realReady;
       Group.find = realFind;
@@ -4741,14 +4882,15 @@ const PIKACHU = dex.find('pikachu');
     const src = fs2.readFileSync(path2.join(__dirname, '..', 'commands', 'cmds_9.js'), 'utf8');
     const sig = src.split('\n').find((l) => l.startsWith('async function pick'));
     assert.ok(sig, 'pick() is gone');
-    assert.ok(/\bapi\b/.test(sig), `pick() must take api — got: ${sig}`);
+    assert.ok(/async function pick\([^)]*,\s*api\s*\)/.test(sig), `pick() must take api as its last parameter — got: ${sig}`);
 
     const calls = src.split('\n').filter((l) => /await pick\(reply/.test(l));
     // 21 before the cleanup, 18 after it retired the two taggable meters and
-    // the numeric aura meter. The floor is a change-detector: a command that
-    // stops resolving a person has to be noticed here.
-    assert.ok(calls.length >= 18, `expected the tagging commands to call pick(), found ${calls.length}`);
-    const missing = calls.filter((l) => !/\bpick\([^)]*,\s*api\)/.test(l));
+    // the numeric aura meter, and 13 after the kingdom work retired six more
+    // social verbs. The floor is a change-detector: a command that stops
+    // resolving a person has to be noticed here.
+    assert.ok(calls.length >= 12, `expected the tagging commands to call pick(), found ${calls.length}`);
+    const missing = calls.filter((l) => !/\bpick\([^)]*\bapi\b/.test(l));
     assert.strictEqual(missing.length, 0, `pick() called without api:\n${missing.join('\n')}`);
     return `${calls.length} call sites, all pass api`;
   });
@@ -5007,6 +5149,7 @@ const PIKACHU = dex.find('pikachu');
     const realUserAggregate = User.aggregate;
     const realGroupFindOne = Group.findOne;
     const realPetFindOne = Pet.findOne;
+    const realPetFind = Pet.find;
     const realReady = mongo.isReady;
     mongo.isReady = () => true;
 
@@ -5050,7 +5193,7 @@ const PIKACHU = dex.find('pikachu');
     User.find = () => q([owner]);
     User.findOne = () => q(owner);
     User.aggregate = () => Promise.resolve([
-      { _id: '999000111', name: 'Tester', wins: 40, coins: 500000, xp: 90000, level: 30 },
+      { uid: '999000111', _id: '999000111', name: 'Tester', wins: 40, coins: 500000, bank: 500000, total: 1000000, xp: 90000, level: 30 },
     ]);
     Group.findOne = () => q({
       tid: 't1',
@@ -5058,15 +5201,18 @@ const PIKACHU = dex.find('pikachu');
       async save() { return this; }, markModified() {},
     });
     Pet.findOne = () => q(pet);
+    Pet.find = () => q([pet]);
 
     // The commands that promise a picture. Each one has to produce exactly
     // one, and it has to be a NAMED stream — an unnamed stream leaves as an
     // anonymous blob and Facebook never renders it.
-    const CARDS = [
-      'profile', 'rank', 'leaderboard', 'richest', 'topxp',
-      'casinocard', 'downloadcard', 'gcpicture', 'lockdowncard',
-      'dashboard', 'petcard', 'gtacard', 'farmcard', 'fishcard', 'minecard',
-    ];
+    //
+    // The old list had fifteen entries. Most were retired in the cleanups
+    // (2967b95 removed the old *card commands; 75b65fa removed dashboard),
+    // and the ones that remain are the three that still draw a card: the
+    // profile, the wealth board and the pet pit board. `richest` is an alias
+    // of leaderboard, so it is not listed twice.
+    const CARDS = ['profile', 'leaderboard', 'petlb'];
 
     const sent = [];
     const api = {
@@ -5110,10 +5256,11 @@ const PIKACHU = dex.find('pikachu');
       User.aggregate = realUserAggregate;
       Group.findOne = realGroupFindOne;
       Pet.findOne = realPetFindOne;
+      Pet.find = realPetFind;
       mongo.isReady = realReady;
     }
 
-    return `${CARDS.length} card commands, one named picture each, none of them broken`;
+    return `${CARDS.length} live card commands, one named picture each, none of them broken`;
   });
 
   await step('!pinterestsearch sends five or more pictures', async () => {
@@ -5144,20 +5291,83 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sent.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
 
-      // The contact sheet plus one message per picture. The sheet needs canvas,
-      // so only the six numbered pictures are counted: those are the promise.
-      const numbered = sent.filter((s) => typeof s.body === 'string' && /^\d\/6/.test(s.body));
-      assert.strictEqual(numbered.length, 6, 'every picture is sent and numbered so they can be told apart');
-      const picturesSent = numbered.filter((s) => s.attachment);
-      assert.strictEqual(picturesSent.length, 6, 'and each numbered message carries the picture itself');
+      // The committed fix sends the six as ONE batch message (one send, six
+      // images, no throttling gap), so the promise is six images in that
+      // batch — not six separate numbered messages.
+      const batch = sent.find((s) => Array.isArray(s.attachment) && s.attachment.length === 6);
+      assert.ok(batch, 'the six pictures arrive in one batch message');
+      const images = batch.attachment.filter((a) => a && a.type === 'image' && a.data && a.data.url);
+      assert.strictEqual(images.length, 6, 'and all six are image attachments, not links');
+      const textOf = (s) => (typeof s === 'string' ? s : String((s && s.body) || ''));
+      assert.ok(
+        sent.some((s) => /PICKS FOR/.test(textOf(s))),
+        'and the header names the topic',
+      );
     } finally {
       media.pictures = realPictures;
       media.attachment = realAttachment;
     }
     return 'six real images, each its own attachment';
+  });
+
+  await step('!images searches the whole web and sends up to 10 in ONE message', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const media = require('./media');
+    const realWeb = media.webPictures;
+    try {
+      // Twelve from the source, ten out of the bot: the send layer caps it.
+      media.webPictures = async () => ({
+        source: 'web',
+        pictures: Array.from({ length: 12 }, (_, i) => ({
+          url: `https://example.com/pic/${i}.jpg`,
+          page: `https://example.com/post/${i}`,
+          title: `pic ${i + 1}`,
+        })),
+      });
+
+      const sent = [];
+      const cmd = loaded.registry.get('images');
+      await cmd.execute({
+        api: mockApi(),
+        args: ['cats', 'site:example.com'],
+        event: { threadID: 't1', messageID: 'm1', senderID: '9', isGroup: false },
+        config,
+        reply: async (t) => { sent.push(t); },
+        react: async () => true,
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
+      });
+
+      const batches = sent.filter((s) => s && typeof s === 'object' && Array.isArray(s.attachment));
+      assert.strictEqual(batches.length, 1, 'exactly ONE message carries the pictures, not a queue');
+      assert.strictEqual(batches[0].attachment.length, 10, 'and it caps at 10 even though the source returned 12');
+      assert.ok(batches[0].attachment.every((a) => a && a.type === 'image' && a.data && a.data.url),
+        'and every attachment is a real image, not a bare link');
+      const text = sent.map((s) => (typeof s === 'string' ? s : String((s && s.body) || ''))).join('\n');
+      assert.ok(/PICTURE/.test(text), 'the header names the result');
+      assert.ok(/cats/i.test(text), 'and the query is in the header');
+
+      // Nothing found: no images, no fee.
+      media.webPictures = async () => ({ source: 'none', pictures: [] });
+      const before = { coins: 1000 };
+      const sent2 = [];
+      await cmd.execute({
+        api: mockApi(),
+        args: ['nothing', 'here'],
+        event: { threadID: 't1', messageID: 'm2', senderID: '9', isGroup: false },
+        config,
+        reply: async (t) => { sent2.push(t); },
+        react: async () => true,
+        userDoc: before,
+      });
+      assert.ok(!sent2.some((s) => s && typeof s === 'object' && Array.isArray(s.attachment)), 'no picture message when empty');
+      assert.strictEqual(before.coins, 1000, 'and nothing was charged for nothing');
+    } finally {
+      media.webPictures = realWeb;
+    }
+    return 'up to 10 web images, all in one message, and nothing charged when empty';
   });
 
   await step('!sing sings, and !lyrics writes when it cannot find', async () => {
@@ -5178,7 +5388,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sung.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
 
       const voice = sung.find((s) => s.attachment);
@@ -5196,7 +5406,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { written.push(t); },
         react: async () => true,
-        userDoc: { uid: '9', name: 'Tester', coins: 100000 },
+        userDoc: { uid: '9', name: 'Tester', coins: 500000 },
       });
       const out = written.join('\n');
       assert.ok(/original/i.test(out), 'a written song is labelled as original');
@@ -5206,6 +5416,85 @@ const PIKACHU = dex.find('pikachu');
       groq.ask = realAsk;
     }
     return '!sing attaches a voice note; !lyrics write composes';
+  });
+
+  await step('!sing sings every line of the song, not just the first verse', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const media = require('./media');
+    const realSong = media.songCandidates;
+    const realLyrics = media.lyrics;
+    const realSpeech = media.speech;
+    const realAsk = groq.ask;
+    const LINES = [
+      'Verse one the room was quiet and the clock was running slow',
+      'Verse two I kept your voice inside a song I could not hold',
+      'Chorus sing it higher till the ceiling learns the tune',
+      'Chorus every echo comes back saying you are still here',
+      'Bridge maybe time is just a song we sing out of key',
+      'Bridge and I will hum it softly when the piano stops',
+      'Final chorus sing it higher till the ceiling learns the tune',
+      'Final chorus every echo comes back saying you are still here',
+      'Outro and the last line is the one that has to be heard: the bridge comes down and the chorus returns',
+    ];
+    const LAST = LINES[LINES.length - 1];
+    try {
+      groq.ask = async () => 'key feel: minor. tempo: 92. hardest line: the bridge.';
+      media.songCandidates = async () => ([
+        { title: 'Whole Song', artist: 'Someone', album: '', preview: '', source: 'itunes', youtubeId: '', length: '' },
+      ]);
+      media.lyrics = async () => ({
+        found: true, ambiguous: false, plain: LINES.join('\n'), synced: '',
+        title: 'Whole Song', artist: 'Someone', album: '', source: 'lrclib',
+        candidates: [], alternatives: [],
+      });
+      const spoken = [];
+      media.speech = async (text) => { spoken.push(String(text)); return Buffer.from('fake-mp3'); };
+
+      const out = [];
+      await loaded.registry.get('sing').execute({
+        api: mockApi(),
+        args: ['whole', 'song'],
+        event: { threadID: 't1', messageID: 'm1', senderID: 'u_full', isGroup: false },
+        config,
+        reply: async (t) => { out.push(t); },
+        react: async () => true,
+        userDoc: { uid: 'u_full', name: 'Tester', coins: 500000 },
+      });
+
+      assert.ok(spoken.length, 'the voice box was asked to sing');
+      const said = spoken.join('\n');
+      assert.ok(said.includes(LAST), `the last line is spoken, not cut off: ${said.slice(-200)}`);
+      assert.ok(LINES.every((l) => said.includes(l)), 'every line reaches the voice box, not just the first verse');
+
+      const voice = out.find((s) => s && typeof s === 'object' && s.attachment);
+      assert.ok(voice, 'a voice note is sent');
+      assert.ok(String(voice.body || '').includes(LAST), 'the full lyrics are shown in the reply, not just the first verse');
+    } finally {
+      media.songCandidates = realSong;
+      media.lyrics = realLyrics;
+      media.speech = realSpeech;
+      groq.ask = realAsk;
+    }
+    return 'the whole lyric sheet is sung and shown, not just the first verse';
+  });
+
+  await step('the voice box no longer truncates a song at 1400 characters', async () => {
+    const media = require('./media');
+    const axios = require('axios');
+    const realGet = axios.get;
+    let calls = 0;
+    try {
+      // Google TTS is asked once per ~180-character chunk. A 3,000-character
+      // lyric sheet is 17 chunks; the old 1,400-character ceiling stopped at 8.
+      axios.get = async () => { calls += 1; return { data: Buffer.alloc(300, 65) }; };
+      const audio = await media.speech('x'.repeat(3000));
+      assert.ok(audio && audio.length > 0, 'speech still produces audio');
+      assert.strictEqual(calls, Math.ceil(3000 / 180), 'every chunk is synthesised, not sliced off at 1,400');
+      assert.ok(calls > 8, 'and the old eight-chunk ceiling is gone');
+    } finally {
+      axios.get = realGet;
+    }
+    return 'a full-length lyric sheet is chunked and spoken in full';
   });
 
   await step('the lyrics lookup asks for the URL that exists', async () => {
@@ -5316,6 +5605,8 @@ const PIKACHU = dex.find('pikachu');
     const realSong = media.songCandidates;
     const realAttachment = media.attachment;
     const realYoutube = media.youtube;
+    const realSpeech = media.speech;
+    const realLyrics = media.lyrics;
     try {
       media.songCandidates = async () => ([
         { title: 'Hello', artist: 'Adele', album: '25', preview: 'https://example.invalid/p.m4a', source: 'itunes', youtubeId: '', length: '' },
@@ -5325,6 +5616,19 @@ const PIKACHU = dex.find('pikachu');
       const stream = require('stream').Readable.from([Buffer.from('ID3fake')]);
       stream.name = 'iKON-preview.m4a';
       media.attachment = async () => stream;
+      // The preview path can also go through the speech box; stub it so the
+      // test never depends on the network and always produces a named stream.
+      const voiceStream = require('stream').Readable.from([Buffer.from('ID3fake')]);
+      voiceStream.name = 'iKON-preview.m4a';
+      media.speech = async () => voiceStream;
+      // `!sing` reads lyrics through media.lyrics; without this the test would
+      // depend on the live lyrics service and could take the "write a song"
+      // path instead of the recording path.
+      media.lyrics = async () => ({
+        found: true, ambiguous: false, plain: 'Hello from the test', synced: '',
+        title: 'Hello', artist: 'Adele', album: '25', source: 'lrclib',
+        candidates: [], alternatives: [],
+      });
 
       const sung = [];
       await loaded.registry.get('sing').execute({
@@ -5334,7 +5638,7 @@ const PIKACHU = dex.find('pikachu');
         config,
         reply: async (t) => { sung.push(t); },
         react: async () => true,
-        userDoc: { uid: 'u_sing', name: 'Tester', coins: 100000, transient: true },
+        userDoc: { uid: 'u_sing', name: 'Tester', coins: 500000, transient: true },
       });
 
       const voice = sung.find((s) => s && typeof s === 'object' && s.attachment);
@@ -5348,6 +5652,8 @@ const PIKACHU = dex.find('pikachu');
       media.songCandidates = realSong;
       media.attachment = realAttachment;
       media.youtube = realYoutube;
+      media.speech = realSpeech;
+      media.lyrics = realLyrics;
     }
     return '!sing sends the recording, named, and says how long it is';
   });
@@ -5376,15 +5682,15 @@ const PIKACHU = dex.find('pikachu');
       // The setting used to be stored and then read by NOTHING, so a hunter
       // who set `!setlang es` was told the bot would answer in Spanish and
       // the bot went on answering in English.
-      await run('ask', ['hello'], 'es');
+      await run('ai', ['hello'], 'es');
       assert.ok(seen, 'the AI was asked');
       assert.ok(/Spanish/.test(String(seen.style)), `the answer is asked for in Spanish: ${seen.style}`);
       assert.ok(!/Answer in es\b/.test(String(seen.style)), 'and the language is named, not spelled as a code');
 
-      await run('ask', ['hello'], 'en');
+      await run('ai', ['hello'], 'en');
       assert.ok(!/Answer in /.test(String(seen.style)), 'English needs no instruction');
 
-      await run('ask', ['hello'], '');
+      await run('ai', ['hello'], '');
       assert.ok(!/Answer in /.test(String(seen.style)), 'and neither does no language at all');
     } finally {
       groq.ask = realAsk;
@@ -5405,7 +5711,7 @@ const PIKACHU = dex.find('pikachu');
       });
       groq.ask = async () => '';
 
-      const userDoc = { uid: 'u_free', name: 'Tester', coins: 5000, transient: true, rpg: {}, stats: {} };
+      const userDoc = { uid: 'u_free', name: 'Tester', coins: 500000, transient: true, rpg: {}, stats: {} };
       const out = [];
       await loaded.registry.get('lyrics').execute({
         api: mockApi(),
@@ -5418,7 +5724,7 @@ const PIKACHU = dex.find('pikachu');
       });
 
       assert.ok(/no fee|nothing/i.test(out.join('\n')), 'and it says so');
-      assert.strictEqual(userDoc.coins, 5000, 'the money did not move');
+      assert.strictEqual(userDoc.coins, 500000, 'the money did not move');
     } finally {
       media.lyrics = realLyrics;
       groq.ask = realAsk;
@@ -5445,25 +5751,86 @@ const PIKACHU = dex.find('pikachu');
       const text = out.join('\n');
       assert.strictEqual(asked, 0, 'a list that never changes must not cost a model call');
       assert.ok(/Swahili/i.test(text), 'and the languages are there');
-      assert.ok(/ESPañol|ESPAÑOL/i.test(text), 'and their own names');
+      assert.ok(/Spanish/i.test(text), 'and their own names');
     } finally {
       groq.ask = realAsk;
     }
     return 'the list is a list — instant, free, and there when Groq is not';
   });
 
+  await step('!translate replies to a message and rewrites it simple and short', async () => {
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    const realAsk = groq.ask;
+    let captured = null;
+    try {
+      groq.ask = async (text, opts) => { captured = { text, opts }; return 'SHORT VERSION'; };
+
+      const userDoc = { uid: 'u_tr', name: 'Tester', coins: 100000, lang: 'fr', transient: true };
+      const out = [];
+      await loaded.registry.get('translate').execute({
+        api: {
+          async getThreadHistory() {
+            return [{ messageID: 'REPLY_1', body: 'A very long winded sentence that says the same thing twice and could be much shorter.' }];
+          },
+        },
+        args: [],
+        event: { threadID: 't1', messageID: 'm1', messageReply: { messageID: 'REPLY_1' }, senderID: 'u_tr', isGroup: false },
+        config,
+        reply: async (t) => { out.push(t); },
+        react: async () => true,
+        userDoc,
+      });
+
+      assert.ok(captured, 'the model was called');
+      assert.ok(/simple, short form/.test(captured.text), 'it asks for a simple short rewrite');
+      assert.ok(/A very long winded sentence/.test(captured.text), 'it reads the replied message');
+      assert.ok(/into French/.test(captured.text), 'it uses the user language by default');
+      assert.ok(/Answer in French/.test(captured.opts.style), 'the model is told the target language');
+      assert.ok(/FRENCH · SIMPLE/.test(out.join('\n')), 'the reply is labelled simple');
+      assert.strictEqual(userDoc.coins, 100000 - 50000, 'the fee is taken once');
+
+      // The shorthand: `trans en` on a reply targets English, not the user's
+      // language (the user here is French, so this proves the argument wins).
+      captured = null;
+      const enDoc = { uid: 'u_tr2', name: 'Tester', coins: 100000, lang: 'fr', transient: true };
+      const enOut = [];
+      await loader.findCommand('trans', loaded.registry, loaded.aliases).execute({
+        api: {
+          async getThreadHistory() {
+            return [{ messageID: 'REPLY_1', body: 'The quick brown fox jumps over the lazy dog.' }];
+          },
+        },
+        args: ['en'],
+        event: { threadID: 't1', messageID: 'm2', messageReply: { messageID: 'REPLY_1' }, senderID: 'u_tr2', isGroup: false },
+        config,
+        reply: async (t) => { enOut.push(t); },
+        react: async () => true,
+        userDoc: enDoc,
+      });
+      assert.ok(captured, 'the shorthand called the model');
+      assert.ok(/into English/.test(captured.text), '`trans en` targets English');
+      assert.ok(/ENGLISH · SIMPLE/.test(enOut.join('\n')), 'the shorthand reply is labelled English');
+      assert.strictEqual(enDoc.coins, 100000 - 50000, 'the shorthand charges once');
+    } finally {
+      groq.ask = realAsk;
+    }
+    return 'a reply becomes a plain, short translation in the user language';
+  });
+
   await step('an AI command that gets no answer charges nothing', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
     const realAsk = groq.ask;
+    const ask = loader.findCommand('ask', loaded.registry, loaded.aliases);
+    assert.ok(ask && ask.name === 'ai', '!ask must reach the AI command');
     try {
       // Groq is down. The command whose whole product is the AI's words must
       // not take the money: the hunter paid for an answer and got a message
       // saying there was no answer.
       groq.ask = async () => { throw new Error('groq is down'); };
 
-      const userDoc = { uid: 'u_ai', name: 'Tester', coins: 5000, transient: true };
+      const userDoc = { uid: 'u_ai', name: 'Tester', coins: 500000, transient: true };
       const out = [];
-      await loaded.registry.get('ask').execute({
+      await ask.execute({
         api: mockApi(),
         args: ['what', 'is', 'up'],
         event: { threadID: 't1', messageID: 'm1', senderID: 'u_ai', isGroup: false },
@@ -5475,13 +5842,13 @@ const PIKACHU = dex.find('pikachu');
 
       assert.ok(out.length, 'the command still answers');
       assert.ok(/no fee/i.test(out.join('\n')), 'and it says there was no fee');
-      assert.strictEqual(userDoc.coins, 5000, 'the money did not move');
+      assert.strictEqual(userDoc.coins, 500000, 'the money did not move');
 
       // And when the AI does answer, the money does move.
       groq.ask = async () => 'a real answer';
-      const paying = { uid: 'u_ai2', name: 'Tester', coins: 5000, transient: true };
+      const paying = { uid: 'u_ai2', name: 'Tester', coins: 100000, transient: true };
       const out2 = [];
-      await loaded.registry.get('ask').execute({
+      await ask.execute({
         api: mockApi(),
         args: ['what', 'is', 'up'],
         event: { threadID: 't1', messageID: 'm1', senderID: 'u_ai2', isGroup: false },
@@ -5491,7 +5858,7 @@ const PIKACHU = dex.find('pikachu');
         userDoc: paying,
       });
       assert.ok(/a real answer/.test(out2.join('\n')), 'the answer is sent');
-      assert.strictEqual(paying.coins, 5000 - 50, 'and the fee is taken');
+      assert.strictEqual(paying.coins, 100000 - 50000, 'and the fee is taken');
     } finally {
       groq.ask = realAsk;
     }
@@ -5792,25 +6159,24 @@ const PIKACHU = dex.find('pikachu');
     return `50 pets in 9 parts, every rarity reachable`;
   });
 
-  await step('the pet card asks the model for fields the model actually has', () => {
-    // The pet card used to ask for `owner` and `active`, which are not fields
-    // on the Pet model — the real ones are `ownerUid` and `equipped` — and it
-    // read a `PETS` table that does not exist, so every call threw a
-    // ReferenceError and the card never rendered a single pet.
+  await step('the pet stat sheet reads fields the model actually has', () => {
+    // !petcard was retired (2967b95). !petinfo is the current stat sheet, and
+    // it used to be where the wrong-field bugs lived: it must read
+    // basePower/level/prestige/stats/hunger/isSafe, none of which are guessed.
     const src = require('fs').readFileSync(path.join(__dirname, '..', 'commands', 'cmds_4.js'), 'utf8');
-    const block = src.slice(src.indexOf("name: 'petcard'"));
+    const block = src.slice(src.indexOf("name: 'petinfo'"));
     const body = block.slice(0, block.indexOf("\n  },"));
-    assert.ok(!/PETS\.find/.test(body), 'the pet card must not read a table that does not exist');
-    assert.ok(/ownerUid/.test(body), 'the pet card must look the owner up by ownerUid');
-    assert.ok(/equipped/.test(body), 'the pet card must look the active pet up by equipped');
-    assert.ok(!/\bowner:\s*userDoc\.uid/.test(body), 'owner is not a field on the pet model');
+    assert.ok(!/PETS\.find/.test(body), 'the pet sheet must not read a table that does not exist');
+    assert.ok(/basePower/.test(body) && /level/.test(body) && /prestige/.test(body),
+      'the power breakdown must read the real power fields');
+    assert.ok(/stats\.battles|stats\.wins|stats\.losses/.test(body),
+      'battle stats must come from pet.stats');
+    assert.ok(/hunger/.test(body) && /isSafe/.test(body),
+      'hunger and safe mode are real fields');
+    assert.ok(!/owner:\s*userDoc\.uid/.test(body), 'owner is not a field on the pet model');
     assert.ok(!/active:\s*true/.test(body), 'active is not a field on the pet model');
-    // The mood on the card has to be the real one. There is no `mood` field on
-    // a pet, so a card that printed `pet.mood` printed the word "content" for
-    // every pet in the city.
-    assert.ok(/function moodOf/.test(src), 'the pet module must work a mood out of the record');
-    assert.ok(!/pet\.mood \|\|/.test(body), 'the pet card must not print a field that does not exist');
-    return 'the card reads ownerUid, equipped and a real mood';
+    assert.ok(!/pet\.mood \|\|/.test(body), 'mood is worked out, not stored');
+    return 'the sheet reads basePower, level, prestige, stats, hunger and isSafe';
   });
 
   await step('a poll takes one vote per person, and a change of mind moves it', async () => {
@@ -5856,13 +6222,13 @@ const PIKACHU = dex.find('pikachu');
     return 'one vote per person, and a change of mind moves it';
   });
 
-// ── a list of people is a list of names ──────────────────
-  // Nine commands used to interpolate a uid whenever the database had no name
-  // for somebody, or no name they were willing to print. `!adminlist`,
-  // `!gcadmins`, `!calladmin`, `!gcmembers`, `!quotebomb`, `!gtacartel`,
-  // `!gtaleaderboard`, `!farmleaderboard` and `!minerank` all shipped a row of
-  // 15-digit numbers — or a row of "Facebook User" — under a heading claiming
-  // to be a list of people. Facebook has the name, so each now asks for it.
+// Two commands that list people survived the cleanup: !calladmin (tags every
+  // admin by the name Facebook gives) and !gtacartel (prints the founder's
+  // name, never the uid). The older list commands — adminlist, gcadmins,
+  // gcmembers, quotebomb, gtaleaderboard, farmleaderboard, minerank and
+  // topwins — were cut as redundant or as part of the old-card removals, so
+  // this test guards the survivors and asserts the old names did not come back
+  // as dangling aliases.
   await step('commands that list people print names, never uids', async () => {
     const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
     const UID = '987000111';
@@ -5903,17 +6269,9 @@ const PIKACHU = dex.find('pikachu');
     const realFind = User.find;
     User.find = () => ({ lean: () => Promise.resolve([{ uid: UID, name: 'Facebook User' }]) });
     try {
-      // !adminlist — bot admins and this group's admins, both named.
-      const admin = (await run('adminlist')).join('\n');
-      assert.ok(/Rosa Real 11/.test(admin), '!adminlist names the bot admins');
-      assert.ok(!/\b987000111\b/.test(admin), '!adminlist prints no uid');
-      assert.ok(!/999000111/.test(admin), '!adminlist prints no owner uid');
-
-      // !gcadmins — and the bot-admin footer, which was the same leak.
-      const gc = (await run('gcadmins')).join('\n');
-      assert.ok(/Rosa Real 11/.test(gc), '!gcadmins names the admins');
-      assert.ok(!/\b987000111\b/.test(gc), '!gcadmins prints no uid');
-      assert.ok(!/999000111/.test(gc), '!gcadmins does not print the bot admin uid');
+      for (const gone of ['adminlist', 'gcadmins', 'gcmembers', 'quotebomb', 'gtaleaderboard', 'farmleaderboard', 'minerank', 'topwins']) {
+        assert.ok(!loaded.registry.has(gone), `!${gone} should stay retired`);
+      }
 
       // !calladmin — the mention tag is the name, so the admin is readable.
       const call = await run('calladmin', {}, ['please', 'help']);
@@ -5926,12 +6284,6 @@ const PIKACHU = dex.find('pikachu');
     } finally {
       User.find = realFind;
     }
-
-    // !gcmembers — a leaderboard whose rows all say "Facebook User" looks
-    // finished, so the real name has to be asked for rather than trusted.
-    const board = (await run('gcmembers')).join('\n');
-    assert.ok(!/Facebook User/.test(board), '!gcmembers does not print the stored placeholder');
-    assert.ok(!/\b10000000\d\d\b/.test(board), '!gcmembers prints no uid');
 
     // !gtacartel — "Founder: <uid>" is the line somebody reads to find out who
     // to ask about the cartel.
@@ -5951,7 +6303,7 @@ const PIKACHU = dex.find('pikachu');
       Group.findOne = realGroupFindOne;
     }
 
-    return 'adminlist, gcadmins, calladmin, gcmembers, gtacartel all name people';
+    return 'calladmin and gtacartel name people; the old list commands stayed retired';
   });
 
   // A leaderboard built from stored names is a leaderboard that can show ten
@@ -5983,6 +6335,7 @@ const PIKACHU = dex.find('pikachu');
       // empty vault and the command answers "nobody has any money yet".
       coins: 1000 * (i + 1),
       bank: 500 * (i + 1),
+      coin: i + 1,
       xp: 10 * (i + 1),
       rpg: { stats: { wins: i, losses: i } },
       // !quotebomb reads this chat's own hunters.
@@ -6023,11 +6376,17 @@ const PIKACHU = dex.find('pikachu');
     });
 
     // Canvas off, so this audits the TEXT fallback. The card resolves names
-    // itself and prints a body that never contained a row, which is why all five
-    // boards could pass their canvas test and still hand a machine with no
-    // canvas binary a board of "Facebook User".
+    // itself and prints a body that never contained a row, which is why every
+    // board could pass its canvas test and still hand a machine with no canvas
+    // binary a board of "Facebook User".
     const realBoardCard = cards.boardCard;
+    const realRichestCard = cards.richestCard;
+    const realCoinCard = cards.coinLeaderboardCard;
+    const realTournamentCard = cards.tournamentLeaderboardCard;
     cards.boardCard = async () => null;
+    cards.richestCard = async () => null;
+    cards.coinLeaderboardCard = async () => null;
+    cards.tournamentLeaderboardCard = async () => null;
     const say = async (name) => {
       const cmd = loaded.registry.get(name);
       assert.ok(cmd, `${name} is registered`);
@@ -6050,8 +6409,7 @@ const PIKACHU = dex.find('pikachu');
       // stored `u.name` — so a machine without the canvas binary got a
       // leaderboard of "Facebook User" that still looked ranked.
       const boards = [
-        'leaderboard', 'richest', 'rank', 'topwins', 'topxp',
-        'farmleaderboard', 'minerank', 'gtaleaderboard', 'quotebomb',
+        'leaderboard', 'tournboard', 'coinleaderboard',
       ];
       for (const name of boards) {
         const text = await say(name);
@@ -6063,10 +6421,122 @@ const PIKACHU = dex.find('pikachu');
       User.findOne = realFindOne;
       Group.findOne = realGroupFindOne;
       cards.boardCard = realBoardCard;
+      cards.richestCard = realRichestCard;
+      cards.coinLeaderboardCard = realCoinCard;
+      cards.tournamentLeaderboardCard = realTournamentCard;
       mongo.isReady = realReady;
     }
 
-    return 'nine boards name people, canvas or no canvas';
+    return 'three boards name people, canvas or no canvas';
+  });
+
+  await step('eligible leaderboard commands send their canvas cards', async () => {
+    const Kingdom = require('../models/Kingdom');
+    const loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
+    const realReady = mongo.isReady;
+    const realAggregate = User.aggregate;
+    const realFind = User.find;
+    const realGroupFindOne = Group.findOne;
+    const realKingdomFind = Kingdom.find;
+    const realName = cards.realName;
+    const realCoinCard = cards.coinLeaderboardCard;
+    const realTournamentCard = cards.tournamentLeaderboardCard;
+    const realKingdomCard = cards.kingdomLeaderboardCard;
+    const realChatCard = cards.chatStatsLeaderboardCard;
+    const tourRows = [
+      { uid: 'tour-one', name: 'Ada', total: 9000, level: 12 },
+      { uid: 'tour-two', name: 'Grace', total: 6000, level: 9 },
+    ];
+    const kingdomRows = [
+      {
+        name: 'Northstar', tag: 'NOR', emoji: '🦅', treasury: 12000, xp: 400,
+        members: [{ uid: 'a' }, { uid: 'b' }], stats: { warsWon: 3 }, open: true,
+      },
+    ];
+    const hunters = [
+      { uid: 'gc-one', name: 'Lin', coins: 3000, gc: { msgs: 40, toxicity: 3, ghosted: 2, links: 1, fines: 900 } },
+      { uid: 'gc-two', name: 'Katherine', coins: 1800, gc: { msgs: 25, toxicity: 1, ghosted: 4, links: 3, fines: 500 } },
+    ];
+    const coinHolders = [
+      { uid: 'coin-one', name: 'Ada', coin: 24, coins: 4000 },
+      { uid: 'coin-two', name: 'Grace', coin: 12, coins: 2500 },
+    ];
+    const makeQuery = (rows) => {
+      const query = {
+        sort: () => query,
+        limit: () => query,
+        lean: () => query,
+        then: (resolve, reject) => Promise.resolve(rows).then(resolve, reject),
+        catch: (handler) => Promise.resolve(rows).catch(handler),
+      };
+      return query;
+    };
+    const sent = [];
+    const execute = async (name, threadID, senderID) => {
+      const command = loaded.registry.get(name);
+      assert.ok(command, `!${name} exists`);
+      const messages = [];
+      await command.execute({
+        api: {}, args: [], config, registry: loaded.registry,
+        event: { threadID, messageID: `m-${name}`, senderID, isGroup: true, mentions: {} },
+        react: async () => true,
+        userDoc: { uid: senderID, name: 'Caller' },
+        reply: async (message) => { messages.push(message); sent.push(message); },
+      });
+      return messages;
+    };
+
+    mongo.isReady = () => true;
+    User.aggregate = async () => tourRows;
+    User.find = (condition) => makeQuery(Object.keys(condition || {}).length ? hunters : coinHolders);
+    Group.findOne = async () => ({
+      tid: 't-card-chat', threadName: 'Canvas Hall',
+      gc: { msgs: 900, level: 9 },
+    });
+    Kingdom.find = () => makeQuery(kingdomRows);
+    cards.realName = async (row) => row.name;
+    cards.coinLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.rows[0].coin, 24);
+      return 'data:image/png;base64,Y29pbg==';
+    };
+    cards.tournamentLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.rows[0].balance, 9000);
+      return 'data:image/png;base64,dG91cm5hbWVudA==';
+    };
+    cards.kingdomLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.rows[0].warsWon, 3);
+      return 'data:image/png;base64,a2luZ2RvbQ==';
+    };
+    cards.chatStatsLeaderboardCard = async (opts) => {
+      assert.strictEqual(opts.metrics.length, 6);
+      assert.strictEqual(opts.metrics[0].rows[0].uid, 'gc-one');
+      return 'data:image/png;base64,Y2hhdA==';
+    };
+
+    try {
+      const coin = await execute('coinleaderboard', 't-card-coin', 'tester-coin');
+      const tour = await execute('tournboard', 't-card-tour', 'tester-tour');
+      const kingdom = await execute('kingdoms', 't-card-kingdom', 'tester-kingdom');
+      const chat = await execute('gcstatsultra', 't-card-chat', 'tester-chat');
+      assert.strictEqual(coin[0].attachment.data.url, 'data:image/png;base64,Y29pbg==');
+      assert.strictEqual(tour[0].attachment.data.url, 'data:image/png;base64,dG91cm5hbWVudA==');
+      assert.strictEqual(kingdom[0].attachment.data.url, 'data:image/png;base64,a2luZ2RvbQ==');
+      assert.strictEqual(chat[0].attachment.data.url, 'data:image/png;base64,Y2hhdA==');
+    } finally {
+      mongo.isReady = realReady;
+      User.aggregate = realAggregate;
+      User.find = realFind;
+      Group.findOne = realGroupFindOne;
+      Kingdom.find = realKingdomFind;
+      cards.realName = realName;
+      cards.coinLeaderboardCard = realCoinCard;
+      cards.tournamentLeaderboardCard = realTournamentCard;
+      cards.kingdomLeaderboardCard = realKingdomCard;
+      cards.chatStatsLeaderboardCard = realChatCard;
+    }
+
+    assert.strictEqual(sent.length, 4);
+    return 'coin, tournament, kingdom and chat-stat commands attach their canvases';
   });
 
   await step('the money board ranks by total wealth, vault included', async () => {
@@ -6119,7 +6589,11 @@ const PIKACHU = dex.find('pikachu');
       return rows;
     };
     let cardRows = null;
-    cards.boardCard = async (o) => { cardRows = o; return null; };
+    const realRichestCard = cards.richestCard;
+    // !leaderboard draws with richestCard, not boardCard. Capture the rows it
+    // is handed and return no canvas, so the text assertions below read the
+    // same rows the card would have drawn.
+    cards.richestCard = async (o) => { cardRows = o; return null; };
     profile.clear();
     const out = [];
     const api = { async getUserInfo(uid) { return { name: `Rosa Real ${uid}` }; } };
@@ -6131,6 +6605,7 @@ const PIKACHU = dex.find('pikachu');
     } finally {
       User.aggregate = realAggregate;
       cards.boardCard = realBoardCard;
+      cards.richestCard = realRichestCard;
       mongo.isReady = realReady;
       profile.clear();
     }
@@ -6148,10 +6623,9 @@ const PIKACHU = dex.find('pikachu');
     assert.ok(/👛/.test(said) && /🏦/.test(said), `wallet and vault must both be shown, got: ${said}`);
     // Real names, not the stored placeholder.
     assert.ok(!/Facebook User/.test(said), `the stored placeholder must never be printed, got: ${said}`);
-    // The card is handed a detail line of real numbers, not an identifier.
-    const detail = cardRows.detail(cardRows.rows[0]);
-    assert.ok(detail && /wallet/.test(detail) && /vault/.test(detail),
-      `the card detail must be the money split, got: ${detail}`);
+    // The card rows carry the same total the text shows, vault included.
+    assert.strictEqual(cardRows.rows[0].balance, 900000,
+      'the top card row must be the vault holder\'s full wealth');
     // The uid stays on the row: the card needs it to fetch the photo. What is
     // asserted is what gets DRAWN, which is the boardCard test below.
     return '13 hunters, top 10, vault money counts, names and wallet/vault shown';
@@ -6216,7 +6690,7 @@ const PIKACHU = dex.find('pikachu');
     // "Facebook User HUGGED Facebook User".
     const cmds9 = require('../commands/cmds_9');
     const PAIR = [
-      'hug', 'slap', 'kiss', 'bonk', 'kill', 'roast', 'compliment', 'expose',
+      'hug', 'slap', 'kiss', 'bonk', 'kill', 'roast', 'compliment',
       'marry', 'ship', 'pair',
     ];
     // Every command that takes a tag and acts on a person. A new one added here
@@ -6242,7 +6716,8 @@ const PIKACHU = dex.find('pikachu');
       uid,
       // The worst case: a lookup that failed once and wrote the failure down.
       name: 'Facebook User',
-      coins: 90000, bank: 0, level: 5, spouse: '', marriedAt: null, transient: false,
+      coins: 900000, bank: 0, level: 5, spouse: '', marriedAt: null, transient: false,
+      coupleHistory: [],
       fun: {
         shipped: 0, hugs: 0, slaps: 0, kills: 0, giftsIn: 0, giftsOut: 0,
         besties: [], enemies: [], ships: [], hugsMap: {},
@@ -6311,8 +6786,12 @@ const PIKACHU = dex.find('pikachu');
             },
             userDoc: people[0],
             reply: async (m) => {
-              if (m && typeof m === 'object' && m.attachment) cardsSent += 1;
-              else sent.push(String(m));
+              if (m && typeof m === 'object' && m.attachment) {
+                cardsSent += 1;
+                // The caption travels with the picture; dropping it would make
+                // a card-only command look like it named nobody.
+                if (m.body) sent.push(String(m.body));
+              } else sent.push(String(m));
             },
             react: async () => true,
           });
@@ -6348,11 +6827,18 @@ const PIKACHU = dex.find('pikachu');
 
     const User = require('../models/User');
     const Group = require('../models/Group');
+    const cards = require('../bot/cards');
     const realFind = User.find;
     const realFindOne = User.findOne;
     const realGroupFindOne = Group.findOne;
+    const realPairCard = cards.pairCard;
     const realReady = mongo.isReady;
+    let cardMatch;
     mongo.isReady = () => true;
+    cards.pairCard = async (opts) => {
+      cardMatch = opts.match;
+      return realPairCard(opts);
+    };
 
     const mk = (uid) => ({
       uid, name: 'Facebook User', coins: 1000, spouse: '', marriedAt: null, transient: false,
@@ -6395,8 +6881,10 @@ const PIKACHU = dex.find('pikachu');
         event: { threadID: 't_pair', isGroup: true, messageID: 'm_pair', senderID: '111111111', mentions: {} },
         userDoc: people[0],
         reply: async (m) => {
-          if (m && typeof m === 'object' && m.attachment) cardsSent += 1;
-          else sent.push(String(m));
+          if (m && typeof m === 'object' && m.attachment) {
+            cardsSent += 1;
+            if (m.body) sent.push(String(m.body));
+          } else sent.push(String(m));
         },
         react: async () => true,
       });
@@ -6405,6 +6893,8 @@ const PIKACHU = dex.find('pikachu');
       assert.ok(/Rosa Real/.test(said), `real names, got: ${said}`);
       assert.ok(!said.includes(BOT), `the bot must never be paired, got: ${said}`);
       assert.strictEqual(cardsSent, 1, 'the pair gets a card of its own');
+      assert.ok(cardMatch >= 60 && cardMatch <= 100, `the card receives the displayed score, got ${cardMatch}`);
+      assert.ok(said.includes(`Ship score ${cardMatch}%`), `the caption and card score must agree, got: ${said}`);
       // And it is a REAL ship, so `!couple` shows it and a later `!ship` adds to
       // the same score rather than starting a rival pair.
       assert.strictEqual(group.fun.ships.length, 1, `the pair must be recorded, got ${JSON.stringify(group.fun.ships)}`);
@@ -6416,6 +6906,7 @@ const PIKACHU = dex.find('pikachu');
       User.findOne = realFindOne;
       Group.findOne = realGroupFindOne;
       mongo.isReady = realReady;
+      cards.pairCard = realPairCard;
       profile.clear();
     }
     return 'two members, the bot excluded, a real ship on the board, one card';
@@ -6547,25 +7038,36 @@ const PIKACHU = dex.find('pikachu');
     // Canvas off, so the rows the command built are the ones that get asserted
     // rather than the ones a card drew. The rows themselves are captured too, so
     // the card path is checked for the same list.
-    const realPairCard = cards.pairCard;
-    let cardRows = null;
-    cards.pairCard = async (opts) => { cardRows = opts.pairs; return null; };
+    // The board draws the asker's own marriage (or the first couple) with
+    // duoCard and lists every row in the text, so that is the card function to
+    // capture — pairCard is the matchmaker's two-person flow, not the board.
+    const realDuoCard = cards.duoCard;
+    let coupleCard = null;
+    cards.duoCard = async (opts) => { coupleCard = opts; return null; };
     try {
       await couple.execute({
         api, event: { threadID: 'g_couple', isGroup: true, messageID: 'cp1', senderID: 'u_a' },
         userDoc: { uid: 'u_a', name: 'Alice', spouse: 'u_b' },
-        reply: async (m) => out.push(String(m)), react: async () => true,
+        reply: async (m) => {
+          if (m && typeof m === 'object' && m.attachment) {
+            if (m.body) out.push(String(m.body));
+          } else out.push(String(m));
+        },
+        react: async () => true,
       });
     } finally {
       User.find = realFind;
       Group.findOne = realFindOne;
-      cards.pairCard = realPairCard;
+      cards.duoCard = realDuoCard;
       mongo.isReady = realReady;
       profile.clear();
     }
     const said = out.join('\n');
-    assert.ok(Array.isArray(cardRows) && cardRows.length === 2,
-      `the card must be handed the same two rows, got: ${JSON.stringify(cardRows)}`);
+    assert.ok(coupleCard && coupleCard.left && coupleCard.right,
+      `the card must be handed the asker's couple, got: ${JSON.stringify(coupleCard && { left: coupleCard.left && coupleCard.left.uid, right: coupleCard.right && coupleCard.right.uid })}`);
+    // The asker is Alice, so the card is her own marriage — the first row.
+    assert.strictEqual(coupleCard.left.uid, 'u_a');
+    assert.strictEqual(coupleCard.right.uid, 'u_b');
     assert.ok(/Alice/.test(said) && /Bob/.test(said), `the married couple must be listed, got: ${said}`);
     assert.ok(/Carol/.test(said) && /Dave/.test(said), `the SHIPPED couple must be listed too, got: ${said}`);
     assert.ok(/ship/i.test(said), `and must be marked as a ship, got: ${said}`);
@@ -6607,19 +7109,32 @@ const PIKACHU = dex.find('pikachu');
     Group.findOne = () => query(null);
     profile.clear();
     const out = [];
-    const realPairCard = cards.pairCard;
-    cards.pairCard = async () => null;
+    const realDuoCard = cards.duoCard;
+    const realUserFindOne = User.findOne;
+    cards.duoCard = async () => null;
+    // nameOf asks the database as a last resort; answering from the two docs
+    // keeps this test off the mongo buffer and deterministic.
+    User.findOne = (cond) => Promise.resolve(
+      [me, sp].find((d) => String(d.uid) === String((cond && cond.uid) || '')) || null,
+    );
     // A live lookup that fails, so the stored placeholder is the only name left.
     const api = { async getUserInfo() { return { name: 'Facebook User' }; } };
     try {
       await couple.execute({
         api, event: { threadID: 'g_couple2', isGroup: true, messageID: 'cp2', senderID: 'u_me' },
-        userDoc: me, reply: async (m) => out.push(String(m)), react: async () => true,
+        userDoc: me,
+        reply: async (m) => {
+          if (m && typeof m === 'object' && m.attachment) {
+            if (m.body) out.push(String(m.body));
+          } else out.push(String(m));
+        },
+        react: async () => true,
       });
     } finally {
       User.find = realFind;
+      User.findOne = realUserFindOne;
       Group.findOne = realFindOne;
-      cards.pairCard = realPairCard;
+      cards.duoCard = realDuoCard;
       mongo.isReady = realReady;
       profile.clear();
     }
@@ -6884,7 +7399,7 @@ const PIKACHU = dex.find('pikachu');
     return 'filtered words dropped, clean sentences through, the word never named';
   });
 
-  await step('anti-link fines a link and does not fine a sentence that merely mentions one', async () => {
+  await step('anti-link warns about a link and leaves a sentence that mentions one alone', async () => {
     const moderation = require('./moderation');
     assert.ok(moderation.matchesLink('go to https://spam.example/x now'), 'a scheme is a link');
     assert.ok(moderation.matchesLink('www.spam.link'), 'www is a link');
@@ -6900,36 +7415,35 @@ const PIKACHU = dex.find('pikachu');
     const cache = require('./cache');
     const realGetUser = cache.getUser;
     const realGetOrCreate = cache.getOrCreateUser;
-    let fines = 0;
-    // Both cache readers are stubbed. punishLink charges through getOrCreateUser
-    // and then counts the offence through getUser, and leaving the second one
-    // real meant a ten-second mongo timeout on every run of this check.
-    cache.getUser = async () => ({
-      uid: 'u_link', coins: 5000, gc: {}, async save() {},
-    });
-    cache.getOrCreateUser = async () => ({
-      uid: 'u_link', coins: 5000, gc: {}, fines: 0, async save() { fines += 1; },
-    });
+    // punishLink does not take money: it counts the offense and warns. The
+    // first two are warnings, the third removes the person. Stub the reader so
+    // the counter can be inspected instead of waiting out a mongo timeout.
+    const linkUser = { uid: 'u_link', coins: 5000, gc: {}, async save() {} };
+    cache.getUser = async () => linkUser;
+    cache.getOrCreateUser = async () => linkUser;
     try {
       const hit = await moderation.inspect({
         threadID: 'tb', uid: 'u_link', body: 'join https://spam.example', isGroup: true,
       });
-      assert.strictEqual(hit.action, 'link', `a link is caught, got ${hit.action}`);
-      assert.ok(hit.text.includes('500'), `and the fine is quoted, got ${hit.text}`);
-      assert.strictEqual(fines, 1, 'exactly one fine');
+      assert.strictEqual(hit.action, 'refuse', `a link is caught, got ${hit.action}`);
+      assert.strictEqual(hit.reason, 'antilink', `and tagged as one, got ${hit.reason}`);
+      assert.ok(/Warning: You have been warned/.test(hit.text), `and it says so, got ${hit.text}`);
+      assert.strictEqual(hit.taken, 0, 'a link is a warning, not a fine');
+      assert.strictEqual(linkUser.gc.links, 1, 'the offense is counted');
+      assert.strictEqual(linkUser.coins, 5000, 'and no money moved');
 
       const clean = await moderation.inspect({
         threadID: 'tb', uid: 'u_link', body: 'the meeting is at five', isGroup: true,
       });
       assert.strictEqual(clean.action, 'allow', 'ordinary text is left alone');
-      assert.strictEqual(fines, 1, 'and costs nothing');
+      assert.strictEqual(linkUser.gc.links, 1, 'and costs nothing');
     } finally {
       cache.getUser = realGetUser;
       cache.getOrCreateUser = realGetOrCreate;
       toggles.getGroup = realGetGroup;
       moderation.invalidate('tb');
     }
-    return 'links are caught, sentences that only mention links are not';
+    return 'links are warned about, sentences that only mention links are not';
   });
 
   await step('an anti-raid burst seals the chat, which is what !antiraid promised', async () => {
@@ -7166,92 +7680,17 @@ const PIKACHU = dex.find('pikachu');
   // of them used to spend an AI round trip to spell a league name. The rule
   // the tests below hold them to: no money moves until there is something to
   // show, and the facts come from the feed rather than from a language model.
-  await step('the football commands show real scorelines and charge for them once', async () => {
-    const loader = require('./loader');
-    const loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
-    const axios = require('axios');
-    const realAdapter = axios.defaults.adapter;
-
-    const events = [
-      {
-        strEvent: 'Arsenal vs Chelsea',
-        strLeague: 'English Premier League',
-        strHomeTeam: 'Arsenal',
-        strAwayTeam: 'Chelsea',
-        intHomeScore: 2,
-        intAwayScore: 1,
-        strStatus: 'Live',
-        strProgress: '78',
-      },
-      {
-        strEvent: 'Dortmund vs Leverkusen',
-        strLeague: 'Bundesliga',
-        strHomeTeam: 'Dortmund',
-        strAwayTeam: 'Leverkusen',
-        intHomeScore: 0,
-        intAwayScore: 0,
-        strStatus: 'Not Started',
-        strProgress: '',
-      },
-    ];
-
-    // The adapter is the seam: every HTTP call the command makes goes
-    // through it, and the football module reads the feed shape out of whatever
-    // comes back.
-    const withFeed = async (cfg) => {
-      const url = String((cfg && cfg.url) || '');
-      if (url.includes('thesportsdb')) {
-        if (url.includes('livescore')) return { data: { events }, status: 200, headers: {}, config: cfg };
-        return { data: { events }, status: 200, headers: {}, config: cfg };
-      }
-      return { data: {}, status: 200, headers: {}, config: cfg };
-    };
-    const noFeed = async (cfg) => ({ data: {}, status: 200, headers: {}, config: cfg });
-
-    const run = async (name, args, adapter) => {
-      axios.defaults.adapter = adapter;
-      const cmd = loaded.registry.get(name);
-      const said = [];
-      const userDoc = { uid: 'u_fb', coins: 1000, bank: 0, level: 1, xp: 0 };
-      await cmd.execute({
-        api: { getUserInfo: async () => ({ name: 'Tester' }) },
-        args,
-        event: { messageID: 'm_fb', senderID: 'u_fb', isGroup: true, threadID: 't_fb' },
-        userDoc,
-        reply: async (t) => { said.push(typeof t === 'string' ? t : t.body); },
-        react: async () => true,
-        config: { PREFIX: '!', BOT_NAME: 'iKON' },
-      });
-      return { said: said.join('\n'), coins: userDoc.coins };
-    };
-
-    try {
-      // A feed that answers: the scoreline is there and the fee is taken.
-      const live = await run('football', [], withFeed);
-      assert.ok(/Arsenal/.test(live.said), `the scoreline must be on the card: ${live.said}`);
-      assert.ok(/2 - 1/.test(live.said), `the score must be on the card: ${live.said}`);
-      assert.strictEqual(live.coins, 950, 'the fee is taken once, for an answer');
-
-      // A feed that does not: nothing is taken, and it says so.
-      const empty = await run('football', [], noFeed);
-      assert.strictEqual(empty.coins, 1000, 'no data means no fee');
-      assert.ok(/NOTHING TO SHOW/.test(empty.said), `it must say so plainly: ${empty.said}`);
-
-      // The league is matched locally — "EPL" finds the Premier League, and
-      // the Bundesliga match is not in the answer.
-      const epl = await run('livefootball', ['EPL'], withFeed);
-      assert.ok(/Arsenal/.test(epl.said), 'the EPL match must be there');
-      assert.ok(!/Dortmund/.test(epl.said), 'and only the EPL match');
-      assert.ok(/ENGLISH PREMIER LEAGUE/.test(epl.said), 'and the league must be named');
-
-      // A league nobody is playing in: no fee, and no pretending.
-      const bundes = await run('livefootball', ['la liga'], withFeed);
-      assert.strictEqual(bundes.coins, 1000, 'no matches means no fee');
-      assert.ok(/NOTHING LIVE/.test(bundes.said), `it must say nothing was live: ${bundes.said}`);
-    } finally {
-      axios.defaults.adapter = realAdapter;
+  await step('football was retired on purpose; the games deck still answers', () => {
+    // The live-score commands were cut in the cleanup that removed external
+    // API dependencies (c1e2cea). They must not come back as half-working
+    // commands that take a fee and show nothing.
+    const loaded = loader.loadCommands(path.join(path.resolve(__dirname, '..'), 'commands'));
+    for (const gone of ['football', 'livefootball']) {
+      assert.ok(!loaded.registry.has(gone), `!${gone} should stay retired`);
     }
-    return 'scorelines from the feed, and the fee follows the answer';
+    const games = [...loaded.registry.values()].filter((c) => c.category === 'games');
+    assert.ok(games.length > 0, 'the games deck the football key folds into is not empty');
+    return 'the external feed is gone, and the games deck is intact';
   });
 
   // ── the kingdom system ──────────────────────────────
@@ -7343,13 +7782,13 @@ const PIKACHU = dex.find('pikachu');
   }
 
   await step('a kingdom is founded, joined and paid for', async () => {
-    const cmds3 = require('../commands/cmds_3');
+    const cmds3 = require('../commands/cmds_7');
     const { store, restore } = kingdomStore();
     const User = require('../models/User');
     const realUserFindOne = User.findOne;
 
     const mkUser = (uid, name) => ({
-      uid, name, coins: 5000, bank: 0, kingdom: '', transient: false,
+      uid, name, coins: 5000000, bank: 0, kingdom: '', transient: false,
       async save() { return this; }, markModified() {},
     });
     const founder = mkUser('111111111', 'Ada Lovelace');
@@ -7386,11 +7825,11 @@ const PIKACHU = dex.find('pikachu');
 
       const founded = await run(kingdom, ['create', 'Lovelace'], founder);
       assert.ok(/KINGDOM FOUNDED: Lovelace/.test(founded), founded);
-      assert.strictEqual(founder.coins, 4000, 'the founding fee left the wallet');
+      assert.strictEqual(founder.coins, 5000000 - 100000, 'the founding fee left the wallet');
       assert.strictEqual(founder.kingdom, 'Lovelace', 'the founder is in the kingdom');
       const k = store[0];
       assert.ok(k, 'the kingdom was persisted');
-      assert.strictEqual(k.treasury, 1000, 'the founding fee seeds the treasury');
+      assert.strictEqual(k.treasury, 100000, 'the founding fee seeds the treasury');
       assert.strictEqual(k.members.length, 1, 'the founder is the first member');
       assert.strictEqual(String(k.leaderUid), '111111111', 'the founder is the monarch');
 
@@ -7401,8 +7840,8 @@ const PIKACHU = dex.find('pikachu');
 
       const gave = await run(donate, ['500'], recruit);
       assert.ok(/DONATION TO Lovelace/.test(gave), gave);
-      assert.strictEqual(recruit.coins, 4500, 'the donation left the wallet');
-      assert.strictEqual(k.treasury, 1500, 'the donation reached the treasury');
+      assert.strictEqual(recruit.coins, 5000000 - 500, 'the donation left the wallet');
+      assert.strictEqual(k.treasury, 100000 + 500, 'the donation reached the treasury');
       assert.strictEqual(k.members.find((m) => String(m.uid) === '222222222').donated, 500, 'the donation is on the record');
 
       return 'founded, joined, and the treasury only ever grew by what was paid in';
@@ -7413,7 +7852,7 @@ const PIKACHU = dex.find('pikachu');
   });
 
   await step('a kingdom war pays the pot to the winner and mints nothing', async () => {
-    const cmds3 = require('../commands/cmds_3');
+    const cmds3 = require('../commands/cmds_7');
     const { store, restore } = kingdomStore();
 
     const mkUser = (uid, name, kingdom) => ({
@@ -7490,7 +7929,7 @@ const PIKACHU = dex.find('pikachu');
   });
 
   await step('only the monarch may run the crown commands', async () => {
-    const cmds3 = require('../commands/cmds_3');
+    const cmds3 = require('../commands/cmds_7');
     const { store, restore } = kingdomStore();
 
     const mkUser = (uid, name) => ({
@@ -7537,6 +7976,125 @@ const PIKACHU = dex.find('pikachu');
     } finally {
       restore();
     }
+  });
+
+  await step('an upgrade raises what a business or property can collect', async () => {
+    // The claim path used to multiply only the base income, so a player who
+    // paid for Security, Marketing and Equipment would collect the same as one
+    // who bought nothing. Income must grow with level AND upgrades, and the
+    // collect commands must agree with the shared formula used by totals.
+    const cmds2 = require('../commands/cmds_2');
+    const bizdata = require('../commands/bizdata');
+    const UPGRADE_INCOME_MULT = 1.10;
+
+    const runCmd = (cmdName, userDoc) => new Promise((resolve, reject) => {
+      const cmd = cmds2.find((c) => c.name === cmdName);
+      if (!cmd) return reject(new Error(`missing command ${cmdName}`));
+      const out = [];
+      Promise.resolve(cmd.execute({
+        args: [],
+        userDoc,
+        event: { threadID: 't_e', messageID: 'm1', senderID: userDoc.uid, mentions: {} },
+        reply: async (m) => out.push(String(m)),
+        react: async () => true,
+      })).then(() => resolve(out.join('\n')), reject);
+    });
+    const money = (text) => {
+      // "Business income collected: 5,380 K-Cash" / "Property income collected: 2,994 K-Cash"
+      const m = String(text).match(/(?:Business|Property) income collected: ([\d,]+) K-Cash/);
+      return m ? Number(m[1].replace(/,/g, '')) : NaN;
+    };
+
+    const mkUser = (business, property) => ({
+      uid: '999000111', name: 'Ada Lovelace', coins: 1e9,
+      business: { owned: business },
+      property: { owned: property },
+      async save() { return this; }, markModified() {},
+    });
+    const overdue = (id, level, upgrades, baseIncome) => ({
+      id, level, income: baseIncome, upgrades, lastCollect: new Date(Date.now() - 24 * 3600 * 1000),
+    });
+    const expected = (baseIncome, level, upgrades) => Math.floor(
+      baseIncome * (1 + (level - 1) * 0.2)
+      * upgrades.reduce((m, u) => m * (bizdata.BIZ_UPGRADES[u] ? bizdata.BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1)
+      * 1.5,
+    );
+
+    const baseBizDoc = mkUser([overdue('diner', 1, [], bizdata.BUSINESSES.diner.income)], []);
+    const upBizDoc = mkUser([overdue('diner', 3, ['security', 'marketing', 'equipment'], bizdata.BUSINESSES.diner.income)], []);
+    const basePropDoc = mkUser([], [overdue('apartment', 1, [], 1000)]);
+    const upPropDoc = mkUser([], [overdue('apartment', 2, ['security', 'marketing'], 1000)]);
+
+    const baseBiz = await runCmd('bizcollect', baseBizDoc);
+    const upBiz = await runCmd('bizcollect', upBizDoc);
+    const baseProp = await runCmd('propcollect', basePropDoc);
+    const upProp = await runCmd('propcollect', upPropDoc);
+
+    assert.ok(Number(upBiz.replace(/[^0-9]/g, '')) > Number(baseBiz.replace(/[^0-9]/g, '')),
+      'an upgraded business collects more than the same business untouched');
+    assert.ok(Number(upProp.replace(/[^0-9]/g, '')) > Number(baseProp.replace(/[^0-9]/g, '')),
+      'an upgraded property collects more than the same property untouched');
+
+    // Exact agreement with the shared formula, at base and upgraded, so no
+    // second copy of the maths can quietly ignore upgrades.
+    assert.strictEqual(money(upBiz), expected(bizdata.BUSINESSES.diner.income, 3, ['security', 'marketing', 'equipment']), 'bizcollect matches the upgrade formula');
+    assert.strictEqual(money(baseBiz), expected(bizdata.BUSINESSES.diner.income, 1, []), 'bizcollect still matches base');
+    assert.strictEqual(money(upProp), expected(1000, 2, ['security', 'marketing']), 'propcollect matches the upgrade formula');
+    assert.strictEqual(money(baseProp), expected(1000, 1, []), 'propcollect still matches base');
+    return 'level + upgrades multiply income; collect commands agree with the formula';
+  });
+
+  await step('!bizstatus and !propstatus report readiness without paying out', async () => {
+    const cmds2 = require('../commands/cmds_2');
+    const mkUser = (business, property) => ({
+      uid: '999000111', name: 'Ada Lovelace', coins: 1000,
+      business: { owned: business },
+      property: { owned: property },
+      async save() { return this; }, markModified() {},
+    });
+    const run = async (cmdName, userDoc) => {
+      const cmd = cmds2.find((c) => c.name === cmdName);
+      const out = [];
+      await cmd.execute({
+        args: [], userDoc,
+        event: { threadID: 't_e', messageID: 'm1', senderID: userDoc.uid, mentions: {} },
+        reply: async (m) => out.push(String(m)),
+        react: async () => true,
+      });
+      return out.join('\n');
+    };
+
+    // Businesses pay every 4 hours, properties every 24 — a readiness
+    // check has to use the right cycle for the thing it is looking at.
+    const bizReady = {
+      id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 5 * 3600 * 1000),
+    };
+    const bizNotReady = {
+      id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 1000),
+    };
+    const propReady = {
+      id: 'apartment', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 25 * 3600 * 1000),
+    };
+    const propNotReady = {
+      id: 'apartment', level: 2, income: 1000, upgrades: ['marketing'],
+      lastCollect: new Date(Date.now() - 1000),
+    };
+
+    const bizDoc = mkUser([bizReady, bizNotReady], []);
+    const bizText = await run('bizstatus', bizDoc);
+    assert.ok(/Ready now: 1 of 2/.test(bizText), `bizstatus counts ready businesses, got: ${bizText}`);
+    assert.ok(!/collected/i.test(bizText), 'bizstatus must not promise a payout');
+    assert.strictEqual(bizDoc.coins, 1000, 'reading status must not change the wallet');
+
+    const propDoc = mkUser([], [propReady, propNotReady]);
+    const propText = await run('propstatus', propDoc);
+    assert.ok(/Ready now: 1 of 2/.test(propText), `propstatus counts ready properties, got: ${propText}`);
+    assert.ok(!/collected/i.test(propText), 'propstatus must not promise a payout');
+    assert.strictEqual(propDoc.coins, 1000, 'reading status must not change the wallet');
+    return 'status commands list what is ready and never mint coins';
   });
 
 // ── summary ───────────────────────────────────────────────

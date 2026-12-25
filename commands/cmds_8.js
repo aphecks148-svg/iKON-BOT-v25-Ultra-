@@ -57,6 +57,7 @@ const choices = require('../bot/choices');
 
 const config = require('../config');
 const cache = require('../bot/cache');
+const xp = require('../bot/xp');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';
@@ -113,6 +114,24 @@ function languageName(code) {
   const c = String(code || '').trim().toLowerCase();
   if (!c || c === 'en') return '';
   return LANG_NAMES[c] || c.toUpperCase();
+}
+
+/**
+ * Resolve a language argument to its two-letter code.
+ *
+ * Accepts a code (`fr`) or a name (`french`, case-insensitive). Returns ''
+ * when the token is not a language the bot lists, so the caller can treat it
+ * as text instead of silently translating the wrong thing.
+ *
+ * @param {string} token
+ * @returns {string} two-letter code, or '' when it is not a language
+ */
+function languageTarget(token) {
+  const t = String(token || '').trim().toLowerCase();
+  if (!t) return '';
+  if (LANG_NAMES[t]) return t;
+  const hit = Object.entries(LANG_NAMES).find(([, name]) => name.toLowerCase() === t);
+  return hit ? hit[0] : '';
 }
 
 /**
@@ -491,6 +510,15 @@ async function charge(userDoc, cost, action) {
   await save(userDoc);
   await ledger(userDoc.uid, action, -fee, userDoc.coins, { cost: fee });
   return { ok: true };
+}
+
+/** Put a failed download's fee back, so a dead uploader is not a revenue stream. */
+async function refund(userDoc, amount, action) {
+  const fee = clamp(amount);
+  if (fee <= 0) return;
+  userDoc.coins = clamp((userDoc.coins || 0) + fee);
+  await save(userDoc);
+  await ledger(userDoc.uid, action, fee, userDoc.coins, { refunded: true });
 }
 
 /** Append one line to the economy ledger. Never throws. */
@@ -1145,7 +1173,8 @@ async function deliverLyrics({ reply, messageID, hit, q }) {
  *   2. thirty seconds of the REAL record off the iTunes or Deezer preview.
  *      That is the actual commercial recording, not a synthesiser reading the
  *      words, and the reply says it is half a minute.
- *   3. the voice box reading the real words, clearly labelled.
+ *   3. the voice box reading ALL the real words, clearly labelled — every
+ *      verse and chorus, not a snippet.
  *
  * The old code asked `media.youtube()` for the song TITLE, and that function
  * only understands a video id or a link, so it never found anything; the
@@ -1214,23 +1243,32 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     }
   }
 
-  // 3. The voice box, reading the real words.
+  // 3. The voice box, reading the real words. This is the path that has to
+  // sing the whole song: no recording to send, so the voice box reads every
+  // verse and every chorus. The old code stopped at the tenth line and cut the
+  // audio at about 1,400 characters, which turned a three-minute song into a
+  // verse. Everything the lookup found is sung and shown.
   const found = await media.lyrics(q);
-  let lines = found.plain
-    ? String(found.plain).trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 16)
+  let raw = String(found.plain || '').trim();
+  if (!raw) raw = String(found.synced || '').replace(/\[[^\]]*\]/g, ' ').trim();
+  let lines = raw
+    ? raw.split('\n').map((l) => l.trim()).filter((l) => l.length > 1)
     : [];
+
   if (!lines.length) {
+    // Nothing in the lyrics database. Write a complete song — verses, a
+    // chorus, a bridge — not a handful of floating lines, and sing all of it.
     const written = await askGroqQuiet(
-      `Write 8 short original singable lines for a song called "${q}". `
-      + `One idea per line, no title, no labels, and the words must be yours — `
+      `Write a complete original song called "${q}" that a bot can sing out loud. `
+      + `Give verse 1, chorus, verse 2, a bridge and a final chorus. `
+      + `One idea per line, short lines, no title, no labels, and the words must be yours — `
       + `never reuse the lyrics of a real song.`,
-      'Style: singable, catchy, four bars.',
+      'Style: singable, catchy, a bit savage, a full song.',
     );
     lines = String(written)
       .split('\n')
       .map((l) => l.replace(/^[-*\d.)\s]+/, '').replace(/[*_#`~|]/g, '').trim())
-      .filter((l) => l.length > 3)
-      .slice(0, 10);
+      .filter((l) => l.length > 3);
   }
 
   if (!lines.length) {
@@ -1244,7 +1282,8 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     return false;
   }
 
-  const spoken = [`${q}. Here it is sung for you.`, ...lines.slice(0, 10)].join(' ');
+  const hasRealWords = Boolean(found.plain || found.synced);
+  const spoken = [`${q}. Here it is sung for you.`, ...lines].join(' ');
   const sang = await sendVoice({
     reply,
     messageID,
@@ -1252,10 +1291,10 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     body: `🎙️ **SINGING: ${q.toUpperCase()}**\n`
       + '· · · · · · ·\n'
       + (guide ? `${guide}\n` : '')
-      + (found.plain
+      + (hasRealWords
         ? '🎵 The real words, read by the voice box — there was no recording to send.\n'
-        : '🎵 No recording and no real lyrics, so these are eight original lines.\n')
-      + `· · · · · · ·\n${lines.slice(0, 10).join('\n')}`,
+        : '🎵 No recording and no real lyrics, so this is an original song written for you.\n')
+      + `· · · · · · ·\n${lines.join('\n')}`,
   });
   if (sang) await charge(userDoc, FEES.sing, 'downloader:sing');
   return sang;
@@ -1325,19 +1364,22 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
  * are deleted here so nothing charges for a ghost.
  */
 const FEES = {
-  pinterestsearch: 150,
-  lyrics: 50,
-  sing: 150,
-  ai: 50,
-  translate: 50,
-  weatherai: 50,
-  wiki: 50,
-  summarize: 50,
-  storyai: 100,
-  codeai: 100,
-  songai: 150,
-  crypto: 25,
-  currency: 25,
+  pinterestsearch: 150000,
+  images: 150000,
+  lyrics: 50000,
+  sing: 150000,
+  ai: 50000,
+  translate: 50000,
+  weatherai: 50000,
+  wiki: 50000,
+  summarize: 50000,
+  storyai: 100000,
+  codeai: 100000,
+  songai: 150000,
+  download: 50000,
+  songdown: 50000,
+  crypto: 2500,
+  currency: 2500,
 };
 
 /** Every command in this module, in registration order. */
@@ -1440,10 +1482,67 @@ const commands = [];
       }));
       const attachments = streams.filter(Boolean);
       if (attachments.length) {
-        await api.sendMessage({ attachment: attachments }, event.threadID);
+        await reply({ attachment: attachments }, event.messageID);
       }
 
       await reply(`🔗 More: https://www.pinterest.com/search/pins/?q=${encodeURIComponent(topic)}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'images',
+    aliases: ['image', 'findimages', 'pics', 'imagesearch', 'imsearch'],
+    category: 'downloader',
+    description: '🖼️ Image search on any site — up to 10 pictures, all in one message',
+    usage: '!images <what to find>  (e.g. !images cats, or !images site:reddit.com cats)',
+    hint: 'Searches the whole open web, not just Pinterest, and sends every picture in a single message. Ten is the cap.',
+    cooldown: 20,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'images', async () => {
+      await react('🖼️');
+      const topic = args.join(' ').trim();
+      if (!topic) {
+        await reply('❌ Usage: `!images <what to find>`\n🔎 e.g. `!images cats` or `!images site:reddit.com cats`', event.messageID);
+        return;
+      }
+
+      if (!affordable(userDoc, FEES.images)) {
+        await reply(tooPoor(userDoc, FEES.images), event.messageID);
+        return;
+      }
+
+      await reply('🔎 Searching the web for pictures...', event.messageID);
+
+      // Any site or platform: Bing indexes the whole open web (and honours
+      // site: operators), Openverse tops it up. Ten is the hard cap.
+      const { pictures } = await media.webPictures(topic, 10);
+      if (!pictures.length) {
+        await reply(
+          `🤷 **No pictures found for "${topic}".**\n`
+          + '· · · · · · ·\n'
+          + 'The web search did not return anything usable. Try a broader term or name a site.\n'
+          + `🔎 https://www.bing.com/images/search?q=${encodeURIComponent(topic)}`,
+          event.messageID,
+        );
+        return; // nothing delivered, nothing charged
+      }
+
+      const paid = await charge(userDoc, FEES.images, 'downloader:images');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      // ONE message, every picture as its own image attachment. Ten is the cap,
+      // and they all travel together instead of as a queue of separate sends.
+      const attachments = pictures.slice(0, 10).map((pic) => ({ type: 'image', data: { url: pic.url } }));
+      await reply({
+        body: `🖼️ **${pictures.length} PICTURE(S) FOR "${topic.toUpperCase()}"**\n`
+          + '· · · · · · ·\n'
+          + '🌐 the open web · every one of them in this single message\n'
+          + '💾 Save any you like — they are all attached right here.',
+        attachment: attachments,
+      }, event.messageID);
     }),
   });
 
@@ -1649,9 +1748,9 @@ const commands = [];
     name: 'sing',
     aliases: ['singing', 'singalong', 'song', 'play'],
     category: 'downloader',
-    description: '🎙️ Sings it — the real recording from YouTube, sent as a voice note',
+    description: '🎙️ Sings the whole song — full recording from YouTube, or the real words read aloud',
     usage: '!sing <song> [artist]',
-    hint: 'The voice note is the actual recording, found by searching YouTube. Two recordings with the same title? It gives you a numbered list and `!pick 2` takes your choice.',
+    hint: 'The voice note is the full song when YouTube has it, and every verse and chorus read aloud when it does not. Two recordings with the same title? It gives you a numbered list and `!pick 2` takes your choice.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'sing', async () => {
@@ -1705,12 +1804,124 @@ const commands = [];
   });
 
   commands.push({
+    name: 'download',
+    aliases: ['dl'],
+    category: 'downloader',
+    description: '⬇️ Download a video or audio file from a link and send the actual file — not a link',
+    usage: '!download <url>',
+    hint: 'Resolves the link, uploads the real bytes, and sends them. A link is not a download. 50,000 K-Cash, charged only once a file is ready; a failed upload refunds.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'download', async () => {
+      await react('⬇️');
+      const url = String(args[0] || '').trim();
+      if (!url) {
+        await reply('❌ Usage: `!download <url>`', event.messageID);
+        return;
+      }
+
+      // Resolve before charging: a dead resolver must not cost the hunter.
+      await reply('🔎 Resolving the file...', event.messageID);
+      const resolved = await media.resolve(url);
+      if (!resolved) {
+        await reply(
+          '❌ No file could be resolved for that link.\n'
+          + '🔎 Try a direct video/audio URL or a supported page (YouTube, TikTok, Facebook, Instagram, X).\n'
+          + '📖 Nothing was charged.',
+          event.messageID,
+        );
+        return;
+      }
+
+      const fee = FEES.download || 50000;
+      const paid = await charge(userDoc, fee, 'downloader:download');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      const stream = await media.attachment(resolved.file);
+      if (!stream) {
+        await refund(userDoc, fee, 'downloader:download_refund');
+        await reply('❌ The file resolved but could not be prepared for upload. Nothing was kept.', event.messageID);
+        return;
+      }
+
+      const length = resolved.lengthSeconds
+        ? `⏱ ${Math.ceil(Number(resolved.lengthSeconds) / 60)} min · `
+        : '';
+      await reply({
+        body: `⬇️ **${resolved.title}**\n`
+          + '· · · · · · ·\n'
+          + (resolved.author ? `👤 ${resolved.author}\n` : '')
+          + `${length}📦 ${resolved.file?.extension || 'file'}\n`
+          + `💸 ${kc(fee)} · 👛 ${kc(userDoc.coins)}`,
+        attachment: stream,
+      }, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'songdown',
+    aliases: ['mp3'],
+    category: 'downloader',
+    description: '🎵 Download the audio from a song link and send it — the file, not a link',
+    usage: '!songdown <url>',
+    hint: 'The audio track from YouTube or a supported page, uploaded and sent. 50,000 K-Cash, charged only when the file is ready; a failed lookup refunds.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'songdown', async () => {
+      await react('🎵');
+      const url = String(args[0] || '').trim();
+      if (!url) {
+        await reply('❌ Usage: `!songdown <url>`', event.messageID);
+        return;
+      }
+
+      await reply('🔎 Finding the audio...', event.messageID);
+      const resolved = await media.resolve(url, { mode: 'audio' });
+      if (!resolved) {
+        await reply(
+          '❌ No audio file could be resolved for that link.\n'
+          + '🔎 Send a direct audio URL or a supported song page (YouTube, TikTok, Facebook, Instagram, X).\n'
+          + '📖 Nothing was charged.',
+          event.messageID,
+        );
+        return;
+      }
+
+      const fee = FEES.songdown || 50000;
+      const paid = await charge(userDoc, fee, 'downloader:songdown');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+
+      const stream = await media.attachment(resolved.file);
+      if (!stream) {
+        await refund(userDoc, fee, 'downloader:songdown_refund');
+        await reply('❌ The audio resolved but could not be prepared for upload. Nothing was kept.', event.messageID);
+        return;
+      }
+
+      await reply({
+        body: `🎧 **${resolved.title}**\n`
+          + '· · · · · · ·\n'
+          + (resolved.author ? `👤 ${resolved.author}\n` : '')
+          + `💾 ${resolved.file?.extension || 'audio'}\n`
+          + `💸 ${kc(fee)} · 👛 ${kc(userDoc.coins)}`,
+        attachment: stream,
+      }, event.messageID);
+    }),
+  });
+
+  commands.push({
     name: 'ai',
-    aliases: ['aimode', 'aipro'],
+    aliases: ['aimode', 'aipro', 'ask'],
     category: 'downloader',
     description: '⚡ Same mind as !ask but it plans first and answers harder',
     usage: '!ai <prompt>',
-    hint: 'The same mind as `!ask`, except that it plans the answer first and then hits harder. Fifty coins.',
+    hint: 'The same mind as `!ask`, except that it plans the answer first and then hits harder. Fifty thousand coins.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'ai', async () => {
@@ -1734,6 +1945,7 @@ const commands = [];
         messageID: event.messageID,
       });
       if (!answer) return;
+      await xp.grantXp(userDoc, 5);
       const body = `⚡ **PRO MODE**\n· · · · · · ·\n${answer}\n💸 ${kc(FEES.ai)}`;
       await reply(body, event.messageID);
     }),
@@ -1743,7 +1955,7 @@ const commands = [];
     name: 'ikon',
     aliases: ['ik', 'ikonai'],
     category: 'downloader',
-    description: 'AI assistant — chat with it',
+    description: '🤖 AI assistant — chat with it',
     usage: '!ikon <prompt>',
     hint: 'Ask anything. Mention @ikon or reply to its messages to continue.',
     cooldown: 5,
@@ -1762,47 +1974,63 @@ const commands = [];
 
   commands.push({
     name: 'translate',
-    aliases: ['tr'],
+    aliases: ['tr', 'trans'],
     category: 'downloader',
-    description: '🌐 Translate anything and keep the slang intact',
-    usage: '!translate <lang> <text> | reply to a message with !translate <lang>',
-    hint: 'Fifty coins, and the slang survives the trip. Reply to any message with `!translate hi` to translate it, or give the text inline.',
+    description: '🌐 Translate and simplify any message into plain, short language',
+    usage: '!translate <lang> <text> | !trans <lang> <text> | reply to a message with !translate [lang]',
+    hint: 'Fifty coins. `trans en` means translate to English; reply with `!trans` and it uses your language, simple and short. Name any language: `!trans fr bonjour`. Fifty thousand coins.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'translate', async () => {
       await react('🌐');
-      const parts = args.slice();
-      const lang = (parts.shift() || '').toLowerCase();
-      let text = parts.join(' ').trim();
 
-      if (!text && api && event) {
-        text = String(await repliedText(api, event) || '').trim();
+      // The quoted message is the point of the reply: `!translate` with no
+      // text translates what was replied to, into the language the hunter
+      // set with !setlang. A named language wins when one is given.
+      const quoted = api && event ? String(await repliedText(api, event) || '').trim() : '';
+      const first = String(args[0] || '').trim();
+      const target = languageTarget(first);
+
+      let text;
+      if (target) {
+        text = args.slice(1).join(' ').trim();
+      } else if (quoted && (args.length === 0 || args.length === 1)) {
+        // A bare reply, or a single word that is not a language while
+        // replying: the reply is the text, not the word.
+        text = quoted;
+      } else {
+        text = args.join(' ').trim();
       }
+      if (!text) text = quoted;
 
       if (!text) {
         await reply(
           `❌ No text to translate.\n`
           + '· · · · · · ·\n'
           + 'Two ways to use this:\n'
-          + '  `!translate hi hello there` — text right in the command\n'
-          + '  Reply to any message with `!translate hi` to translate it\n'
+          + '  Reply to any message with `!translate` — it uses your language\n'
+          + '  `!translate fr hello there` — name the language and the text\n'
           + '📖 `!translatelang` — every language the bot knows',
           event.messageID,
         );
         return;
       }
-      if (!lang) {
-        await reply('❌ Usage: `!translate <lang> <text>`\nExample: `!translate hi hello there`\nOr reply to a message with `!translate hi`\nOr `!translatelang` for the full list.', event.messageID);
-        return;
-      }
+
+      const lang = target || userDoc.lang || 'en';
+      // languageName('en') is intentionally empty (the system prompt does not
+      // need to say "answer in English"), but the translate prompt does: it
+      // has to name the target language explicitly.
+      const langName = languageName(lang) || (lang === 'en' ? 'English' : lang.toUpperCase());
 
       const out = await aiPaid({
         userDoc,
-        prompt: `Translate this into ${lang}. Keep slang, tone and insult intact — do not clean it up. `
-          + `Show only the translation, then one line explaining any phrase that had no direct equivalent. `
+        prompt: `Translate the text into ${langName} and rewrite it in simple, short form. `
+          + `Use plain everyday words and short sentences. Keep every key fact, name and number. `
+          + `Cut filler, repetition and long wind-up. Keep slang only when it carries the meaning. `
+          + `Output only the rewritten text — no preamble, no notes, no word count. `
           + `Text: "${text}"`,
-        style: 'Style: a good translator who also knows the vibe.',
-        lang: userDoc.lang || 'en',
+        style: 'Style: a clear editor who makes language simpler without making it stupid.',
+        lang,
         cost: FEES.translate,
         action: 'downloader:translate',
         reply,
@@ -1810,9 +2038,40 @@ const commands = [];
       });
       if (!out) return;
 
-      const body = `🌐 **${lang.toUpperCase()}**\n\n${out}\n💸 ${kc(FEES.translate)}`;
+      const body = `🌐 **${langName.toUpperCase()} · SIMPLE**\n\n${out}\n💸 ${kc(FEES.translate)}`;
       await reply(body, event.messageID);
     }),
+  });
+
+  // ─────────────────────────────────────────────────────────
+  // THE LANGUAGE LIST
+  //
+  // `!translate` points here for the list of codes. It used to be a command of
+  // its own; when it was folded away the usage text still pointed at it, which
+  // is a dead end in the one place a user looks for help. It is a static table,
+  // so it costs no model call and no fee — the property the old command had,
+  // and the reason it was never an AI command.
+  commands.push({
+    name: 'translatelang',
+    aliases: ['langs'],
+    category: 'downloader',
+    description: '🌐 Every language the bot can answer or translate into',
+    usage: '!translatelang',
+    hint: 'A static list — free, instant, no model call. Then use `!translate <code> <text>`.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ reply, event }) => {
+      const lines = Object.entries(LANG_NAMES)
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([code, name]) => `${code} — ${name}`);
+      await reply(
+        `🌐 **LANGUAGES**\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + `\n\n📖 Translate with \`!translate <code> <text>\`.`,
+        event.messageID,
+      );
+    },
   });
 // ───────────────────────────────────────────────────────────
 // IMAGE AI
@@ -2167,12 +2426,9 @@ const commands = [];
       // The fee is the point: this command is a query against somebody else's
       // API, and a bot that lets anybody use it as a free price feed is a
       // bot that gets its host's key rate-limited.
-      const paid = await charge(userDoc, FEES.crypto, 'downloader:crypto');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
-
+      //
+      // Validate the symbol before charging: an unknown symbol is a bad
+      // request, not a price lookup, so no fee moves for it.
       const id = CRYPTO_IDS[want];
       if (want && !id) {
         await reply(
@@ -2181,6 +2437,12 @@ const commands = [];
           + `📖 I know ${Object.keys(CRYPTO_IDS).slice(0, 18).join(', ')} and a few more. \`!crypto\` alone lists the top ten.`,
           event.messageID,
         );
+        return;
+      }
+
+      const paid = await charge(userDoc, FEES.crypto, 'downloader:crypto');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
         return;
       }
 
@@ -2249,17 +2511,6 @@ const commands = [];
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'currency', async () => {
       await react('💱');
-      const paid = await charge(userDoc, FEES.currency, 'downloader:currency');
-      if (!paid.ok) {
-        await reply(paid.reason, event.messageID);
-        return;
-      }
-
-      const table = await fxRates();
-      if (!table) {
-        await reply('📡 The rates desk did not answer. Try again in a moment.', event.messageID);
-        return;
-      }
 
       // "!currency 100 usd kes" — the amount is optional, the codes are not.
       const list = args.map((a) => String(a).trim()).filter(Boolean);
@@ -2268,11 +2519,25 @@ const commands = [];
       const from = String(list[0] || 'USD').toUpperCase();
       const to = String(list[1] || '').toUpperCase();
 
+      // The fee is the point: this command is a query against somebody else's
+      // API. Fetch the table first, so an unknown pair or a down feed never
+      // costs anything.
+      const table = await fxRates();
+      if (!table) {
+        await reply('📡 The rates desk did not answer. Try again in a moment.', event.messageID);
+        return;
+      }
+
       if (!to) {
         const majors = ['EUR', 'GBP', 'KES', 'NGN', 'ZAR', 'INR', 'JPY', 'AUD', 'CAD', 'GHS'];
         const lines = majors
           .filter((c) => table.rates[c])
           .map((c) => `• 1 USD = ${Number(table.rates[c]).toFixed(4)} ${c}`);
+        const paid = await charge(userDoc, FEES.currency, 'downloader:currency');
+        if (!paid.ok) {
+          await reply(paid.reason, event.messageID);
+          return;
+        }
         await sendCard(reply, event, api, userDoc, {
           title: '💱 CURRENCY — THE MAJORS',
           emoji: '💱',
@@ -2290,6 +2555,12 @@ const commands = [];
           + `📖 Use three-letter codes: \`USD\`, \`KES\`, \`EUR\`, \`GBP\`, \`NGN\`, \`ZAR\`.`,
           event.messageID,
         );
+        return;
+      }
+
+      const paid = await charge(userDoc, FEES.currency, 'downloader:currency');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
         return;
       }
 

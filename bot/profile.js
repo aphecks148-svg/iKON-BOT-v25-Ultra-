@@ -149,6 +149,24 @@ async function fetchPictureUrl(uid, api) {
 }
 
 /**
+ * Extract the picture URL from the shapes returned by ws3-fca.
+ *
+ * getUserInfo returns a profile object with `profilePicUrl`, while member
+ * records and some wrappers expose `thumbSrc` (sometimes keyed by uid).
+ */
+function pictureUrlFromInfo(info, uid) {
+  const candidates = Array.isArray(info)
+    ? info
+    : [info && info[String(uid)], info];
+  for (const entry of candidates) {
+    if (!entry || typeof entry !== 'object') continue;
+    const url = entry.thumbSrc || entry.profilePicUrl;
+    if (typeof url === 'string' && url.trim()) return url.trim();
+  }
+  return null;
+}
+
+/**
  * Download a uid's Facebook picture as PNG/JPEG bytes.
  *
  * Follows the graph.facebook.com redirect to the CDN. Returns null on any
@@ -165,19 +183,16 @@ async function fetchPicture(uid, api) {
   const hit = picCache.get(id);
   if (hit) return hit;
 
-  // Try thumbSrc from getUserInfo first — a direct CDN URL to the real
-  // Facebook profile picture that needs no access_token. This is the most
-  // reliable source: Graph API picture endpoints are often blocked or
-  // require auth cookies the bot doesn't have, and when they fail the card
-  // falls back to a generated avatar showing the user's UID digits instead
-  // of their real photo.
+  // Prefer the direct picture URL returned by getUserInfo. In ws3-fca this is
+  // normally `profilePicUrl`; `thumbSrc` is used by thread-member records and
+  // alternate wrappers.
   if (api && typeof api.getUserInfo === 'function') {
     try {
       const info = await api.getUserInfo(id);
-      const thumbSrc = info && info.thumbSrc;
-      if (thumbSrc) {
+      const pictureUrl = pictureUrlFromInfo(info, id);
+      if (pictureUrl) {
         const axios = require('axios');
-        const res = await axios.get(thumbSrc, {
+        const res = await axios.get(pictureUrl, {
           responseType: 'arraybuffer',
           timeout: 10000,
           headers: { 'User-Agent': 'Mozilla/5.0' },

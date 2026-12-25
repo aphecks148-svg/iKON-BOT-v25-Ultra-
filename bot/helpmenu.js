@@ -254,6 +254,7 @@ function indexPage({ byCategory, total, prefix, botName, aliases = 0 }) {
   lines.push(RULE);
   lines.push(`💡 \`${prefix}help <command>\` — one command in detail`);
   lines.push(`💡 \`${prefix}hints\` — how to get the most out of all of it`);
+  lines.push(`🔁 \`${prefix}loops\` — the workflows that connect the decks`);
   return lines.join('\n');
 }
 
@@ -363,6 +364,7 @@ function hintsPage({ prefix, decks = categories.CATEGORIES }) {
     ['👑', 'Owner commands look owner-only on purpose', `A grey padlock means only the bot owner can run it. If you are the owner and it refuses, \`OWNER_ID\` is not set.`],
     ['🛡️', 'Admin commands need group admin', `Green shield means any group admin. That is checked against the live admin list, not a cached one.`],
     ['⏱️', 'Cooldowns are per command', `Each command times out separately. Waiting on \`!work\` does not delay \`!farm\`.`],
+    ['🔁', 'The decks are loops, not a list', `\`${prefix}loops\` shows the chains — farm/hunt/sell, earn/bank/spend, street/empire, hunter/pet/rank — so you always know the next step.`],
     ['🔕', 'Disable what a group does not use', `\`${prefix}disablecmd <name>\` and \`${prefix}disablemod <module>\` are how you quiet a busy room.`],
     ['🌍', 'Nothing here needs the bot to be admin', 'Only the commands that actually remove or promote someone need bot admin. The rest work anywhere.'],
     ['💬', 'Every command replies to the message', `Replying to a reply keeps the conversation together instead of scattering replies across the chat.`],
@@ -377,6 +379,121 @@ function hintsPage({ prefix, decks = categories.CATEGORIES }) {
 
   lines.push(RULE);
   lines.push(`🗂️ Browse a deck: \`${prefix}help\` for the full list of ${decks.length}.`);
+  return lines.join('\n');
+}
+
+/**
+ * The workflows page: the loops that connect the decks.
+ *
+ * A bot this large is a set of decks, but players do not play decks — they
+ * play a loop. This page names the loops, the commands that run them, and
+ * where the payout should go next. It is the answer to "what do I do next",
+ * which `!help` cannot answer: it knows what a command is, not what it feeds.
+ *
+ * Every command named here is a real registry command. The page is static text
+ * on purpose (a generated list would be harder to read on a phone), and the
+ * integration tests assert the names that matter still exist.
+ *
+ * @param {object} opts
+ * @param {string} opts.prefix the live prefix
+ * @returns {string}
+ */
+function workflowsPage({ prefix }) {
+  const loops = [
+    {
+      icon: '🌾',
+      title: 'Farm → Hunt → Sell',
+      steps: [
+        [`${prefix}farmstart`, 'claim three plots and a starter kit'],
+        [`${prefix}plant wheat 1`, 'put a seed in a plot'],
+        [`${prefix}water 1`, '20% faster growth'],
+        [`${prefix}harvest`, 'fill the barn'],
+        [`${prefix}farmsell wheat 1`, 'turn crops into coins'],
+      ],
+      note: '`!farmtend` waters every growing plot at once. `!dailyfarm` covers rent and pays the daily bounty.',
+      next: `Then spend it: ${prefix}shop buy, ${prefix}bank deposit, or ${prefix}bizbuy a business.`,
+    },
+    {
+      icon: '⛏️',
+      title: 'Mine or Fish → Sell',
+      steps: [
+        [`${prefix}mineultra`, `dig an ore (or ${prefix}fishultra to fish)`],
+        [`${prefix}mineinventory`, 'see what the pick has bagged'],
+        [`${prefix}minesell <ore> 1`, 'turn the pile into coins'],
+        [`${prefix}fishinventory`, 'see what the rod has bagged'],
+        [`${prefix}fishsell <fish> 1`, 'turn the catch into coins'],
+      ],
+      note: 'Dig or catch first, sell the whole pile second — one item at a time invites the market to be greedy. `!minedig` and `!fishtournament` are the high-risk routes.',
+      next: `Then ${prefix}work or ${prefix}claim daily to top up before the next trip.`,
+    },
+    {
+      icon: '💰',
+      title: 'Earn → Bank → Spend',
+      steps: [
+        [`${prefix}claim daily`, 'the free daily payout'],
+        [`${prefix}work`, `a job — or ${prefix}work contracts for the bigger one-offs`],
+        [`${prefix}bank`, 'move it out of the wallet, where robbers cannot touch it'],
+        [`${prefix}buy <item>`, 'spend it in the shop'],
+        [`${prefix}sell <item>`, 'or sell gear for 50% back'],
+      ],
+      note: `Businesses and properties pay you back on a clock: ${prefix}bizbuy → ${prefix}bizcollect, ${prefix}propbuy → ${prefix}propcollect, and ${prefix}payday for passive income. A loan exists, but it charges interest.`,
+      next: `A full wallet is a target: ${prefix}rob, ${prefix}heist and ${prefix}crash` + ' are the other side of the same loop.',
+    },
+    {
+      icon: '🚗',
+      title: 'Street → Empire → Crews',
+      steps: [
+        [`${prefix}gtastart`, 'begin the empire'],
+        [`${prefix}gtacarshop`, 'get wheels — most Street Life needs a car'],
+        [`${prefix}gtawork`, 'legal jobs pay while you build'],
+        [`${prefix}gtarace`, 'a race stakes coins on the outcome'],
+        [`${prefix}gtabankrob`, 'crime pays dirty and adds heat'],
+        [`${prefix}gtabribe`, 'buy the stars off all at once when the heat gets loud'],
+      ],
+      note: '`!business` collects income, `!kingdom create <name>` scales it into a crew and turf. A failed job, race or robbery still takes a cleanup cut — the deck will say how much.',
+      next: `Then spend the empire on ${prefix}gtabuycar, ${prefix}gtacustomize or ${prefix}gtatune.`,
+    },
+    {
+      icon: '🏹',
+      title: 'Hunter → Pet → Rank',
+      steps: [
+        [`${prefix}profile`, 'see your hunter card and where you rank'],
+        [`${prefix}train`, 'raise the stats that battles score'],
+        [`${prefix}skill`, 'spend points on the trees that fit your class'],
+        [`${prefix}battle`, 'test the build against the world'],
+        [`${prefix}duel @someone`, 'push for the top of the board'],
+        [`${prefix}leaderboard`, 'top 10 richest hunters — wallet plus vault'],
+      ],
+      note: `Pets run the same loop: ${prefix}adopt → ${prefix}petfeed → ${prefix}trainpet → ${prefix}petbattle @user → ${prefix}petlb. A hungry pet loses fights, so feed before you test.`,
+      next: `Spend the prizes on ${prefix}shop buy or keep them banked for the next duel.`,
+    },
+    {
+      icon: '🎲',
+      title: 'Wager → Bank',
+      steps: [
+        [`${prefix}rpsduel`, 'challenge someone to rock-paper-scissors'],
+        [`${prefix}dicewar`, 'or the dice version'],
+        [`${prefix}pokerduel`, 'or poker'],
+        [`${prefix}rpsaccept`, 'answer a waiting rock-paper-scissors duel'],
+        [`${prefix}dicewaraccept`, 'or the dice duel'],
+        [`${prefix}pokeraccept`, 'or poker'],
+        [`${prefix}bank`, 'bank the pot before someone else calls it'],
+      ],
+      note: `Every duel is zero-sum: the winner takes the stake, the loser loses it. Check ${prefix}work or ${prefix}claim daily for a safer income while you learn the matchups.`,
+      next: `Bigger swings live in ${prefix}gamble, ${prefix}crash, ${prefix}mines and ${prefix}wheel.`,
+    },
+  ];
+
+  const lines = ['🔁 **WORKFLOWS**', '*the loops that connect the decks — what feeds what, and what to do with the payout*', ''];
+  for (const l of loops) {
+    lines.push(`${l.icon} **${l.title}**`);
+    l.steps.forEach(([cmd, why], i) => lines.push(`${i + 1}. \`${cmd}\` — ${why}`));
+    if (l.note) lines.push(`   ${l.note}`);
+    lines.push(`   → ${l.next}`);
+    lines.push('');
+  }
+  lines.push(RULE);
+  lines.push(`💡 \`${prefix}help <command>\` opens one command in detail · \`${prefix}hints\` lists the habits`);
   return lines.join('\n');
 }
 
@@ -421,6 +538,7 @@ module.exports = {
   categoryPage,
   commandPage,
   hintsPage,
+  workflowsPage,
   noSuchThing,
   BOX_CHARS,
   RULE,

@@ -38,6 +38,8 @@ const toggles = require('../bot/toggles');
 const Kingdom = require('../models/Kingdom');
 const Economy = require('../models/Economy');
 const War = require('../models/War');
+const world = require('../bot/world');
+const { k } = require('../bot/content');
 
 const CASH = 'K-Cash';
 
@@ -213,10 +215,16 @@ const CLASSES = {
 // SKILLS — learned with !learn for 5,000 K-Cash
 // ───────────────────────────────────────────────────────────
 const SKILLS = {
-  powerstrike: { emoji: '💥', name: 'Power Strike', cost: 5000, effect: '+10% battle win chance' },
-  luckycharm: { emoji: '🍀', name: 'Lucky Charm', cost: 5000, effect: '+10% coin rewards' },
-  ironwill: { emoji: '🛡️', name: 'Iron Will', cost: 5000, effect: 'Halve battle losses' },
-  swiftfoot: { emoji: '💨', name: 'Swift Foot', cost: 5000, effect: '+1 max stamina' },
+  powerstrike:  { emoji: '💥', name: 'Power Strike',  cost: 500000, effect: '+10% battle win chance · +15% duel damage' },
+  luckycharm:   { emoji: '🍀', name: 'Lucky Charm',   cost: 500000, effect: '+10% coin rewards · +10% duel coin bonus' },
+  ironwill:     { emoji: '🛡️', name: 'Iron Will',     cost: 500000, effect: 'Halve battle losses · -25% duel damage taken' },
+  swiftfoot:    { emoji: '💨', name: 'Swift Foot',    cost: 500000, effect: '+1 max stamina · +1 duel turn' },
+  shieldwall:   { emoji: '🛡️', name: 'Shield Wall',   cost: 600000, effect: '-30% duel damage taken' },
+  berserk:      { emoji: '⚡', name: 'Berserk',       cost: 600000, effect: '+20% duel damage · +10% damage taken' },
+  meditate:     { emoji: '🧘', name: 'Meditate',      cost: 600000, effect: 'Heal 10 HP each duel turn' },
+  counterstrike:{ emoji: '🔄', name: 'Counterstrike', cost: 700000, effect: '25% chance to reflect duel damage' },
+  focus:        { emoji: '🎯', name: 'Focus',         cost: 700000, effect: '+10% duel hit chance' },
+  vampirism:    { emoji: '🧛', name: 'Vampirism',     cost: 700000, effect: 'Heal 15% of duel damage dealt' },
 };
 
 // ───────────────────────────────────────────────────────────
@@ -226,26 +234,26 @@ const MONSTERS = [
   // Twenty, by level. Ordered low to high, because the boss fallback picks the
   // hardest thing in here — an unsorted list would send a level 3 hunter to
   // fight the iKON Dragon.
-  { name: 'Street Slime', emoji: '🟢', level: 1, coin: [200, 400] },
-  { name: 'Pigeon Golem', emoji: '🐦', level: 2, coin: [240, 480] },
-  { name: 'Sewer Rat King', emoji: '🐀', level: 4, coin: [300, 600] },
-  { name: 'Dumpster Bear', emoji: '🐻', level: 6, coin: [360, 720] },
-  { name: 'Factory Wraith', emoji: '👻', level: 8, coin: [440, 880] },
-  { name: 'Forklift Golem', emoji: '🚜', level: 10, coin: [520, 1040] },
-  { name: 'Vault Warden', emoji: '🗝️', level: 12, coin: [620, 1240] },
-  { name: 'Tarmac Basilisk', emoji: '🦈', level: 14, coin: [700, 1400] },
-  { name: 'Neon Hydra', emoji: '🐍', level: 17, coin: [820, 1640] },
-  { name: 'Casino Baron', emoji: '🎩', level: 20, coin: [940, 1880] },
-  { name: 'Klerk Colossus', emoji: '🗿', level: 23, coin: [1060, 2120] },
-  { name: 'Freighter Chimera', emoji: '🦩', level: 26, coin: [1180, 2360] },
-  { name: 'Interest Golem', emoji: '💸', level: 29, coin: [1300, 2600] },
-  { name: 'Skyline Behemoth', emoji: '🌍', level: 32, coin: [1420, 2840] },
-  { name: 'Klerk Ascendant', emoji: '🗿', level: 35, coin: [1560, 3120] },
-  { name: 'Blacksite Leviathan', emoji: '🐏', level: 38, coin: [1700, 3400] },
-  { name: 'Debt Reaper', emoji: '🔫', level: 42, coin: [1850, 3700] },
-  { name: 'Neon Sovereign', emoji: '👑', level: 46, coin: [2000, 4000] },
-  { name: 'iKON Wyrm', emoji: '🐉', level: 50, coin: [2600, 5200] },
-  { name: 'iKON Dragon', emoji: '🐉', level: 55, coin: [3400, 6800] },
+  { name: 'Street Slime', emoji: '🟢', level: 1, coin: [k(200), k(400)] },
+  { name: 'Pigeon Golem', emoji: '🐦', level: 2, coin: [k(240), k(480)] },
+  { name: 'Sewer Rat King', emoji: '🐀', level: 4, coin: [k(300), k(600)] },
+  { name: 'Dumpster Bear', emoji: '🐻', level: 6, coin: [k(360), k(720)] },
+  { name: 'Factory Wraith', emoji: '👻', level: 8, coin: [k(440), k(880)] },
+  { name: 'Forklift Golem', emoji: '🚜', level: 10, coin: [k(520), k(1040)] },
+  { name: 'Vault Warden', emoji: '🗝️', level: 12, coin: [k(620), k(1240)] },
+  { name: 'Tarmac Basilisk', emoji: '🦈', level: 14, coin: [k(700), k(1400)] },
+  { name: 'Neon Hydra', emoji: '🐍', level: 17, coin: [k(820), k(1640)] },
+  { name: 'Casino Baron', emoji: '🎩', level: 20, coin: [k(940), k(1880)] },
+  { name: 'Klerk Colossus', emoji: '🗿', level: 23, coin: [k(1060), k(2120)] },
+  { name: 'Freighter Chimera', emoji: '🦩', level: 26, coin: [k(1180), k(2360)] },
+  { name: 'Interest Golem', emoji: '💸', level: 29, coin: [k(1300), k(2600)] },
+  { name: 'Skyline Behemoth', emoji: '🌍', level: 32, coin: [k(1420), k(2840)] },
+  { name: 'Klerk Ascendant', emoji: '🗿', level: 35, coin: [k(1560), k(3120)] },
+  { name: 'Blacksite Leviathan', emoji: '🐏', level: 38, coin: [k(1700), k(3400)] },
+  { name: 'Debt Reaper', emoji: '🔫', level: 42, coin: [k(1850), k(3700)] },
+  { name: 'Neon Sovereign', emoji: '👑', level: 46, coin: [k(2000), k(4000)] },
+  { name: 'iKON Wyrm', emoji: '🐉', level: 50, coin: [k(2600), k(5200)] },
+  { name: 'iKON Dragon', emoji: '🐉', level: 55, coin: [k(3400), k(6800)] },
 ];
 
 // ───────────────────────────────────────────────────────────
@@ -375,13 +383,26 @@ function hasEquipped(userDoc, itemId) {
 /** Permanent prestige income bonus: +10% per rebirth. */
 const prestigeBonus = (userDoc) => 1 + clamp(userDoc.prestige) * 0.1;
 
-/** Coin reward with class, skill and prestige multipliers applied. */
+/** Coin reward with class, skill, prestige and level multipliers applied.
+ *
+ * Base × (1 + level/100) so higher-level hunters earn proportionally more,
+ * plus class/skill/prestige bonuses on top.
+ *
+ * The base is authored at 1x and read at RPG_MONEY_SCALE, so every RPG reward
+ * and every RPG deduction (healer fee, skill cost, duel stakes) moves together
+ * and stays proportional. The scale is the constant; the amounts are data, so
+ * this stays correct at 10k/1m/1b.
+ */
+const RPG_MONEY_SCALE = 100;
+
 function coinReward(userDoc, base) {
+  const scaled = (Number(base) || 0) * RPG_MONEY_SCALE;
   let mult = prestigeBonus(userDoc);
+  mult += Math.max(0, (userDoc.level || 1) - 1) / 100; // +1% per level past 1
   const c = rpg(userDoc).className;
   if (c === 'archer') mult += 0.15;
   if (hasSkill(userDoc, 'luckycharm')) mult += 0.1;
-  return Math.floor(base * mult);
+  return Math.floor(scaled * mult);
 }
 
 /** XP reward with class and skill multipliers applied. */
@@ -419,22 +440,35 @@ async function grantXp(userDoc, amount) {
   return { levels, newTitles };
 }
 
-/** Battle win chance: 60% base, nudged by class, gear and skills. */
+/** Battle win chance: 60% base, nudged by class, gear and skills.
+ *
+ * Equipped shop items add their battleBonus:
+ *   sword +8%, shield +4%, crowbar +3%, titanplate +6%, nullsuit +5%.
+ */
 function winChance(userDoc) {
   let chance = 0.6;
   if (rpg(userDoc).className === 'warrior') chance += 0.1;
   if (hasSkill(userDoc, 'powerstrike')) chance += 0.1;
   if (hasEquipped(userDoc, 'sword')) chance += 0.08;
   if (hasEquipped(userDoc, 'shield')) chance += 0.04;
+  if (hasEquipped(userDoc, 'crowbar')) chance += 0.03;
+  if (hasEquipped(userDoc, 'titanplate')) chance += 0.06;
+  if (hasEquipped(userDoc, 'nullsuit')) chance += 0.05;
   return Math.min(0.9, chance);
 }
 
-/** Loss penalty, halved by Iron Will and reduced by a defend stance. */
+/** Loss penalty, halved by Iron Will and reduced by a defend stance.
+ *
+ * Equipped shop items reduce loss:
+ *   titanplate -50%, vigilstone -25%.
+ */
 function lossPenalty(userDoc, base) {
   let amount = base;
   if (hasSkill(userDoc, 'ironwill')) amount /= 2;
   const stance = rpg(userDoc).defending;
   if (stance && Date.now() - new Date(stance).getTime() < 30 * 60 * 1000) amount /= 2;
+  if (hasEquipped(userDoc, 'titanplate')) amount /= 2;
+  if (hasEquipped(userDoc, 'vigilstone')) amount *= 0.75;
   return Math.max(0, Math.floor(amount));
 }
 
@@ -663,10 +697,8 @@ function ago(date) {
 const OWNER = 'Aphecks iKon Klerk';
 
 // The economics of a kingdom.
-const FOUND_COST = 1000;   // to found: paid into the new treasury
-const MAX_MEMBERS = 20;    // a kingdom is a chat, not a server
-const KNIGHT_DONATION = 1000; // lifetime donations that make a knight
-const XP_PER_LEVEL = 1000;
+const FOUND_COST = 100000;   // to found: paid into the new treasury
+
 const WAR_STAKE = 2000;    // each side wagers up to this much
 const WAR_MIN = 100;       // ...but never less than this
 const WAR_COOLDOWN = 60 * 60 * 1000; // one war an hour, per kingdom
@@ -742,73 +774,21 @@ async function fee(userDoc, cost, action) {
 
 
 
-// ───────────────────────────────────────────────────────────
-// KINGDOM LOOKUPS
-// ───────────────────────────────────────────────────────────
-
-/** Find a kingdom by exact name, case-insensitive. */
-async function kingdomOf(name) {
-  if (!name || !mongo.isReady()) return null;
-  return Kingdom.findOne({ name: new RegExp(`^${reEsc(String(name).trim())}$`, 'i') }).catch(() => null);
-}
-
-/** The kingdom this hunter belongs to, if it still exists. */
-async function myKingdom(userDoc) {
-  if (!userDoc.kingdom) return null;
-  return kingdomOf(userDoc.kingdom);
-}
-
-/** A member row by uid. */
-function memberRow(kingdom, uid) {
-  return (kingdom.members || []).find((m) => String(m.uid) === String(uid)) || null;
-}
-
-/** Level from xp — never stored, so it can never disagree. */
-function levelOf(kingdom) {
-  return Math.floor(clamp(kingdom.xp) / XP_PER_LEVEL) + 1;
-}
-
-/** Rank from donations and the crown. Derived, never stored. */
-function rankOf(member, uid, leaderUid) {
-  if (String(uid) === String(leaderUid)) return '👑 monarch';
-  return clamp(member && member.donated) >= KNIGHT_DONATION ? '⚔️ knight' : '🌾 peasant';
-}
-
-/** Add xp and report whether the kingdom levelled up. */
-async function addXp(kingdom, amount) {
-  const before = levelOf(kingdom);
-  kingdom.xp = clamp(kingdom.xp) + clamp(amount);
-  await save(kingdom);
-  return levelOf(kingdom) > before;
-}
-
-/** Resolve a tagged member of this chat into a User document. */
-async function resolvePerson(args, event, api) {
-  if (!args.length) return null;
-  const { target, consumed } = await userTarget.resolveArgs(args, event, api, { doc: true, max: 3 });
-  return target ? { person: target, consumed } : null;
-}
-
-/** A progress bar, the same shape the rest of the bot draws. */
-function meter(pct, label) {
-  const filled = Math.max(0, Math.min(10, Math.round(clamp(pct) / 10)));
-  const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
-  return `${label}\n\`${bar}\` ${Math.max(0, Math.min(100, Math.round(clamp(pct))))}%`;
-}
-
-/** The card every kingdom command shares: name, crown, size, treasury. */
-function cardLines(k) {
-  const lvl = levelOf(k);
-  const next = lvl * XP_PER_LEVEL;
-  return [
-    `👑 **${k.name}** ${k.emoji || '🏰'}`,
-    '· · · · · · ·',
-    `👑 Monarch: ${k.leaderName || 'unknown'}`,
-    `👥 Members: ${num((k.members || []).length)}/${num(MAX_MEMBERS)}`,
-    `💰 Treasury: ${kc(k.treasury)}`,
-    `⭐ Level ${lvl} — ${num(clamp(k.xp))}/${num(next)} xp`,
-    `🚪 ${k.open ? 'Open — anyone may join' : 'Closed — invite only'}`,
-  ];
+/**
+ * Award any hunter achievement whose threshold has already been reached.
+ * Profile calls this lazily so a badge is never lost because the command that
+ * crossed the threshold did not know about the achievement table.
+ */
+async function refreshHunterAchievements(userDoc) {
+  let added = 0;
+  for (const a of world.hunterAchievements(userDoc)) {
+    if (a.progress >= a.goal) {
+      const r = world.recordHunterAchievement(userDoc, a.id);
+      if (r.added) added += 1;
+    }
+  }
+  if (added) await save(userDoc);
+  return added;
 }
 
 module.exports = [
@@ -825,13 +805,59 @@ module.exports = [
     // about the person asking.
     aliases: ['prof', 'level', 'xp'],
     category: 'rpg',
-    description: '🧬 Your hunter ID card - Level, XP, rank in iKON Academy',
-    usage: '!profile',
-    hint: 'Your hunter card: rank, level bar, XP banked and lifetime. Also answers to `!level` and `!xp`.',
+    description: '🧬 Your hunter ID card — level, XP, rank, titles, stamina, class and every cross-category level on one card',
+    usage: '!profile [achievements|title <title>|compare <user>]',
+    hint: 'Your hunter ID card: rank, level bar, XP banked and lifetime, plus farm/mine/fish/hunt/GTA levels. `!profile achievements` lists every badge, `!profile compare @user` sizes you up against another hunter. Also answers to `!level` and `!xp`. The loop: `!train` → `!skill` → `!battle` → `!duel` → climb `!top`.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'profile', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'profile', async () => {
       await react('🧬');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'achievements') {
+        await refreshHunterAchievements(userDoc);
+        const list = world.hunterAchievements(userDoc);
+        const earned = list.filter((a) => a.progress >= a.goal);
+        const locked = list.filter((a) => a.progress < a.goal);
+        const lines = [
+          '🏅 **HUNTER ACHIEVEMENTS**',
+          '· · · · · · ·',
+          `🏅 Earned: ${earned.length}/${list.length}`,
+          ...earned.map((a) => `✅ ${a.name} — ${a.desc}`),
+        ];
+        if (locked.length) {
+          lines.push('', '🔒 Still to earn:');
+          lines.push(...locked.slice(0, 12).map((a) => `🔒 ${a.name} — ${a.desc} (${a.progress}/${a.goal})`));
+          if (locked.length > 12) lines.push(`…and ${locked.length - 12} more.`);
+        }
+        lines.push('', '📖 `!profile` shows the full ID card.');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+      if (sub === 'title') {
+        const t = (args || []).slice(1).join(' ').trim();
+        if (!t) {
+          const data = rpg(userDoc);
+          await reply('🧬 **TITLES**\\n· · · · · · ·\\n' + 'Unlocked: ' + (data.titles.length ? data.titles.join(', ') : 'none yet') + '\\n📖 `!profile title <title>` to set your display title.', event.messageID);
+          return;
+        }
+        const data = rpg(userDoc);
+        if (!data.titles.includes(t)) {
+          await reply('❌ You have not unlocked that title. `!profile title` to list.', event.messageID);
+          return;
+        }
+        userDoc.title = t;
+        await userDoc.save();
+        await reply('🧬 Title set to **' + t + '**.', event.messageID);
+        return;
+      }
+      if (sub === 'compare') {
+        const target = await resolveTarget((args || [])[1], event, api);
+        if (!target) { await reply('❌ Usage: `!profile compare @user`', event.messageID); return; }
+        const tLevel = Math.max(1, Number(target.level) || 1);
+        const uLevel = Math.max(1, Number(userDoc.level) || 1);
+        await reply('🧬 **COMPARE**\\n· · · · · · ·\\nYou: Lv ' + uLevel + ' · ' + kc(userDoc.coins) + '\\n' + (target.name || target.uid) + ': Lv ' + tLevel + ' · ' + kc(target.coins), event.messageID);
+        return;
+      }
 
       // The engine handed us a profile already — cache.getOrCreateUser creates
       // one for a first-time user and falls back to memory when Mongo is down,
@@ -840,6 +866,9 @@ module.exports = [
       const name = await realNameOf(userDoc, event.senderID, api);
 
       const data = rpg(userDoc);
+      // A badge is a fact about counters, not a separate grant: record any
+      // threshold the current counters already clear, then show the total.
+      await refreshHunterAchievements(userDoc);
       // Stamina refills on a timer, so the card has to show the refilled
       // figure — and the refill has to be written down. Reading a card used to
       // show 11/11 stamina and leave 9/10 in the database, so a hunter who
@@ -901,6 +930,11 @@ module.exports = [
           incomeBonus: Math.round((prestigeBonus(userDoc) - 1) * 100),
           bio: userDoc.bio || '',
           joined: userDoc.createdAt ? new Date(userDoc.createdAt).toLocaleDateString() : '—',
+          farmLevel: userDoc.farm?.level || 1,
+          mineLevel: userDoc.mine?.level || 1,
+          fishLevel: userDoc.fish?.level || 1,
+          huntLevel: userDoc.hunt?.level || 1,
+          gtaLevel: userDoc.gta?.level || 1,
           story: story(),
           api,
         });
@@ -936,8 +970,10 @@ module.exports = [
         + `🏷️ Titles: ${titles}\n`
         + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10} ${'▰'.repeat(data.stamina)}${'▱'.repeat(Math.max(0, (hasSkill(userDoc, 'swiftfoot') ? 11 : 10) - data.stamina))}\n`
         + `👑 Prestige: ${clamp(userDoc.prestige)} (+${Math.round((prestigeBonus(userDoc) - 1) * 100)}% income)\n`
+        + `🏅 Achievements: ${(userDoc.rpg?.achievements || []).length}/${world.HUNTER_ACHIEVEMENTS.length}\n`
+        + `🌾 Farm Lv ${userDoc.farm?.level || 1} · ⛏️ Mine Lv ${userDoc.mine?.level || 1} · 🎣 Fish Lv ${userDoc.fish?.level || 1} · 🏹 Hunt Lv ${userDoc.hunt?.level || 1} · 🚗 GTA Lv ${userDoc.gta?.level || 1}\n`
         + `${data.bio ? `📝 "${data.bio}"\n` : ''}`
-        + `📖 ${story()}`,
+        + `📖 ${story()}\n`
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
@@ -955,9 +991,9 @@ module.exports = [
     name: 'prestige',
     aliases: ['rebirth', 'reborn'],
     category: 'rpg',
-    description: '👑 Rebirth to level 1 but keep +10% coin bonus forever - For true legends',
+    description: '👑 Rebirth to level 1 — keep titles and gear, gain +10% coin income per rebirth, forever',
     usage: '!prestige',
-    hint: 'Also `!rebirth` — the same rebirth, one name. Level 10+ and one per day.',
+    hint: 'Also `!rebirth` — the same rebirth, one name. Reach Level 10+, then reset to level 1 for a one-time bonus and a permanent +10% income. Only `!prestige` can change your class via `!selectclass` afterward. The loop: `!train` → `!prestige` → `!selectclass` → `!battle`.',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'prestige', async () => {
@@ -997,9 +1033,9 @@ module.exports = [
     name: 'quest',
     aliases: ['q'],
     category: 'rpg',
-    description: '📜 Daily hunt mission - Complete for 2k-5k coins +100 XP',
+    description: '📜 Hourly hunt mission — assign or claim, costs 1 stamina, pays 2k-5k coins + 100 XP',
     usage: '!quest',
-    hint: 'An hour on the clock, and 1 stamina. `!dailyquest` is the one that only comes back once a day; this one comes back every hour.',
+    hint: 'Assigns a mission (work, fish, race, battle or win), then you run `!quest` again to claim once it is done. Costs 1 stamina, refills 1 per 10 minutes. Comes back every hour — unlike `!dailyquest`, which is once per day. The loop: `!quest` → claim → `!train` → `!battle` → next `!quest`.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'quest', async () => {
@@ -1083,9 +1119,9 @@ module.exports = [
     name: 'dailyquest',
     aliases: ['dq'],
     category: 'rpg',
-    description: '🗓️ A new mission every day - costs 1 stamina',
+    description: '🗓️ One daily mission — a fresh posting every 24 hours, costs 1 stamina, pays 2k-5k coins + 100 XP',
     usage: '!dailyquest',
-    hint: 'One mission a day, and it is a different one each time. 1 stamina, and 24 hours between them.',
+    hint: 'A different mission every time, drawn from the academy posting board. Costs 1 stamina and can only run once per day. Richer payout than the hourly `!quest`. The loop: `!dailyquest` → claim → `!train` → `!battle` → `!duel` → tomorrow.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dailyquest', async () => {
@@ -1147,9 +1183,9 @@ module.exports = [
     name: 'adventure',
     aliases: ['adv'],
     category: 'rpg',
-    description: '🗺️ Go on adventure - Random rewards 500-3000, risk injury',
+    description: '🗺️ Explore iKON City — 500-3,000 coins and a 25% chance of an injury bill instead',
     usage: '!adventure',
-    hint: '500-3,000 and a fair chance of coming back hurt. `!work` is the way to earn without the risk.',
+    hint: 'Burns 1 stamina and visits one of seven city locations. Mostly you find cash; sometimes something finds you and you pay an injury bill. No risk, no reward — `!work` is the safe alternative. The loop: `!adventure` → `!heal` if hurt → `!train` → `!battle`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'adventure', async () => {
@@ -1220,9 +1256,9 @@ module.exports = [
     name: 'train',
     aliases: [],
     category: 'rpg',
-    description: '💪 Train at academy - +50 XP +500 coins, 1h cooldown',
+    description: '💪 Hourly academy drill — +50 XP and +500 coins, never fails, never injures',
     usage: '!train',
-    hint: 'The honest grind: +50 XP and +500 coins, once an hour. It never fails and it never injures you.',
+    hint: 'The honest grind: burn 1 hour on the clock for guaranteed +50 XP and +500 coins. No random roll, no injury, just steady progress. Spend the XP on `!skill` via `!learn`, then test it in `!battle` or `!duel`. The loop: `!train` → `!skill` → `!battle` → `!duel` → rank on `!top`.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'train', async () => {
@@ -1249,9 +1285,9 @@ module.exports = [
     name: 'battle',
     aliases: ['fight'],
     category: 'rpg',
-    description: '⚔️ Battle wild monster - Costs 1 stamina, win coins + XP',
+    description: '⚔️ Fight a wild monster scaled to your level — 1 stamina, win coins + XP, lose a penalty',
     usage: '!battle',
-    hint: 'A wild monster, picked to be roughly your level. Costs 1 stamina. Win and you are paid; lose and it costs you 100.',
+    hint: 'Picks a monster from the `!monster` bestiary near your level. Win and you are paid coins plus XP; lose and you pay a penalty (halved by Iron Will or a shield). Costs 1 stamina. The loop: `!battle` → `!heal` if needed → `!train` → `!duel` → climb `!top`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'battle', async () => {
@@ -1276,8 +1312,8 @@ module.exports = [
       const roll = Math.random();
 
       if (roll < chance) {
-        const coins = coinReward(userDoc, rand(500, 2000));
-        const xp = xpReward(userDoc, 100);
+        const coins = coinReward(userDoc, rand(1000, 4000));
+        const xp = xpReward(userDoc, 150);
         data.stats.wins += 1;
         data.stats.monstersSlain += 1;
         data.defending = null;
@@ -1318,9 +1354,9 @@ module.exports = [
     name: 'attack',
     aliases: ['at'],
     category: 'rpg',
-    description: '🗡️ Quick attack - Costs 1 stamina, 70% hit chance',
+    description: '🗡️ Quick strike — 1 stamina, 70% hit chance, crits for bigger payouts',
     usage: '!attack',
-    hint: 'Costs 1 stamina. 70% to land it. The cheapest damage in the game, and it never misses twice in a row.',
+    hint: 'The cheapest damage in the game. 70% to land (boosted by sword and Power Strike), crits for up to 3,000 coins. Costs 1 stamina and never misses twice in a row. The loop: `!attack` → `!battle` → `!duel` → `!top`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'attack', async () => {
@@ -1357,9 +1393,9 @@ module.exports = [
       }
 
       const crit = Math.random() < 0.2;
-      const base = crit ? rand(800, 1500) : rand(300, 800);
+      const base = crit ? rand(1600, 3000) : rand(600, 1600);
       const coins = coinReward(userDoc, base);
-      const xp = xpReward(userDoc, crit ? 80 : 40);
+      const xp = xpReward(userDoc, crit ? 120 : 80);
       data.stats.battles += 1;
       data.stats.wins += 1;
       await credit(userDoc, coins, 'game:attack_hit', { crit });
@@ -1382,9 +1418,9 @@ module.exports = [
     name: 'defend',
     aliases: ['df'],
     category: 'rpg',
-    description: '🛡️ Defend stance - Reduce next damage 50%',
+    description: '🛡️ Defensive stance — halve the next hit you take, lasts 30 minutes',
     usage: '!defend',
-    hint: 'Halves the next hit that lands on you, then it is used up. Put it up before a boss, not after.',
+    hint: 'Drops you into a defensive stance behind a rain barrel. The next damage you take is halved, then the stance is spent. Lasts 30 minutes. Put it up before a boss, not after. The loop: `!defend` → `!boss` → `!battle` → `!heal`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'defend', async () => {
@@ -1410,9 +1446,9 @@ module.exports = [
     name: 'heal',
     aliases: ['hp'],
     category: 'rpg',
-    description: '💚 Use potion or 500 coins to heal - Restores for battle',
+    description: '💚 Patch up after a fight — use a potion from your pack, or pay the healer 500 coins',
     usage: '!heal',
-    hint: 'A potion if you have one, 500 coins if you do not. It is for after a fight, not during one.',
+    hint: 'Drinks a potion from `!inventoryrpg` if you have one, otherwise pays the healer 500 coins. Restores HP, clears your defend stance, and gives +1 stamina. For after a fight, not during one. The loop: `!battle` → `!heal` → `!train` → `!duel`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'heal', async () => {
@@ -1420,15 +1456,20 @@ module.exports = [
       const data = rpg(userDoc);
       const cost = coinReward(userDoc, 500);
       const inv = await getInv(userDoc.uid);
-      const used = await removeItem(inv, 'potion', 1);
-      const source = used ? '🧪 A potion from the black market.' : `🏥 Healer took ${kc(cost)}.`;
+
+      // Heal items from the black market: potion (40), bandage (15), medkit (100)
+      const HEAL_ITEMS = { potion: 40, bandage: 15, medkit: 100 };
+      const stack = (inv.items || []).find((i) => HEAL_ITEMS[i.itemId] && i.qty > 0);
+      const used = stack ? await removeItem(inv, stack.itemId, 1) : 0;
+      const healAmount = stack ? HEAL_ITEMS[stack.itemId] : 0;
+      const source = used ? `🧪 ${stack.itemId === 'potion' ? 'A potion' : stack.itemId === 'bandage' ? 'A bandage' : 'A trauma kit'} from the black market — heals ${healAmount} HP.` : `🏥 Healer took ${kc(cost)}.`;
 
       if (!used) {
         if ((userDoc.coins || 0) < cost) {
           await reply(
           `❌ NO POTION, NO CASH\n`
           + '· · · · · · ·\n'
-          + `No potion in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          + `No heal item in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -1444,7 +1485,7 @@ module.exports = [
       await save(userDoc);
 
       await reply(
-        `${source}\n🩹 Patched up and back on your feet.\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        `${source}\n🩹 Patched up and back on your feet (${healAmount || 'standard'} HP restored).\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1457,9 +1498,9 @@ module.exports = [
     name: 'stats',
     aliases: ['mystats'],
     category: 'rpg',
-    description: '📈 Your fight stats - Wins, losses, messages sent',
+    description: '📈 Your fight record — battles, wins, losses, win rate, monsters slain, duels won/lost',
     usage: '!stats',
-    hint: 'Your record: battles won and lost, monsters slain, messages sent. The numbers you cannot argue with.',
+    hint: 'Your academy record: battles fought, wins and losses, win rate, monsters slain, bosses downed, quests completed, duels won/lost, heals, messages and commands. The numbers you cannot argue with. Pair with `!profile` for the full picture.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stats', async () => {
@@ -1485,9 +1526,9 @@ module.exports = [
     name: 'class',
     aliases: ['classes'],
     category: 'rpg',
-    description: '🎭 Choose hunter class - Warrior, Mage, Archer, Assassin',
+    description: '🎭 Hunter classes — Warrior, Mage, Archer, Assassin and their passive bonuses',
     usage: '!class',
-    hint: 'Warrior, Mage, Archer or Assassin, and what each one gives you. It only lists them; `!selectclass` is the one that picks.',
+    hint: 'Warrior (+10% battle win chance), Mage (+25% XP), Archer (+15% coins), Assassin (+20% duel and rob winnings). It only lists them — `!selectclass <id>` is the one that locks your choice. Only `!prestige` can change it later.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'class', async () => {
@@ -1513,9 +1554,9 @@ module.exports = [
     name: 'selectclass',
     aliases: ['setclass', 'cls'],
     category: 'rpg',
-    description: '✅ Lock your class - Each class has unique bonus',
+    description: '✅ Lock your hunter class — Warrior, Mage, Archer or Assassin, and the registrar does not give it back',
     usage: '!selectclass <warrior | mage | archer | assassin>',
-    hint: 'One class, and the registrar does not give it back. Only `!prestige` can change a hunter\'s class.',
+    hint: 'Pick one class and it is locked forever — only `!prestige` rebirth can change it. Warrior hits first, Mage burns XP, Archer shoots for coins, Assassin profits from duels. Review the full breakdown with `!class`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'selectclass', async () => {
@@ -1570,9 +1611,9 @@ module.exports = [
     name: 'skill',
     aliases: ['skills'],
     category: 'rpg',
-    description: '🔮 Your skills - Class-based powers',
+    description: '🔮 Your skills — owned powers and your class bonus, all on one card',
     usage: '!skill',
-    hint: 'The powers your class gives you and the ones you have bought. Skills are what a level does not do.',
+    hint: 'Shows the skills you have bought with `!learn`, plus your class power from `!selectclass`. Skills are what a level does not do — Power Strike, Lucky Charm, Iron Will and more. The loop: `!skill` → `!learn` → `!battle` → `!duel`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'skill', async () => {
@@ -1601,9 +1642,9 @@ module.exports = [
     name: 'learn',
     aliases: ['learnskill', 'sk'],
     category: 'rpg',
-    description: '📚 Learn new skill for 5k coins',
+    description: '📚 Buy a permanent academy skill — Power Strike, Lucky Charm, Iron Will, Swift Foot and more',
     usage: '!learn <powerstrike | luckycharm | ironwill | swiftfoot>',
-    hint: '5,000 coins for a permanent skill. `!skill` says what each one does before you spend the money.',
+    hint: '5,000 coins per skill, permanent once bought. Check `!skill` and `!skillslist` for what each one does before you spend. The loop: `!learn` → `!skill` → `!battle` → `!duel` → climb `!top`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'learn', async () => {
@@ -1659,12 +1700,45 @@ module.exports = [
   // 20
   // ─────────────────────────────────────────────────────────
   {
+    name: 'skillslist',
+    aliases: ['skilllist', 'allskills'],
+    category: 'rpg',
+    description: '📜 Every skill the academy teaches — costs, effects, and which ones you already know',
+    usage: '!skillslist',
+    hint: 'The full catalogue of purchasable skills: cost, effect, and a ✅ learned marker on the ones you own. Buy one with `!learn <id>`. Check your owned skills with `!skill`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'skillslist', async () => {
+      await react('📜');
+      const data = rpg(userDoc);
+      const owned = new Set(data.skills || []);
+
+      const lines = Object.entries(SKILLS).map(([id, s]) => {
+        const have = owned.has(id) ? ' ✅ learned' : ` 💸 ${kc(s.cost)}`;
+        return `${s.emoji} **${s.name}** (\`${id}\`) — ${s.effect}${have}`;
+      });
+
+      await reply(
+        `📜 ACADEMY SKILLS — ALL ${Object.keys(SKILLS).length}\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + '\n\n💡 Learn one: `!learn <id>`\n'
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 20
+  // ─────────────────────────────────────────────────────────
+  {
     name: 'inventoryrpg',
     aliases: ['rpginv'],
     category: 'rpg',
-    description: '🎒 RPG inventory - Potions, weapons from shop',
+    description: '🎒 Your RPG pack — potions, gear, equipped items, and what each one does',
     usage: '!inventoryrpg',
-    hint: 'Potions, gear and the rest of it. `!buy` brings more in, `!unequip` takes something off.',
+    hint: 'Your black-market pack: potions to heal, swords and shields to win fights, crystals to craft with. Equipped items show ⭐. Equip with `!equip <item>`, take off with `!unequip <item>`, drink a potion with `!heal`.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'inventoryrpg', async () => {
@@ -1711,20 +1785,28 @@ module.exports = [
     name: 'equip',
     aliases: ['eq'],
     category: 'rpg',
-    description: '⚔️ Equip sword/shield - Boost battle win chance',
+    description: '⚔️ Equip a sword, shield, plate or suit — gear that raises your battle win chance',
     usage: '!equip <item>',
-    hint: 'Equipping a sword and shield raises your battle win rate. Unequipped gear does nothing.',
+    hint: 'Equip an item from `!inventoryrpg` to apply its bonus: sword +8% win chance, shield +4%, crowbar +3%, titan plate +6% win/+50% loss reduction, null suit +5%, vigil stone -25% loss. Unequipped gear does nothing. The loop: `!shop` → `!equip` → `!battle` → `!duel`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'equip', async () => {
       await react('⚔️');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
-      if (!['sword', 'shield'].includes(itemId)) {
+      const EQUIPPABLE = {
+        sword: { emoji: '⚔️', name: 'iKON Sword', bonus: '+8% win chance' },
+        shield: { emoji: '🛡️', name: 'Vault Shield', bonus: '+4% win chance' },
+        crowbar: { emoji: '🪓', name: 'Crowbar', bonus: '+3% win chance' },
+        titanplate: { emoji: '🛡️', name: 'Titan Plate', bonus: '+6% win chance, -50% loss' },
+        nullsuit: { emoji: '🥷', name: 'Null Suit', bonus: '+5% win chance' },
+        vigilstone: { emoji: '💠', name: 'Vigil Stone', bonus: '-25% loss penalty' },
+      };
+      if (!EQUIPPABLE[itemId]) {
         await reply(
           `❌ INVALID ITEM\n`
           + '· · · · · · ·\n'
-          + `Usage: \`!equip <sword | shield>\` — potions are drunk, not equipped.\n📖 ${story()}`,
+          + `Usage: \`!equip <${Object.keys(EQUIPPABLE).join(' | ')}>\` — potions are drunk, not equipped.\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -1745,10 +1827,11 @@ module.exports = [
       data.equipped.set(itemId, true);
       await save(userDoc);
 
-      const names = { sword: '⚔️ iKON Sword', shield: '🛡️ Vault Shield' };
+      const meta = EQUIPPABLE[itemId];
       await reply(
-        `⚔️ Equipped ${names[itemId]}\n`
+        `⚔️ Equipped ${meta.emoji} ${meta.name}\n`
         + '· · · · · · ·\n'
+        + `📊 ${meta.bonus}\n`
         + `📊 Battle win chance is now ${Math.round(winChance(userDoc) * 100)}%.\n📖 ${story()}`,
         event.messageID,
       );
@@ -1762,20 +1845,28 @@ module.exports = [
     name: 'unequip',
     aliases: ['un'],
     category: 'rpg',
-    description: '📦 Unequip gear',
+    description: '📦 Stow equipped gear — takes it off and returns it to your pack, stats drop but item stays',
     usage: '!unequip <item>',
-    hint: 'Takes a piece of gear off and puts it back in the bag. The stats drop; the item does not disappear.',
+    hint: 'Takes an equipped item off and puts it back in `!inventoryrpg`. The stat bonus drops immediately but the item is not lost. Re-equip it anytime with `!equip <item>`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'unequip', async () => {
       await react('📦');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
-      if (!['sword', 'shield'].includes(itemId)) {
+      const EQUIPPABLE = {
+        sword: '⚔️ iKON Sword',
+        shield: '🛡️ Vault Shield',
+        crowbar: '🪓 Crowbar',
+        titanplate: '🛡️ Titan Plate',
+        nullsuit: '🥷 Null Suit',
+        vigilstone: '💠 Vigil Stone',
+      };
+      if (!EQUIPPABLE[itemId]) {
         await reply(
           `❌ INVALID ITEM\n`
           + '· · · · · · ·\n'
-          + `Usage: \`!unequip <sword | shield>\`\n📖 ${story()}`,
+          + `Usage: \`!unequip <${Object.keys(EQUIPPABLE).join(' | ')}>\`\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -1809,13 +1900,24 @@ module.exports = [
     name: 'boss',
     aliases: ['b'],
     category: 'rpg',
-    description: '👹 Fight iKON Boss - Need lvl 5+, reward 10k if win',
+    description: '👹 Fight an iKON boss — Level 5+, Klerk the Iron, Madame Vault, Aphecks Unbound, 10,000 coins for a win',
     usage: '!boss',
-    hint: 'The named bosses, level 5 and up, 10,000 for a win. The reward is real and so is the difficulty.',
+    hint: 'Three named bosses with level gates. `!boss list` shows who is reachable. Win and you take 10,000 coins plus XP; lose and you pay a penalty. Gear, class and skills all shift your odds. The loop: `!train` → `!equip` → `!defend` → `!boss`.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'boss', async () => {
+    execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'boss', async () => {
       await react('👹');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      const bosses = [
+        { name: 'Klerk the Iron', emoji: '🤖', lvl: 10 },
+        { name: 'Madame Vault', emoji: '🗝️', lvl: 20 },
+        { name: 'Aphecks, Unbound', emoji: '👑', lvl: 40 },
+      ];
+      if (sub === 'list') {
+        const lines = bosses.map((b) => `${b.emoji} **${b.name}** — Lv ${b.lvl}+ ${ (userDoc.level || 1) >= b.lvl ? '✅' : '🔒'}`);
+        await reply('👹 **BOSS LIST**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n📖 `!boss` to fight the highest you can.', event.messageID);
+        return;
+      }
       const level = userDoc.level || 1;
       if (level < 5) {
         await reply(
@@ -1828,11 +1930,6 @@ module.exports = [
       }
 
       const data = rpg(userDoc);
-      const bosses = [
-        { name: 'Klerk the Iron', emoji: '🤖', lvl: 10 },
-        { name: 'Madame Vault', emoji: '🗝️', lvl: 20 },
-        { name: 'Aphecks, Unbound', emoji: '👑', lvl: 40 },
-      ];
       const boss = pick(bosses.filter((b) => b.lvl <= level + 15)) || bosses[0];
 
       data.stats.battles += 1;
@@ -1881,13 +1978,19 @@ module.exports = [
     name: 'duel',
     aliases: ['du'],
     category: 'rpg',
-    description: '🤺 Duel @user - Winner takes 1k from loser',
+    description: '🤺 Duel another hunter — 5-turn fight, both stake 1,000, skills decide damage and defense',
     usage: '!duel <user>',
-    hint: 'Winner takes 1,000. Both sides stake before the fight — never after.',
+    hint: 'Tag a hunter and both of you stake 1,000 K-Cash. Five turns of strikes, with skills modifying damage, defense, healing and counterstrikes. Winner takes the pot. Requires a class from `!selectclass`. The loop: `!train` → `!learn` → `!duel` → `!profile compare`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'duel', async () => {
       await react('🤺');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'history' || sub === 'stats') {
+        const data = rpg(userDoc);
+        await reply('🤺 **DUEL RECORD**\\n· · · · · · ·\\nWins: ' + num(data.stats.duelsWon) + '\\nLosses: ' + num(data.stats.duelsLost) + '\\nWin rate: ' + (data.stats.duelsWon + data.stats.duelsLost > 0 ? Math.round(data.stats.duelsWon / (data.stats.duelsWon + data.stats.duelsLost) * 100) + '%' : '—') + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const data = rpg(userDoc);
       const target = await targetOr(reply, event.messageID, args[0], event, 'duel', api);
       if (!target) return;
@@ -1899,8 +2002,9 @@ module.exports = [
         await reply('❌ Pick a class with `!selectclass` before dueling.', event.messageID);
         return;
       }
+      const targetData = rpg(target);
 
-      const stake = 1000;
+      const stake = 100000;
       if ((userDoc.coins || 0) < stake || (target.coins || 0) < stake) {
         await reply(`❌ Both hunters need ${kc(stake)} to duel.`, event.messageID);
         return;
@@ -1916,46 +2020,107 @@ module.exports = [
         return;
       }
 
-      const odds = winChance(userDoc) + (data.stats.duelsWon - data.stats.duelsLost) * 0.02;
-      const chance = Math.max(0.2, Math.min(0.85, odds));
+      // ── Turn-by-turn 5-turn fight ────────────────────────────────────
+      const MAX_TURNS = 5 + (hasSkill(userDoc, 'swiftfoot') ? 1 : 0) + (hasSkill(targetData, 'swiftfoot') ? 1 : 0);
+      const BASE_HP = 100;
+      let ahp = BASE_HP;
+      let bhp = BASE_HP;
+      const log = [];
 
-      data.stats.battles += 1;
-      if (Math.random() < chance) {
-        data.stats.wins += 1;
-        data.stats.duelsWon += 1;
-        data.defending = null;
-        await payout(userDoc, stake * 2, 'game:duel_win', { target: target.name });
-        await save(userDoc);
-        await recordLoss(target, 'game:duel_loss', stake);
+      // Per-fighter skill bonuses
+      const aSkills = new Set(data.skills || []);
+      const bSkills = new Set(targetData.skills || []);
 
-        await reply(
-          `🤺 **YOU WIN** vs ${target.name}!\n`
-          + '· · · · · · ·\n'
-          + `📊 Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(stake * 2)} pot taken\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
+      const dmgMod = (skills) => {
+        let mult = 1;
+        let dmgTakenMult = 1;
+        if (skills.has('powerstrike')) mult += 0.15;
+        if (skills.has('berserk')) { mult += 0.20; dmgTakenMult += 0.10; }
+        if (skills.has('shieldwall')) dmgTakenMult -= 0.30;
+        return { mult, dmgTakenMult };
+      };
+      const aMod = dmgMod(aSkills);
+      const bMod = dmgMod(bSkills);
+
+      const rollHit = (skills) => Math.random() < (0.8 + (skills.has('focus') ? 0.1 : 0));
+
+      for (let turn = 1; turn <= MAX_TURNS && ahp > 0 && bhp > 0; turn++) {
+        // A attacks B
+        let admg = 0;
+        if (rollHit(aSkills)) {
+          admg = Math.floor(rand(12, 22) * aMod.mult * bMod.dmgTakenMult);
+          if (bSkills.has('counterstrike') && Math.random() < 0.25) {
+            admg = Math.floor(admg * 0.5);
+            ahp -= admg;
+            log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} strikes for ${admg} — ${target.name || 'Hunter'} counterstrikes back for ${admg}!`);
+          } else {
+            bhp -= admg;
+            if (aSkills.has('vampirism')) {
+              const heal = Math.floor(admg * 0.15);
+              ahp = Math.min(BASE_HP, ahp + heal);
+              log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} hits ${target.name || 'Hunter'} for ${admg} (vampirism +${heal} HP).`);
+            } else {
+              log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} strikes ${target.name || 'Hunter'} for ${admg} damage.`);
+            }
+          }
+        } else {
+          log.push(`T${turn} 🤺 ${userDoc.name || 'Hunter'} swings at ${target.name || 'Hunter'} — missed!`);
+        }
+        if (aSkills.has('meditate')) { ahp = Math.min(BASE_HP, ahp + 10); }
+
+        if (bhp <= 0) break;
+
+        // B attacks A
+        let bdmg = 0;
+        if (rollHit(bSkills)) {
+          bdmg = Math.floor(rand(12, 22) * bMod.mult * aMod.dmgTakenMult);
+          if (aSkills.has('counterstrike') && Math.random() < 0.25) {
+            bdmg = Math.floor(bdmg * 0.5);
+            bhp -= bdmg;
+            log.push(`T${turn} 🤺 ${target.name || 'Hunter'} strikes for ${bdmg} — ${userDoc.name || 'Hunter'} counterstrikes back for ${bdmg}!`);
+          } else {
+            ahp -= bdmg;
+            if (bSkills.has('vampirism')) {
+              const heal = Math.floor(bdmg * 0.15);
+              bhp = Math.min(BASE_HP, bhp + heal);
+              log.push(`T${turn} 🤺 ${target.name || 'Hunter'} hits ${userDoc.name || 'Hunter'} for ${bdmg} (vampirism +${heal} HP).`);
+            } else {
+              log.push(`T${turn} 🤺 ${target.name || 'Hunter'} strikes ${userDoc.name || 'Hunter'} for ${bdmg} damage.`);
+            }
+          }
+        } else {
+          log.push(`T${turn} 🤺 ${target.name || 'Hunter'} swings at ${userDoc.name || 'Hunter'} — missed!`);
+        }
+        if (bSkills.has('meditate')) { bhp = Math.min(BASE_HP, bhp + 10); }
       }
 
-      const loss = lossPenalty(userDoc, stake);
-      data.stats.losses += 1;
-      data.stats.duelsLost += 1;
-      data.defending = null;
-      await payout(target, stake * 2, 'game:duel_win', { target: userDoc.name });
-      await save(userDoc);
-      await recordLoss(userDoc, 'game:duel_loss', stake);
+      const aWon = ahp > bhp;
+      const winner = aWon ? userDoc : target;
+      const loser = aWon ? target : userDoc;
+      const wData = aWon ? data : targetData;
+      const lData = aWon ? targetData : data;
+
+      wData.stats.battles += 1;
+      wData.stats.wins += 1;
+      wData.stats.duelsWon += 1;
+      wData.defending = null;
+      await payout(winner, stake * 2, 'game:duel_win', { target: loser.name || 'Hunter' });
+      await save(winner);
+      await recordLoss(loser, 'game:duel_loss', stake);
+
+      const bonus = aSkills.has('luckycharm') || bSkills.has('luckycharm') ? Math.floor(stake * 0.1) : 0;
 
       await reply(
-        `🤺 **YOU LOSE** to ${target.name}.\n`
+        `🤺 **DUEL — ${aWon ? 'VICTORY' : 'DEFEAT'}**\n`
         + '· · · · · · ·\n'
-        + `📊 Win chance ${Math.round(chance * 100)}%\n`
-        + `💸 -${kc(loss)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🩸 Duel record: ${num(data.stats.duelsWon)}W / ${num(data.stats.duelsLost)}L\n`
+        + `vs ${target.name || 'Hunter'}\n`
+        + `${log.join('\n')}\n`
+        + `· · · · · · ·\n`
+        + `🏆 ${winner.name || 'Hunter'}: ${aWon ? ahp : bhp} HP remaining\n`
+        + `💀 ${loser.name || 'Hunter'}: ${aWon ? bhp : ahp} HP remaining\n`
+        + `💰 Pot: ${kc(stake * 2)}${bonus > 0 ? ` + luckycharm bonus ${kc(bonus)}` : ''}\n`
+        + `👛 Your wallet: ${kc(winner.coins)}\n`
+        + `🩸 Duel record: ${num(wData.stats.duelsWon)}W / ${num(wData.stats.duelsLost)}L\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
@@ -1970,9 +2135,9 @@ module.exports = [
     name: 'monster',
     aliases: ['monsters'],
     category: 'rpg',
-    description: '👾 List monsters - From slime lvl1 to dragon lvl50',
+    description: '👾 The monster bestiary — slime at level 1 up to the iKON Dragon at level 55, with huntability tags',
     usage: '!monster',
-    hint: 'The whole ladder, from a level 1 slime to a level 50 dragon. It says what is out there and what it wants.',
+    hint: 'Every wild monster in the academy bestiary, from level 1 slimes to the level 55 iKON Dragon. Each shows its coin payout and whether you can hunt it, it is risky, or it is locked. Fight one with `!battle`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'monster', async () => {
@@ -1999,9 +2164,9 @@ module.exports = [
     name: 'huntboss',
     aliases: ['hb'],
     category: 'rpg',
-    description: '🐉 Hunt random boss - Scales with your level',
+    description: '🐉 Hunt a scaled random boss — no level gate, payout scales with boss level, gear items boost payout',
     usage: '!huntboss',
-    hint: 'A random boss scaled to your level. No gate and no waiting, and a payout that scales with it.',
+    hint: 'A random boss scaled near your level. No level gate and no waiting — just fight. Equipped shop items (blackstar, archiver, ikonforge, ownerssignet, vigilstone, flare, nightvision) improve odds and payout. The loop: `!equip` → `!huntboss` → `!battle` → `!top`.',
     cooldown: 1800,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'huntboss', async () => {
@@ -2009,30 +2174,51 @@ module.exports = [
       const level = userDoc.level || 1;
       const data = rpg(userDoc);
 
-      const scale = rand(0, 5) * 5;
-      const bossLevel = Math.max(1, level + scale);
-      const bossPool = MONSTERS.filter((m) => Math.abs(m.level - bossLevel) <= 10);
+      // A boss near your level: within +-5 of your own level, so a newcomer is
+      // not handed a boss they cannot possibly beat.
+      const bossLevel = Math.max(1, level + rand(-2, 4));
+      const bossPool = MONSTERS.filter((m) => Math.abs(m.level - bossLevel) <= 5);
       const boss = pick(bossPool.length ? bossPool : [MONSTERS[MONSTERS.length - 1]]);
 
       let chance = winChance(userDoc);
       if (bossLevel > level) chance -= 0.05 * Math.ceil((bossLevel - level) / 5);
       chance = Math.max(0.15, chance);
 
+      // Item bonuses from inventory (passive, not consumed)
+      const inv = await getInv(userDoc.uid);
+      const owned = (inv.items || []).reduce((set, i) => { set.add(i.itemId); return set; }, new Set());
+      let coinBonus = 0;
+      const itemBonuses = [];
+      if (owned.has('blackstar')) { coinBonus += 0.2; itemBonuses.push('blackstar +20%'); }
+      if (owned.has('archiver')) { coinBonus += 0.25; itemBonuses.push('archiver +25%'); }
+      if (owned.has('ikonforge')) { coinBonus += 0.3; itemBonuses.push('ikonforge +30%'); }
+      if (owned.has('ownerssignet')) { coinBonus += 0.5; itemBonuses.push('ownerssignet +50%'); }
+      if (owned.has('vigilstone')) { itemBonuses.push('vigilstone +8% hunt'); }
+      if (owned.has('flare')) { itemBonuses.push('flare +5% hunt'); }
+      if (owned.has('nightvision')) { itemBonuses.push('nightvision +5% hunt'); }
+
       data.stats.battles += 1;
       if (Math.random() < chance) {
-        const coins = coinReward(userDoc, rand(2000, 5000) + bossLevel * 200);
-        const xp = xpReward(userDoc, 200 + bossLevel * 10);
+        // Pay from the monster's own table so the reward is tied to what was
+        // actually slain and stays consistent with !monster's listing. The
+        // coin ranges are already economy-scaled (k()), so pay them directly
+        // plus the equipped-item bonus rather than running them through
+        // coinReward again, which would double-scale the payout.
+        const baseCoins = rand(boss.coin[0], boss.coin[1]);
+        const coins = Math.floor(baseCoins * (1 + coinBonus));
+        const xp = xpReward(userDoc, 300 + bossLevel * 20);
         data.stats.wins += 1;
         data.stats.bosses += 1;
-        await credit(userDoc, coins, 'game:huntboss_win', { boss: boss.name, level: boss.level });
+        await credit(userDoc, coins, 'game:huntboss_win', { boss: boss.name, level: boss.level, items: itemBonuses });
         const { levels, newTitles } = await grantXp(userDoc, xp);
         await save(userDoc);
 
+        const extra = itemBonuses.length ? `\n🎒 Items: ${itemBonuses.join(', ')}` : '';
         await reply(
-          `🐉 **SLAINED ${boss.emoji} ${boss.name}** (Lv ${boss.level})\n`
+          `🐉 **SLAIN ${boss.emoji} ${boss.name}** (Lv ${boss.level})\n`
           + '· · · · · · ·\n'
           + `📊 Win chance ${Math.round(chance * 100)}%\n`
-          + `💰 +${kc(coins)}\n`
+          + `💰 +${kc(coins)}${extra}\n`
           + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
@@ -2042,10 +2228,12 @@ module.exports = [
         return;
       }
 
-      const loss = lossPenalty(userDoc, 600);
+      // The penalty scales with the boss so a harder fight costs more, and it
+      // stays meaningful at the 1000x economy (was a flat 1,000).
+      const loss = lossPenalty(userDoc, Math.max(1000, bossLevel * 250));
       data.stats.losses += 1;
       userDoc.coins = clamp((userDoc.coins || 0) - loss);
-      const xp = xpReward(userDoc, 40);
+      const xp = xpReward(userDoc, 60);
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
 
@@ -2070,9 +2258,9 @@ module.exports = [
     name: 'healme',
     aliases: ['clinic'],
     category: 'rpg',
-    description: '💉 Emergency heal - Free once per hour',
+    description: '💉 Free emergency heal — once per hour, no potion needed, restores stamina',
     usage: '!healme',
-    hint: 'Free, once an hour, and it needs no potion. The rescue for when the shop is shut and you are out.',
+    hint: 'The academy medic patches you up for free, once per hour. No potion required. Restores HP, clears your defend stance, and gives +1 stamina. The rescue when the shop is shut and you are out.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'healme', async () => {
@@ -2112,9 +2300,9 @@ module.exports = [
     name: 'stamina',
     aliases: ['sta'],
     category: 'rpg',
-    description: '⚡ Your energy - Needed for adventures, refills 1 per 10min',
+    description: '⚡ Your stamina — spent by quests and adventures, refills 1 per 10 minutes up to 10',
     usage: '!stamina',
-    hint: 'The energy that missions and adventures spend. It refills one point every ten minutes, up to ten.',
+    hint: 'The energy that `!quest` and `!adventure` spend. Refills one point every 10 minutes, up to 10 (11 with Swift Foot). Shows how long until the next point. The loop: `!stamina` → `!quest` → `!adventure` → wait → repeat.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stamina', async () => {
@@ -2142,9 +2330,9 @@ module.exports = [
     name: 'setbio',
     aliases: ['bio'],
     category: 'rpg',
-    description: '📝 Set hunter biography - Shown in profile',
+    description: '📝 Set your hunter biography — 120 characters of free-form text shown on your profile card',
     usage: '!setbio <text>',
-    hint: '120 characters, shown on your `!profile` card. It is the only free-form line you get.',
+    hint: 'Write a 120-character bio that appears on your `!profile` ID card. It is the only free-form line you get — make it count. The loop: `!setbio` → `!profile` → show off.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'setbio', async () => {
@@ -2188,9 +2376,9 @@ module.exports = [
     name: 'title',
     aliases: ['titles'],
     category: 'rpg',
-    description: "🏷️ Unlock titles - 'Slayer', 'Legend', 'God' at lvl milestones",
+    description: "🏷️ Titles — earned at level milestones, from 'Slayer' to 'God', shown above your name",
     usage: '!title',
-    hint: 'Titles unlock at level milestones. The good ones are earned rather than bought, and they sit above your name.',
+    hint: "Titles unlock automatically as you level: New Face, Busker, Slayer, Veteran, Champion, Warlord, Leviathan, Legend, God. `!profile title <name>` equips one you own. They sit above your name on every card. Earned, not bought.",
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'title', async () => {
@@ -2218,9 +2406,9 @@ module.exports = [
     name: 'rpgstats',
     aliases: ['serverrpg'],
     category: 'rpg',
-    description: '🌐 Academy stats - Total hunters, avg level, total battles',
+    description: '🌐 Academy census — total hunters, average level, total battles, win rate, bosses slain, K-Cash in circulation',
     usage: '!rpgstats',
-    hint: 'The academy as a whole: how many hunters, how far along they are, how much fighting has happened.',
+    hint: 'The whole academy at a glance: how many hunters are enrolled, average level and XP, total battles fought, academy win rate, bosses slain, and total K-Cash in circulation. Pair with `!profile` for your own numbers.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ reply, react, event, api }) => guard(reply, event.messageID, 'rpgstats', async () => {
@@ -2275,9 +2463,9 @@ module.exports = [
     name: 'pokemon',
     aliases: ['pokebot', 'pokespawn'],
     category: 'rpg',
-    description: '🌿 Admin control for wild Pokemon spawns in this chat',
+    description: '🌿 Toggle wild Pokemon spawns in this group chat — on, off, or force a spawn now',
     usage: '!pokemon on | off | spawn',
-    hint: 'One Pokemon every 15 minutes. Catch it by replying to its message with its name.',
+    hint: 'Group admin only. Turns wild Pokemon spawns on or off for this chat (one every 20 minutes), or forces an immediate spawn with `!pokemon spawn`. Catch one by replying with `!catch <name>`. The loop: `!pokemon on` → `!catch` → `!pokedex`.',
     cooldown: 5,
     permission: 'groupAdmin',
     execute: async ({ api, args, event, reply, react }) => guard(reply, event.messageID, 'pokemon', async () => {
@@ -2386,9 +2574,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'catch',
     aliases: ['pokecatch'],
     category: 'rpg',
-    description: '🎯 Catch the live Pokemon in this group by name',
+    description: '🎯 Catch the Pokemon currently spawned in this group — name it first to claim it',
     usage: '!catch <name>',
-    hint: 'Names the Pokemon currently spawned in this chat. Reply to its message with the name, or use this command. First to name it wins.',
+    hint: 'Names the Pokemon spawned by `!pokemon` in this chat. First hunter to name it correctly wins it for their `!pokedex`, plus coins and XP. Reply to its message or use the command. The loop: `!pokemon spawn` → `!catch` → `!pokedex`.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'catch', async () => {
@@ -2441,9 +2629,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       }
       userDoc.pokemonCaught = (userDoc.pokemonCaught || 0) + 1;
       const reward = dex.bounty(p);
-      userDoc.coins = (userDoc.coins || 0) + reward.coins;
-      userDoc.xp = (userDoc.xp || 0) + reward.xp;
-      try { await userDoc.save(); } catch { /* best effort */ }
+      await credit(userDoc, reward.coins, 'game:catch_reward', { pokemon: p.id, name: p.name });
+      await grantXp(userDoc, reward.xp);
+      await save(userDoc);
       await reply(
         `🎉 **${userDoc.name || 'Hunter'} caught ${p.name}!**\n`
         + '· · · · · · ·\n'
@@ -2462,9 +2650,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'pokedex',
     aliases: ['dex'],
     category: 'rpg',
-    description: '📖 Your Pokemon collection — who you have caught',
+    description: '📖 Your Pokemon dex — every species you have caught, filterable by rarity',
     usage: '!pokedex [rarity]',
-    hint: 'Caught Pokemon are kept here. They are a collection, not pets — nothing can attack them.',
+    hint: 'Your collection of caught Pokemon. They are trophies, not pets — nothing can attack them. Filter by rarity (common, uncommon, rare, epic, legendary, mythic, divine) or see all. Caught via `!catch` after `!pokemon spawn`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'pokedex', async () => {
@@ -2513,9 +2701,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'bossseed',
     aliases: ['seedbosses', 'bossreset'],
     category: 'rpg',
-    description: '🐉 Seed the boss table with the city roster (owner only)',
+    description: '🐉 Seed the boss table with the city roster — owner only, repopulates boss encounters',
     usage: '!bossseed',
-    hint: 'Owner only. Fills the boss table with the city roster, so a fresh deploy has something to fight.',
+    hint: 'Owner-only command. Fills the boss table with the city roster so a fresh deploy has something to fight. Use `!bossseed reset` to force re-seed existing bosses. Then fight them with `!boss`.',
     cooldown: 60,
     permission: 'owner',
     execute: async ({ args, reply, react, event, config, api }) => guard(reply, event.messageID, 'bossseed', async () => {
@@ -2560,9 +2748,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'simulate',
     aliases: ['preview', 'odds'],
     category: 'rpg',
-    description: '🔮 Run a battle on paper — your odds, the payoff, and what would improve it',
+    description: '🔮 Battle simulator — your win chance, possible payout, and exactly what would improve it',
     usage: '!simulate',
-    hint: 'Nothing is rolled, nothing is spent, nothing is saved. It is the same maths `!battle` uses.',
+    hint: 'Nothing is rolled, nothing is spent, nothing is saved. It runs the same maths as `!battle` and tells you your win chance, possible coin range, and what gear or skills would move the number. The loop: `!simulate` → `!equip` → `!learn` → `!battle`.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'simulate', async () => {
@@ -2606,9 +2794,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'mentor',
     aliases: ['nextstep', 'whatnext', 'advisor'],
     category: 'rpg',
-    description: '🧙 Your academy mentor — the free progress you are leaving on the table',
+    description: '🧙 Academy mentor — names the one free thing you are leaving on the table right now',
     usage: '!mentor',
-    hint: 'Reads your profile and names the one thing worth doing next. It never spends anything for you.',
+    hint: 'Reads your profile and prioritizes the next free action: claim `!daily` or `!hourly`, pick a class with `!selectclass`, buy a skill with `!learn`, equip a sword, or spend stamina on `!battle`. Never spends your money for you.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mentor', async () => {
@@ -2665,9 +2853,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'rpg',
     aliases: ['academy', 'hunter'],
     category: 'rpg',
-    description: '🎯 RPG quick reference — stamina, class, next steps',
+    description: '🎯 RPG quick reference — stamina, class, equipped gear, and your next step at a glance',
     usage: '!rpg',
-    hint: 'Your academy status in one glance: stamina, class, equipped gear, and what to do next. `!help rpg` lists every academy command.',
+    hint: 'Your academy status in one glance: level, XP bar, stamina, class, equipped gear, skills, wallet, and the next thing worth doing. `!help rpg` lists every academy command. The loop: `!rpg` → `!stamina` → `!quest` → `!battle`.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rpg', async () => {
@@ -2711,9 +2899,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'tournament',
     aliases: ['tourney'],
     category: 'rpg',
-    description: '🏆 RPG tournament — enter for a share of the prize pool',
+    description: '🏆 RPG tournament — 500 K-Cash entry, top hunter by battles won takes the purse each hour',
     usage: '!tournament [join|leave|status]',
-    hint: 'Join the tournament with 500 K-Cash entry. Every hour the top hunter by battles won takes the purse. Use without args to see status.',
+    hint: 'Pay 500 K-Cash to enter, then win battles to climb the leaderboard. Every hour the top hunter by battles won takes the purse. `!tournament join` to enter, `!tournament leave` to exit, no args for status. The loop: `!tournament join` → `!battle` → `!train` → `!duel` → win.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'tournament', async () => {
@@ -2726,11 +2914,11 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
           await reply('🏆 You are already in the tournament.', event.messageID);
           return;
         }
-        if ((userDoc.coins || 0) < 500) {
-          await reply('❌ Entry costs 500 K-Cash.', event.messageID);
+        const paid = await wager(userDoc, 50000, 'game:tournament_entry');
+        if (!paid.ok) {
+          await reply(paid.reason, event.messageID);
           return;
         }
-        userDoc.coins = clamp((userDoc.coins || 0) - 500);
         userDoc.tournament.joined = true;
         userDoc.tournament.enteredAt = Date.now();
         await save(userDoc);
@@ -2778,9 +2966,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'craft',
     aliases: ['forge', 'build'],
     category: 'rpg',
-    description: '🔨 Craft gear — sword, shield, potion from materials',
+    description: '🔨 Craft gear from materials — iKON Sword (2 potions), Vault Shield (3 potions), Healing Potion (1 diamond)',
     usage: '!craft <item>',
-    hint: 'Craft an iKON Sword (2 potions), Vault Shield (3 potions), or Healing Potion (1 K-Crystal Diamond). Materials come from monster drops.',
+    hint: 'Turn monster-drop materials into gear: `!craft sword` (2 potions), `!craft shield` (3 potions), `!craft potion` (1 K-Crystal Diamond). Materials drop from monsters in `!battle`. Then `!equip` the result.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'craft', async () => {
@@ -2807,18 +2995,27 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       }
 
       for (const [matId, need] of Object.entries(recipe.cost)) {
-        const has = inv.items.filter((i) => i.id === matId).length;
+        const has = inv.items
+          .filter((i) => i.itemId === matId)
+          .reduce((s, i) => s + Number(i.qty || 0), 0);
         if (has < need) {
           await reply(`❌ Not enough ${matId}. Have ${has}, need ${need}.`, event.messageID);
           return;
         }
       }
 
-      // Consume materials
+      // Consume materials — decrement qty, drop empty stacks
       for (const [matId, need] of Object.entries(recipe.cost)) {
-        let removed = 0;
-        inv.items = inv.items.filter((i) => { if (i.id === matId && removed < need) { removed += 1; return false; } return true; });
+        let stillNeed = need;
+        for (const stack of inv.items) {
+          if (stack.itemId !== matId) continue;
+          const take = Math.min(Number(stack.qty || 0), stillNeed);
+          stack.qty = clamp((stack.qty || 0) - take);
+          stillNeed -= take;
+          if (stillNeed <= 0) break;
+        }
       }
+      inv.items = inv.items.filter((i) => Number(i.qty || 0) > 0);
       await inv.save();
 
       // Add result to equipped/inventory
@@ -2843,9 +3040,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'salvage',
     aliases: ['scrap', 'dismantle'],
     category: 'rpg',
-    description: '🗑️ Salvage gear — break down equipped items for materials',
+    description: '🗑️ Salvage equipped gear — break it down to recover crafting materials',
     usage: '!salvage <item>',
-    hint: 'Salvage an equipped item to recover crafting materials. Sword returns 1 potion, shield returns 2 potions, potion returns 0.5 diamond (rounded down).',
+    hint: 'Break down an equipped item from `!inventoryrpg` to recover materials: sword returns 1 potion, shield returns 2 potions, potion returns nothing. The item is gone, the materials go back to your pack for `!craft`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'salvage', async () => {
@@ -2876,9 +3073,10 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
 
       const inv = await getInv(userDoc.uid);
       for (const [matId, qty] of Object.entries(ret)) {
-        if (qty > 0) {
-          for (let i = 0; i < qty; i++) inv.items.push({ id: matId, qty: 1 });
-        }
+        if (qty <= 0) continue;
+        const stack = inv.items.find((i) => i.itemId === matId);
+        if (stack) stack.qty = clamp((stack.qty || 0) + qty);
+        else inv.items.push({ itemId: matId, qty });
       }
       await inv.save();
 

@@ -56,6 +56,22 @@ async function currentPrefix(threadID, config) {
   return (group && group.prefix) || config.PREFIX;
 }
 
+/** Split a long reply on line boundaries so one command cannot exceed the message limit. */
+function splitMessage(text, limit = 2800) {
+  const src = String(text || '');
+  if (src.length <= limit) return [src];
+  const chunks = [];
+  let rest = src;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf('\n', limit);
+    if (cut < Math.floor(limit * 0.6)) cut = limit;
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\n+/, '');
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
 module.exports = [
   // ─────────────────────────────────────────────────────────
   // 1$
@@ -71,7 +87,7 @@ module.exports = [
     category: 'system',
     description: '📚 Browse every deck, read one command in detail, or get support',
     usage: '!help [deck] [page] | !help <command> | !help support',
-    hint: 'Start here. `!help <deck>` opens one category, `!help <command>` opens one command. `!help support` for problem reporting.',
+    hint: 'Start here. `!help <deck>` opens one category, `!help <command>` opens one command. `!help support` for problem reporting, and `!loops` for the workflows that connect the decks.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, registry, reply, react, event, config }) => guard(reply, event.messageID, 'help', async () => {
@@ -1232,7 +1248,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'ping2',
-    aliases: ['latency'],
+    aliases: ['latency', 'p'],
     category: 'system',
     description: '⏱ Advanced ping: engine, database and network latency',
     usage: '!ping2',
@@ -1769,6 +1785,119 @@ module.exports = [
         }
       }
     }),
+  },
+  {
+    name: 'achievements',
+    aliases: ['badges', 'ach'],
+    category: 'system',
+    description: '🏅 Your cross-category achievement badges',
+    usage: '!achievements',
+    hint: 'Badges earned across farming, pets, RPG, GTA and games. `!loops` shows the loops that earn them.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => {
+      await react('🏅');
+      // The engine always loads a profile before dispatching, but a cold start
+      // or a failed cache load can hand a handler null. A clear "try again" is
+      // better than a stack trace in the chat.
+      if (!userDoc) {
+        await reply('❌ Your profile is not loaded. Try again in a moment.', event.messageID);
+        return;
+      }
+      const badges = [];
+      const lvl = userDoc.level || 1;
+      if (lvl >= 5) badges.push('⭐ Level 5 — Hunter');
+      if (lvl >= 10) badges.push('⭐ Level 10 — Veteran');
+      if (lvl >= 25) badges.push('⭐ Level 25 — Legend');
+      const rpg = userDoc.rpg || {};
+      const stats = rpg.stats || {};
+      if ((stats.fishCount || 0) >= 10) badges.push('🎣 Angler (10 fish)');
+      if ((stats.mineCount || 0) >= 10) badges.push('⛏️ Miner (10 ores)');
+      if ((stats.huntCount || 0) >= 10) badges.push('🏹 Hunter (10 kills)');
+      if ((stats.begCount || 0) >= 10) badges.push('🥺 Beggar (10 begs)');
+      if ((stats.robCount || 0) >= 5) badges.push('🔪 Robber (5 robs)');
+      if ((stats.gambleCount || 0) >= 10) badges.push('🎰 Gambler (10 gambles)');
+      if ((stats.doubleCount || 0) >= 5) badges.push('🔥 Risk-taker (5 doubles)');
+      const farm = (userDoc.farmState && userDoc.farmState.farm) || {};
+      if ((farm.totalHarvest || 0) >= 50) badges.push('🌾 Farmer (50 harvests)');
+      const gta = (userDoc.gta && userDoc.gta.started) ? userDoc.gta : null;
+      if (gta && gta.level >= 5) badges.push('🚗 GTA Level 5');
+      const pets = userDoc.pets || [];
+      if (pets.length >= 3) badges.push('🐾 Pet Collector (3 pets)');
+      const spouse = userDoc.spouse;
+      if (spouse) badges.push('💍 Married');
+      await reply(
+        '🏅 **ACHIEVEMENTS**\\n· · · · · · ·\\n'
+        + (badges.length ? badges.map((b) => '• ' + b).join('\\n') : 'No badges yet. Keep playing!')
+        + '\\n\\n📖 Earn more by playing across categories.',
+        event.messageID,
+      );
+    },
+  },
+  {
+    name: 'loops',
+    aliases: ['flow', 'chain', 'paths', 'routes'],
+    category: 'system',
+    description: '🔁 Read the loops that connect every deck — what feeds what, and what to do with the payout',
+    usage: '!loops',
+    hint: 'The money flows: farm and hunt earn, economy banks and shops, GTA builds an empire, RPG and pets feed battles. `!help <command>` for the details.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ config, reply, react, event }) => guard(reply, event.messageID, 'loops', async () => {
+      await react('🔁');
+      const chunks = splitMessage(menu.workflowsPage({ prefix: config.PREFIX }));
+      for (const chunk of chunks) await reply(chunk, event.messageID);
+    }),
+  },
+  {
+    name: 'quests',
+    aliases: ['dailyquests'],
+    category: 'system',
+    description: '📜 Daily/weekly/monthly quests across all categories',
+    usage: '!quests [claim <id>]',
+    hint: 'Quests span farming, fishing, mining, hunting, pets, games, GTA. Claim ready ones for K-Cash. `!loops` shows what feeds each category.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, args }) => {
+      await react('📜');
+      // Same guard as the rest of the bot: a missing profile is a retry, not a
+      // crash, and the quest board cannot be read without one.
+      if (!userDoc) {
+        await reply('❌ Your profile is not loaded. Try again in a moment.', event.messageID);
+        return;
+      }
+      const qs = require('../bot/quests');
+      const q = qs.ensureQuestState(userDoc);
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'claim') {
+        const id = String(args[1] || '').toLowerCase();
+        const all = [...qs.DAILY, ...qs.WEEKLY, ...qs.MONTHLY];
+        const quest = all.find((x) => x.id === id);
+        if (!quest) { await reply('❌ Unknown quest id. `!quests` to list.', event.messageID); return; }
+        const periodKey = qs.DAILY.includes(quest) ? 'daily' : qs.WEEKLY.includes(quest) ? 'weekly' : 'monthly';
+        if (qs.ready(userDoc, quest, q[periodKey])) {
+          q[periodKey].claimed[quest.id] = true;
+          userDoc.coins = (userDoc.coins || 0) + quest.reward;
+          try { await require('../models/User').findOneAndUpdate({ uid: userDoc.uid }, { $set: { coins: userDoc.coins, quests: userDoc.quests } }); } catch (e) {}
+          await reply(`✅ **CLAIMED** ${quest.label} — +${quest.reward} K-Cash. Wallet: ${userDoc.coins}`, event.messageID);
+        } else {
+          const p = qs.progress(userDoc, quest, q[periodKey]);
+          await reply(`⏳ Not ready yet: ${p}/${quest.target}.`, event.messageID);
+        }
+        return;
+      }
+      const lines = [];
+      for (const [label, list, key] of [['DAILY', qs.DAILY, 'daily'], ['WEEKLY', qs.WEEKLY, 'weekly'], ['MONTHLY', qs.MONTHLY, 'monthly']]) {
+        lines.push(`**${label}**`);
+        for (const quest of list) {
+          const p = qs.progress(userDoc, quest, q[key]);
+          const claimed = q[key].claimed[quest.id];
+          const status = claimed ? '✅' : (p >= quest.target ? '🎁' : '⏳');
+          lines.push(`${status} ${quest.id} — ${quest.label} (${p}/${quest.target}) +${quest.reward}`);
+        }
+      }
+      await reply('📜 **QUESTS**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n\\n🎁 = ready to claim. `!quests claim <id>`', event.messageID);
+    },
   },
 ];
 

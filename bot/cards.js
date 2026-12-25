@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 /**
  * Canvas cards for the RPG boards — profile, xp, rank and richest.
  *
@@ -190,9 +193,16 @@ function paintBackground(ctx, h, d = theme) {
   ctx.fillRect(0, 0, W, h);
 }
 
-/** Paint a header band with a title and neon glow. `d` is the resolved
- *  per-command design, falling back to the brand theme. */
-function paintHeader(ctx, emoji, title, subtitle, d = theme) {
+/**
+ * Paint a header band with a title and neon glow. `d` is the resolved
+ * per-command design, falling back to the brand theme.
+ *
+ * `fontFamily` lets a card use a registered display face (the couple card uses
+ * Roboto Bold so the title has weight); the generic default keeps every other
+ * card exactly as it was. Long titles shrink to fit instead of running off the
+ * edge.
+ */
+function paintHeader(ctx, emoji, title, subtitle, d = theme, fontFamily = 'sans-serif') {
   // Outer neon glow in the command's accent colour.
   ctx.save();
   ctx.shadowColor = d.accent;
@@ -235,14 +245,20 @@ function paintHeader(ctx, emoji, title, subtitle, d = theme) {
 
   const size = 44;
   const emojiWidth = canvasKit.drawEmoji(ctx, emoji, 48, 68, size);
-  ctx.font = `bold ${size}px sans-serif`;
+  let titleSize = size;
+  const maxTitleWidth = W - 48 - emojiWidth - 14 - 24;
+  ctx.font = `bold ${titleSize}px ${fontFamily}`;
+  while (titleSize > 24 && ctx.measureText(String(title)).width > maxTitleWidth) {
+    titleSize -= 2;
+    ctx.font = `bold ${titleSize}px ${fontFamily}`;
+  }
   ctx.shadowColor = d.accent;
   ctx.shadowBlur = 10;
   ctx.fillText(String(title), 48 + emojiWidth + 14, 66);
   ctx.shadowBlur = 0;
 
   if (subtitle) {
-    ctx.font = '22px sans-serif';
+    ctx.font = `italic 22px ${fontFamily}`;
     const subGrad = ctx.createLinearGradient(48, 0, W - 48, 0);
     subGrad.addColorStop(0, d.accent2);
     subGrad.addColorStop(1, d.accent);
@@ -322,7 +338,7 @@ async function thumbBuffer(url) {
  * @param {string|number} [uid] user id for initial letter fallback
  * @returns {Promise<void>}
  */
-async function drawAvatar(ctx, buf, x, y, d, uid, name) {
+async function drawAvatar(ctx, buf, x, y, d, uid, accent = theme.accent) {
   let img = await loadImage(buf);
   const r = d / 2;
 
@@ -346,11 +362,11 @@ async function drawAvatar(ctx, buf, x, y, d, uid, name) {
 
   // Outer glow ring.
   ctx.save();
-  ctx.shadowColor = `rgba(${hexToRgb(theme.accent)},0.6)`;
+  ctx.shadowColor = `rgba(${hexToRgb(accent)},0.6)`;
   ctx.shadowBlur = 18;
   ctx.beginPath();
   ctx.arc(x, y, r + 4, 0, Math.PI * 2);
-  ctx.fillStyle = `rgba(${hexToRgb(theme.accent)},0.08)`;
+  ctx.fillStyle = `rgba(${hexToRgb(accent)},0.08)`;
   ctx.fill();
   ctx.restore();
 
@@ -365,20 +381,12 @@ async function drawAvatar(ctx, buf, x, y, d, uid, name) {
     const w = img.width * scale;
     const h = img.height * scale;
     ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
-  } else if (uid || name) {
-    // Generated avatar with the real name's initials. The colour is hashed
-    // from the name, and a missing name draws "?" — never digits from a uid.
-    const label = String(name || '').trim();
-    const parts = label.split(/\s+/).filter(Boolean);
-    const letter = parts.length >= 2
-      ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-      : parts.length === 1
-        ? parts[0].slice(0, 2).toUpperCase()
-        : '?';
-    const hashSource = label || String(uid || 'avatar');
+  } else if (uid) {
+    // Generated avatar with initial letter
+    const id = String(uid);
     let hash = 0;
-    for (let i = 0; i < hashSource.length; i += 1) {
-      hash = ((hash << 5) - hash + hashSource.charCodeAt(i)) | 0;
+    for (let i = 0; i < id.length; i += 1) {
+      hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
     }
     const hue = Math.abs(hash) % 360;
     const grad = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
@@ -387,12 +395,13 @@ async function drawAvatar(ctx, buf, x, y, d, uid, name) {
     ctx.fillStyle = grad;
     ctx.fillRect(x - r, y - r, d, d);
 
-    // Initials, not the last digits of an id.
+    // Initial letter
+    const letter = id.replace(/\D/g, '').slice(-2) || id.slice(0, 1).toUpperCase() || '?';
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = `bold ${Math.round(d * 0.34)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(letter).slice(0, 2), x, y + 2);
+    ctx.fillText(String(letter).slice(-2), x, y + 2);
   } else {
     ctx.fillStyle = '#2a2a44';
     ctx.fillRect(x - r, y - r, d, d);
@@ -404,8 +413,8 @@ async function drawAvatar(ctx, buf, x, y, d, uid, name) {
   ctx.beginPath();
   ctx.arc(x, y, r - 1, 0, Math.PI * 2);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = `rgba(${hexToRgb(theme.accent)},0.7)`;
-  ctx.shadowColor = `rgba(${hexToRgb(theme.accent)},0.4)`;
+  ctx.strokeStyle = `rgba(${hexToRgb(accent)},0.7)`;
+  ctx.shadowColor = `rgba(${hexToRgb(accent)},0.4)`;
   ctx.shadowBlur = 8;
   ctx.stroke();
   ctx.restore();
@@ -441,16 +450,93 @@ function fit(ctx, text, maxWidth) {
  * @returns {Promise<string>}
  */
 async function realName(row, api) {
-  const stored = row.name;
-  const storedReal = stored && !profile.isPlaceholderName(stored);
-  // Prefer the API, but never force a lookup for a stored real name: that
-  // request can fail and the stored name is still the person's real name.
-  const live = storedReal
-    ? await profile.fetchRealName(row.uid, api).catch(() => null)
-    : await profile.fetchRealName(row.uid, api, { force: true }).catch(() => null);
+  const live = await profile.fetchRealName(row.uid, api, { force: true });
   if (live) return live;
-  if (storedReal) return stored;
-  return 'Unknown Player';
+  const stored = row.name;
+  if (stored && !profile.isPlaceholderName(stored)) return stored;
+  return `Hunter ${String(row.uid || '').slice(-4)}`;
+}
+
+/** rgba from a hex colour. */
+function rgba(hex, alpha) {
+  return `rgba(${hexToRgb(hex)},${alpha})`;
+}
+
+/** Heart path centred at (x, y); `s` is roughly the half-width. */
+function heartPath(ctx, x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.78);
+  ctx.bezierCurveTo(x - s * 1.15, y - s * 0.10, x - s * 0.78, y - s * 1.02, x, y - s * 0.30);
+  ctx.bezierCurveTo(x + s * 0.78, y - s * 1.02, x + s * 1.15, y - s * 0.10, x, y + s * 0.78);
+  ctx.closePath();
+}
+
+/** A small four-point sparkle. */
+function sparkle(ctx, x, y, r, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x + r * 0.18, y - r * 0.18, x + r, y);
+  ctx.quadraticCurveTo(x + r * 0.18, y + r * 0.18, x, y + r);
+  ctx.quadraticCurveTo(x - r * 0.18, y + r * 0.18, x - r, y);
+  ctx.quadraticCurveTo(x - r * 0.18, y - r * 0.18, x, y - r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+const CARD_FONT_DIR = path.join(__dirname, 'fonts');
+let cardFontFamilies = null;
+
+/**
+ * Register the bundled display faces.
+ *
+ * Roboto is the workhorse; a display serif and a script face are layered on top
+ * when they are present so the couple card can use a real title/quote pairing
+ * instead of one weight. If a file is missing (or the canvas build refuses it)
+ * the serif falls back to a system serif, then to `sans-serif`, which the rest
+ * of the bot already resolves to a real face, so a card never loses its text.
+ *
+ * @returns {Promise<{display:string,text:string,serif:string,script:string}>}
+ */
+async function ensureCardFonts() {
+  if (cardFontFamilies) return cardFontFamilies;
+  const fallback = 'sans-serif';
+  const families = { display: fallback, text: fallback, serif: fallback, script: fallback };
+  const c = canvasKit.lib();
+  if (c && c.GlobalFonts) {
+    try { if (typeof c.GlobalFonts.loadSystemFonts === 'function') c.GlobalFonts.loadSystemFonts(); } catch { /* already loaded */ }
+    const listed = (() => {
+      try {
+        const raw = c.GlobalFonts.families
+          || (typeof c.GlobalFonts.getFamilies === 'function' ? c.GlobalFonts.getFamilies() : []);
+        return (raw || []).map((f) => (typeof f === 'string' ? f : f.family)).filter(Boolean);
+      } catch { return []; }
+    })();
+    const systemSerif = ['Georgia', 'DejaVu Serif', 'Noto Serif', 'Liberation Serif', 'FreeSerif']
+      .find((f) => listed.includes(f));
+    const candidates = [
+      ['display', 'iKonDisplay', 'Roboto-Bold.ttf'],
+      ['text', 'iKonText', 'Roboto-Regular.ttf'],
+      ['serif', 'iKonSerif', 'DMSerifDisplay-Regular.ttf'],
+      ['script', 'iKonScript', 'Sacramento-Regular.ttf'],
+    ];
+    for (const [key, family, file] of candidates) {
+      try {
+        const full = path.join(CARD_FONT_DIR, file);
+        if (fs.existsSync(full)) {
+          c.GlobalFonts.registerFromPath(full, family);
+          families[key] = family;
+        }
+      } catch { /* a missing face must not blank the card */ }
+    }
+    // No bundled serif (for example a text-only checkout): use a system serif
+    // if one is registered, so the quote still gets a lovely display face.
+    if (families.serif === fallback && systemSerif) families.serif = systemSerif;
+  }
+  cardFontFamilies = families;
+  return families;
 }
 
 /**
@@ -465,6 +551,10 @@ async function realName(row, api) {
  * Pass `right: null` for a command that acts on one person only (a dare, a
  * pickup line); the layout then centres the single photo.
  *
+ * The couple command passes `status` (what the pair is) and `quote` (a savage
+ * or lovely line) to get the taller, decorated layout; every other caller gets
+ * the same card in its compact form.
+ *
  * @param {object} opts
  * @param {string} opts.title
  * @param {string} [opts.emoji]
@@ -478,10 +568,15 @@ async function realName(row, api) {
  *        is the only source that works for somebody who has no cached profile.
  * @param {string} [opts.body] one or two lines of context
  * @param {string} [opts.footer] the disclaimer line
+ * @param {string} [opts.status] short label rendered in a ribbon under the header
+ * @param {string} [opts.quote] italic serif line inside the glass panel
  * @param {object} opts.api ws3-fca client
  * @returns {Promise<string|null>} PNG data URL, or null without the canvas binary
  */
-async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatName = '', left, right = null, body = '', footer = '', api, design }) {
+async function duoCard({
+  title, emoji = '❤️', subtitle = '', threadID, chatName = '', left, right = null,
+  body = '', footer = '', api, design, status = '', quote = '',
+}) {
   if (!canvasKit.available()) return null;
   if (!left) return null;
 
@@ -489,13 +584,109 @@ async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatN
   const H = 510;
   const solo = !right;
   const d = cardDesign(design);
+  const fonts = await ensureCardFonts();
+  const display = fonts.display;
+  const text = fonts.text;
+  const serif = fonts.serif;
 
   try {
     const cv = canvasKit.create(W2, H);
     const ctx = cv.ctx;
 
-    paintBackground(ctx, H, d);
-    paintHeader(ctx, emoji, title, subtitle, d);
+    // ── backdrop: a deep, glowing gradient with bokeh and a watermark ──
+    const bg = ctx.createLinearGradient(0, 0, W2, H);
+    bg.addColorStop(0, d.bg1);
+    bg.addColorStop(0.45, d.bg2);
+    bg.addColorStop(1, d.bg1);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W2, H);
+
+    const sheen = ctx.createLinearGradient(0, 0, W2, H);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.10)');
+    sheen.addColorStop(0.35, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W2, H);
+
+    const wash = (x, y, r, color, alpha) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba(color, alpha));
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    wash(W2 * 0.22, H * 0.22, 360, d.accent, 0.16);
+    wash(W2 * 0.82, H * 0.82, 380, d.accent2, 0.13);
+    wash(W2 / 2, H / 2, 420, d.accent2, 0.07);
+
+    // Bokeh discs, deterministic so the same pair always gets the same card.
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 173 + 40) % W2;
+      const y = (i * 97 + 60) % H;
+      const r = 26 + (i % 6) * 20;
+      const color = i % 3 === 0 ? d.accent : i % 3 === 1 ? d.accent2 : '#ffffff';
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba(color, 0.10 + (i % 4) * 0.025));
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Floating symbols, placed deterministically.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const symbols = ['♥', '★', '✦', '·', '♥', '✧', '•', '♥'];
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 137 + 24) % (W2 - 40) + 20;
+      const y = (i * 89 + 36) % (H - 40) + 20;
+      ctx.font = `${14 + (i % 4) * 5}px ${text}`;
+      ctx.fillStyle = rgba(i % 2 ? d.accent : d.accent2, 0.16 + (i % 4) * 0.05);
+      ctx.fillText(symbols[i % symbols.length], x, y);
+    }
+
+    // A huge, very faint heart behind the couple for depth.
+    ctx.save();
+    ctx.globalAlpha = 0.05;
+    heartPath(ctx, W2 / 2, H * 0.52, 250);
+    ctx.fillStyle = d.accent2;
+    ctx.fill();
+    ctx.restore();
+
+    // Frame: a thin inner rule plus corner brackets in the command's colours.
+    roundRect(ctx, 18, 18, W2 - 36, H - 36, 26);
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    cornerAccents(ctx, 8, 8, W2 - 16, H - 16, 20, d.border);
+
+    // Header, in the display face when one is registered.
+    paintHeader(ctx, emoji, title, subtitle, d, display);
+
+    // Status ribbon: what this pair is, in one line.
+    if (status) {
+      ctx.font = `bold 16px ${text}`;
+      const tw = ctx.measureText(status).width;
+      const pw = Math.min(W2 - 120, tw + 58);
+      const px = (W2 - pw) / 2;
+      const py = 138;
+      const pill = ctx.createLinearGradient(px, 0, px + pw, 0);
+      pill.addColorStop(0, rgba(d.accent, 0.30));
+      pill.addColorStop(0.5, rgba(d.accent2, 0.22));
+      pill.addColorStop(1, rgba(d.accent, 0.30));
+      roundRect(ctx, px, py, pw, 32, 16);
+      ctx.fillStyle = pill;
+      ctx.fill();
+      ctx.strokeStyle = rgba(d.accent2, 0.65);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = `bold 16px ${text}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = d.text;
+      ctx.fillText(fit(ctx, status, pw - 32), W2 / 2, py + 17);
+    }
 
     // One round trip for both people: name and photo together, in parallel.
     const person = async (p) => {
@@ -516,93 +707,170 @@ async function duoCard({ title, emoji = '❤️', subtitle = '', threadID, chatN
 
     const [a, b] = await Promise.all([person(left), person(right)]);
 
-    // Geometry, all fixed so nothing overlaps:
-    //   header band ends y=132, photo top y=224
-    //   avatars 128px at x 355 / 545 — 62px of clear space between them for
-    //   the arrow, rather than a gap narrower than the circles themselves
-    //   names baseline y=390, body y=430, footer y=472
-    const cy = 288;
-    const d = 128;
-    const xs = solo ? [W2 / 2] : [W2 / 2 - 95, W2 / 2 + 95];
+    // Geometry. A status ribbon takes a slice of the vertical space, so the
+    // avatars sit a little higher and the body gets a taller glass panel.
+    const fancy = Boolean(status) || Boolean(quote);
+    const cy = fancy ? 254 : 288;
+    const size = fancy ? 112 : 128;
+    const xs = solo ? [W2 / 2] : [W2 / 2 - 100, W2 / 2 + 100];
+    const nameY = fancy ? 332 : 390;
 
-    await drawAvatar(ctx, a.pic, xs[0], cy, d, a.uid);
-    if (b) await drawAvatar(ctx, b.pic, xs[1], cy, d, b.uid);
+    await drawAvatar(ctx, a.pic, xs[0], cy, size, a.uid, d.accent);
+    if (b) await drawAvatar(ctx, b.pic, xs[1], cy, size, b.uid, d.accent);
 
     // Names, under the photos but pushed outwards so two long names cannot
     // collide in the middle of the card.
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 30px sans-serif';
+    ctx.font = `bold 27px ${display}`;
     ctx.fillStyle = d.text;
-    const nameY = 390;
+    ctx.shadowColor = d.accent;
+    ctx.shadowBlur = 8;
     if (solo) {
       ctx.fillText(fit(ctx, a.name, 460), W2 / 2, nameY);
     } else {
       ctx.fillText(fit(ctx, a.name, 300), xs[0] - 60, nameY);
       ctx.fillText(fit(ctx, b.name, 300), xs[1] + 60, nameY);
     }
+    ctx.shadowBlur = 0;
 
     // The heart sits in the clear space between the two, so the direction of
     // the action is unambiguous.
     if (!solo) {
-      ctx.font = 'bold 34px sans-serif';
-      ctx.fillStyle = d.accent;
-      ctx.textAlign = 'center';
-      ctx.fillText('♥', W2 / 2, cy);
+      const hg = ctx.createLinearGradient(xs[0] - 50, cy - 60, xs[1] + 50, cy + 60);
+      hg.addColorStop(0, d.accent);
+      hg.addColorStop(0.5, d.accent2);
+      hg.addColorStop(1, d.accent);
+      ctx.save();
+      ctx.shadowColor = d.accent;
+      ctx.shadowBlur = 26;
+      heartPath(ctx, W2 / 2, cy, 30);
+      ctx.fillStyle = hg;
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      heartPath(ctx, W2 / 2 - 8, cy - 9, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+
+      // A little script word above the heart: the typography the couple card
+      // is named for. Skipped on the compact layout so hug/slap cards stay clean.
+      if (fancy) {
+        ctx.font = `26px ${fonts.script}`;
+        ctx.fillStyle = rgba(d.accent2, 0.9);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('us', W2 / 2, cy - 62);
+      }
     }
 
     // Glass panel behind the body text.
-    if (body) {
-      glassPanel(ctx, 40, 408, W2 - 80, 56, 14, { fill: 'rgba(255,255,255,0.04)', stroke: 'rgba(255,255,255,0.06)' });
+    const bodyText = String(body || '').trim();
+    const quoteText = String(quote || '').trim();
+    const hasQuote = Boolean(quoteText);
+    ctx.font = `${fancy ? 21 : 22}px ${text}`;
+    const lines = bodyText ? wrapText(ctx, bodyText, W2 - 120).slice(0, 2) : [];
+    const panelY = fancy ? 356 : 408;
+    const panelH = fancy
+      ? (hasQuote ? 96 : 76)
+      : (lines.length > 1 ? 68 : 56);
+
+    if (bodyText || hasQuote) {
+      glassPanel(ctx, 40, panelY, W2 - 80, panelH, 16, {
+        fill: 'rgba(255,255,255,0.045)',
+        stroke: 'rgba(255,255,255,0.08)',
+        glow: d.accent,
+      });
+      // A one-pixel accent rule along the top edge of the panel.
+      const ruleGrad = ctx.createLinearGradient(60, panelY, W2 - 60, panelY);
+      ruleGrad.addColorStop(0, 'transparent');
+      ruleGrad.addColorStop(0.2, d.accent);
+      ruleGrad.addColorStop(0.8, d.accent2);
+      ruleGrad.addColorStop(1, 'transparent');
+      ctx.strokeStyle = ruleGrad;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(80, panelY + 1);
+      ctx.lineTo(W2 - 80, panelY + 1);
+      ctx.stroke();
     }
 
-    // The body often arrives with hard newlines (a coin total, a rank, a pet
-    // line). fillText does not honour \n, so it is wrapped by hand into at most
-    // two lines — the alternative is a single ellipsised line that throws away
-    // the most interesting part of the card.
-    if (body) {
-      ctx.font = '22px sans-serif';
+    if (bodyText) {
+      ctx.font = `${fancy ? 21 : 22}px ${text}`;
       ctx.fillStyle = d.muted;
       ctx.textAlign = 'center';
       const maxW = W2 - 120;
-      const words = String(body).split(/\s+/).filter(Boolean);
-      const out = [];
-      let line = '';
-      for (const word of words) {
-        const test = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(test).width > maxW) {
-          out.push(line);
-          line = word;
-          if (out.length === 2) break;
-        } else {
-          line = test;
-        }
-      }
-      if (line && out.length < 2) out.push(line);
-      out.slice(0, 2).forEach((l, i) => {
-        ctx.fillText(fit(ctx, l, maxW), W2 / 2, 424 + i * 26);
+      const start = panelY + (fancy ? 26 : 24);
+      lines.slice(0, 2).forEach((l, i) => {
+        ctx.fillText(fit(ctx, l, maxW), W2 / 2, start + i * 26);
       });
     }
 
-    cornerAccents(ctx, 8, 8, W2 - 16, H - 16, 18, d.border);
+    if (hasQuote) {
+      ctx.font = `italic 19px ${serif}`;
+      ctx.fillStyle = d.accent2;
+      ctx.textAlign = 'center';
+      ctx.fillText(fit(ctx, quoteText, W2 - 140), W2 / 2, panelY + panelH - 20);
+    }
 
-    // Footer: the disclaimer, and the thread this all belongs to.
+    // A few sparkles at the edges keep the frame from feeling empty.
+    sparkle(ctx, 32, 200, 7, rgba(d.accent2, 0.55));
+    sparkle(ctx, W2 - 32, 200, 5, rgba(d.accent, 0.45));
+    sparkle(ctx, 32, H - 70, 5, rgba(d.accent2, 0.4));
+    sparkle(ctx, W2 - 32, H - 70, 7, rgba(d.accent, 0.5));
+
+    // Footer rule and the disclaimer, plus the chat name in the other corner.
+    // The rule only belongs on the tall layout: a compact two-line body panel
+    // runs close to the footer, which would leave no room for a divider.
+    if (fancy) {
+      const fy = H - 48;
+      const fdg = ctx.createLinearGradient(48, fy, W2 - 48, fy);
+      fdg.addColorStop(0, 'transparent');
+      fdg.addColorStop(0.25, d.accent);
+      fdg.addColorStop(0.5, d.accent2);
+      fdg.addColorStop(0.75, d.accent);
+      fdg.addColorStop(1, 'transparent');
+      ctx.strokeStyle = fdg;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(48, fy);
+      ctx.lineTo(W2 - 48, fy);
+      ctx.stroke();
+
+      // Small diamonds at the ends of the rule.
+      for (const x of [48, W2 - 48]) {
+        ctx.save();
+        ctx.translate(x, fy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = d.accent2;
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+    }
+
+    const footerY = fancy ? H - 24 : H - 20;
     ctx.textAlign = 'left';
-    ctx.font = 'bold 19px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold 15px ${text}`;
     ctx.fillStyle = d.accent2;
-    ctx.fillText(fit(ctx, footer || 'NONE OF THIS IS REAL', 560), 48, H - 20);
-    // The chat's name, not its id.
-    //
-    // This corner used to read "chat t_9xKq2mZ". The picture already carries two
-    // real faces and two real names; finishing with an internal identifier is the
-    // same mistake boardCard made printing a uid under every hunter, and it is
-    // the one part of this card a viewer cannot do anything with.
+    ctx.fillText(fit(ctx, footer || 'REAL FACES. QUESTIONABLE GROUP-CHAT CONTEXT.', W2 - 260), 48, footerY);
+
+    // The chat's NAME, not its id. This corner used to read "chat t_9xKq2mZ";
+    // the picture already carries two real faces and two real names, and an
+    // internal identifier is the one part of the card a viewer cannot use.
     if (chatName) {
       ctx.textAlign = 'right';
-      ctx.font = '17px sans-serif';
+      ctx.font = `italic 14px ${serif}`;
       ctx.fillStyle = d.muted;
-      ctx.fillText(fit(ctx, `in ${chatName}`, 420), W2 - 48, H - 20);
+      ctx.fillText(fit(ctx, `in ${chatName}`, 420), W2 - 48, footerY);
     }
+
+    ctx.textAlign = 'center';
+    ctx.font = `11px ${text}`;
+    ctx.fillStyle = 'rgba(154,160,181,0.55)';
+    ctx.fillText('iKON-BOT v2 Ultra', W2 / 2, fancy ? H - 8 : H - 6);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -1439,9 +1707,9 @@ async function slapCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Bright yellow->orange gradient.
+    // A comic-book gold backdrop with a cold blue accent for the "victim".
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#ffe066'); bg.addColorStop(0.5, '#ffc04d'); bg.addColorStop(1, '#ff9a3c');
+    bg.addColorStop(0, '#fff7ad'); bg.addColorStop(0.48, '#fbbf24'); bg.addColorStop(1, '#f97316');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Comic halftone dots.
@@ -1456,45 +1724,45 @@ async function slapCard(opts) {
     // Header.
     ctx.textAlign='center';
     ctx.shadowColor='#ff2d00'; ctx.shadowBlur=16;
-	ctx.font='bold 44px sans-serif'; ctx.fillStyle='#fff';
-	ctx.fillText('SLAP BATTLE!', W/2, 58);
+	ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#172554';
+	ctx.fillText('PEER REVIEW: PALM EDITION', W/2, 58);
 	ctx.shadowBlur=0;
 
     // Golden divider.
     const dg = ctx.createLinearGradient(140, 88, 660, 88);
-    dg.addColorStop(0,'transparent'); dg.addColorStop(0.3,'#ffd700'); dg.addColorStop(0.5,'#fff3b0'); dg.addColorStop(0.7,'#ffd700'); dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent'); dg.addColorStop(0.3,'#2563eb'); dg.addColorStop(0.5,'#fff3b0'); dg.addColorStop(0.7,'#2563eb'); dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3;
     ctx.beginPath(); ctx.moveTo(140,88); ctx.lineTo(660,88); ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff2d00'; ctx.fillText('• ──  ── •', W/2, 100);
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#1d4ed8'; ctx.fillText('ONE HIT. ZERO USEFUL FEEDBACK.', W/2, 100);
 
     // Avatars.
-    const cy=260, r=80, leftX=200, rightX=600;
+    const cy=260, r=70, leftX=190, rightX=610;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
     // Left shocked avatar (red ring).
-    ctx.save(); ctx.shadowColor='#ff3b30'; ctx.shadowBlur=24;
-    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ff3b30'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#ef4444'; ctx.shadowBlur=24;
+    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ef4444'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX,cy,r,0,Math.PI*2); ctx.clip();
-    if (leftBuf){ const img=await loadImage(leftBuf); if(img){ const sc=Math.max(160/img.width,160/img.height); ctx.drawImage(img,leftX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,160,160);} }
-    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,160,160);} 
+    if (leftBuf){ const img=await loadImage(leftBuf); if(img){ const sc=Math.max(140/img.width,140/img.height); ctx.drawImage(img,leftX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,140,140);} }
+    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(leftX-r,cy-r,140,140);}
     ctx.restore();
 
     // Right slapper (blue ring).
-    ctx.save(); ctx.shadowColor='#007aff'; ctx.shadowBlur=24;
-    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#007aff'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#2563eb'; ctx.shadowBlur=24;
+    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#2563eb'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX,cy,r,0,Math.PI*2); ctx.clip();
-    if (rightBuf){ const img=await loadImage(rightBuf); if(img){ const sc=Math.max(160/img.width,160/img.height); ctx.drawImage(img,rightX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,160,160);} }
-    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,160,160);} 
+    if (rightBuf){ const img=await loadImage(rightBuf); if(img){ const sc=Math.max(140/img.width,140/img.height); ctx.drawImage(img,rightX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);} else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,140,140);} }
+    else { ctx.fillStyle='#2a2a44'; ctx.fillRect(rightX-r,cy-r,140,140);}
     ctx.restore();
 
     // Comic POW text.
     ctx.save(); ctx.translate(W/2, cy);
     ctx.font='bold 72px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.lineWidth=8; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#ffff00';
-    ctx.strokeText('POW!',0,-10); ctx.fillText('POW!',0,-10);
-    ctx.font='bold 36px sans-serif'; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#fff';
-    ctx.strokeText('SLAP!',0,40); ctx.fillText('SLAP!',0,40);
+    ctx.lineWidth=8; ctx.strokeStyle='#172554'; ctx.fillStyle='#fff7ad';
+    ctx.strokeText('BONK!',0,-10); ctx.fillText('BONK!',0,-10);
+    ctx.font='bold 36px sans-serif';     ctx.strokeStyle='#172554'; ctx.fillStyle='#fff';
+    ctx.strokeText('EDITED!',0,40); ctx.fillText('EDITED!',0,40);
     ctx.restore();
 
     // Motion lines.
@@ -1505,19 +1773,19 @@ async function slapCard(opts) {
     // Names.
     ctx.font='bold 24px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    ctx.fillText('★ ' + (o.leftName || 'Alex') + ' got slapped! ★', leftX, cy+r+36);
-    ctx.fillText('★ ' + (o.rightName || 'Emma') + ' ★', rightX, cy+r+36);
+    ctx.fillText(fit(ctx, `PALM REVIEW: ${o.leftName || 'Someone'}`, 340), leftX, cy+r+36);
+    ctx.fillText(fit(ctx, o.rightName || 'Someone', 260), rightX, cy+r+36);
     ctx.shadowBlur=0;
 
     // Footer.
     const fy = H - 50;
     const fdg = ctx.createLinearGradient(120, fy-20, 680, fy-20);
-    fdg.addColorStop(0,'transparent'); fdg.addColorStop(0.5,'#ffd700'); fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent'); fdg.addColorStop(0.5,'#2563eb'); fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2;
     ctx.beginPath(); ctx.moveTo(120, fy-20); ctx.lineTo(680, fy-20); ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
+    ctx.font='bold 15px sans-serif'; ctx.fillStyle='#172554';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy);
+    ctx.fillText('PALM-BASED FEEDBACK. PLEASE FILE NO APPEAL.', W/2, fy);
 	ctx.shadowBlur=0;
 
     return cv.canvas.toDataURL('image/png');
@@ -1763,178 +2031,207 @@ async function goodbyeCard(opts) {
   }
 }
 
-/**
- * Premium profile card. 1000x600, modern gaming aesthetic.
- */
-/**
- * Premium profile card. 1000x680, modern gaming aesthetic.
- * Shows: name, UID, rank, level, XP, money, class, titles, stamina, prestige, bio, real Facebook picture.
- */
-/**
- * Profile card. 1000x600, Messenger safe with 60px margins.
- * Avatar left (x=180, y=300, r=90) with gold ring.
- * Right side text: Name, UID, Rank, Level, XP, Money, Class, Titles.
- * Uses global.access_token for Facebook avatar URL.
- */
-/**
- * Profile card. 1000x600, gaming aesthetic.
- * Deep indigo/purple gradient, neon cyan accents, left avatar with glowing ring,
- * right side modern rounded stat panels, level badge, XP progress bar.
- * Real Facebook avatar via o.pic (pre-fetched by caller) or profile.picture(uid, api).
- */
+/** Profile card. A compact hunter dossier in midnight blue, cyan and violet. */
 async function profileCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1200;
+  const W = 1200, H = 1000;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Deep indigo/purple gaming gradient background
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0f0c29'); bg.addColorStop(0.35, '#302b63'); bg.addColorStop(0.7, '#24243e'); bg.addColorStop(1, '#1a1a2e');
+    bg.addColorStop(0, '#081827');
+    bg.addColorStop(0.48, '#111d3b');
+    bg.addColorStop(1, '#21153c');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Neon particle orbs
-    for (let i = 0; i < 32; i++) {
-      const x = (i * 137) % W, y = (i * 89) % H, r = 20 + (i % 4) * 25;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(139, 92, 246, 0.14)');
-      g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    const aura = ctx.createRadialGradient(220, 320, 8, 220, 320, 470);
+    aura.addColorStop(0, 'rgba(34,211,238,0.18)');
+    aura.addColorStop(0.55, 'rgba(139,92,246,0.08)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 70; i++) {
+      const x = (i * 149 + 31) % W;
+      const y = (i * 97 + 17) % H;
+      ctx.fillStyle = `rgba(173,230,255,${0.12 + (i % 4) * 0.05})`;
+      ctx.beginPath();
+      ctx.arc(x, y, i % 3 === 0 ? 1.8 : 1, 0, Math.PI * 2);
+      ctx.fill();
     }
+    cornerAccents(ctx, 18, 18, W - 36, H - 36, 28, '#22d3ee');
+    glassPanel(ctx, 38, 34, W - 76, 100, 22, {
+      fill: 'rgba(15,31,58,0.78)', stroke: 'rgba(103,232,249,0.35)', glow: '#22d3ee',
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 38px sans-serif';
+    ctx.fillStyle = '#f4fbff';
+    ctx.fillText('HUNTER DOSSIER', 66, 76);
+    ctx.font = '16px sans-serif';
+    ctx.fillStyle = '#9db5d5';
+    ctx.fillText('iKON CITY  /  PLAYER PROFILE', 68, 108);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillStyle = '#67e8f9';
+    ctx.fillText('FIELD RECORD  •  ACTIVE', W - 66, 82);
 
-    // ========== HEADER ==========
-    ctx.textAlign = 'center';
-    ctx.shadowColor = '#8b5cf6'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 52px Georgia';
-    ctx.fillStyle = '#fff';
-    ctx.fillText('👤 PROFILE', W / 2, 74);
-    ctx.shadowBlur = 0;
+    const name = String(o.name || 'Hunter');
+    const uid = String(o.uid || '—');
+    const level = Math.max(1, Number(o.level) || 1);
+    const rank = String(o.rank || '—');
+    const exp = Math.max(0, Number(o.exp) || 0);
+    const need = Math.max(1, Number(o.expNeeded) || 1);
 
-    ctx.font = '22px sans-serif'; ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('iKON BOT • Hunter Profile Card', W / 2, 110);
-
-    // Decorative accent bar
-    const hg = ctx.createLinearGradient(160, 128, 840, 128);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#8b5cf6'); hg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = hg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(160, 132); ctx.lineTo(840, 132); ctx.stroke();
-
-    // Corner accents
-    cornerAccents(ctx, 12, 12, W - 24, H - 24, 22, '#8b5cf6');
-
-    // ========== AVATAR LEFT ==========
-    const ax = 220, ay = 380, ar = 110;
-    // Neon cyan ring glow
-    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
-    // Inner violet ring accent
-    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a855f7'; ctx.stroke(); ctx.restore();
-
-    // Clip circle and draw real Facebook avatar
-    ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
-    const pic = o.pic || (o.api ? await profile.picture(o.uid, o.api) : null);
-    let img = null;
-    if (pic) {
-      try { img = await loadImage(pic); } catch (err) { /* silent fail */ }
+    glassPanel(ctx, 48, 158, 320, 528, 24, {
+      fill: 'rgba(9,24,43,0.7)', stroke: 'rgba(34,211,238,0.25)', glow: 'rgba(34,211,238,0.3)',
+    });
+    const ax = 208, ay = 312, ar = 102;
+    ctx.save();
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 30;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 13, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(34,211,238,0.8)'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 5, 0, Math.PI * 2); ctx.clip();
+    let pic = o.pic;
+    if (!pic && o.api) {
+      try { pic = await profile.picture(o.uid, o.api); } catch { pic = null; }
     }
+    const img = pic ? await loadImage(pic) : null;
     if (img) {
       const scale = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
       ctx.drawImage(img, ax - img.width * scale / 2, ay - img.height * scale / 2, img.width * scale, img.height * scale);
     } else {
-      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+      ctx.fillStyle = '#172a4b';
+      ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+      ctx.font = 'bold 72px sans-serif';
+      ctx.fillStyle = '#dffaff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(name.charAt(0).toUpperCase(), ax, ay);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#22d3ee'; ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 29px sans-serif';
+    ctx.fillStyle = '#f4fbff';
+    ctx.fillText(name, 208, 448, 276);
+    ctx.font = '15px monospace';
+    ctx.fillStyle = '#8ca8c9';
+    ctx.fillText(`ID  ${uid}`, 208, 478, 276);
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillStyle = '#c4b5fd';
+    ctx.fillText(String(o.class || 'Unchosen'), 208, 512, 276);
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#f4d58d';
+    ctx.fillText(`TITLES  ${String(o.titles || 'None yet')}`, 208, 546, 276);
+    glassPanel(ctx, 68, 580, 280, 84, 15, {
+      fill: 'rgba(139,92,246,0.12)', stroke: 'rgba(196,181,253,0.28)',
+    });
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = '#c4b5fd';
+    ctx.fillText('PERSONAL BIO', 84, 604);
+    ctx.font = '15px sans-serif';
+    ctx.fillStyle = '#d9e5f5';
+    const bio = String(o.bio || 'No bio set yet.');
+    ctx.fillText(bio.length > 34 ? `${bio.slice(0, 33)}…` : bio, 84, 636, 250);
 
-    // Level badge bottom-right of avatar (violet)
-    ctx.save(); ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 16;
-    ctx.beginPath(); ctx.arc(ax + ar - 12, ay + ar + 12, 40, 0, Math.PI * 2); ctx.fillStyle = '#a855f7'; ctx.fill(); ctx.restore();
-    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 12, ay + ar + 12);
-
-    // Name under avatar
-    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 38);
-    ctx.shadowBlur = 0;
-
-    // ========== RIGHT SIDE STAT PANELS ==========
-    const name = String(o.name || 'Hunter');
-    const uid = String(o.uid || '—');
-    const rank = String(o.rank || '—');
-    const lvl = Number(o.level || 1);
-    const exp = Number(o.exp || 0);
-    const need = Number(o.expNeeded || 1);
-    const money = String(o.money || '0');
-    const cls = String(o.class || 'Unchosen');
-    const titles = String(o.titles || 'None yet');
-
-    // Stat panel helper: rounded rect with label + value
-    const panel = (px, py, pw, ph, label, value, accent, emoji) => {
-      // Panel bg
-      ctx.fillStyle = 'rgba(255,255,255,0.07)';
-      const pr = 14;
-      ctx.beginPath(); ctx.moveTo(px + pr, py); ctx.lineTo(px + pw - pr, py);
-      ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
-      ctx.lineTo(px + pw, py + ph - pr);
-      ctx.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph);
-      ctx.lineTo(px + pr, py + ph);
-      ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
-      ctx.lineTo(px, py + pr);
-      ctx.quadraticCurveTo(px, py, px + pr, py);
-      ctx.closePath(); ctx.fill();
-      // Accent border
-      ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.stroke();
-      // Accent bar at top
+    const stats = [
+      ['RANK', rank, '#fbbf24'], ['LEVEL', String(level), '#a78bfa'],
+      ['K-CASH', `${String(o.money || '0')} K`, '#67e8f9'], ['MESSAGES', String(o.messages || '0'), '#60a5fa'],
+      ['STAMINA', `${Number(o.stamina) || 0}/${Number(o.maxStamina) || 10}`, '#34d399'],
+      ['PRESTIGE', String(Number(o.prestige) || 0), '#f0abfc'],
+      ['INCOME BONUS', `${Number(o.incomeBonus) || 0}%`, '#fbbf24'], ['JOINED', String(o.joined || '—'), '#94a3b8'],
+    ];
+    const statX = 394, statY = 158, statW = 366, statH = 118, gapX = 20, gapY = 16;
+    stats.forEach(([label, value, accent], i) => {
+      const x = statX + (i % 2) * (statW + gapX);
+      const y = statY + Math.floor(i / 2) * (statH + gapY);
+      glassPanel(ctx, x, y, statW, statH, 18, {
+        fill: 'rgba(13,29,51,0.72)', stroke: `${accent}55`,
+      });
       ctx.fillStyle = accent;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 5); ctx.lineTo(px, py + 5); ctx.closePath(); ctx.fill();
+      roundRect(ctx, x + 18, y + 19, 5, statH - 38, 2);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillStyle = '#9eb2cd';
+      ctx.fillText(label, x + 38, y + 37);
+      ctx.font = 'bold 25px sans-serif';
+      ctx.fillStyle = '#f4fbff';
+      ctx.fillText(String(value), x + 38, y + 77, statW - 58);
+    });
 
-      ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(emoji + ' ' + label, px + 22, py + 30);
-      ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(value), px + 22, py + 62);
-    };
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillStyle = '#9db5d5';
+    ctx.fillText('SKILL PATHS', 52, 721);
+    const farm = Number(o.farmLevel || o.farmLvl || 1);
+    const mine = Number(o.mineLevel || o.mineLvl || 1);
+    const fish = Number(o.fishLevel || o.fishLvl || 1);
+    const hunt = Number(o.huntLevel || o.huntLvl || 1);
+    const gta  = Number(o.gtaLevel || o.gtaLvl || 1);
+    const cats = [
+      ['FARM', farm, '#34d399'], ['MINE', mine, '#a5b4fc'], ['FISH', fish, '#67e8f9'],
+      ['HUNT', hunt, '#fbbf24'], ['CITY', gta, '#fb7185'],
+    ];
+    const catW = 210, catGap = 19;
+    cats.forEach(([label, value, accent], i) => {
+      const x = 48 + i * (catW + catGap);
+      glassPanel(ctx, x, 738, catW, 76, 16, {
+        fill: 'rgba(14,31,55,0.74)', stroke: `${accent}66`,
+      });
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(label, x + 20, 760);
+      ctx.font = 'bold 25px sans-serif';
+      ctx.fillStyle = '#f4fbff';
+      ctx.fillText(`LV ${value}`, x + 20, 789);
+    });
 
-    const sx = 400, sw = 560;
-    const ph = 106, pgap = 22;
-    let sy = 180;
-
-    panel(sx, sy, sw, ph, 'NAME', name, '#22d3ee', '👤'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'UID', uid, '#cbd5e1', '🆔'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'RANK', rank, '#fbbf24', '🏆'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'LEVEL', lvl, '#a855f7', '⭐'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'MONEY', money + ' K-Cash', '#22d3ee', '💰'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'CLASS', cls, '#a855f7', '🎮'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'TITLES', titles, '#cbd5e1', '🏅');
-
-    // ========== XP BAR (bottom) ==========
-    const bx = 400, by = sy + 40, bw = 560, bh = 30;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 15); ctx.fill();
+    glassPanel(ctx, 48, 832, W - 96, 106, 20, {
+      fill: 'rgba(9,24,43,0.74)', stroke: 'rgba(103,232,249,0.25)',
+    });
     const xpPct = Math.min(1, exp / need);
-    const xg = ctx.createLinearGradient(bx, by, bx + bw * xpPct, by);
-    xg.addColorStop(0, '#22d3ee'); xg.addColorStop(1, '#a855f7');
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillStyle = '#67e8f9';
+    ctx.fillText(`LEVEL ${level} PROGRESS  •  ${String(o.nextTitle || '—')}`, 72, 858, 1020);
+    const xpX = 72, xpY = 884, xpW = 1056, xpH = 15;
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    roundRect(ctx, xpX, xpY, xpW, xpH, 8); ctx.fill();
+    const xg = ctx.createLinearGradient(xpX, 0, xpX + xpW, 0);
+    xg.addColorStop(0, '#22d3ee'); xg.addColorStop(0.58, '#818cf8'); xg.addColorStop(1, '#c084fc');
     ctx.fillStyle = xg;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw * xpPct, bh, 15); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
+    if (xpPct > 0) {
+      roundRect(ctx, xpX, xpY, Math.max(12, xpW * xpPct), xpH, 8);
+      ctx.fill();
+    }
+    ctx.font = '13px sans-serif';
+    ctx.fillStyle = '#b6c8df';
+    const remaining = Math.max(0, Number(o.remainingXP) || 0);
+    const lifetime = Math.max(0, Number(o.lifetimeXP) || 0);
+    ctx.fillText(`${exp.toLocaleString()} / ${need.toLocaleString()} XP   •   ${remaining.toLocaleString()} to next   •   ${lifetime.toLocaleString()} lifetime`, xpX, 920, 850);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillStyle = '#e9d5ff';
+    ctx.fillText(`${Math.round(xpPct * 100)}%`, xpX + xpW, 920);
 
-    ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('XP: ' + exp.toLocaleString() + ' / ' + need.toLocaleString(), bx + 20, by + bh / 2);
-
-    ctx.font = '15px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right';
-    ctx.fillText(`Progress: ${Math.round(xpPct * 100)}%`, bx + bw - 20, by + bh / 2);
-
-    // ========== FOOTER ==========
-    const fy = H - 40;
-    const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#22d3ee'); fdg.addColorStop(1, 'transparent');
+    const fy = 974;
+    const fdg = ctx.createLinearGradient(180, fy, 1020, fy);
+    fdg.addColorStop(0, 'rgba(34,211,238,0)'); fdg.addColorStop(0.5, '#22d3ee'); fdg.addColorStop(1, 'rgba(192,132,252,0)');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
-    ctx.fillText('💌 iKON BOT Profile • Made with ❤️', W / 2, fy + 14);
+    ctx.beginPath(); ctx.moveTo(180, fy); ctx.lineTo(1020, fy); ctx.stroke();
+    ctx.font = '13px sans-serif'; ctx.fillStyle = '#8299b7'; ctx.textAlign = 'center';
+    ctx.fillText(`iKON HUNTER RECORD  •  ${String(o.story || '')}`, W / 2, 987, 1080);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -1955,7 +2252,7 @@ async function profileCard(opts) {
 async function richestCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = o.h || (o.caller ? 1500 : 1200);
+  const W = 1000, H = 1200;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -2041,17 +2338,8 @@ async function richestCard(opts) {
     // Fetch real Facebook pictures for every row through the logged-in api,
     // concurrently, so each avatar is a real photo on Messenger instead of a
     // blank box. global.access_token is never set, so the old graph-URL path
-    // never drew anything. Pass `pics` from the shared helper when available;
-    // otherwise a failed photo becomes name initials, never a blank or a uid.
-    let pics;
-    if (o.pics) {
-      pics = await Promise.all(o.pics.map((b, i) => (b ? b : profile.fallbackAvatar(o.rows[i] && o.rows[i].name))));
-    } else {
-      pics = await Promise.all(o.rows.map(async (row) => {
-        const buf = o.api ? await profile.picture(row.uid, o.api, row.name) : null;
-        return buf || profile.fallbackAvatar(row.name);
-      }));
-    }
+    // never drew anything.
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.uid, o.api))) : o.rows.map(() => null);
 
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
@@ -2089,7 +2377,7 @@ async function richestCard(opts) {
 
       // Balance (vault only)
       ctx.font = 'bold 20px sans-serif';
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = '#a78bfa';
       ctx.fillText(user.balance.toLocaleString() + ' K-Cash', pos.x, pos.y + pos.radius + 62);
 
       // Podium base
@@ -2138,7 +2426,7 @@ async function richestCard(opts) {
 
       // Rank number (gold)
       ctx.font = 'bold 24px serif';
-      ctx.fillStyle = (o.caller && String(user.uid) === String(o.caller.uid)) ? '#ffd700' : '#fbbf24';
+      ctx.fillStyle = '#fbbf24';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(user.rank), 110, y + rh / 2);
@@ -2163,57 +2451,6 @@ async function richestCard(opts) {
       ctx.fillText(user.balance.toLocaleString() + ' K-Cash', 910, avatarY);
     }
 
-    // ========== CALLER STRIP ==========
-    if (o.caller && !o.caller.inTop) {
-      const sy = rowY + ranks4to10.length * (rowHeight + rowGap) + 12;
-      roundRect(ctx, 50, sy, W - 100, 180, 24);
-      ctx.fillStyle = 'rgba(255,215,0,0.13)';
-      ctx.fill();
-      ctx.strokeStyle = '#ffd700';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      if (o.caller.avatar) {
-        await drawAvatar(o.caller.avatar, 150, sy + 90, 110, '#ffd700', 8);
-      } else {
-        const label = String(o.caller.name || '').trim();
-        const parts = label.split(/\s+/).filter(Boolean);
-        const letter = parts.length >= 2
-          ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-          : parts.length === 1 ? parts[0].slice(0, 2).toUpperCase() : '?';
-        let hash = 0;
-        for (let i = 0; i < label.length; i += 1) hash = ((hash << 5) - hash + label.charCodeAt(i)) | 0;
-        const hue = Math.abs(hash) % 360;
-        const g = ctx.createLinearGradient(150 - 55, sy + 90 - 55, 150 + 55, sy + 90 + 55);
-        g.addColorStop(0, `hsl(${hue},62%,34%)`);
-        g.addColorStop(1, `hsl(${(hue + 48) % 360},62%,18%)`);
-        ctx.save();
-        ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 18;
-        ctx.beginPath(); ctx.arc(150, sy + 90, 60, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-        ctx.restore();
-        ctx.fillStyle = 'rgba(255,255,255,0.95)';
-        ctx.font = 'bold 34px sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(letter.slice(0, 2), 150, sy + 91);
-      }
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillStyle = '#ffd700';
-      ctx.fillText('YOU ARE', 250, sy + 60);
-      ctx.font = 'bold 32px sans-serif';
-      ctx.fillStyle = '#fff';
-      ctx.fillText(o.caller.name, 250, sy + 98);
-      ctx.font = 'bold 24px sans-serif';
-      ctx.fillStyle = '#fbbf24';
-      ctx.textAlign = 'right';
-      ctx.fillText(o.caller.subtitle ?? (Number(o.caller.score || 0).toLocaleString('en-US')) + ' K-Cash', W - 110, sy + 90);
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillStyle = '#ffd700';
-      ctx.fillText(`#${o.caller.rank}${o.caller.total ? ` / ${o.caller.total}` : ''}`, W - 110, sy + 56);
-    }
-
     // ========== FOOTER ==========
     const fy = H - 50;
     const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
@@ -2233,7 +2470,7 @@ async function richestCard(opts) {
 }
 
 /**
- * Pet leaderboard card. 1000x1350, dragon pit aesthetic.
+ * Pet leaderboard card. 1000x1350, indigo-and-teal dragon pit aesthetic.
  * Top 10 strongest living pets with owner avatars, pet emojis and combat power.
  * Rows: { rank, ownerUid, ownerName, pet: { name, emoji, level, power } }
  */
@@ -2245,28 +2482,35 @@ async function petLeaderboardCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Deep purple / dragon pit gradient background
+    // Deep indigo-to-teal dragon pit, separated from the wanted board palette.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0f051a');
-    bg.addColorStop(0.3, '#2a1a4a');
-    bg.addColorStop(0.7, '#1a0a2a');
-    bg.addColorStop(1, '#0d0518');
+    bg.addColorStop(0, '#08142e');
+    bg.addColorStop(0.32, '#163d49');
+    bg.addColorStop(0.72, '#17233c');
+    bg.addColorStop(1, '#07121f');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Star field
+    const pitGlow = ctx.createRadialGradient(500, 370, 10, 500, 370, 520);
+    pitGlow.addColorStop(0, 'rgba(45,212,191,0.13)');
+    pitGlow.addColorStop(0.5, 'rgba(99,102,241,0.08)');
+    pitGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pitGlow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Quiet star field with teal sparkles.
     for (let i = 0; i < 70; i++) {
       const x = (i * 137 + (i % 7) * 23) % W;
       const y = (i * 89 + (i % 5) * 17) % H;
-      const r = (i % 3) + 0.5;
-      ctx.fillStyle = `rgba(255,255,255,${0.15 + (i % 5) * 0.08})`;
+      const r = (i % 3) * 0.6 + 0.8;
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(94,234,212,0.55)' : 'rgba(226,243,255,0.24)';
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Neon grid
-    ctx.strokeStyle = 'rgba(255,77,140,0.06)';
+    ctx.strokeStyle = 'rgba(94,234,212,0.045)';
     ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 45) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
@@ -2277,43 +2521,46 @@ async function petLeaderboardCard(opts) {
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 58px serif';
-    ctx.fillStyle = '#ff4d8c';
-    ctx.fillText('🐉 PIT KINGS 🐉', W / 2, 80);
+    ctx.shadowColor = '#5eead4'; ctx.shadowBlur = 24;
+    ctx.font = 'bold 56px serif';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText('🐉 THE DRAGON PIT', W / 2, 80);
     ctx.shadowBlur = 0;
 
     ctx.font = '24px serif';
-    ctx.fillStyle = '#fbbf24';
+    ctx.fillStyle = '#c7d2fe';
     ctx.fillText('iKON CITY PET PIT LEADERBOARD — Top 10 Strongest Pets', W / 2, 116);
 
     const hg = ctx.createLinearGradient(200, 136, 800, 136);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#ff4d8c'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#5eead4'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
 
     // Fetch owner avatars and names
-    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.picture(row.ownerUid, o.api))) : o.rows.map(() => null);
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.ownerUid, o.api))) : o.rows.map(() => null);
     const ownerNames = await Promise.all(o.rows.map((row) => realName({ uid: row.ownerUid, name: row.ownerName || '' }, o.api)));
 
     // ========== TOP 3 - PODIUM ==========
     const top3 = o.rows.slice(0, 3);
     const podiumPositions = [
-      { x: 500, y: 270, radius: 100, ring: '#ff4d8c', ringWidth: 10, glow: 34, medal: '👑', label: 'CHAMPION', podiumY: 470, podiumH: 64 },
-      { x: 260, y: 320, radius: 84, ring: '#c0c0c0', ringWidth: 7, glow: 28, medal: '🥈', label: 'RUNNER-UP', podiumY: 490, podiumH: 56 },
-      { x: 740, y: 320, radius: 84, ring: '#cd7f32', ringWidth: 7, glow: 28, medal: '🥉', label: 'BRONZE', podiumY: 490, podiumH: 56 },
+      { x: 500, y: 270, radius: 100, ring: '#5eead4', ringWidth: 10, glow: 34, medal: '👑', label: 'CHAMPION', podiumY: 470, podiumH: 64 },
+      { x: 260, y: 320, radius: 84, ring: '#c7d2fe', ringWidth: 7, glow: 28, medal: '🥈', label: 'RUNNER-UP', podiumY: 520, podiumH: 44 },
+      { x: 740, y: 320, radius: 84, ring: '#fbbf24', ringWidth: 7, glow: 28, medal: '🥉', label: 'BRONZE', podiumY: 520, podiumH: 44 },
     ];
+
+    const podiumPanels = [
+      { x: 350, y: 166, w: 300, h: 396, accent: '#5eead4' },
+      { x: 112, y: 214, w: 296, h: 350, accent: '#c7d2fe' },
+      { x: 592, y: 214, w: 296, h: 350, accent: '#fbbf24' },
+    ];
+    podiumPanels.forEach((p) => glassPanel(ctx, p.x, p.y, p.w, p.h, 24, {
+      fill: 'rgba(7,20,39,0.54)', stroke: `${p.accent}55`, glow: `${p.accent}24`,
+    }));
 
     for (let i = 0; i < 3; i++) {
       const row = top3[i];
       if (!row) continue;
       const pos = podiumPositions[i];
-
-      // Giant pet emoji above the avatar
-      ctx.font = '72px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(row.pet.emoji || '🐉', pos.x, pos.y - pos.radius - 56);
 
       // Owner avatar with glowing ring
       ctx.save();
@@ -2324,30 +2571,30 @@ async function petLeaderboardCard(opts) {
       ctx.fill();
       ctx.restore();
 
-      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, row.ownerUid);
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, null, pos.ring);
 
       // Pet name
-      ctx.font = 'bold 28px sans-serif';
+      ctx.font = 'bold 26px sans-serif';
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 7;
-      ctx.fillText(row.pet.name, pos.x, pos.y + pos.radius + 34);
+      ctx.fillText(`${row.pet.emoji || '🐉'} ${row.pet.name}`, pos.x, pos.y + pos.radius + 20, 250);
       ctx.shadowBlur = 0;
 
       // Power
       ctx.font = 'bold 24px serif';
-      ctx.fillStyle = '#ffd700';
+      ctx.fillStyle = '#5eead4';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`⚡ ${(row.power || 0).toLocaleString('en-US')} Power`, pos.x, pos.y + pos.radius + 66);
+      ctx.fillText(`⚡ ${(row.power || 0).toLocaleString('en-US')} Power`, pos.x, pos.y + pos.radius + 45);
 
       // Owner name
       ctx.font = '18px sans-serif';
-      ctx.fillStyle = '#c0a8d0';
+      ctx.fillStyle = '#a5bed0';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`by ${ownerNames[i]}`, pos.x, pos.y + pos.radius + 96);
+      ctx.fillText(`by ${ownerNames[i]}`, pos.x, pos.y + pos.radius + 68, 230);
 
       // Medal above avatar
       ctx.font = '40px sans-serif';
@@ -2371,12 +2618,12 @@ async function petLeaderboardCard(opts) {
 
     // Section divider
     const dg = ctx.createLinearGradient(100, rowY - 10, 900, rowY - 10);
-    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#ff4d8c'); dg.addColorStop(1, 'transparent');
+    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#5eead4'); dg.addColorStop(1, 'transparent');
     ctx.strokeStyle = dg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(100, rowY - 6); ctx.lineTo(900, rowY - 6); ctx.stroke();
 
     ctx.font = 'bold 21px serif';
-    ctx.fillStyle = '#ff4d8c';
+    ctx.fillStyle = '#5eead4';
     ctx.textAlign = 'left';
     ctx.fillText('⚔️ RANKS 4–10', 60, rowY - 2);
 
@@ -2400,20 +2647,20 @@ async function petLeaderboardCard(opts) {
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(255,77,140,0.14)';
+      ctx.strokeStyle = 'rgba(94,234,212,0.16)';
       ctx.lineWidth = 1;
       ctx.stroke();
 
       // Rank number
       ctx.font = 'bold 26px serif';
-      ctx.fillStyle = i < 2 ? '#ffd700' : '#ff4d8c';
+      ctx.fillStyle = i < 2 ? '#fbbf24' : '#5eead4';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(row.rank), 110, y + rh / 2);
 
       // Small avatar
       const avatarX = 195, avatarY = y + rh / 2, avatarDia = 52;
-      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, row.ownerUid);
+      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, null, '#5eead4');
 
       // Pet emoji
       ctx.font = '28px sans-serif';
@@ -2429,30 +2676,30 @@ async function petLeaderboardCard(opts) {
 
       // Level
       ctx.font = '15px sans-serif';
-      ctx.fillStyle = '#c0a8d0';
+      ctx.fillStyle = '#a5bed0';
       ctx.fillText(`Lv ${row.pet.level || 1}`, 305, y + rh / 2 + 16);
 
       // Power (right aligned)
       ctx.font = 'bold 20px serif';
-      ctx.fillStyle = '#ffd700';
+      ctx.fillStyle = '#fbbf24';
       ctx.textAlign = 'right';
       ctx.fillText(`⚡ ${(row.power || 0).toLocaleString('en-US')}`, 910, y + rh / 2 - 2);
 
       // Owner name (right aligned, under power)
       ctx.font = '15px sans-serif';
-      ctx.fillStyle = '#c0a8d0';
+      ctx.fillStyle = '#a5bed0';
       ctx.fillText(`by ${ownerNames[3 + i]}`, 910, y + rh / 2 + 16);
     }
 
     // ========== FOOTER ==========
     const fy = H - 44;
     const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ff4d8c'); fdg.addColorStop(1, 'transparent');
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#5eead4'); fdg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
 
     ctx.font = '15px serif';
-    ctx.fillStyle = '#c0a8d0';
+    ctx.fillStyle = '#a5bed0';
     ctx.textAlign = 'center';
     ctx.fillText('🐉 iKON Pet Pit • Strongest pets rule the city • Safe pets cannot be attacked', W / 2, fy + 12);
 
@@ -2465,14 +2712,277 @@ async function petLeaderboardCard(opts) {
 }
 
 /**
- * Coin leaderboard card. 1000x1400, premium gold aesthetic.
+ * Most Wanted card. 1000x1450, midnight-blue warrant board with a neon-red
+ * alert header, bounty summary, three featured hunters and a ranked warrant roll.
+ *
+ * Rows: { rank, uid, name, stars (0-5), bounty (number), since (string) }
+ */
+async function mostWantedCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 1450;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#07111f');
+    bg.addColorStop(0.42, '#151b32');
+    bg.addColorStop(0.72, '#24152a');
+    bg.addColorStop(1, '#070d18');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const alarm = ctx.createRadialGradient(500, 420, 10, 500, 420, 630);
+    alarm.addColorStop(0, 'rgba(239,68,68,0.12)');
+    alarm.addColorStop(0.5, 'rgba(56,189,248,0.055)');
+    alarm.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = alarm;
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 5; i += 1) {
+      ctx.beginPath();
+      ctx.arc(500, 415, 150 + i * 78, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(56,189,248,${0.065 - i * 0.009})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    for (let i = 0; i < 90; i += 1) {
+      const x = (i * 137 + (i % 7) * 23) % W;
+      const y = (i * 89 + (i % 5) * 17) % H;
+      const r = i % 6 === 0 ? 2 : 1;
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(248,113,113,0.5)' : 'rgba(186,230,253,0.2)';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.045)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 45) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 45) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    cornerAccents(ctx, 18, 18, W - 36, H - 36, 22, '#fb7185');
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText('I K O N   C I T Y   /   CENTRAL WARRANT BUREAU', W / 2, 38);
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 28;
+    ctx.font = 'bold 58px sans-serif';
+    ctx.fillStyle = '#fff1f2';
+    ctx.fillText('🚨 MOST WANTED 🚨', W / 2, 84);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('ACTIVE WARRANTS  •  BOUNTY & HEAT INDEX', W / 2, 124);
+
+    const hg = ctx.createLinearGradient(110, 148, 890, 148);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.45, '#38bdf8');
+    hg.addColorStop(0.55, '#fb7185'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(110, 148); ctx.lineTo(890, 148); ctx.stroke();
+
+    const pics = await Promise.all(rows.map((r) => profile.picture(r.uid, o.api)));
+    const ownerNames = await Promise.all(rows.map((r) => realName(r, o.api)));
+    const starsOf = (n) => '★'.repeat(Math.max(0, Math.min(5, Number(n) || 0)))
+      + '☆'.repeat(Math.max(0, 5 - Number(n || 0)));
+    const totalBounty = rows.reduce((sum, row) => sum + (Number(row.bounty) || 0), 0);
+    const hottest = Math.max(0, ...rows.map((row) => Number(row.stars) || 0));
+    const summaries = [
+      ['ACTIVE WARRANTS', `${rows.length} HUNTERS`, '🚨'],
+      ['TOTAL BOUNTY', `${totalBounty.toLocaleString('en-US')} K-Cash`, '💰'],
+      ['CITY ALERT', `${hottest} / 5 STARS`, '⭐'],
+    ];
+    for (let i = 0; i < summaries.length; i += 1) {
+      const x = 55 + i * 300;
+      glassPanel(ctx, x, 164, 290, 68, 14, {
+        fill: 'rgba(15,23,42,0.72)',
+        stroke: i === 1 ? 'rgba(250,204,21,0.32)' : 'rgba(125,211,252,0.25)',
+        glow: i === 1 ? 'rgba(250,204,21,0.12)' : null,
+      });
+      ctx.textAlign = 'left';
+      ctx.font = '24px sans-serif';
+      ctx.fillStyle = i === 1 ? '#facc15' : '#7dd3fc';
+      ctx.fillText(summaries[i][2], x + 20, 198);
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(summaries[i][0], x + 56, 185);
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(summaries[i][1], x + 56, 207);
+    }
+
+    // ========== TOP 3 - PODIUM ==========
+    const top3 = rows.slice(0, 3);
+    const podiumPositions = [
+      { x: 500, y: 388, radius: 82, ring: '#facc15', glow: 34, medal: '👑', label: 'WARRANT LEADER', podiumY: 582 },
+      { x: 205, y: 397, radius: 64, ring: '#38bdf8', glow: 24, medal: '🥈', label: 'HIGH ALERT', podiumY: 572 },
+      { x: 795, y: 397, radius: 64, ring: '#fb7185', glow: 24, medal: '🥉', label: 'ON THE RADAR', podiumY: 572 },
+    ];
+
+    const wantedPanels = [
+      { x: 350, y: 252, w: 300, h: 366, accent: '#facc15' },
+      { x: 55, y: 262, w: 300, h: 356, accent: '#38bdf8' },
+      { x: 645, y: 262, w: 300, h: 356, accent: '#fb7185' },
+    ];
+    wantedPanels.forEach((p) => glassPanel(ctx, p.x, p.y, p.w, p.h, 24, {
+      fill: 'rgba(8,15,28,0.7)', stroke: `${p.accent}66`, glow: `${p.accent}20`,
+    }));
+
+    for (let i = 0; i < Math.min(3, top3.length); i += 1) {
+      const row = top3[i];
+      const pos = podiumPositions[i];
+
+      ctx.save();
+      ctx.shadowColor = pos.ring; ctx.shadowBlur = pos.glow;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, pos.radius + 10, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${hexToRgb(pos.ring)},0.16)`;
+      ctx.fill();
+      ctx.restore();
+
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, null, pos.ring);
+
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 5;
+      ctx.fillText(fit(ctx, ownerNames[i] || `Hunter ${String(row.uid || '').slice(-4)}`, 260), pos.x, pos.y + pos.radius + 24);
+      ctx.shadowBlur = 0;
+
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(starsOf(row.stars), pos.x, pos.y + pos.radius + 49);
+
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(`💰 ${Number(row.bounty || 0).toLocaleString('en-US')} K-Cash`, pos.x, pos.y + pos.radius + 74);
+
+      ctx.font = '40px sans-serif';
+      ctx.fillStyle = pos.ring;
+      ctx.fillText(pos.medal, pos.x, pos.y - pos.radius - 20);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(`WANTED SINCE ${String(row.since || '—').toUpperCase()}`, pos.x, pos.y + pos.radius + 95);
+
+      ctx.fillStyle = pos.ring;
+      const podiumW = 250, podiumH = 28;
+      const podiumX = pos.x - podiumW / 2;
+      roundRect(ctx, podiumX, pos.podiumY, podiumW, podiumH, 12);
+      ctx.fill();
+      ctx.fillStyle = '#0b1220';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(pos.label, pos.x, pos.podiumY + podiumH / 2);
+    }
+
+    // ========== RANKS 4-10 - LIST ROWS ==========
+    const ranks = rows.slice(3, 10);
+    let rowY = 675;
+    const rowHeight = 78;
+    const rowGap = 14;
+
+    const dg = ctx.createLinearGradient(100, rowY - 12, 900, rowY - 12);
+    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#38bdf8'); dg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = dg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(100, rowY - 8); ctx.lineTo(900, rowY - 8); ctx.stroke();
+
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.textAlign = 'left';
+    ctx.fillText('🔎 RANKS 4–10', 60, rowY - 29);
+
+    for (let i = 0; i < ranks.length; i++) {
+      const row = ranks[i];
+      const y = rowY + i * (rowHeight + rowGap);
+
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(15,23,42,0.76)' : 'rgba(30,41,59,0.62)';
+      ctx.beginPath();
+      ctx.moveTo(60 + 16, y);
+      ctx.lineTo(940 - 16, y);
+      ctx.quadraticCurveTo(940, y, 940, y + 16);
+      ctx.lineTo(940, y + rowHeight - 16);
+      ctx.quadraticCurveTo(940, y + rowHeight, 940 - 16, y + rowHeight);
+      ctx.lineTo(76, y + rowHeight);
+      ctx.quadraticCurveTo(60, y + rowHeight, 60, y + rowHeight - 16);
+      ctx.lineTo(60, y + 16);
+      ctx.quadraticCurveTo(60, y, 76, y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(56,189,248,0.22)' : 'rgba(248,113,113,0.2)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = 'bold 28px serif';
+      ctx.fillStyle = i < 2 ? '#facc15' : '#7dd3fc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(row.rank), 112, y + rowHeight / 2);
+
+      await drawAvatar(ctx, pics[3 + i], 196, y + rowHeight / 2, 54, row.uid, '#38bdf8');
+
+      ctx.font = '24px sans-serif';
+      ctx.fillStyle = '#fb7185';
+      ctx.textAlign = 'left';
+      ctx.fillText('🚨', 268, y + rowHeight / 2 - 4);
+
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(fit(ctx, ownerNames[3 + i] || `Hunter ${String(row.uid || '').slice(-4)}`, 470), 306, y + rowHeight / 2 - 8);
+
+      ctx.font = '15px sans-serif';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(`HEAT  ${starsOf(row.stars)}`, 306, y + rowHeight / 2 + 18);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(`SINCE ${String(row.since || '—').toUpperCase()}`, 560, y + rowHeight / 2 + 18);
+
+      ctx.font = 'bold 20px serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'right';
+      ctx.fillText(`💰 ${Number(row.bounty || 0).toLocaleString('en-US')} K-Cash`, 930, y + rowHeight / 2 + 2);
+    }
+
+    // ========== FOOTER ==========
+    const fy = H - 46;
+    const fdg = ctx.createLinearGradient(200, fy - 20, 800, fy - 20);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#38bdf8'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+
+    ctx.font = '16px serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚨 HEAT COOLS 1 STAR / MIN  •  !GTABRIBE CLEARS ALL HEAT  •  STAY OFF THE GRID', W / 2, fy + 14);
+
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] mostWantedCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Coin leaderboard card. 1000x1500, premium mint-and-gold aesthetic.
  * Top 10 premium coin holders with owner avatars, coin emojis and balances.
  * Rows: { rank, uid, name, coin }
  */
 async function coinLeaderboardCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1400;
+  const W = 1000, H = 1500;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -2517,33 +3027,52 @@ async function coinLeaderboardCard(opts) {
     // ========== HEADER ==========
     ctx.textAlign = 'center';
     ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 26;
-    ctx.font = 'bold 62px serif';
+    ctx.font = 'bold 58px serif';
     ctx.fillStyle = '#ffd700';
-    ctx.fillText('🪙 COIN KINGS 🪙', W / 2, 86);
+    ctx.fillText('💎 MINT MASTERS 💎', W / 2, 78);
     ctx.shadowBlur = 0;
 
-    ctx.font = '26px serif';
+    ctx.font = '20px serif';
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText('iKON CITY PREMIUM COIN LEADERBOARD — Top 10 Holders', W / 2, 124);
+    ctx.fillText('THE PREMIUM LEDGER  •  TOP 10 COIN HOLDERS', W / 2, 112);
 
-    const hg = ctx.createLinearGradient(200, 144, 800, 144);
+    const hg = ctx.createLinearGradient(200, 138, 800, 138);
     hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#ffd700'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(200, 146); ctx.lineTo(800, 146); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
 
-    // Fetch avatars. Pass `pics` from the shared helper when the command already
-    // resolved them, and never leave a row blank: a failed photo becomes the
-    // real name's initials on a name-hashed circle, never uid digits.
-    const pics = o.pics
-      ? await Promise.all(o.pics.map((b, i) => (b ? b : profile.fallbackAvatar(o.rows[i] && o.rows[i].name))))
-      : await Promise.all(o.rows.map((row) => profile.picture(row.uid, o.api, row.name).then((b) => b || profile.fallbackAvatar(row.name))));
+    const totalCoins = rows.reduce((sum, row) => sum + (Number(row.coin) || 0), 0);
+    const summary = [
+      ['RANKED HOLDERS', String(rows.length)],
+      ['TOP 10 COINS', totalCoins.toLocaleString('en-US')],
+      ['MINT VALUE', `${(totalCoins * 10000).toLocaleString('en-US')} K`],
+    ];
+    for (let i = 0; i < summary.length; i += 1) {
+      const x = 60 + i * 300;
+      glassPanel(ctx, x, 158, 280, 72, 14, {
+        fill: 'rgba(255,215,0,0.07)',
+        stroke: 'rgba(255,215,0,0.28)',
+        glow: i === 1 ? 'rgba(255,215,0,0.2)' : null,
+      });
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#cbb789';
+      ctx.fillText(summary[i][0], x + 140, 179);
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(summary[i][1], x + 140, 207);
+    }
+
+    // Fetch avatars
+    const pics = o.api ? await Promise.all(rows.map((row) => profile.picture(row.uid, o.api))) : rows.map(() => null);
 
     // ========== TOP 3 - PODIUM ==========
-    const top3 = o.rows.slice(0, 3);
+    const top3 = rows.slice(0, 3);
     const podiumPositions = [
-      { x: 500, y: 290, radius: 106, ring: '#ffd700', ringWidth: 11, glow: 36, medal: '👑', label: 'COIN KING', podiumY: 500, podiumH: 70 },
-      { x: 250, y: 340, radius: 88, ring: '#c0c0c0', ringWidth: 8, glow: 28, medal: '🥈', label: 'VAULT LORD', podiumY: 520, podiumH: 60 },
-      { x: 750, y: 340, radius: 88, ring: '#cd7f32', ringWidth: 8, glow: 28, medal: '🥉', label: 'GOLD BARON', podiumY: 520, podiumH: 60 },
+      { x: 500, y: 430, radius: 96, ring: '#ffd700', ringWidth: 11, glow: 36, medal: '👑', label: 'MINT SOVEREIGN', podiumY: 640, podiumH: 70 },
+      { x: 250, y: 460, radius: 78, ring: '#c0c0c0', ringWidth: 8, glow: 28, medal: '🥈', label: 'SILVER VAULT', podiumY: 660, podiumH: 60 },
+      { x: 750, y: 460, radius: 78, ring: '#cd7f32', ringWidth: 8, glow: 28, medal: '🥉', label: 'GOLD BARON', podiumY: 660, podiumH: 60 },
     ];
 
     for (let i = 0; i < 3; i++) {
@@ -2555,7 +3084,7 @@ async function coinLeaderboardCard(opts) {
       ctx.font = '80px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🪙', pos.x, pos.y - pos.radius - 62);
+      ctx.fillText('🪙', pos.x, pos.y - pos.radius - 58);
 
       // Owner avatar with glowing ring
       ctx.save();
@@ -2566,7 +3095,7 @@ async function coinLeaderboardCard(opts) {
       ctx.fill();
       ctx.restore();
 
-      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, row.uid);
+      await drawAvatar(ctx, pics[i], pos.x, pos.y, pos.radius * 2, null);
 
       // Name
       ctx.font = 'bold 30px sans-serif';
@@ -2599,8 +3128,8 @@ async function coinLeaderboardCard(opts) {
     }
 
     // ========== RANKS 4-10 - LIST ROWS ==========
-    const ranks = o.rows.slice(3, 10);
-    let rowY = 620;
+    const ranks = rows.slice(3, 10);
+    let rowY = 752;
     const rowHeight = 76;
     const rowGap = 16;
 
@@ -2648,7 +3177,7 @@ async function coinLeaderboardCard(opts) {
 
       // Small avatar
       const avatarX = 195, avatarY = y + rh / 2, avatarDia = 52;
-      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, row.uid);
+      await drawAvatar(ctx, pics[3 + i], avatarX, avatarY, avatarDia, null);
 
       // Coin emoji
       ctx.font = '28px sans-serif';
@@ -2691,6 +3220,466 @@ async function coinLeaderboardCard(opts) {
   } catch (err) {
     const { error } = require('./helpers');
     error(`[CARD] coinLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Tournament wealth ladder. 1000x1400 with a champions podium and ranked
+ * hunter cards.
+ * Rows: { rank, uid, name, balance, level }
+ */
+async function tournamentLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1000, H = 1400;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
+
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#071a31');
+    bg.addColorStop(0.45, '#102a4a');
+    bg.addColorStop(1, '#120b2e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 64; i += 1) {
+      const x = (i * 173 + 29) % W;
+      const y = (i * 113 + 17) % H;
+      ctx.fillStyle = `rgba(116,219,255,${0.12 + (i % 4) * 0.07})`;
+      ctx.beginPath();
+      ctx.arc(x, y, i % 5 === 0 ? 2.5 : 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    cornerAccents(ctx, 20, 20, W - 40, H - 40, 24, '#52d7ff');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 22;
+    ctx.font = 'bold 54px sans-serif';
+    ctx.fillStyle = '#f3fbff';
+    ctx.fillText('🏆 CHAMPIONS CIRCUIT', W / 2, 68);
+    ctx.shadowBlur = 0;
+    ctx.font = '19px sans-serif';
+    ctx.fillStyle = '#93dfff';
+    ctx.fillText('TOURNAMENT WEALTH LADDER  •  WALLET + VAULT', W / 2, 108);
+
+    const total = rows.reduce((sum, row) => sum + (Number(row.balance) || 0), 0);
+    const summaries = [
+      ['HUNTERS ON THE LADDER', String(rows.length)],
+      ['TOTAL WEALTH', `${total.toLocaleString('en-US')} K`],
+      ['CIRCUIT LEADER', fit(ctx, rows[0].name || 'Unknown Hunter', 220)],
+    ];
+    for (let i = 0; i < summaries.length; i += 1) {
+      const x = 55 + i * 300;
+      glassPanel(ctx, x, 142, 280, 72, 14, {
+        fill: 'rgba(56,189,248,0.07)',
+        stroke: 'rgba(125,211,252,0.28)',
+        glow: i === 0 ? 'rgba(56,189,248,0.18)' : null,
+      });
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#a6cce0';
+      ctx.fillText(summaries[i][0], x + 140, 162);
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = i === 2 ? '#facc15' : '#e0f7ff';
+      ctx.fillText(summaries[i][1], x + 140, 190);
+    }
+
+    const pics = await Promise.all(rows.map((row) => row.uid
+      ? profile.picture(row.uid, o.api)
+      : null));
+    const podium = [
+      { x: 500, y: 355, radius: 86, color: '#ffd166', medal: '👑', tag: 'CHAMPION', baseY: 555 },
+      { x: 245, y: 385, radius: 70, color: '#cbd5e1', medal: '🥈', tag: 'FINALIST', baseY: 570 },
+      { x: 755, y: 385, radius: 70, color: '#d18a54', medal: '🥉', tag: 'CONTENDER', baseY: 570 },
+    ];
+    for (let i = 0; i < Math.min(3, rows.length); i += 1) {
+      const row = rows[i];
+      const place = podium[i];
+      ctx.save();
+      ctx.shadowColor = place.color;
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      ctx.arc(place.x, place.y, place.radius + 12, 0, Math.PI * 2);
+      ctx.strokeStyle = place.color;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.restore();
+      await drawAvatar(ctx, pics[i], place.x, place.y, place.radius * 2, row.uid, place.color);
+
+      ctx.font = '35px sans-serif';
+      ctx.fillStyle = place.color;
+      ctx.fillText(place.medal, place.x, place.y - place.radius - 26);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#f8fbff';
+      ctx.fillText(fit(ctx, row.name || 'Unknown Hunter', 230), place.x, place.y + place.radius + 27);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText(`${(Number(row.balance) || 0).toLocaleString('en-US')} K`, place.x, place.y + place.radius + 54);
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillStyle = place.color;
+      roundRect(ctx, place.x - 91, place.baseY, 182, 38, 12);
+      ctx.fill();
+      ctx.fillStyle = '#071a31';
+      ctx.fillText(place.tag, place.x, place.baseY + 20);
+    }
+
+    const rest = rows.slice(3);
+    const maxBalance = Math.max(1, ...rows.map((row) => Number(row.balance) || 0));
+    for (let i = 0; i < rest.length; i += 1) {
+      const row = rest[i];
+      const y = 650 + i * 88;
+      glassPanel(ctx, 54, y, 892, 76, 15, {
+        fill: i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(56,189,248,0.065)',
+        stroke: 'rgba(125,211,252,0.16)',
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(`#${row.rank || i + 4}`, 80, y + 27);
+      await drawAvatar(ctx, pics[i + 3], 152, y + 38, 50, row.uid, '#38bdf8');
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillText(fit(ctx, row.name || 'Unknown Hunter', 330), 194, y + 26);
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#93a9c1';
+      ctx.fillText(`LEVEL ${Number(row.level) || 1}  •  CIRCUIT POSITION`, 194, y + 52);
+
+      const barX = 565, barY = y + 34, barW = 170;
+      roundRect(ctx, barX, barY, barW, 8, 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fill();
+      const fillW = Math.max(0, barW * ((Number(row.balance) || 0) / maxBalance));
+      if (fillW > 0) {
+        roundRect(ctx, barX, barY, fillW, 8, 4);
+        const bar = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        bar.addColorStop(0, '#38bdf8');
+        bar.addColorStop(1, '#facc15');
+        ctx.fillStyle = bar;
+        ctx.fill();
+      }
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(`${(Number(row.balance) || 0).toLocaleString('en-US')} K`, 920, y + 38);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '15px sans-serif';
+    ctx.fillStyle = '#9db5ce';
+    ctx.fillText('⚔️ Win events • Grow your vault • Claim the crown', W / 2, H - 32);
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    error(`[CARD] tournamentLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Kingdom treasury ladder. Top three citadels take the royal gallery; ranks
+ * four to ten show treasury bars, level, roster size and war record.
+ * Rows: { rank, name, tag, emoji, treasury, level, members, warsWon, open }
+ */
+async function kingdomLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1100, H = 1320;
+  const rows = Array.isArray(o.rows) ? o.rows.slice(0, 10) : [];
+  if (!rows.length) return null;
+
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#071d1a');
+    bg.addColorStop(0.5, '#123a32');
+    bg.addColorStop(1, '#07131b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const aura = ctx.createRadialGradient(W / 2, 360, 12, W / 2, 360, 650);
+    aura.addColorStop(0, 'rgba(52,211,153,0.18)');
+    aura.addColorStop(1, 'rgba(52,211,153,0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, W, H);
+    cornerAccents(ctx, 22, 22, W - 44, H - 44, 24, '#6ee7b7');
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#34d399';
+    ctx.shadowBlur = 20;
+    ctx.font = 'bold 54px sans-serif';
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fillText('🏰 CROWN & COFFERS', W / 2, 70);
+    ctx.shadowBlur = 0;
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText('THE KINGDOM BOARD  •  RANKED BY TREASURY', W / 2, 110);
+
+    const totalTreasury = rows.reduce((sum, row) => sum + (Number(row.treasury) || 0), 0);
+    const totalMembers = rows.reduce((sum, row) => sum + (Number(row.members) || 0), 0);
+    const totalWars = rows.reduce((sum, row) => sum + (Number(row.warsWon) || 0), 0);
+    const summaries = [
+      ['CITADELS', String(rows.length)],
+      ['COMBINED TREASURY', `${totalTreasury.toLocaleString('en-US')} K`],
+      ['ALLIANCE ROSTER', totalMembers.toLocaleString('en-US')],
+    ];
+    for (let i = 0; i < summaries.length; i += 1) {
+      const x = 70 + i * 325;
+      glassPanel(ctx, x, 140, 300, 66, 13, {
+        fill: 'rgba(52,211,153,0.07)',
+        stroke: 'rgba(110,231,183,0.26)',
+      });
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.fillText(summaries[i][0], x + 150, 159);
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillStyle = i === 1 ? '#fcd34d' : '#ecfdf5';
+      ctx.fillText(summaries[i][1], x + 150, 185);
+    }
+
+    const heroColors = ['#fcd34d', '#cbd5e1', '#d18a54'];
+    const medals = ['👑', '🥈', '🥉'];
+    for (let i = 0; i < Math.min(3, rows.length); i += 1) {
+      const row = rows[i];
+      const x = 55 + i * 330;
+      const y = 235;
+      glassPanel(ctx, x, y, 300, 250, 20, {
+        fill: i === 0 ? 'rgba(252,211,77,0.10)' : 'rgba(255,255,255,0.045)',
+        stroke: `${heroColors[i]}99`,
+        glow: i === 0 ? 'rgba(252,211,77,0.2)' : null,
+      });
+      ctx.font = '32px sans-serif';
+      ctx.fillStyle = heroColors[i];
+      ctx.fillText(medals[i], x + 150, y + 33);
+      ctx.font = '52px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(row.emoji || '🏰'), x + 150, y + 93);
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(fit(ctx, `${row.tag ? `[${row.tag}] ` : ''}${row.name || 'Unnamed Kingdom'}`, 260), x + 150, y + 139);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`💰 ${(Number(row.treasury) || 0).toLocaleString('en-US')} K`, x + 150, y + 174);
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(`LV ${Number(row.level) || 1}  •  ${Number(row.members) || 0} MEMBERS`, x + 150, y + 207);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = row.open === false ? '#fda4af' : '#86efac';
+      ctx.fillText(`${row.open === false ? '🔒 CLOSED' : '🟢 OPEN'}  •  ⚔️ ${Number(row.warsWon) || 0} WARS WON`, x + 150, y + 232);
+    }
+
+    const rest = rows.slice(3);
+    const maxTreasury = Math.max(1, ...rows.map((row) => Number(row.treasury) || 0));
+    for (let i = 0; i < rest.length; i += 1) {
+      const row = rest[i];
+      const y = 520 + i * 94;
+      glassPanel(ctx, 66, y, 968, 80, 15, {
+        fill: i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(52,211,153,0.055)',
+        stroke: 'rgba(110,231,183,0.15)',
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`#${row.rank || i + 4}`, 90, y + 27);
+      ctx.font = '28px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(row.emoji || '🏰'), 152, y + 40);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillText(fit(ctx, `${row.tag ? `[${row.tag}] ` : ''}${row.name || 'Unnamed Kingdom'}`, 260), 190, y + 27);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.fillText(`LV ${Number(row.level) || 1} • ${Number(row.members) || 0} MEMBERS • ⚔️ ${Number(row.warsWon) || 0} WINS`, 190, y + 53);
+
+      const barX = 505, barY = y + 38, barW = 235;
+      roundRect(ctx, barX, barY, barW, 9, 5);
+      ctx.fillStyle = 'rgba(255,255,255,0.11)';
+      ctx.fill();
+      const fillW = Math.max(0, barW * ((Number(row.treasury) || 0) / maxTreasury));
+      if (fillW > 0) {
+        roundRect(ctx, barX, barY, fillW, 9, 5);
+        const bar = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        bar.addColorStop(0, '#34d399');
+        bar.addColorStop(1, '#fcd34d');
+        ctx.fillStyle = bar;
+        ctx.fill();
+      }
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(`${(Number(row.treasury) || 0).toLocaleString('en-US')} K`, 1007, y + 43);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText(`👑 ${totalWars.toLocaleString('en-US')} recorded war victories across the top ${rows.length}`, W / 2, H - 28);
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    error(`[CARD] kingdomLeaderboardCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Chat activity leaderboard. Six metric panels share one card; repeat podium
+ * appearances earn a chat MVP badge.
+ */
+async function chatStatsLeaderboardCard(opts) {
+  if (!canvasKit.available()) return null;
+  const o = opts || {};
+  const W = 1200, H = 1620;
+  const metrics = Array.isArray(o.metrics) ? o.metrics.slice(0, 6) : [];
+  if (!metrics.length) return null;
+
+  try {
+    const made = canvasKit.create(W, H);
+    if (!made) return null;
+    const { canvas, ctx } = made;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#170b2e');
+    bg.addColorStop(0.46, '#24113b');
+    bg.addColorStop(1, '#091a30');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 80; i += 1) {
+      const x = (i * 149 + 31) % W;
+      const y = (i * 97 + 17) % H;
+      ctx.fillStyle = `rgba(196,181,253,${0.08 + (i % 4) * 0.04})`;
+      ctx.beginPath();
+      ctx.arc(x, y, i % 7 === 0 ? 2.2 : 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    cornerAccents(ctx, 20, 20, W - 40, H - 40, 22, '#c4b5fd');
+
+    const honors = new Map();
+    for (const metric of metrics) {
+      (metric.rows || []).slice(0, 3).forEach((row, index) => {
+        const key = String(row.uid || row.name || '');
+        if (!key) return;
+        const item = honors.get(key) || { name: row.name || 'Hunter', points: 0, podiums: 0 };
+        item.name = row.name || item.name;
+        item.points += 3 - index;
+        item.podiums += 1;
+        honors.set(key, item);
+      });
+    }
+    const mvp = [...honors.values()].sort((a, b) => b.points - a.points || b.podiums - a.podiums)[0];
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#c4b5fd';
+    ctx.shadowBlur = 22;
+    ctx.font = 'bold 52px sans-serif';
+    ctx.fillStyle = '#f5f3ff';
+    ctx.fillText('📊 THIS CHAT, JUDGED', W / 2, 70);
+    ctx.shadowBlur = 0;
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#c4b5fd';
+    ctx.fillText(`${fit(ctx, o.chatName || 'CHAT HALL OF FAME', 520)}  •  SIX WAYS TO MAKE YOUR MARK`, W / 2, 110);
+
+    const stats = [
+      ['CHAT LEVEL', String(Number(o.chatLevel) || 1)],
+      ['MESSAGES', (Number(o.messageCount) || 0).toLocaleString('en-US')],
+      ['CHAT MVP', mvp ? `${fit(ctx, mvp.name, 185)} · ${mvp.podiums} boards` : '—'],
+    ];
+    for (let i = 0; i < stats.length; i += 1) {
+      const x = 50 + i * 370;
+      glassPanel(ctx, x, 140, 350, 76, 15, {
+        fill: 'rgba(196,181,253,0.07)',
+        stroke: 'rgba(196,181,253,0.25)',
+        glow: i === 2 ? 'rgba(250,204,21,0.18)' : null,
+      });
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#b9a9d5';
+      ctx.fillText(stats[i][0], x + 175, 160);
+      ctx.font = i === 2 ? 'bold 17px sans-serif' : 'bold 21px sans-serif';
+      ctx.fillStyle = i === 2 ? '#fde68a' : '#f5f3ff';
+      ctx.fillText(stats[i][1], x + 175, 190);
+    }
+
+    const uniqueUids = [...new Set(metrics.flatMap((metric) => (metric.rows || [])
+      .slice(0, 3)
+      .map((row) => String(row.uid || ''))
+      .filter(Boolean)))];
+    const avatarPairs = await Promise.all(uniqueUids.map(async (uid) => [
+      uid,
+      await profile.picture(uid, o.api),
+    ]));
+    const avatarByUid = new Map(avatarPairs);
+    const colors = ['#fbbf24', '#38bdf8', '#fb7185', '#a78bfa', '#34d399', '#f97316'];
+
+    for (let i = 0; i < metrics.length; i += 1) {
+      const metric = metrics[i];
+      const col = i % 2;
+      const line = Math.floor(i / 2);
+      const x = 48 + col * 564;
+      const y = 248 + line * 438;
+      const accent = colors[i];
+      glassPanel(ctx, x, y, 540, 410, 20, {
+        fill: 'rgba(255,255,255,0.045)',
+        stroke: `${accent}66`,
+        glow: i === 0 ? `${accent}22` : null,
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(`${metric.emoji || '◆'}  ${fit(ctx, metric.title || 'CATEGORY', 410)}`, x + 24, y + 38);
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = '#9e91b6';
+      ctx.fillText('TOP THREE IN THIS CHAT', x + 26, y + 66);
+      const rows = (metric.rows || []).slice(0, 3);
+      const maxValue = Math.max(1, ...rows.map((row) => Number(row.value) || 0));
+      if (!rows.length) {
+        ctx.font = '16px sans-serif';
+        ctx.fillStyle = '#b8aacd';
+        ctx.fillText('No activity recorded yet', x + 26, y + 150);
+      }
+      for (let j = 0; j < rows.length; j += 1) {
+        const row = rows[j];
+        const cy = y + 125 + j * 86;
+        const pic = avatarByUid.get(String(row.uid || '')) || null;
+        await drawAvatar(ctx, pic, x + 55, cy, 48, row.uid, accent);
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillStyle = j === 0 ? '#fde68a' : '#c4b5fd';
+        ctx.fillText(['🥇', '🥈', '🥉'][j], x + 92, cy - 11);
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(fit(ctx, row.name || 'Unknown Hunter', 210), x + 120, cy - 11);
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillStyle = accent;
+        ctx.fillText(fit(ctx, row.display || String(row.value || 0), 145), x + 512, cy - 11);
+
+        const barX = x + 120, barY = cy + 12, barW = 230;
+        roundRect(ctx, barX, barY, barW, 7, 4);
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.fill();
+        const fillW = Math.max(0, barW * ((Number(row.value) || 0) / maxValue));
+        if (fillW > 0) {
+          roundRect(ctx, barX, barY, fillW, 7, 4);
+          ctx.fillStyle = accent;
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#b8aacd';
+    ctx.fillText('🏆 Stand out in more than one category to claim the CHAT MVP title', W / 2, H - 28);
+    return canvas.toDataURL('image/png');
+  } catch (err) {
+    error(`[CARD] chatStatsLeaderboardCard failed: ${err.message}`);
     return null;
   }
 }
@@ -2796,7 +3785,7 @@ async function leaderboardCard(opts) {
 async function lbCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = o.h || (o.caller ? 1500 : 1200);
+  const W = 1000, H = 1200;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
@@ -2882,17 +3871,8 @@ async function lbCard(opts) {
     // Fetch real Facebook pictures for every row through the logged-in api,
     // concurrently, so each avatar is a real photo on Messenger instead of a
     // blank box. global.access_token is never set, so the old graph-URL path
-    // never drew anything. Pass `pics` from the shared helper when available;
-    // otherwise a failed photo becomes name initials, never a blank or a uid.
-    let pics;
-    if (o.pics) {
-      pics = await Promise.all(o.pics.map((b, i) => (b ? b : profile.fallbackAvatar(o.rows[i] && o.rows[i].name))));
-    } else {
-      pics = await Promise.all(o.rows.map(async (row) => {
-        const buf = o.api ? await profile.picture(row.uid, o.api, row.name) : null;
-        return buf || profile.fallbackAvatar(row.name);
-      }));
-    }
+    // never drew anything.
+    const pics = o.api ? await Promise.all(o.rows.map((row) => profile.fetchPicture(row.uid, o.api))) : o.rows.map(() => null);
 
     // ========== TOP 3 - REAL FACEBOOK PICTURES BIG ==========
     const top3 = o.rows.slice(0, 3);
@@ -2979,7 +3959,7 @@ async function lbCard(opts) {
 
       // Rank number (cyan)
       ctx.font = 'bold 24px serif';
-      ctx.fillStyle = (o.caller && String(user.uid) === String(o.caller.uid)) ? '#ffd700' : '#00c8ff';
+      ctx.fillStyle = '#00c8ff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(user.rank), 110, y + rh / 2);
@@ -3004,63 +3984,15 @@ async function lbCard(opts) {
       ctx.fillText(user.balance.toLocaleString() + ' K-Cash', 910, avatarY);
     }
 
-    // ========== CALLER STRIP ==========
-    // Always show the caller, even outside the top ten, with their real
-    // avatar/name/value and their exact rank.
-    if (o.caller && !o.caller.inTop) {
-      const cy = 520 + ranks4to10.length * (rowHeight + rowGap) + 12;
-      const ch = 92;
-      ctx.save();
-      ctx.shadowColor = '#ffd700';
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = 'rgba(255,215,0,0.14)';
-      ctx.beginPath();
-      ctx.moveTo(74, cy + 16);
-      ctx.lineTo(926, cy + 16);
-      ctx.quadraticCurveTo(940, cy + 16, 940, cy + 30);
-      ctx.lineTo(940, cy + ch - 30);
-      ctx.quadraticCurveTo(940, cy + ch, 926, cy + ch);
-      ctx.lineTo(74, cy + ch);
-      ctx.quadraticCurveTo(60, cy + ch, 60, cy + ch - 30);
-      ctx.lineTo(60, cy + 30);
-      ctx.quadraticCurveTo(60, cy + 16, 74, cy + 16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      ctx.strokeStyle = 'rgba(255,215,0,0.9)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(74, cy + 22);
-      ctx.lineTo(926, cy + 22);
-      ctx.stroke();
-
-      const cx = 120, cy2 = cy + ch / 2;
-      await drawAvatar(o.caller.avatar || null, cx, cy2, 44, '#ffd700', 3, 12);
-
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillStyle = '#ffd700';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('YOU', 190, cy2 - 18);
-
-      ctx.font = 'bold 24px sans-serif';
-      ctx.fillStyle = '#fff';
-      ctx.fillText(o.caller.name, 190, cy2 + 12);
-
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillStyle = '#00c8ff';
-      ctx.textAlign = 'right';
-      ctx.fillText(o.caller.subtitle ?? (Number(o.caller.score || 0).toLocaleString('en-US')), 910, cy2 + 10);
-
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillStyle = '#ffd700';
-      ctx.textAlign = 'left';
-      ctx.fillText(`#${o.caller.rank}${o.caller.total ? ` / ${o.caller.total}` : ''}`, 910, cy2 - 34);
-    }
-
     // ========== FOOTER ==========
     const fy = H - 50;
+    const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#00c8ff'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
+
+    ctx.font = '16px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
+    ctx.fillText('📊 iKON Leaderboard • Made with ⚡ by iKON BOT', W / 2, fy + 12);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -3137,18 +4069,18 @@ async function kissCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // ── Luxury gradient background: rose gold -> deep pink -> berry -> midnight ──
+    // ── Neon cherry, ink and champagne: a smooch with a dramatic paper trail. ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFF0F5'); bg.addColorStop(0.2, '#FFE4E1'); bg.addColorStop(0.45, '#FF69B4'); bg.addColorStop(0.7, '#8B008B'); bg.addColorStop(1, '#2A1B4D');
+    bg.addColorStop(0, '#160b2c'); bg.addColorStop(0.3, '#4c124f'); bg.addColorStop(0.62, '#c02665'); bg.addColorStop(1, '#101b35');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // ── Floating hearts & roses (bokeh) ──
-    const syms = ['💕', '💖', '💗', '💓', '💘', '🌹', '💐', '✨'];
+    const syms = ['💋', '💌', '🪩', '✨', '💘', '✦', '♡', '⚡'];
     ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let i = 0; i < 26; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
       ctx.globalAlpha = 0.16 + (i % 5) * 0.11;
-      ctx.fillStyle = ['#FFB6C1', '#FF69B4', '#FF1493', '#C71585', '#FFD700'][i % 5];
+      ctx.fillStyle = ['#fb7185', '#f472b6', '#e879f9', '#a78bfa', '#fde68a'][i % 5];
       ctx.fillText(syms[i % syms.length], x, y);
     }
     ctx.globalAlpha = 1;
@@ -3157,33 +4089,33 @@ async function kissCard(opts) {
     for (let i = 0; i < 6; i++) {
       const ox = (i * 173) % W, oy = (i * 131) % H, or = 100 + (i % 3) * 65;
       const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
-      g.addColorStop(0, 'rgba(255, 105, 180, 0.18)'); g.addColorStop(1, 'transparent');
+      g.addColorStop(0, 'rgba(232, 121, 249, 0.2)'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
     }
 
     // ── Corner accents ──
-    cornerAccents(ctx, 8, 8, W - 16, H - 16, 20, '#FFD700');
+    cornerAccents(ctx, 8, 8, W - 16, H - 16, 20, '#f472b6');
 
     // ── HEADER ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 28;
-    ctx.font = 'bold 74px Georgia';
-    ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('💋 KISSED!', W / 2, 84);
+    ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 28;
+    ctx.font = 'bold 65px Georgia';
+    ctx.fillStyle = '#fff1f2';
+    ctx.fillText('SMOOCH INCIDENT REPORT', W / 2, 84);
     ctx.shadowBlur = 0;
 
     // Decorative gold accent bar under header
-    accentBar(ctx, 200, 122, W - 400, '#FFD700', '#FF69B4');
+    accentBar(ctx, 200, 122, W - 400, '#fde68a', '#e879f9');
 
     // ── Fetch real Facebook photos ──
     const leftBuf = o.leftUid && o.api ? await profile.picture(o.leftUid, o.api) : null;
     const rightBuf = o.rightUid && o.api ? await profile.picture(o.rightUid, o.api) : null;
 
-    const leftX = 250, rightX = 750, ay = 310, ar = 120;
+    const leftX = 250, rightX = 750, ay = 260, ar = 120;
 
     // ── Left avatar with glowing pink-gold ring ──
-    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 32;
-    ctx.beginPath(); ctx.arc(leftX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 32;
+    ctx.beginPath(); ctx.arc(leftX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#fde68a'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
       try {
@@ -3197,11 +4129,11 @@ async function kissCard(opts) {
       ctx.fillStyle = '#1a102e'; ctx.fillRect(leftX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#f472b6'; ctx.stroke();
 
     // ── Right avatar with glowing pink-gold ring ──
-    ctx.save(); ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 32;
-    ctx.beginPath(); ctx.arc(rightX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 32;
+    ctx.beginPath(); ctx.arc(rightX, ay, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#fde68a'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
       try {
@@ -3215,25 +4147,25 @@ async function kissCard(opts) {
       ctx.fillStyle = '#1a102e'; ctx.fillRect(rightX - ar, ay - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FF69B4'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#f472b6'; ctx.stroke();
 
     // ── CENTER: Big glossy lips + floating heart ──
     const cx = W / 2, cy = ay;
-    ctx.font = '52px serif'; ctx.fillStyle = '#FF1493';
-    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 16;
-    ctx.fillText('💘', cx, cy - 100);
+    ctx.font = '52px serif'; ctx.fillStyle = '#fda4af';
+    ctx.shadowColor = '#fde68a'; ctx.shadowBlur = 16;
+    ctx.fillText('💌', cx, cy - 100);
     ctx.shadowBlur = 0;
 
     ctx.save();
-    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 36;
+    ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 36;
     ctx.beginPath();
     ctx.ellipse(cx, cy - 8, 90, 56, 0, Math.PI, 2 * Math.PI);
     ctx.ellipse(cx, cy - 8, 90, 56, 0, 0, Math.PI);
     ctx.ellipse(cx, cy + 16, 102, 46, 0, 0, Math.PI);
-    ctx.ellipse(cx, cy + 16, 102, 46, Math.PI, 2 * Math.PI);
+    ctx.ellipse(cx, cy + 16, 102, 46, Math.PI, 0, 2 * Math.PI);
     ctx.closePath();
     const lipsGrad = ctx.createRadialGradient(cx, cy + 6, 20, cx, cy + 6, 160);
-    lipsGrad.addColorStop(0, '#FF1744'); lipsGrad.addColorStop(0.45, '#E91E63'); lipsGrad.addColorStop(0.8, '#C2185B'); lipsGrad.addColorStop(1, '#8B0000');
+    lipsGrad.addColorStop(0, '#fb7185'); lipsGrad.addColorStop(0.45, '#e11d74'); lipsGrad.addColorStop(0.8, '#9d174d'); lipsGrad.addColorStop(1, '#3b0764');
     ctx.fillStyle = lipsGrad; ctx.fill();
     ctx.restore();
 
@@ -3248,23 +4180,23 @@ async function kissCard(opts) {
 
     // ── LOVE METER (glass panel) ──
     const lovePercent = (o.lovePercent != null) ? Number(o.lovePercent) : (Math.floor(Math.random() * 81) + 20); // 20-100
-    glassPanel(ctx, 200, 430, W - 400, 72, 20, {
+    glassPanel(ctx, 200, 470, W - 400, 72, 20, {
       fill: 'rgba(255, 255, 255, 0.08)',
       stroke: 'rgba(255, 255, 255, 0.14)',
     });
-    const barX = 240, barY = 452, barW = W - 480, barH = 28;
-    ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 3;
+    const barX = 240, barY = 492, barW = W - 480, barH = 28;
+    ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 3;
     ctx.strokeRect(barX, barY, barW, barH);
     ctx.fillStyle = 'rgba(255, 105, 180, 0.28)';
     ctx.fillRect(barX, barY, barW, barH);
     const fillW = Math.max(0, (lovePercent / 100) * barW);
     const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
-    fillGrad.addColorStop(0, '#FF1493'); fillGrad.addColorStop(0.5, '#FF69B4'); fillGrad.addColorStop(1, '#C71585');
+    fillGrad.addColorStop(0, '#e879f9'); fillGrad.addColorStop(0.5, '#fb7185'); fillGrad.addColorStop(1, '#8b5cf6');
     ctx.fillStyle = fillGrad;
     ctx.fillRect(barX, barY, fillW, barH);
     ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#FFF8DC'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 4;
-    ctx.fillText(`LOVE METER  ${lovePercent}%`, W / 2, barY + barH / 2);
+    ctx.fillText(`CHEMISTRY: ${lovePercent}%  •  SCIENCE HAS LEFT THE CHAT`, W / 2, barY + barH / 2);
     ctx.shadowBlur = 0;
 
     // ── NAMES (glass panel) ──
@@ -3277,22 +4209,22 @@ async function kissCard(opts) {
     ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#fff';
     ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
     ctx.textAlign = 'center';
-    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 50);
-    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 50);
+    ctx.fillText(fit(ctx, `💖 ${leftName}`, 390), leftX, ay + ar + 50);
+    ctx.fillText(fit(ctx, `${rightName} 💖`, 390), rightX, ay + ar + 50);
     ctx.shadowBlur = 0;
 
     ctx.font = 'italic 21px Georgia'; ctx.fillStyle = '#FFE4E1';
-    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 82);
+    ctx.fillText(fit(ctx, `${leftName} + ${rightName} — this is now group-chat lore`, 760), W / 2, ay + ar + 82);
 
     // ── FOOTER ──
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#e879f9'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#fff1f2';
     ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
-    ctx.fillText(`💌 Messenger Love Sync • ${lovePercent}% Match • Made with ❤️`, W / 2, fy + 14);
+    ctx.fillText('NO RELATIONSHIP STATUS CHANGED. THE SCREENSHOT IS EVIDENCE, THOUGH.', W / 2, fy + 14);
     ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
@@ -3315,32 +4247,32 @@ async function hugCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#ffd9b3'); bg.addColorStop(0.5,'#ffc4d6'); bg.addColorStop(1,'#ffb3a7');
+    bg.addColorStop(0,'#ccfbf1'); bg.addColorStop(0.52,'#dbeafe'); bg.addColorStop(1,'#fef3c7');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // bokeh warm
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#fff','#ffd9b3','#ffc4d6','#ffe0a3'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#99f6e4','#bfdbfe','#fde68a'];g.addColorStop(0,c[i%c.length]+'66');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // warm rays
     ctx.save(); ctx.translate(W/2,H/2);
-    for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.rotate(a);ctx.fillStyle='rgba(255,220,180,0.12)';ctx.fillRect(-3,-200,6,160);ctx.rotate(-a);}ctx.restore();
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.rotate(a);ctx.fillStyle='rgba(20,184,166,0.09)';ctx.fillRect(-3,-200,6,160);ctx.rotate(-a);}ctx.restore();
     const syms=['•','♡','★'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<28;i++){ctx.globalAlpha=0.4+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff8c42'; ctx.shadowBlur=18;
-    ctx.font='italic bold 46px serif'; ctx.fillStyle='#ff6b35';
-    ctx.fillText('BIG HUG!', W/2, 58);
+    ctx.textAlign='center'; ctx.shadowColor='#0f766e'; ctx.shadowBlur=18;
+    ctx.font='italic bold 40px Georgia'; ctx.fillStyle='#134e4a';
+    ctx.fillText('CUDDLE SUPPORT DESK', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff8c42');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff8c42');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#0f766e');dg.addColorStop(0.5,'#fef3c7');dg.addColorStop(0.7,'#0f766e');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff6b35'; ctx.fillText('• ──  ── •', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#0f766e'; ctx.fillText('OPEN 24/7  •  SOCIAL BATTERY NOT INCLUDED', W/2, 100);
     // avatars leaning in
     const cy=270, r=85, leftX=240, rightX=560;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
     for(const [x,buf] of [[leftX,leftBuf],[rightX,rightBuf]]){
-      ctx.save(); ctx.shadowColor='#ff8c42'; ctx.shadowBlur=26;
-      ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ff8c42'; ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.shadowColor='#0f766e'; ctx.shadowBlur=26;
+      ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#0f766e'; ctx.stroke(); ctx.restore();
       ctx.save(); ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.clip();
       if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,x-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#2a2a44';ctx.fillRect(x-r,cy-r,170,170);}}
       else {ctx.fillStyle='#2a2a44';ctx.fillRect(x-r,cy-r,170,170);}
@@ -3348,30 +4280,30 @@ async function hugCard(opts) {
     }
     // center hug heart
     const hx=W/2, hy=cy;
-    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,90); hg.addColorStop(0,'rgba(255,120,80,0.55)'); hg.addColorStop(1,'transparent');
+    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,90); hg.addColorStop(0,'rgba(20,184,166,0.48)'); hg.addColorStop(1,'transparent');
     ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,90,0,Math.PI*2); ctx.fill();
-    ctx.font='bold 44px sans-serif'; ctx.fillStyle='#ff6b35'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='#ff6b35'; ctx.shadowBlur=20;
-    ctx.fillText('HUG!', hx, hy);
+    ctx.font='bold 23px sans-serif'; ctx.fillStyle='#115e59'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.shadowColor='#5eead4'; ctx.shadowBlur=20;
+    ctx.fillText('+1 BUFF', hx, hy);
     ctx.shadowBlur=0;
     ctx.font='28px serif'; ctx.fillStyle='#fff';
     ctx.fillText('♡', hx-95, hy-55); ctx.fillText('♡', hx+95, hy-60); ctx.fillText('♡', hx-75, hy+55); ctx.fillText('♡', hx+80, hy+60);
     // names
-    ctx.font='bold 24px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='bold 22px sans-serif'; ctx.fillStyle='#0f172a'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
     ctx.fillText(o.leftName||'Alex', leftX, cy+r+34);
     ctx.fillText(o.rightName||'Emma', rightX, cy+r+34);
     ctx.shadowBlur=0;
-    ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText((o.leftName||'Alex')+' hugged '+(o.rightName||'Emma')+'!', W/2, cy+r+62);
+    ctx.font='bold 18px sans-serif'; ctx.fillStyle='#134e4a';
+    ctx.fillText(fit(ctx, `${o.leftName||'Someone'} deployed a comfort buff on ${o.rightName||'Someone'}.`, 760), W/2, cy+r+62);
     // footer
     const fy=H-50;
     const fdg=ctx.createLinearGradient(120,fy-20,680,fy-20);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff8c42');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#0f766e');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#115e59';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('COMFORT DELIVERED. PERSONAL SPACE IS STILL OPTIONAL.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6b35';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -3393,45 +4325,46 @@ async function killCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#1a0a2e'); bg.addColorStop(0.5,'#0f0a1f'); bg.addColorStop(1,'#000000');
+    bg.addColorStop(0,'#071a2c'); bg.addColorStop(0.5,'#10243a'); bg.addColorStop(1,'#070b18');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // neon grid
-    ctx.strokeStyle='rgba(255,0,100,0.12)'; ctx.lineWidth=1;
+    ctx.strokeStyle='rgba(34,211,238,0.13)'; ctx.lineWidth=1;
     for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
     for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
     // bokeh
-    for(let i=0;i<14;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(255,0,100,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms=['•','★','X'];
+    for(let i=0;i<14;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(34,211,238,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    const syms=['◇','✦','+'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle='#67e8f9';
     for(let i=0;i<24;i++){ctx.globalAlpha=0.4+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff0066'; ctx.shadowBlur=20;
-    ctx.font='bold 52px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('K.O.!', W/2, 56);
+    ctx.textAlign='center'; ctx.shadowColor='#22d3ee'; ctx.shadowBlur=20;
+    ctx.font='bold 48px Georgia'; ctx.fillStyle='#e0f2fe';
+    ctx.fillText('LOBBY RELOCATION', W/2, 56);
     ctx.shadowBlur=0;
     ctx.font='22px serif'; ctx.fillStyle='#fff';
     ctx.fillText('•', W/2-180, 52); ctx.fillText('•', W/2+180, 52);
     const dg=ctx.createLinearGradient(140,92,660,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff0066');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff0066');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#22d3ee');dg.addColorStop(0.5,'#a3e635');dg.addColorStop(0.7,'#22d3ee');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff0066'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#67e8f9'; ctx.fillText('DEFEAT SCREEN  •  NO DRAMA DLC', W/2, 104);
     // avatars
     const cy=270, r=85, leftX=220, rightX=580;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
     // left winner - cool (green ring)
-    ctx.save(); ctx.shadowColor='#00ff88'; ctx.shadowBlur=26;
-    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#00ff88'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#a3e635'; ctx.shadowBlur=26;
+    ctx.beginPath(); ctx.arc(leftX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#a3e635'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX,cy,r,0,Math.PI*2); ctx.clip();
     if(leftBuf){const img=await loadImage(leftBuf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,leftX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a2e';ctx.fillRect(leftX-r,cy-r,170,170);}}
     else {ctx.fillStyle='#1a1a2e';ctx.fillRect(leftX-r,cy-r,170,170);}
     ctx.restore();
     // sunglasses overlay
     ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(leftX-40,cy-15,80,22);
-    ctx.fillStyle='#00ff88'; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('COOL', leftX, cy-4);
+    ctx.fillStyle='#a3e635'; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('MVP?', leftX, cy-4);
     // right loser - dizzy (red ring)
-    ctx.save(); ctx.shadowColor='#ff0066'; ctx.shadowBlur=26;
-    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#ff0066'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#fb7185'; ctx.shadowBlur=26;
+    ctx.beginPath(); ctx.arc(rightX,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle='#fb7185'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX,cy,r,0,Math.PI*2); ctx.clip();
     if(rightBuf){const img=await loadImage(rightBuf); if(img){const sc=Math.max(170/img.width,170/img.height);ctx.drawImage(img,rightX-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a2e';ctx.fillRect(rightX-r,cy-r,170,170);}}
     else {ctx.fillStyle='#1a1a2e';ctx.fillRect(rightX-r,cy-r,170,170);}
@@ -3444,27 +4377,27 @@ async function killCard(opts) {
     const hx=W/2, hy=cy;
     const eg=ctx.createRadialGradient(hx,hy,0,hx,hy,100); eg.addColorStop(0,'rgba(255,0,100,0.5)'); eg.addColorStop(1,'transparent');
     ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(hx,hy,100,0,Math.PI*2); ctx.fill();
-    ctx.font='bold 52px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.lineWidth=6; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#ffff00';
-    ctx.strokeText('BANG!', hx, hy-18); ctx.fillText('BANG!', hx, hy-18);
-    ctx.font='bold 34px sans-serif'; ctx.strokeStyle='#ff0000'; ctx.fillStyle='#fff';
-    ctx.strokeText('POW!', hx, hy+22); ctx.fillText('POW!', hx, hy+22);
+    ctx.font='bold 43px Georgia'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.lineWidth=6; ctx.strokeStyle='#082f49'; ctx.fillStyle='#a3e635';
+    ctx.strokeText('K.O.', hx, hy-18); ctx.fillText('K.O.', hx, hy-18);
+    ctx.font='bold 27px sans-serif'; ctx.strokeStyle='#082f49'; ctx.fillStyle='#e0f2fe';
+    ctx.strokeText('BRB', hx, hy+22); ctx.fillText('BRB', hx, hy+22);
     // motion lines
     ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=2;
     for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(rightX-100, cy-20+i*10);ctx.lineTo(rightX-60,cy-20+i*10);ctx.stroke();}
     // names
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    ctx.fillText((o.leftName||'Alex')+' killed '+(o.rightName||'Emma')+'!', W/2, cy+r+40);
+    ctx.fillText(fit(ctx, `${o.leftName||'Someone'} sent ${o.rightName||'Someone'} back to the lobby.`, 720), W/2, cy+r+40);
     ctx.shadowBlur=0;
     // footer
     const fy=H-50;
     const fdg=ctx.createLinearGradient(120,fy-20,680,fy-20);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff0066');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#22d3ee');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#c084fc';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('PIXEL DAMAGE ONLY. EGO RESTOCKED SEPARATELY.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff0066';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -3497,13 +4430,13 @@ async function roastCard(opts) {
     for(let i=0;i<24;i++){ctx.globalAlpha=0.35+(i%4)*0.1;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
     ctx.textAlign='center'; ctx.shadowColor='#ff0000'; ctx.shadowBlur=20;
-    ctx.font='bold 52px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('ROASTED!', W/2, 56);
+    ctx.font='italic bold 46px Georgia'; ctx.fillStyle='#fff7ed';
+    ctx.fillText('COMEDY ROAST: SERVED HOT', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff6600');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff6600');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff6600'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#fdba74'; ctx.fillText('EXTRA CRISPY  •  ZERO FACT-CHECKING', W/2, 104);
     // avatar center with burning ring
     const cx=W/2, cy=250, r=90;
     ctx.save(); ctx.shadowColor='#ff6600'; ctx.shadowBlur=30;
@@ -3523,18 +4456,18 @@ async function roastCard(opts) {
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.7)'; ctx.shadowBlur=6;
     const roast = o.roast || 'Bro thinks he is the main character.';
-    ctx.fillText(roast, W/2, cy+r+62);
+    ctx.fillText(fit(ctx, roast, 730), W/2, cy+r+62);
     ctx.shadowBlur=0;
     ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText((o.name||'Alex')+' got roasted!', W/2, cy+r+88);
+    ctx.fillText(fit(ctx, `${o.name||'Someone'} survived the spotlight. Barely.`, 720), W/2, cy+r+88);
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
     fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff6600');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#ffcc00';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#ffcc00';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('NO FACTS, JUST COMEDY. STAY TOASTY.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6600';
     ctx.fillText('• ──  ── •', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -3556,26 +4489,26 @@ async function shipCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#ffc4e0'); bg.addColorStop(0.5,'#e8d5f5'); bg.addColorStop(1,'#c9a7ff');
+    bg.addColorStop(0,'#dbeafe'); bg.addColorStop(0.5,'#c7d2fe'); bg.addColorStop(1,'#e0f2fe');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#fff','#ff9ecf','#ffd6a5','#c9a7ff'];g.addColorStop(0,c[i%c.length]+'55');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    const syms=['•','♡','★'];
+    for(let i=0;i<16;i++){const x=(i*131)%W,y=(i*83)%H,r=30+(i%4)*18;const g=ctx.createRadialGradient(x,y,0,x,y,r);const c=['#ffffff','#93c5fd','#c4b5fd','#a5f3fc'];g.addColorStop(0,c[i%c.length]+'77');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    const syms=['•','♡','✦'];
     ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<30;i++){ctx.globalAlpha=0.4+(i%5)*0.1;ctx.fillText(syms[i%syms.length],(i*97)%780+10,(i*61)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ff2d87'; ctx.shadowBlur=18;
-    ctx.font='italic bold 46px serif'; ctx.fillStyle='#ff2d87';
-    ctx.fillText('SHIP!', W/2, 58);
+    ctx.textAlign='center'; ctx.shadowColor='#4f46e5'; ctx.shadowBlur=18;
+    ctx.font='italic bold 38px Georgia'; ctx.fillStyle='#312e81';
+    ctx.fillText('GROUP CHAT SHIPPING DEPT.', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff69b4');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff69b4');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#4f46e5');dg.addColorStop(0.5,'#67e8f9');dg.addColorStop(0.7,'#4f46e5');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ff2d87'; ctx.fillText('• ──  ── •', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#3730a3'; ctx.fillText('A VIBE CHECK, NOT A LEGAL CONTRACT.', W/2, 100);
     // avatars
     const cy=260, r=80, leftX=210, rightX=590;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
-    for(const [x,buf,color] of [[leftX,leftBuf,'#ff69b4'],[rightX,rightBuf,'#ff69b4']]){
+    for(const [x,buf,color] of [[leftX,leftBuf,'#4f46e5'],[rightX,rightBuf,'#0891b2']]){
       ctx.save(); ctx.shadowColor=color; ctx.shadowBlur=24;
       ctx.beginPath(); ctx.arc(x,cy,r+6,0,Math.PI*2); ctx.lineWidth=8; ctx.strokeStyle=color; ctx.stroke(); ctx.restore();
       ctx.save(); ctx.beginPath(); ctx.arc(x,cy,r,0,Math.PI*2); ctx.clip();
@@ -3585,10 +4518,10 @@ async function shipCard(opts) {
     }
     // center heart with percentage
     const hx=W/2, hy=cy;
-    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,80); hg.addColorStop(0,'rgba(255,60,90,0.55)'); hg.addColorStop(1,'transparent');
+    const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,80); hg.addColorStop(0,'rgba(79,70,229,0.35)'); hg.addColorStop(1,'transparent');
     ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,80,0,Math.PI*2); ctx.fill();
     // heart shape
-    ctx.save(); ctx.shadowColor='#ff1744'; ctx.shadowBlur=24; ctx.fillStyle='#ff1744';
+    ctx.save(); ctx.shadowColor='#4f46e5'; ctx.shadowBlur=24; ctx.fillStyle='#6366f1';
     ctx.beginPath();
     const s=1.0;
     ctx.moveTo(hx, hy+28*s);
@@ -3597,40 +4530,40 @@ async function shipCard(opts) {
     ctx.fill(); ctx.restore();
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.4)'; ctx.shadowBlur=4;
-    ctx.fillText((o.match||95)+'%', hx, hy-4);
-    ctx.font='bold 11px sans-serif'; ctx.fillText('MATCH', hx, hy+14); ctx.shadowBlur=0;
+    ctx.fillText(`${o.match || 95}%`, hx, hy-4);
+    ctx.font='bold 10px sans-serif'; ctx.fillText('VIBE CHECK', hx, hy+14); ctx.shadowBlur=0;
     // cupid arrow
-    ctx.strokeStyle='#ffd700'; ctx.lineWidth=3;
+    ctx.strokeStyle='#0e7490'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.moveTo(hx-100, hy+10); ctx.lineTo(hx+100, hy-10); ctx.stroke();
-    ctx.fillStyle='#ffd700'; ctx.font='18px serif'; ctx.fillText('♡', hx+100, hy-14);
+    ctx.fillStyle='#0e7490'; ctx.font='18px serif'; ctx.fillText('✦', hx+100, hy-14);
     // floating hearts
     ctx.font='20px serif'; ctx.fillStyle='#fff';
     ctx.fillText('♡', hx-120, hy-60); ctx.fillText('♡', hx+120, hy-65); ctx.fillText('♡', hx-100, hy+60); ctx.fillText('♡', hx+105, hy+65);
     // names
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
-    ctx.fillText(o.leftName||'Alex', leftX, cy+r+30);
-    ctx.fillText(o.rightName||'Emma', rightX, cy+r+30);
+    ctx.fillText(fit(ctx, o.leftName||'Someone', 230), leftX, cy+r+30);
+    ctx.fillText(fit(ctx, o.rightName||'Someone', 230), rightX, cy+r+30);
     ctx.shadowBlur=0;
-    ctx.font='bold 18px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText((o.leftName||'Alex')+'  '+ (o.rightName||'Emma')+' - Perfect Match!', W/2, cy+r+56);
+    ctx.font='bold 17px sans-serif'; ctx.fillStyle='#312e81';
+    ctx.fillText(fit(ctx, `${o.leftName||'Someone'} + ${o.rightName||'Someone'}: the chat is placing bets.`, 720), W/2, cy+r+56);
     // love bar
     const barX=200, barY=cy+r+78, barW=400, barH=10;
     ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fillRect(barX,barY,barW,barH);
     const pct=Math.min(1,(o.match||95)/100);
     const grad=ctx.createLinearGradient(barX,barY,barX+barW*pct,barY);
-    grad.addColorStop(0,'#ff69b4'); grad.addColorStop(1,'#ff1744');
+    grad.addColorStop(0,'#4f46e5'); grad.addColorStop(1,'#06b6d4');
     ctx.fillStyle=grad; ctx.fillRect(barX,barY,barW*pct,barH);
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ff69b4');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#4f46e5');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#7c3aed';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#312e81';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#ff2d87';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.fillText('MATCH SCORE IS A VIBE. DO NOT BOOK THE VENUE.', W/2, fy); ctx.shadowBlur=0;
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#4f46e5';
+    ctx.fillText('AFFECTION SUBJECT TO GROUP-CHAT REVIEW', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -3655,38 +4588,38 @@ async function marryCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Soft wedding gradient: ivory -> blush -> rose gold
+    // The wedding gets ivory, sage and champagne; no other social card uses it.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFFDF5'); bg.addColorStop(0.35, '#FFE4E1'); bg.addColorStop(0.7, '#FFD1DC'); bg.addColorStop(1, '#E6E6FA');
+    bg.addColorStop(0, '#fefce8'); bg.addColorStop(0.35, '#dcfce7'); bg.addColorStop(0.7, '#bbf7d0'); bg.addColorStop(1, '#fef3c7');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Bokeh love orbs
-    const loveSyms = ['💍', '💐', '✨', '🌹', '💕'];
+    const loveSyms = ['💍', '🪴', '✨', '🥂', '✦'];
     ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let i = 0; i < 26; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
       ctx.globalAlpha = 0.18 + (i % 4) * 0.12;
-      ctx.fillStyle = ['#FFD700', '#FF69B4', '#FFB6C1', '#C71585', '#FFD700'][i % 5];
+      ctx.fillStyle = ['#a16207', '#15803d', '#65a30d', '#ca8a04', '#0f766e'][i % 5];
       ctx.fillText(loveSyms[i % loveSyms.length], x, y);
     }
     ctx.globalAlpha = 1;
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#C71585'; ctx.shadowBlur = 26;
-    ctx.font = 'bold 56px Georgia';
-    ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('💒 JUST MARRIED! 💒', W / 2, 74);
+    ctx.shadowColor = '#15803d'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 48px Georgia';
+    ctx.fillStyle = '#14532d';
+    ctx.fillText('JUST MARRIED. CHORES PENDING.', W / 2, 74);
     ctx.shadowBlur = 0;
 
     if (o.date) {
-      ctx.font = '22px sans-serif'; ctx.fillStyle = '#C71585';
+      ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#166534';
       ctx.fillText(o.date, W / 2, 110);
     }
 
     // Decorative gold line under header
     const hg = ctx.createLinearGradient(200, 136, 800, 136);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#a16207'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
 
@@ -3697,11 +4630,11 @@ async function marryCard(opts) {
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
     // Left avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#a16207'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#a16207'; ctx.stroke(); ctx.restore();
     // Inner rose ring accent
-    ctx.save(); ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 22;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FFB6C1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#16a34a'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#86efac'; ctx.stroke(); ctx.restore();
 
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
@@ -3716,13 +4649,13 @@ async function marryCard(opts) {
       ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a16207'; ctx.stroke();
 
     // Right avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#FFD700'; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.shadowColor = '#FF69B4'; ctx.shadowBlur = 22;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#FFB6C1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#a16207'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#a16207'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#16a34a'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#86efac'; ctx.stroke(); ctx.restore();
 
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
@@ -3737,38 +4670,38 @@ async function marryCard(opts) {
       ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD700'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a16207'; ctx.stroke();
 
     // Wedding rings between avatars
-    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD700';
-    ctx.shadowColor = '#C71585'; ctx.shadowBlur = 14;
+    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#a16207';
+    ctx.shadowColor = '#15803d'; ctx.shadowBlur = 14;
     ctx.fillText('💍', W / 2, cy + 10);
     ctx.shadowBlur = 0;
 
     // Bouquet above center
-    ctx.font = '44px serif'; ctx.fillStyle = '#FF69B4';
-    ctx.fillText('💐', W / 2, cy - ar - 36);
+    ctx.font = '44px serif'; ctx.fillStyle = '#15803d';
+    ctx.fillText('🪴', W / 2, cy - ar - 36);
 
     // ========== NAMES ==========
     const leftName = o.leftName || 'Bride';
     const rightName = o.rightName || 'Groom';
-    ctx.font = 'bold 38px sans-serif'; ctx.fillStyle = '#FFF8DC';
+    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#14532d';
     ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(leftName + ' 💖 ' + rightName, W / 2, cy + ar + 52);
+    ctx.fillText(fit(ctx, `${leftName}  +  ${rightName}`, 880), W / 2, cy + ar + 52);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 24px serif'; ctx.fillStyle = '#FFB6C1';
-    ctx.fillText(leftName + ' & ' + rightName + ' — Just Married!', W / 2, cy + ar + 88);
+    ctx.font = 'italic 21px Georgia'; ctx.fillStyle = '#166534';
+    ctx.fillText('Two names, one calendar, and absolutely no shared chores app.', W / 2, cy + ar + 88);
 
     // ========== FOOTER ==========
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#a16207'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💌 iKON BOT Wedding • Made with 💍 by iKON BOT`, W / 2, fy + 14);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#14532d';
+    ctx.fillText('TERMS & CONDITIONS STILL UNREAD. CONGRATULATIONS.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -3791,13 +4724,13 @@ async function divorceCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Dark breakup gradient: deep indigo -> slate -> charcoal -> midnight
+    // Cold slate and ice-blue make this distinct from the warm wedding card.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0F172A'); bg.addColorStop(0.3, '#1E293B'); bg.addColorStop(0.7, '#334155'); bg.addColorStop(1, '#020617');
+    bg.addColorStop(0, '#111827'); bg.addColorStop(0.3, '#1e293b'); bg.addColorStop(0.7, '#164e63'); bg.addColorStop(1, '#020617');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Falling rain drops
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.32)'; ctx.lineWidth = 1.5;
     for (let i = 0; i < 40; i++) {
       const x = (i * 47) % W, y = (i * 31) % H;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 12); ctx.stroke();
@@ -3807,22 +4740,22 @@ async function divorceCard(opts) {
     for (let i = 0; i < 12; i++) {
       const x = (i * 149) % W, y = (i * 97) % H, r = 35 + (i % 4) * 18;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(148, 163, 184, 0.14)');
+      g.addColorStop(0, 'rgba(34, 211, 238, 0.14)');
       g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#CBD5E1'; ctx.shadowBlur = 18;
-    ctx.font = 'bold 52px Georgia';
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillText('💔 IT\'S OVER 💔', W / 2, 72);
+    ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 18;
+    ctx.font = 'bold 50px Georgia';
+    ctx.fillStyle = '#ecfeff';
+    ctx.fillText('THE EXIT INTERVIEW', W / 2, 72);
     ctx.shadowBlur = 0;
 
     // Decorative silver line under header
     const hg = ctx.createLinearGradient(200, 108, 800, 108);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#CBD5E1'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#22d3ee'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 110); ctx.lineTo(800, 110); ctx.stroke();
 
@@ -3833,8 +4766,8 @@ async function divorceCard(opts) {
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
     // Left avatar with dim silver ring
-    ctx.save(); ctx.shadowColor = '#94A3B8'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#CBD5E1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#fb7185'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#fb7185'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
       try {
@@ -3850,11 +4783,11 @@ async function divorceCard(opts) {
       ctx.fillStyle = '#1E293B'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#94A3B8'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#fda4af'; ctx.stroke();
 
     // Right avatar with dim silver ring
-    ctx.save(); ctx.shadowColor = '#94A3B8'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#CBD5E1'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
       try {
@@ -3870,11 +4803,11 @@ async function divorceCard(opts) {
       ctx.fillStyle = '#1E293B'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#94A3B8'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#67e8f9'; ctx.stroke();
 
     // Broken heart between avatars (two halves, separated)
     ctx.save();
-    ctx.fillStyle = '#EF4444'; ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#fb7185'; ctx.globalAlpha = 0.95;
     // left half
     ctx.beginPath();
     ctx.moveTo(W / 2 - 6, cy + 24);
@@ -3891,13 +4824,13 @@ async function divorceCard(opts) {
     ctx.restore();
 
     // Dove between avatars
-    ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#F1F5F9';
-    ctx.shadowColor = '#64748B'; ctx.shadowBlur = 10;
-    ctx.fillText('𕕀', W / 2, cy - ar - 28);
+    ctx.font = '38px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#cffafe';
+    ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 10;
+    ctx.fillText('✈', W / 2, cy - ar - 28);
     ctx.shadowBlur = 0;
 
     // Tears falling below each avatar
-    ctx.fillStyle = '#BFDBFE';
+    ctx.fillStyle = '#67e8f9';
     for (let i = 0; i < 5; i++) {
       ctx.beginPath(); ctx.arc(leftX + (i * 16), cy + ar + 6 + i * 4, 4, 0, Math.PI * 2); ctx.fill();
     }
@@ -3906,36 +4839,36 @@ async function divorceCard(opts) {
     }
 
     // Divorce papers
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
     ctx.beginPath(); ctx.roundRect(W / 2 - 70, cy + 40, 140, 26, 8); ctx.fill();
-    ctx.font = '14px sans-serif'; ctx.fillStyle = '#CBD5E1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('divorce decree', W / 2, cy + 53);
+    ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#cffafe'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('UNFOLLOW IRL: PENDING', W / 2, cy + 53);
 
     // ========== NAMES ==========
     const leftName = o.leftName || 'Ex';
     const rightName = o.rightName || 'Ex';
-    ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#F8FAFC';
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#ecfeff';
     ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 8;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(leftName + '  ❌  ' + rightName, W / 2, cy + ar + 56);
+    ctx.fillText(fit(ctx, `${leftName}  ×  ${rightName}`, 880), W / 2, cy + ar + 56);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 22px serif'; ctx.fillStyle = '#CBD5E1';
-    ctx.fillText(leftName + ' & ' + rightName + ' — It is Over', W / 2, cy + ar + 90);
+    ctx.font = 'italic 20px Georgia'; ctx.fillStyle = '#a5f3fc';
+    ctx.fillText(fit(ctx, `${leftName} & ${rightName}: no longer sharing a save file.`, 900), W / 2, cy + ar + 90);
 
     if (o.reason) {
-      ctx.font = '16px sans-serif'; ctx.fillStyle = '#94A3B8';
-      ctx.fillText(o.reason, W / 2, cy + ar + 116);
+      ctx.font = '15px sans-serif'; ctx.fillStyle = '#67e8f9';
+      ctx.fillText(fit(ctx, o.reason, 880), W / 2, cy + ar + 116);
     }
 
     // ========== FOOTER ==========
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#94A3B8'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#22d3ee'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💌 iKON BOT Divorce • Made with 💔 by iKON BOT`, W / 2, fy + 14);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#cffafe';
+    ctx.fillText('UNFOLLOWING IS FREE. THE EXIT FEE IS NOT.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -3957,64 +4890,64 @@ async function rizzCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#1a0a2e'); bg.addColorStop(0.5,'#0f0a1f'); bg.addColorStop(1,'#000000');
+    bg.addColorStop(0,'#120d2b'); bg.addColorStop(0.5,'#1e1b4b'); bg.addColorStop(1,'#071a2c');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
     // simple glow particles
-    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(180,0,255,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(34,211,238,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // rizz particles
     ctx.font='20px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let i=0;i<20;i++){ctx.globalAlpha=0.5;ctx.fillText('*',(i*73)%880+10,(i*41)%580+10);}ctx.globalAlpha=1;
     const syms=['•','★','X'];
     for(let i=0;i<24;i++){ctx.globalAlpha=0.4+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#b400ff'; ctx.shadowBlur=20;
-    ctx.font='bold 48px sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('RIZZ CHECK!', W/2, 56);
+    ctx.textAlign='center'; ctx.shadowColor='#a3e635'; ctx.shadowBlur=20;
+    ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#ecfccb';
+    ctx.fillText('CHARM AUDIT: NO APPEALS', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#b400ff');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#b400ff');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#a3e635');dg.addColorStop(0.5,'#22d3ee');dg.addColorStop(0.7,'#a3e635');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#b400ff'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#a3e635'; ctx.fillText('CONFIDENCE LOADED  •  OPENER STILL BUFFERING', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
-    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(180,0,255,0.4)'); ag.addColorStop(1,'transparent');
+    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(34,211,238,0.3)'); ag.addColorStop(1,'transparent');
     ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(cx,cy,r*1.8,0,Math.PI*2); ctx.fill();
-    ctx.save(); ctx.shadowColor='#b400ff'; ctx.shadowBlur=30;
-    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#b400ff'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#a3e635'; ctx.shadowBlur=30;
+    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#a3e635'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
     const buf = o.pic ? await thumbBuffer(o.pic) : null;
     if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(180/img.width,180/img.height);ctx.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a2e';ctx.fillRect(cx-r,cy-r,180,180);}}
     else {ctx.fillStyle='#1a1a2e';ctx.fillRect(cx-r,cy-r,180,180);}
     ctx.restore();
     // rizz level text
-    ctx.font='bold 28px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.shadowColor='#b400ff'; ctx.shadowBlur=14;
-    ctx.fillText('RIZZ LEVEL: '+(o.rizz||0)+'%', W/2, cy+r+30);
+    ctx.font='italic bold 27px Georgia'; ctx.fillStyle='#ecfccb'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.shadowColor='#a3e635'; ctx.shadowBlur=14;
+    ctx.fillText(`CHARM SCORE: ${o.rizz || 0}%`, W/2, cy+r+30);
     ctx.shadowBlur=0;
     // aura bar
     const barX=250, barY=cy+r+52, barW=300, barH=12;
     ctx.fillStyle='rgba(255,255,255,0.15)'; ctx.fillRect(barX,barY,barW,barH);
     const pct=Math.min(1,(o.rizz||0)/100);
     const grad=ctx.createLinearGradient(barX,barY,barX+barW*pct,barY);
-    grad.addColorStop(0,'#b400ff'); grad.addColorStop(1,'#ff00ff');
+    grad.addColorStop(0,'#22d3ee'); grad.addColorStop(1,'#a3e635');
     ctx.fillStyle=grad; ctx.fillRect(barX,barY,barW*pct,barH);
-    ctx.strokeStyle='rgba(180,0,255,0.5)'; ctx.lineWidth=1; ctx.strokeRect(barX,barY,barW,barH);
+    ctx.strokeStyle='rgba(163,230,53,0.6)'; ctx.lineWidth=1; ctx.strokeRect(barX,barY,barW,barH);
     // text
     ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    const verdict = (o.rizz||0) > 80 ? 'CERTIFIED RIZZ' : (o.rizz||0) > 55 ? 'HAS SOME RIZZ' : (o.rizz||0) > 30 ? 'TRYING' : 'NO RIZZ DETECTED';
-    ctx.fillText((o.name||'Alex')+' - '+verdict, W/2, cy+r+80);
+    const verdict = (o.rizz||0) > 80 ? 'SMOOTH ENOUGH TO GET A REPLY' : (o.rizz||0) > 55 ? 'CHARM IN BETA; PROMISING' : (o.rizz||0) > 30 ? 'FLIRTING VIA PATCH NOTES' : 'RIZZ NOT FOUND; CHECK WIFI';
+    ctx.fillText(fit(ctx, `${o.name||'Someone'} — ${verdict}`, 740), W/2, cy+r+80);
     ctx.shadowBlur=0;
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#b400ff');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#22d3ee');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#c084fc';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#b400ff';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.fillText('CONFIDENCE DETECTED. EVIDENCE PENDING.', W/2, fy); ctx.shadowBlur=0;
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#a3e635';
+    ctx.fillText('COMPLIMENTS ARE A BONUS STAT, NOT A REQUIREMENT', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -4034,57 +4967,57 @@ async function flexCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
     const bg = ctx.createLinearGradient(0,0,W,H);
-    bg.addColorStop(0,'#0a0a0a'); bg.addColorStop(0.5,'#1a1400'); bg.addColorStop(1,'#2a1f00');
+    bg.addColorStop(0,'#071a16'); bg.addColorStop(0.5,'#123a2b'); bg.addColorStop(1,'#082f49');
     ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(255,215,0,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<18;i++){const x=(i*157)%W,y=(i*101)%H,r=30+(i%4)*15;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(52,211,153,0.22)');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     // money particles
     ctx.font='20px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let i=0;i<20;i++){ctx.globalAlpha=0.5;ctx.fillText('$',(i*73)%880+10,(i*41)%580+10);}ctx.globalAlpha=1;
+    for(let i=0;i<20;i++){ctx.globalAlpha=0.5;    ctx.fillText('¢',(i*73)%880+10,(i*41)%580+10);}ctx.globalAlpha=1;
     const syms=['•','★','O'];
     for(let i=0;i<24;i++){ctx.globalAlpha=0.4+(i%4)*0.12;ctx.fillText(syms[i%syms.length],(i*127)%780+10,(i*67)%480+10);}ctx.globalAlpha=1;
     // header
-    ctx.textAlign='center'; ctx.shadowColor='#ffd700'; ctx.shadowBlur=20;
-    ctx.font='bold 50px sans-serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText('FLEX!', W/2, 56);
+    ctx.textAlign='center'; ctx.shadowColor='#34d399'; ctx.shadowBlur=20;
+    ctx.font='bold 46px Georgia'; ctx.fillStyle='#d1fae5';
+    ctx.fillText('WALLET REVEAL: NO MODESTY', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
-    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ffd700');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ffd700');dg.addColorStop(1,'transparent');
+    dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#34d399');dg.addColorStop(0.5,'#fde68a');dg.addColorStop(0.7,'#34d399');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='16px serif'; ctx.fillStyle='#ffd700'; ctx.fillText('• ──  ── •', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#6ee7b7'; ctx.fillText('THE BANK SAW IT FIRST. WE JUST ADDED SPARKLES.', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
-    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(255,215,0,0.4)'); ag.addColorStop(1,'transparent');
+    const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(52,211,153,0.35)'); ag.addColorStop(1,'transparent');
     ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(cx,cy,r*1.8,0,Math.PI*2); ctx.fill();
-    ctx.save(); ctx.shadowColor='#ffd700'; ctx.shadowBlur=30;
-    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#ffd700'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor='#34d399'; ctx.shadowBlur=30;
+    ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.lineWidth=10; ctx.strokeStyle='#34d399'; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
     const buf = o.pic ? await thumbBuffer(o.pic) : null;
     if(buf){const img=await loadImage(buf); if(img){const sc=Math.max(180/img.width,180/img.height);ctx.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);}else{ctx.fillStyle='#1a1a0a';ctx.fillRect(cx-r,cy-r,180,180);}}
     else {ctx.fillStyle='#1a1a0a';ctx.fillRect(cx-r,cy-r,180,180);}
     ctx.restore();
     // crown
-    ctx.font='40px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('!', cx, cy-r-26);
+    ctx.font='40px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('♛', cx, cy-r-26);
     // gold chains
-    ctx.strokeStyle='#ffd700'; ctx.lineWidth=4;
+    ctx.strokeStyle='#fde68a'; ctx.lineWidth=4;
     ctx.beginPath(); ctx.arc(cx,cy+r-10,40,0,Math.PI); ctx.stroke();
-    ctx.font='24px serif'; ctx.fillStyle='#ffd700'; ctx.fillText('$', cx-50, cy+r+5); ctx.fillText('$', cx+50, cy+r+5);
+    ctx.font='24px serif'; ctx.fillStyle='#fde68a'; ctx.fillText('✦', cx-50, cy+r+5); ctx.fillText('✦', cx+50, cy+r+5);
     // text
     ctx.font='bold 22px sans-serif'; ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=6;
-    ctx.fillText((o.name||'Alex')+' is flexing '+(o.cash||'0')+' K-Cash!', W/2, cy+r+34);
+    ctx.fillText(fit(ctx, `${o.name||'Someone'} posted ${o.cash||'0'} K-Cash. Subtlety remains at zero.`, 740), W/2, cy+r+34);
     ctx.shadowBlur=0;
-    ctx.font='16px sans-serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText(o.rank||'Legend', W/2, cy+r+58);
+    ctx.font='bold 15px sans-serif'; ctx.fillStyle='#fde68a';
+    ctx.fillText(fit(ctx, `${o.rank||'Legend'}  •  BIG BALANCE ENERGY`, 700), W/2, cy+r+58);
     // footer
     const fy=H-45;
     const fdg=ctx.createLinearGradient(120,fy-16,680,fy-16);
-    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#ffd700');fdg.addColorStop(1,'transparent');
+    fdg.addColorStop(0,'transparent');fdg.addColorStop(0.5,'#34d399');fdg.addColorStop(1,'transparent');
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
-    ctx.font='italic 16px serif'; ctx.fillStyle='#ffd700';
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a7f3d0';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('Made with love by iKON BOT', W/2, fy); ctx.shadowBlur=0;
-    ctx.font='16px serif'; ctx.fillStyle='#ffd700';
-    ctx.fillText('• ──  ── •', W/2, fy+18);
+    ctx.fillText('THIS FLEX HAS BEEN FILED WITH THE DEPARTMENT OF DOING THE MOST.', W/2, fy); ctx.shadowBlur=0;
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#fde68a';
+    ctx.fillText('BALANCE CHECKED. MODESTY NOT FOUND.', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
     const { error } = require('./helpers');
@@ -4094,166 +5027,223 @@ async function flexCard(opts) {
 }
 
 /**
- * Bank vault card. 800x500, bank secure style. No emoji in fillText.
- */
-/**
- * Bank vault card. 1000x600, Messenger safe with 60px margins.
- * Avatar left (x=180, y=300, r=90) with cyan/gold ring.
- * Right side text: Name, UID, Wallet, Vault, Net Worth, Tier, Level, Interest/Day, Joined.
- * Uses global.access_token for Facebook avatar URL.
- */
-/**
- * Bank vault card. 1000x600, secure bank aesthetic.
- * Dark slate/emerald gradient, grid pattern, left avatar with emerald/gold rings,
+ * Bank vault card. 1000x900, secure bank aesthetic.
+ * Deep jade gradient, gold accents, left avatar with emerald/gold rings,
  * right side modern money panels with green/gold accents.
  * Real Facebook avatar via o.pic (pre-fetched by caller) or profile.picture(uid, api).
  */
 async function bankCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 1200;
+  const W = 1000, H = 900;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Dark slate/emerald bank vault gradient background
+    // ── Background: luxury gold → deep emerald vault gradient ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0f172a'); bg.addColorStop(0.3, '#1e293b'); bg.addColorStop(0.7, '#0f766e'); bg.addColorStop(1, '#030712');
+    bg.addColorStop(0, '#061b1b'); bg.addColorStop(0.25, '#123b32'); bg.addColorStop(0.6, '#184b36'); bg.addColorStop(1, '#071721');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Secure grid pattern
-    ctx.strokeStyle = 'rgba(16, 185, 129, 0.10)'; ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = 0; y < H; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-
-    // Vault glow orbs
-    for (let i = 0; i < 24; i++) {
-      const x = (i * 157) % W, y = (i * 101) % H, r = 25 + (i % 4) * 20;
+    // Neon vault particle orbs
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 149) % W, y = (i * 97) % H, r = 25 + (i % 5) * 22;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(16, 185, 129, 0.12)');
+      g.addColorStop(0, 'rgba(250, 204, 21, 0.09)');
       g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // ========== HEADER ==========
+    // ── Corner frame accents ──
+    cornerAccents(ctx, 16, 16, W - 32, H - 32, 24, '#34d399');
+
+    // ── Header ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#10b981'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 52px sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.fillText('🏦 BANK VAULT', W / 2, 74);
+    ctx.shadowColor = '#34d399'; ctx.shadowBlur = 26;
+    ctx.font = 'bold 56px Georgia';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('iKON BANK VAULT', W / 2, 76);
     ctx.shadowBlur = 0;
 
-    ctx.font = '20px serif'; ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('$ Secure Money Card • iKON BOT', W / 2, 110);
+    ctx.font = '20px sans-serif'; ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('JADE VAULT  •  PRIVATE WEALTH LEDGER', W / 2, 114);
 
-    const dg = ctx.createLinearGradient(160, 128, 840, 128);
-    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.5, '#10b981'); dg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = dg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(160, 132); ctx.lineTo(840, 132); ctx.stroke();
+    const hg = ctx.createLinearGradient(150, 130, 850, 130);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#fbbf24'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(150, 136); ctx.lineTo(850, 136); ctx.stroke();
 
-    // Corner accents
-    cornerAccents(ctx, 12, 12, W - 24, H - 24, 22, '#10b981');
+    // ── Avatar (left) with real Facebook picture ──
+    const ax = 200, ay = 420, ar = 115;
 
-    // ========== AVATAR LEFT ==========
-    const ax = 220, ay = 380, ar = 110;
-    // Emerald ring glow
-    ctx.save(); ctx.shadowColor = '#10b981'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#10b981'; ctx.stroke(); ctx.restore();
+    // Outer emerald glow ring
+    ctx.save(); ctx.shadowColor = '#34d399'; ctx.shadowBlur = 36;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 16, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = '#34d399'; ctx.stroke(); ctx.restore();
     // Inner gold ring accent
-    ctx.save(); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 26;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 8, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); ctx.restore();
 
-    // Clip circle and draw real Facebook avatar
+    // Clip circle and draw avatar
     ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
-    const pic = o.pic || (o.api ? await profile.picture(o.uid, o.api) : null);
+    let pic = o.pic;
+    if (!pic && o.api) {
+      try { pic = await profile.picture(o.uid, o.api); } catch { pic = null; }
+    }
     let img = null;
     if (pic) {
-      try { img = await loadImage(pic); } catch (err) { /* silent fail */ }
+      try { img = await loadImage(pic); } catch (err) { img = null; }
     }
     if (img) {
       const scale = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
-      ctx.drawImage(img, ax - img.width * scale / 2, ay - img.height * scale / 2, img.width * scale, img.height * scale);
+      const w = img.width * scale, h = img.height * scale;
+      ctx.drawImage(img, ax - w / 2, ay - h / 2, w, h);
     } else {
-      ctx.fillStyle = '#0f172a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+      ctx.fillStyle = '#1e1b3a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+      const initial = String(o.name || o.uid || 'H').charAt(0).toUpperCase();
+      ctx.font = 'bold 64px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(initial, ax, ay + 6);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#10b981'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#34d399'; ctx.stroke();
 
-    // Level badge bottom-right of avatar (emerald)
-    ctx.save(); ctx.shadowColor = '#10b981'; ctx.shadowBlur = 16;
-    ctx.beginPath(); ctx.arc(ax + ar - 12, ay + ar + 12, 40, 0, Math.PI * 2); ctx.fillStyle = '#10b981'; ctx.fill(); ctx.restore();
+    // Level badge overlapping avatar bottom-right
+    const badgeR = 44;
+    ctx.save(); ctx.shadowColor = '#34d399'; ctx.shadowBlur = 18;
+    ctx.beginPath(); ctx.arc(ax + ar - 14, ay + ar + 14, badgeR, 0, Math.PI * 2); ctx.fillStyle = '#34d399'; ctx.fill(); ctx.restore();
     ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 12, ay + ar + 12);
+    ctx.fillText('LVL ' + (o.level || 1), ax + ar - 14, ay + ar + 14);
 
-    // Name under avatar
-    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
-    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 38);
+    // Name under avatar (large, clear)
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+    ctx.fillText(String(o.name || 'Hunter'), ax, ay + ar + 56);
     ctx.shadowBlur = 0;
 
-    // ========== RIGHT SIDE MONEY PANELS ==========
-    const name = String(o.name || 'Hunter');
-    const uid = String(o.uid || '—');
-    const wallet = String(o.wallet || '0');
-    const vault = String(o.vault || '0');
-    const networth = String(o.networth || '0');
+    // Tier badge under name
     const tier = String(o.tier || 'STREET');
-    const lvl = Number(o.level || 1);
-    const interest = String(o.interest || '0');
-    const joined = String(o.joined || '—');
+    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'center';
+    ctx.fillText('🔑 ' + tier, ax, ay + ar + 86);
 
-    // Panel helper: rounded rect with label + value
-    const panel = (px, py, pw, ph, label, value, accent, emoji) => {
-      ctx.fillStyle = 'rgba(255,255,255,0.07)';
-      const pr = 14;
-      ctx.beginPath(); ctx.moveTo(px + pr, py); ctx.lineTo(px + pw - pr, py);
-      ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
-      ctx.lineTo(px + pw, py + ph - pr);
-      ctx.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph);
-      ctx.lineTo(px + pr, py + ph);
-      ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
-      ctx.lineTo(px, py + pr);
-      ctx.quadraticCurveTo(px, py, px + pr, py);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = accent;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py); ctx.lineTo(px + pw, py + 5); ctx.lineTo(px, py + 5); ctx.closePath(); ctx.fill();
+    // ── Right side: big money display ──
+    const sx = 430, sw = 520;
+    let sy = 175;
 
-      ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(emoji + ' ' + label, px + 22, py + 30);
-      ctx.font = 'bold 22px sans-serif'; ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(value), px + 22, py + 62);
-    };
+    // Wallet panel (large, prominent)
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    const pr = 16;
+    ctx.beginPath(); ctx.moveTo(sx + pr, sy); ctx.lineTo(sx + sw - pr, sy);
+    ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + pr);
+    ctx.lineTo(sx + sw, sy + 150 - pr);
+    ctx.quadraticCurveTo(sx + sw, sy + 150, sx + sw - pr, sy + 150);
+    ctx.lineTo(sx + pr, sy + 150);
+    ctx.quadraticCurveTo(sx, sy + 150, sx, sy + 150 - pr);
+    ctx.lineTo(sx, sy + pr);
+    ctx.quadraticCurveTo(sx, sy, sx + pr, sy);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3; ctx.stroke();
+    // Top accent bar
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.lineTo(sx + sw, sy + 6); ctx.lineTo(sx, sy + 6); ctx.closePath(); ctx.fill();
 
-    const sx = 400, sw = 560;
-    const ph = 106, pgap = 22;
-    let sy = 180;
+    ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left';
+    ctx.fillText('💵 WALLET', sx + 22, sy + 32);
+    ctx.font = 'bold 42px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'left';
+    ctx.fillText(String(o.wallet || '0') + ' K-Cash', sx + 22, sy + 82, sw - 44);
+    ctx.font = '15px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left';
+    ctx.fillText('Cash in your pocket — spendable anywhere', sx + 22, sy + 114);
 
-    panel(sx, sy, sw, ph, 'NAME', name, '#10b981', '👤'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'UID', uid, '#cbd5e1', '🆔'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'WALLET', wallet + ' K-Cash', '#22d3ee', '💵'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'VAULT', vault + ' K-Cash', '#10b981', '🏦'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'NET WORTH', networth + ' K-Cash', '#fbbf24', '💎'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'TIER', tier, '#fbbf24', '🔑'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'LEVEL', lvl, '#10b981', '⭐'); sy += ph + pgap;
-    panel(sx, sy, sw, ph, 'INTEREST/DAY', interest + ' K-Cash', '#22d3ee', '💰'); sy += ph + pgap;
+    sy += 170;
 
-    // ========== JOINED BADGE ==========
-    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 3;
-    ctx.fillText('📅 Joined: ' + joined, sx, sy + 14);
-    ctx.shadowBlur = 0;
+    // Vault panel (large, prominent)
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath(); ctx.moveTo(sx + pr, sy); ctx.lineTo(sx + sw - pr, sy);
+    ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + pr);
+    ctx.lineTo(sx + sw, sy + 150 - pr);
+    ctx.quadraticCurveTo(sx + sw, sy + 150, sx + sw - pr, sy + 150);
+    ctx.lineTo(sx + pr, sy + 150);
+    ctx.quadraticCurveTo(sx, sy + 150, sx, sy + 150 - pr);
+    ctx.lineTo(sx, sy + pr);
+    ctx.quadraticCurveTo(sx, sy, sx + pr, sy);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.lineTo(sx + sw, sy + 6); ctx.lineTo(sx, sy + 6); ctx.closePath(); ctx.fill();
 
-    // ========== FOOTER ==========
-    const fy = H - 40;
+    ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#34d399'; ctx.textAlign = 'left';
+    ctx.fillText('🏦 VAULT', sx + 22, sy + 32);
+    ctx.font = 'bold 42px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'left';
+    ctx.fillText(String(o.vault || '0') + ' K-Cash', sx + 22, sy + 82, sw - 44);
+    ctx.font = '15px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left';
+    ctx.fillText('Safe from robbers — earns 2% daily interest', sx + 22, sy + 114);
+
+    sy += 170;
+
+    // Net worth panel
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath(); ctx.moveTo(sx + pr, sy); ctx.lineTo(sx + sw - pr, sy);
+    ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + pr);
+    ctx.lineTo(sx + sw, sy + 120 - pr);
+    ctx.quadraticCurveTo(sx + sw, sy + 120, sx + sw - pr, sy + 120);
+    ctx.lineTo(sx + pr, sy + 120);
+    ctx.quadraticCurveTo(sx, sy + 120, sx, sy + 120 - pr);
+    ctx.lineTo(sx, sy + pr);
+    ctx.quadraticCurveTo(sx, sy, sx + pr, sy);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.lineTo(sx + sw, sy + 6); ctx.lineTo(sx, sy + 6); ctx.closePath(); ctx.fill();
+
+    ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#c4b5fd'; ctx.textAlign = 'left';
+    ctx.fillText('💎 NET WORTH', sx + 22, sy + 30);
+    ctx.font = 'bold 42px sans-serif'; ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'left';
+    ctx.fillText(String(o.networth || '0') + ' K-Cash', sx + 22, sy + 70, sw - 44);
+    ctx.font = '15px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'left';
+    ctx.fillText('Wallet + Vault combined', sx + 22, sy + 108);
+
+    sy += 140;
+
+    // ── Secondary stats row (4 mini-panels) ──
+    const stats = [
+      ['UID', String(o.uid || '—'), '#cbd5e1'],
+      ['LEVEL', String(o.level || 1), '#34d399'],
+      ['INTEREST / DAY', String(o.interest || '0') + ' K-Cash', '#fbbf24'],
+      ['JOINED', String(o.joined || '—'), '#cbd5e1'],
+    ];
+    stats.forEach(([label, value, accent], i) => {
+      const x = sx + (i % 2) * 270;
+      const y = sy + Math.floor(i / 2) * 68;
+      glassPanel(ctx, x, y, 250, 60, 12, {
+        fill: 'rgba(7,36,31,0.7)', stroke: `${accent}66`,
+      });
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = '#9bbdaf';
+      ctx.fillText(label, x + 14, y + 21, 222);
+      ctx.font = 'bold 17px sans-serif'; ctx.fillStyle = accent;
+      ctx.fillText(value, x + 14, y + 45, 222);
+    });
+
+    sy += 145;
+
+    // ── Tier description ──
+    const tierDesc = {
+      'STREET': 'Just starting out. Keep grinding.',
+      'ELITE': 'Building serious wealth.',
+      'TYCOON': 'Major player in iKON City.',
+      'LEGEND': 'City elite — feared and respected.',
+    }[tier] || 'Keep grinding.';
+    ctx.font = 'italic 16px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'center';
+    ctx.fillText('💬 ' + tierDesc, W / 2, sy + 10);
+
+    sy += 60;
+
+    // ── Footer ──
+    const fy = H - 44;
     const fdg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#10b981'); fdg.addColorStop(1, 'transparent');
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#34d399'); fdg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
+    ctx.font = '14px serif'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'center';
     ctx.fillText('🔒 iKON BOT Bank Vault • Secure your fortune', W / 2, fy + 14);
-    ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4434,9 +5424,9 @@ async function pairCard(opts) {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Luxury gradient background: rose gold -> deep purple -> midnight indigo
+    // Cosmic plum and electric violet are reserved for the matchmaker's card.
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#FFE4E1'); bg.addColorStop(0.25, '#D291BC'); bg.addColorStop(0.6, '#6A3093'); bg.addColorStop(1, '#2A1B4D');
+    bg.addColorStop(0, '#160b2c'); bg.addColorStop(0.25, '#3b0764'); bg.addColorStop(0.6, '#6d28d9'); bg.addColorStop(1, '#0f172a');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
     // Bokeh love orbs
@@ -4445,7 +5435,7 @@ async function pairCard(opts) {
     for (let i = 0; i < 22; i++) {
       const x = (i * 97) % W, y = (i * 61) % H;
       ctx.globalAlpha = 0.18 + (i % 4) * 0.11;
-      ctx.fillStyle = ['#FFD700', '#FF69B4', '#C71585', '#8A2BE2'][i % 4];
+      ctx.fillStyle = ['#c4b5fd', '#f0abfc', '#67e8f9', '#a78bfa'][i % 4];
       ctx.fillText(orbSyms[i % orbSyms.length], x, y);
     }
     ctx.globalAlpha = 1;
@@ -4454,35 +5444,40 @@ async function pairCard(opts) {
     for (let i = 0; i < 5; i++) {
       const ox = (i * 173) % W, oy = (i * 131) % H, or = 100 + (i % 3) * 55;
       const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or);
-      g.addColorStop(0, 'rgba(255, 105, 180, 0.15)'); g.addColorStop(1, 'transparent');
+      g.addColorStop(0, 'rgba(192, 132, 252, 0.2)'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2); ctx.fill();
     }
 
     // ========== HEADER ==========
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 24;
-    ctx.font = 'bold 62px Georgia';
-    ctx.fillStyle = '#FFF8DC';
-    ctx.fillText('✨ PERFECT MATCH ✨', W / 2, 78);
+    ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 24;
+    ctx.font = 'bold 48px Georgia';
+    ctx.fillStyle = '#f5f3ff';
+    ctx.fillText('PAIRING ALGORITHM: UNCHECKED', W / 2, 78);
     ctx.shadowBlur = 0;
 
     // Decorative gold line under header
     const hg = ctx.createLinearGradient(200, 114, 800, 114);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#c084fc'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(200, 116); ctx.lineTo(800, 116); ctx.stroke();
 
     // ========== AVATARS: real Facebook pictures ==========
-    // Fetch real Facebook photos through the logged-in api (global.access_token is
-    // never set, so the old graph-URL path never drew anything).
-    const leftBuf = o.leftUid && o.api ? await profile.picture(o.leftUid, o.api) : null;
-    const rightBuf = o.rightUid && o.api ? await profile.picture(o.rightUid, o.api) : null;
+    // Use the shared profile lookup so every card handles ws3-fca's
+    // profilePicUrl response as well as thumbSrc.
+    async function fetchAvatarBuf(uid) {
+      if (!uid || !o.api) return null;
+      return profile.picture(String(uid), o.api);
+    }
+
+    const leftBuf = await fetchAvatarBuf(o.leftUid);
+    const rightBuf = await fetchAvatarBuf(o.rightUid);
 
     const leftX = 260, rightX = 740, ay = 300, ar = 122;
-    const ringColor = '#FFD700';
+    const ringColor = '#c084fc';
 
     // Left avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 28;
+    ctx.save(); ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 28;
     ctx.beginPath(); ctx.arc(leftX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
@@ -4500,7 +5495,7 @@ async function pairCard(opts) {
     ctx.beginPath(); ctx.arc(leftX, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#8A2BE2'; ctx.stroke();
 
     // Right avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 28;
+    ctx.save(); ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 28;
     ctx.beginPath(); ctx.arc(rightX, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = ringColor; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, ay, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
@@ -4520,53 +5515,55 @@ async function pairCard(opts) {
     // ========== MIDDLE HEART ==========
     const cx = W / 2, cy = ay;
     ctx.save();
-    ctx.shadowColor = '#FF1493'; ctx.shadowBlur = 28;
+    ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 28;
     ctx.beginPath();
     ctx.moveTo(cx, cy - 90);
     ctx.bezierCurveTo(cx - 80, cy - 60, cx - 90, cy + 20, cx, cy + 70);
     ctx.bezierCurveTo(cx + 90, cy + 20, cx + 80, cy - 60, cx, cy - 90);
     ctx.closePath();
     const heartGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 130);
-    heartGrad.addColorStop(0, '#FF69B4'); heartGrad.addColorStop(0.5, '#FF1493'); heartGrad.addColorStop(1, '#8B008B');
+    heartGrad.addColorStop(0, '#e879f9'); heartGrad.addColorStop(0.5, '#a855f7'); heartGrad.addColorStop(1, '#4c1d95');
     ctx.fillStyle = heartGrad;
     ctx.fill();
     ctx.restore();
 
     // Sparkles around heart
-    ctx.font = '22px serif'; ctx.fillStyle = '#FFD700';
+    ctx.font = '22px serif';     ctx.fillStyle = '#67e8f9';
     for (let i = 0; i < 8; i++) {
       const sx = cx + Math.cos(i * 0.79) * 150, sy = cy + Math.sin(i * 0.79) * 150;
       ctx.fillText('✨', sx, sy);
     }
 
     // Ship score inside heart
-    const shipScore = Math.floor(Math.random() * 41) + 60; // 60-100
-    ctx.font = 'bold 56px serif'; ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#B71C1C'; ctx.shadowBlur = 10;
+    const shipScore = o.match != null
+      ? Math.max(0, Math.min(100, Number(o.match) || 0))
+      : Math.floor(Math.random() * 41) + 60; // 60-100
+    ctx.font = 'bold 52px Georgia'; ctx.fillStyle = '#ecfeff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#312e81'; ctx.shadowBlur = 10;
     ctx.fillText(shipScore + '%', cx, cy - 10);
     ctx.shadowBlur = 0;
 
     // ========== NAMES ==========
     const leftName = o.leftName || 'Someone';
     const rightName = o.rightName || 'Someone';
-    ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#f5f3ff';
     ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
     ctx.textAlign = 'center';
-    ctx.fillText(`💖 ${leftName}`, leftX, ay + ar + 46);
-    ctx.fillText(`${rightName} 💖`, rightX, ay + ar + 46);
+    ctx.fillText(fit(ctx, leftName, 260), leftX, ay + ar + 46);
+    ctx.fillText(fit(ctx, rightName, 260), rightX, ay + ar + 46);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 21px serif'; ctx.fillStyle = '#FFF0F5';
-    ctx.fillText(`${leftName} + ${rightName}`, W / 2, ay + ar + 86);
+    ctx.font = 'italic 20px Georgia'; ctx.fillStyle = '#e9d5ff';
+    ctx.fillText(fit(ctx, `${leftName} + ${rightName} — group chat already has theories`, 900), W / 2, ay + ar + 86);
 
     // ========== FOOTER ==========
     const fy = H - 34;
     const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#FFD700'); fg.addColorStop(1, 'transparent');
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#c084fc'); fg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = '15px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💌 Compatibility ${shipScore}% • Messenger Love Sync • Made with ❤️`, W / 2, fy + 14);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#f5f3ff';
+    ctx.fillText('PAIRING BY ALGORITHM. COMPLAINTS GO TO THE VOID.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4919,7 +5916,11 @@ module.exports = {
   leaderboardCard,
   richestCard,
   petLeaderboardCard,
+  mostWantedCard,
   coinLeaderboardCard,
+  tournamentLeaderboardCard,
+  kingdomLeaderboardCard,
+  chatStatsLeaderboardCard,
   bankCard,
   profileCard,
   lbCard,

@@ -18,6 +18,7 @@ const PetSchema = new mongoose.Schema(
     level: { type: Number, default: 1, min: 1 },
     xp: { type: Number, default: 0, min: 0 },
     hunger: { type: Number, default: 100, min: 0, max: 100 },
+    thirst: { type: Number, default: 100, min: 0, max: 100 },
 
     // ── module 4: dangerous pets ──────────────────────────────
     // Base power from the species table. Total power is
@@ -47,6 +48,7 @@ const PetSchema = new mongoose.Schema(
     diedAt: { type: Date, default: null },
     lastExplore: { type: Date, default: null },
     lastFeed: { type: Date, default: null },
+    lastWater: { type: Date, default: null },
     lastBattleAt: { type: Date, default: null },
 
     // Evolution stone stock, keyed by stone id.
@@ -95,6 +97,17 @@ const PetSchema = new mongoose.Schema(
       kills: { type: Number, default: 0 },
       explores: { type: Number, default: 0 },
     },
+
+    // Mission and badge counters. Without them a mission could only ask
+    // "how many times did you feed it" by guessing from a timestamp, and an
+    // achievement could only be re-evaluated from a field that never moved.
+    feeds: { type: Number, default: 0, min: 0 },
+    trains: { type: Number, default: 0, min: 0 },
+    breeds: { type: Number, default: 0, min: 0 },
+    achievements: { type: [String], default: [] },
+    // Mission ids already claimed. A mission can only be paid once, and the
+    // list — not a boolean — is what makes a completed mission stay completed.
+    missions: { type: [String], default: [] },
   },
   { timestamps: true },
 );

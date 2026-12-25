@@ -37,6 +37,8 @@ const moderation = require('./bot/moderation');
 const compliance = require('./bot/compliance');
 const media = require('./bot/media');
 const footballCmds = require('./commands/cmds_8');
+const petCleanup = require('./bot/petCleanup');
+const Pet = require('./models/Pet');
 
 const { log, error, reply, react, safe } = helpers;
 
@@ -1438,8 +1440,10 @@ async function announce(api, threadID, kind, who, info, template, isGroup) {
   // The picture, in the same send. `thumbSrc` off the thread member list is
   // preferred over the getUserInfo endpoint: it is already in hand, it is a
   // direct CDN url, and it does not go through the graph redirect.
-  // For goodbye, the user may no longer be in the member list, so fall back to profile.picture
-  const profile = require('./bot/profile');
+  // For goodbye, the user may no longer be in the member list, so fall back to
+  // profile.picture. The module-level `profile` import above is the one this
+  // function uses; a local const here would shadow it and throw a temporal
+  // dead-zone error on the two lines above this declaration.
   const known = (info && info.users && info.users.get(String(who.uid))) || null;
   let picUrl = (known && known.thumbSrc) || '';
   if (!picUrl && kind === 'goodbye') {
@@ -1451,9 +1455,21 @@ async function announce(api, threadID, kind, who, info, template, isGroup) {
     }
   }
   try {
-    const png = kind === 'goodbye'
-      ? await cards.goodbyeCard({ name: display, pic: picUrl, api })
-      : await cards.welcomeCard({ name: display, pic: picUrl, groupName: threadName, memberCount: (info && info.count) || 0, api });
+    // arrivalCard is the one arrival/leave renderer: 1200x600, the size
+    // Facebook does not rescale, and it handles both directions. The older
+    // welcomeCard/goodbyeCard are 1000x600 and were producing a card the chat
+    // rescaled on the way in — and the handler comment already promised
+    // arrivalCard, so the code and the comment finally agree.
+    const png = await cards.arrivalCard({
+      kind: leaving ? 'goodbye' : 'join',
+      uid: String(who.uid),
+      name: display,
+      threadName,
+      threadID,
+      picUrl,
+      count: (info && info.count) || 0,
+      api,
+    });
     if (png) {
       // A stream, not a descriptor. ws3-fca 3.5.2 throws on
       // `{ type, data: { url } }`, and this used to turn that into a silent
@@ -1635,7 +1651,7 @@ async function handleGroupChange(api, event) {
       // because the gate also asked for a message that only the second command
       // writes — so "welcome is on" and "nothing is ever announced" were both
       // true at once.
-      if (group.settings?.welcome) {
+      if (group.settings?.welcome && !group.autoAddLeavers) {
         if (people.length) {
           const info = await threadInfo(threadID, api);
           // Facebook can report several people at once — an admin import adds
@@ -1693,7 +1709,7 @@ async function handleGroupChange(api, event) {
         }
       }
 
-      if (group?.settings?.goodbye) {
+      if (group?.settings?.goodbye && !group.autoAddLeavers) {
         // Use already computed `people` from above
         // A dead account this bot just cleared out of the roster is not a loss.
         // It comes back as the same log:unsubscribe a person leaving does, with
@@ -2096,6 +2112,9 @@ async function boot() {
       if (api && footballCmds && footballCmds.football) {
         footballCmds.football.tick(api).catch((err) => error(`[FOOTBALL] tick: ${err.message}`));
       }
+      // Pet lifecycle: delete dead pets past 24h and unsold listings past 3
+      // days, so neither can linger in the database without an owner acting.
+      petCleanup.sweepExpiredPets(Pet).catch((err) => error(`[PETS] sweep: ${err.message}`));
     }, 60 * 1000);
     if (typeof housekeeping.unref === 'function') housekeeping.unref();
   }

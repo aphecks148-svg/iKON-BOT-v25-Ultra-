@@ -590,6 +590,9 @@ async function card({
 }) {
   // People card: real photos, real names, and the chat they happened in.
   if (api && left) {
+    const design = String(title || '').includes('BONK')
+      ? { bg1: '#1c1028', bg2: '#3b1638', accent: '#fb923c', accent2: '#fde68a', border: '#fb923c' }
+      : { bg1: '#082820', bg2: '#123b35', accent: '#34d399', accent2: '#bbf7d0', border: '#34d399' };
     const art2 = await cards.duoCard({
       title, subtitle, body, footer, threadID,
       // The chat's NAME, not its id. The corner of the picture used to read
@@ -600,7 +603,7 @@ async function card({
       left: await withThumb(left, threadID, api),
       right: await withThumb(right, threadID, api),
       api,
-      design: { bg1: '#1a0a1e', bg2: '#2d0f2a', accent: '#ff4d8c', accent2: '#ffb3e6', border: '#ff4d8c' },
+      design,
     });
     if (art2) return art2;
     // duoCard only returns null when canvas is missing or a draw threw; fall
@@ -633,7 +636,7 @@ async function card({
 
   ctx.fillStyle = canvasKit.theme.gold;
   ctx.font = 'bold 19px iKonSans';
-  wrap(ctx, footer || 'NONE OF THIS IS REAL', 50, 415, 700, 24);
+  wrap(ctx, footer || 'NO PIXELS WERE HARMED; EGOS REMAIN UNDER REVIEW.', 50, 415, 700, 24);
 
   const buffer = await canvasKit.toBuffer(made.canvas);
   return buffer ? `data:image/png;base64,${buffer.toString('base64')}` : null;
@@ -650,7 +653,14 @@ async function card({
 async function art(reply, messageID, opts) {
   try {
     const png = await card(opts);
-    if (png) { await reply({ attachment: { type: 'image', data: { url: png } } }, messageID); return true; }
+    if (png) {
+      // A caption travels with the picture so the people are named in text too,
+      // not only drawn inside the image.
+      const payload = { attachment: { type: 'image', data: { url: png } } };
+      if (opts.body) payload.body = opts.body;
+      await reply(payload, messageID);
+      return true;
+    }
     return false;
   } catch {
     /* a picture is never worth failing a command over */
@@ -713,21 +723,21 @@ const pick1 = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 /** Fees. Only the commands that move real money are listed. */
 const FEES = {
-  hug: 50,
-  slap: 50,
-  kiss: 50,
-  ship: 50,
-  kill: 100,
-  bonk: 100,
-  roast: 50,
-  compliment: 50,
-  marry: 50,
-  divorce: 50,
-  dare: 100,
-  expose: 100,
-  flex: 100,
-  besties: 50,
-  enemies: 50,
+  hug: 5000,
+  slap: 5000,
+  kiss: 5000,
+  ship: 5000,
+  kill: 10000,
+  bonk: 10000,
+  roast: 5000,
+  compliment: 5000,
+  marry: 500000,
+  divorce: 1000000,
+  dare: 10000,
+  expose: 10000,
+  flex: 10000,
+  besties: 5000,
+  enemies: 5000,
 };
 
 /** Every command in this module, in registration order. */
@@ -794,7 +804,11 @@ const commands = [];
       });
       const sent = !!hugPng;
       if (hugPng) {
-        await reply({ attachment: { type: 'image', data: { url: hugPng } } }, event.messageID);
+        await reply({
+          body: `🤗 **${userDoc.name} HUGGED ${who.name}**`
+          + ` — 💚 +${kc(got)}${petBonus ? ` (includes +${petBonus} pet bonus${pet && pet.name ? ` — ${pet.name}` : ''})` : ''}`,
+          attachment: { type: 'image', data: { url: hugPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -837,8 +851,8 @@ const commands = [];
       // The target loses up to 100 and you take half of what was actually taken.
       // Deriving the take from the real balance is what stops this printing a
       // negative wallet on somebody who is already broke.
-      const lost = await take(who, 100, 'fun:slap_victim', { from: userDoc.name });
-      const stole = await give(userDoc, lost.took / 2, 'fun:slap_steal', { from: who.name });
+      const lost = await take(who, 10000, 'fun:slap_victim', { from: userDoc.name });
+      const stole = await give(userDoc, Math.floor(lost.took / 2), 'fun:slap_steal', { from: who.name });
 
       f(userDoc).slaps += 1;
       await save(userDoc);
@@ -862,7 +876,10 @@ const commands = [];
       });
       const sent = !!slapPng;
       if (slapPng) {
-        await reply({ attachment: { type: 'image', data: { url: slapPng } } }, event.messageID);
+        await reply({
+          body: `👋 **${userDoc.name} SLAPPED ${who.name}** — 💸 They lost ${kc(lost.took)}${lost.short ? ' (that is everything they had)' : ''}, you took ${kc(stole)}`,
+          attachment: { type: 'image', data: { url: slapPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -1048,7 +1065,10 @@ const commands = [];
         api,
       });
       if (art) {
-        await reply({ attachment: { type: 'image', data: { url: art } } }, event.messageID);
+        await reply({
+          body: `💕 **${a.name} x ${b.name}** — ship score ${pct}%`,
+          attachment: { type: 'image', data: { url: art } },
+        }, event.messageID);
       } else {
         await reply(
           `💕 **${a.name} x ${b.name}**\n`
@@ -1100,12 +1120,14 @@ const commands = [];
 
       await react('🔒');
       const sent = await art(reply, event.messageID, {
-        title: '🔨 BONK',
+        title: '🔨 BONK CITATION',
+        body: `💫 **${userDoc.name} BONKED ${who.name}** — 🔒 3 minutes in horny jail. Appeals court is closed.`,
         api,
         threadID: event.threadID,
         left: { uid: userDoc.uid, name: userDoc.name },
         right: { uid: who.uid, name: who.name },
-        footer: 'A MESSAGE WITH A HARD-LOOKING EMOJI.',
+        footer: 'CITATION ISSUED BY THE GROUP CHAT. JUDGE IS A HAMMER.',
+        accent: '#fb923c',
       });
       if (!sent) {
         await reply(
@@ -1153,7 +1175,6 @@ const commands = [];
       }
 
       const method = pick1(KILL_METHODS);
-      const lost = await take(who, 100, 'fun:kill_victim', { from: userDoc.name });
       f(userDoc).kills += 1;
       await save(userDoc);
 
@@ -1189,14 +1210,16 @@ const commands = [];
       });
       const sent = !!killPng;
       if (killPng) {
-        await reply({ attachment: { type: 'image', data: { url: killPng } } }, event.messageID);
+        await reply({
+          body: `💀 **${userDoc.name} KILLED ${who.name}** — 🔪 ${method[0]}. ${method[1]}.`,
+          attachment: { type: 'image', data: { url: killPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
           `💀 **${userDoc.name} KILLED ${who.name}**\n`
           + '· · · · · · ·\n'
           + `🔪 Cause of death: ${method[0]}. ${method[1]}.\n`
-          + `💸 They lost ${kc(lost.took)}\n`
           + `👛 Their wallet: ${kc(who.coins)}\n`
           + `${petLine}\n`
           + '📖 _Nobody was killed. This is a message with a sad emoji._',
@@ -1254,7 +1277,10 @@ const commands = [];
       });
       const sent = !!roastPng;
       if (roastPng) {
-        await reply({ attachment: { type: 'image', data: { url: roastPng } } }, event.messageID);
+        await reply({
+          body: `🔥 **${userDoc.name} ROASTED ${who.name}** — ${line}`,
+          attachment: { type: 'image', data: { url: roastPng } },
+        }, event.messageID);
       }
       if (!sent) {
         await reply(
@@ -1303,11 +1329,13 @@ const commands = [];
       await react('🙃');
       const sent = await art(reply, event.messageID, {
         title: '💐 COMPLIMENT',
+        body: `🪞 **${userDoc.name} COMPLIMENTED ${who.name}** — ${line}`,
         api,
         threadID: event.threadID,
         left: { uid: userDoc.uid, name: userDoc.name },
         right: { uid: who.uid, name: who.name },
-        footer: 'MEAN IT HOWEVER YOU WANT.',
+        footer: 'EGO PATCH INSTALLED. SIDE EFFECTS MAY INCLUDE SMILING.',
+        accent: '#34d399',
       });
       if (!sent) {
         await reply(
@@ -1338,6 +1366,15 @@ const commands = [];
     permission: 'all',
     execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'marry', async () => {
       await react('💍');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'anniversary' || sub === 'status') {
+        if (!userDoc.spouse) { await reply('💍 You are not married. `!marry @user` to find someone.', event.messageID); return; }
+        const spouse = await User.findOne({ uid: String(userDoc.spouse) }).catch(() => null);
+        const since = userDoc.marriedAt ? new Date(userDoc.marriedAt) : null;
+        const days = since ? Math.floor((Date.now() - since.getTime()) / 86400000) : 0;
+        await reply('💍 **ANNIVERSARY**\\n· · · · · · ·\\nMarried to: ' + (spouse ? spouse.name : userDoc.spouse) + '\\nDays married: ' + days + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        return;
+      }
       const who = await pick(reply, event.messageID, userDoc, args, event, 'marry', api);
       if (!who) return;
 
@@ -1368,7 +1405,7 @@ const commands = [];
           );
           return;
         }
-        const paid = await fee(userDoc, 5000, 'fun:remarry');
+        const paid = await fee(userDoc, 500000, 'fun:remarry');
         if (!paid.ok) {
           await reply(`${paid.reason}\n💍 Leaving somebody costs 5,000.`, event.messageID);
           return;
@@ -1378,10 +1415,38 @@ const commands = [];
         if (current) {
           current.spouse = '';
           current.marriedAt = null;
+          // Close the old marriage on both sides so history stays honest.
+          const now = new Date();
+          const close = (doc, partnerUid) => {
+            const entry = (doc.coupleHistory || []).find(
+              (e) => String(e.partnerUid) === String(partnerUid) && e.status === 'married',
+            );
+            if (entry) { entry.divorcedAt = now; entry.status = 'divorced'; }
+          };
+          close(userDoc, String(current.uid));
+          close(current, String(userDoc.uid));
           await save(current);
         }
+        const now = new Date();
         userDoc.spouse = who.uid;
-        userDoc.marriedAt = new Date();
+        userDoc.marriedAt = now;
+
+        // Record the new marriage on both sides.
+        userDoc.coupleHistory.push({
+          partnerUid: String(who.uid),
+          partnerName: who.name,
+          marriedAt: now,
+          divorcedAt: null,
+          status: 'married',
+        });
+        who.coupleHistory.push({
+          partnerUid: String(userDoc.uid),
+          partnerName: userDoc.name,
+          marriedAt: now,
+          divorcedAt: null,
+          status: 'married',
+        });
+
         await save(userDoc);
         await reply(
           `💍 **DIVORCE. MARRIAGE. ALL IN ONE NIGHT.**\n`
@@ -1395,9 +1460,9 @@ const commands = [];
         return;
       }
 
-      const paid = await fee(userDoc, 5000, 'fun:marry');
+      const paid = await fee(userDoc, FEES.marry, 'fun:marry');
       if (!paid.ok) {
-        await reply(`${paid.reason}\n💍 A wedding costs 5,000. \`!gtaheist\` is cheaper than a divorce.`, event.messageID);
+        await reply(`${paid.reason}\n💍 A wedding costs 500,000. \`!gtaheist\` is cheaper than a divorce.`, event.messageID);
         return;
       }
 
@@ -1413,10 +1478,28 @@ const commands = [];
         return;
       }
 
+      const now = new Date();
       userDoc.spouse = who.uid;
-      userDoc.marriedAt = new Date();
+      userDoc.marriedAt = now;
       who.spouse = userDoc.uid;
-      who.marriedAt = userDoc.marriedAt;
+      who.marriedAt = now;
+
+      // Record the marriage on both sides so !couplehistory can show it.
+      userDoc.coupleHistory.push({
+        partnerUid: String(who.uid),
+        partnerName: who.name,
+        marriedAt: now,
+        divorcedAt: null,
+        status: 'married',
+      });
+      who.coupleHistory.push({
+        partnerUid: String(userDoc.uid),
+        partnerName: userDoc.name,
+        marriedAt: now,
+        divorcedAt: null,
+        status: 'married',
+      });
+
       t.shipped += 1;
       await save(userDoc);
       await save(who);
@@ -1438,7 +1521,10 @@ const commands = [];
         api,
       });
       if (art) {
-        await reply({ attachment: { type: 'image', data: { url: art } } }, event.messageID);
+        await reply({
+          body: `💍 **${userDoc.name} MARRIED ${who.name}**`,
+          attachment: { type: 'image', data: { url: art } },
+        }, event.messageID);
       } else {
         await reply(
           `💍 **${userDoc.name} MARRIED ${who.name}**\n`
@@ -1479,10 +1565,10 @@ const commands = [];
 
       // Charged BEFORE the marriage is cleared, so a crash halfway through
       // cannot leave somebody divorced for free.
-      const paid = await fee(userDoc, 10000, 'fun:divorce');
+      const paid = await fee(userDoc, FEES.divorce, 'fun:divorce');
       if (!paid.ok) {
         await reply(
-          `${paid.reason}\n💔 The exit costs 10,000. That is what getting in costs 5,000 twice over.`,
+          `${paid.reason}\n💔 The exit costs 1,000,000. That is what getting in costs 500,000 twice over.`,
           event.messageID,
         );
         return;
@@ -1491,6 +1577,15 @@ const commands = [];
       const years = userDoc.marriedAt
         ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000))
         : 0;
+      const now = new Date();
+      const close = (doc, partnerUid) => {
+        const entry = (doc.coupleHistory || []).find(
+          (e) => String(e.partnerUid) === String(partnerUid) && e.status === 'married',
+        );
+        if (entry) { entry.divorcedAt = now; entry.status = 'divorced'; }
+      };
+      close(userDoc, String(who.uid));
+      close(who, String(userDoc.uid));
       userDoc.spouse = '';
       userDoc.marriedAt = null;
       who.spouse = '';
@@ -1645,20 +1740,21 @@ const commands = [];
         rightUid: bUid,
         leftName: aRealName,
         rightName: bRealName,
+        match: shipScore,
         api,
       });
 
       if (pairPng) {
         await reply({
-          body: `💖 **PERFECT MATCH!**\n\n${aRealName} + ${bRealName}\nShip score ${shipScore}% - It counts now, same as any other pair here.\n\n💌 Paired by the Matchmaker - Not by either of them`,
+          body: `💘 **MATCHMAKER'S PICK**\n\n${aRealName} + ${bRealName}\nShip score ${shipScore}% — the group chat has started a thread.\n\n💌 The matchmaker takes no responsibility for the soundtrack.`,
           attachment: { type: 'image', data: { url: pairPng } },
         }, event.messageID);
       } else {
         await reply(
-          `💖 **PERFECT MATCH!**\n\n` +
+          `💘 **MATCHMAKER'S PICK**\n\n` +
           `${aRealName} + ${bRealName}\n` +
-          `Ship score ${shipScore}% - It counts now, same as any other pair here.\n\n` +
-          `💌 Paired by the Matchmaker - Not by either of them`,
+          `Ship score ${shipScore}% — the group chat has started a thread.\n\n` +
+          `💌 The matchmaker takes no responsibility for the soundtrack.`,
           event.messageID,
         );
       }
@@ -1762,7 +1858,10 @@ const commands = [];
       await save(userDoc);
 
       const brags = [];
-      if (clamp(userDoc.coins) >= 1000000) brags.push('six figures. casually.');
+      if (clamp(userDoc.coins) >= 1000000000) brags.push('a billion. casually.');
+      else if (clamp(userDoc.coins) >= 100000000) brags.push('ten million and not raising them.');
+      else if (clamp(userDoc.coins) >= 10000000) brags.push('a million. casually.');
+      else if (clamp(userDoc.coins) >= 1000000) brags.push('six figures. casually.');
       else if (clamp(userDoc.coins) >= 100000) brags.push('five figures and not raising them.');
       else if (clamp(userDoc.coins) < 1000) brags.push('flexing on fumes, which takes a kind of confidence.');
       if (pet && petPower(pet) >= 600) brags.push(`${pet.name} is doing most of the work here.`);
@@ -1865,9 +1964,9 @@ const commands = [];
           return;
         }
 
-        const paid = await fee(userDoc, 500, 'fun:dare_fail');
+        const paid = await fee(userDoc, 50000, 'fun:dare_fail');
         if (!paid.ok) {
-          await reply(`${paid.reason}\n💸 Failing costs 500. Do the dare or save up.`, event.messageID);
+          await reply(`${paid.reason}\n💸 Failing costs 50,000. Do the dare or save up.`, event.messageID);
           return;
         }
         // Cleared only after the payment lands, so a broke player keeps the dare
@@ -1916,7 +2015,7 @@ const commands = [];
       await reply(
         `🎯 **${userDoc.name} DARES ${who.name}**\n`
         + '· · · · · · ·\n'
-        + `😈 **${open_dare_line(dare)}**\n\n`
+        + `😈 **${dare}**\n\n`
         + `⏱️ 2 minutes.\n`
         + `▶️ \`!dare done\` to do it, \`!dare no\` to weasel out for 500.\n`
         + '📖 _Nobody is ever forced to do anything. Weaseling costs coins and nothing else._',
@@ -2262,6 +2361,17 @@ const commands = [];
 
       // "question | a | b" — the bar is the separator. A pipe typed with no
       // spaces around it still works.
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'close') {
+        const group = await groupOf(event);
+        if (!group || !group.fun || !group.fun.poll || !group.fun.poll.question) { await reply('🗳️ No poll is open.', event.messageID); return; }
+        const poll = group.fun.poll;
+        const winner = poll.options.reduce((a, b) => (b.votes > a.votes ? b : a), poll.options[0]);
+        await reply('🗳️ **POLL CLOSED**\\n· · · · · · ·\\nQ: ' + poll.question + '\\n🏆 Winner: ' + winner.text + ' (' + winner.votes + ' votes)\\n' + poll.options.map((o, i) => `${i + 1}. ${o.text} — ${o.votes}`).join('\\n'), event.messageID);
+        group.fun.poll = {};
+        try { await group.save(); } catch {}
+        return;
+      }
       const parts = args.join(' ').split('|').map((p) => p.trim()).filter(Boolean);
       if (!parts.length) {
         if (!poll.question) {
@@ -2412,6 +2522,11 @@ commands.push({
       // nameOf, so a chat with sixty couples spent 180 round trips to print
       // sixty lines. Every uid the board can print is fetched at once.
       const wanted = new Set();
+      // Always resolve the asker and their stored spouse, even if the married
+      // query's limit pushed their own row out of the top 60: the card must
+      // still show the caller's current partner, not somebody else's.
+      wanted.add(String(userDoc.uid));
+      if (userDoc.spouse) wanted.add(String(userDoc.spouse));
       for (const d of married) {
         wanted.add(String(d.uid));
         if (d.spouse) wanted.add(String(d.spouse));
@@ -2473,64 +2588,44 @@ commands.push({
         return names.get(uid);
       };
 
-      // The asker's own row, named the same way on both paths.
-      const mine = userDoc.spouse
-        ? `💖 You are married to ${await nameFor(String(userDoc.spouse))}.`
-        : '💔 You are single. 5,000 fixes that.';
-
-      // Build a card for the user's own marriage (if married) or first couple in list
-      let card = null;
-      if (userDoc.spouse) {
-        // User is married - show their marriage
-        const spouseUid = String(userDoc.spouse);
-        const [myName, spouseName] = await Promise.all([
-          nameFor(userDoc.uid),
-          nameFor(spouseUid)
-        ]);
-        const [myPic, spousePic] = await Promise.all([
-          profile.fetchPictureUrl(userDoc.uid, api),
-          profile.fetchPictureUrl(spouseUid, api)
-        ]);
-        card = await cards.duoCard({
-          title: '💍 YOUR MARRIAGE',
-          subtitle: `${myName} + ${spouseName}`,
-          body: `Married for ${userDoc.marriedAt ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000)) : 0} day(s)`,
-          footer: 'MADE OFFICIAL BY THE MATCHMAKER',
-          api,
-          left: { uid: userDoc.uid, name: myName, thumbSrc: myPic || '' },
-          right: { uid: spouseUid, name: spouseName, thumbSrc: spousePic || '' },
-          design: { bg1: '#0a160a', bg2: '#0f2a0f', accent: '#00e676', accent2: '#69f0ae', border: '#00e676' },
-        });
+      // The asker's current partner: their marriage first, then the highest
+      // ship they are part of in this chat, and only when they have neither a
+      // marriage nor a ship does the card fall back to a couple on the board.
+      // Presenting somebody else's couple as the caller's was the old bug; a
+      // single caller with a ship still sees who the matchmaker paired them.
+      const selfUid = String(userDoc.uid);
+      const ownShips = ships
+        .filter((r) => r.a && r.b && (String(r.a) === selfUid || String(r.b) === selfUid))
+        .sort((x, y) => clamp(y.score) - clamp(x.score));
+      const ownShip = ownShips[0] || null;
+      let current = null;
+      if (userDoc.spouse && exists(String(userDoc.spouse))) {
+        const partnerUid = String(userDoc.spouse);
+        const marriedDays = userDoc.marriedAt
+          ? Math.max(0, Math.floor((Date.now() - new Date(userDoc.marriedAt).getTime()) / 86400000))
+          : 0;
+        current = { a: selfUid, b: partnerUid, married: true, days: marriedDays, score: 0, foreign: false };
+      } else if (ownShip) {
+        current = {
+          a: selfUid,
+          b: String(ownShip.b === selfUid ? ownShip.a : ownShip.b),
+          married: false,
+          days: 0,
+          score: clamp(ownShip.score),
+          foreign: false,
+        };
       } else if (rows.length > 0) {
-        // User not married - show first couple from the list
-        const first = rows[0];
-        const [an, bn] = await Promise.all([nameFor(first.a), nameFor(first.b)]);
-        const [aPic, bPic] = await Promise.all([
-          profile.fetchPictureUrl(first.a, api),
-          profile.fetchPictureUrl(first.b, api)
-        ]);
-        card = await cards.duoCard({
-          title: first.married ? '💍 MARRIED COUPLE' : '💘 SHIPPED PAIR',
-          subtitle: `${an} + ${bn}`,
-          body: first.married 
-            ? (first.days > 0 ? `Married ${first.days} day(s) ago` : 'Just married today!')
-            : `Ship score: ${num(first.score)}`,
-          footer: first.married ? 'OFFICIALLY MARRIED' : 'SHIPPED BY THE MATCHMAKER',
-          api,
-          left: { uid: first.a, name: an, thumbSrc: aPic || '' },
-          right: { uid: first.b, name: bn, thumbSrc: bPic || '' },
-          design: { bg1: '#0a160a', bg2: '#0f2a0f', accent: '#00e676', accent2: '#69f0ae', border: '#00e676' },
-        });
+        current = {
+          a: rows[0].a,
+          b: rows[0].b,
+          married: rows[0].married,
+          days: rows[0].days,
+          score: rows[0].score,
+          foreign: true,
+        };
       }
 
-      if (card) {
-        await reply({
-          body: `💑 **THE COUPLES (${rows.length})**\n${mine}`,
-          attachment: { type: 'image', data: { url: card } },
-        }, event.messageID);
-        return;
-      }
-
+      // The lines for the list, shared by the card reply and the text reply.
       const lines = await Promise.all(rows.slice(0, 15).map(async (p) => {
         const [an, bn] = await Promise.all([nameFor(p.a), nameFor(p.b)]);
         const tail = p.married
@@ -2539,18 +2634,183 @@ commands.push({
         return `${p.married ? '💍' : '💘'} **${an}** ${p.married ? '+' : 'x'} **${bn}** — ${tail}`;
       }));
 
+      const partnerName = current && !current.foreign ? await nameFor(current.b) : '';
+      const currentLine = !current
+        ? ''
+        : current.foreign
+          ? (userDoc.spouse
+            ? '💘 CURRENT PARTNER: your spouse record is missing. A COUPLE IN THE CHAT is listed below, not yours.'
+            : '💘 CURRENT PARTNER: none — you are single. A COUPLE IN THE CHAT is listed below, not yours.')
+          : current.married
+            ? `💘 CURRENT PARTNER: ${partnerName} — married ${current.days} day(s). The group chat has seen the wedding photos.`
+            : `💘 CURRENT PARTNER: ${partnerName} — ship score ${num(current.score)}. Permanent, no take-backs, no appeals.`;
+
+      const mine = current && current.foreign
+        ? (userDoc.spouse
+          ? '💔 The spouse record is missing. 5,000 fixes that.'
+          : '💔 You are single. 5,000 fixes that.')
+        : current && current.married
+          ? `💖 You are married to ${partnerName}. The group chat has seen the wedding photos.`
+          : current
+            ? `💘 You are shipped to ${partnerName}. The algorithm made it official-ish.`
+            : '💔 You are single. 5,000 fixes that.';
+
+      // Build a card for the asker's own current partner. A single caller with
+      // no ship of their own gets the top couple, but it is labelled as the
+      // chat's couple rather than theirs.
+      let card = null;
+      if (current) {
+        const [an, bn] = await Promise.all([nameFor(current.a), nameFor(current.b)]);
+        const [aPic, bPic] = await Promise.all([
+          profile.fetchPictureUrl(current.a, api),
+          profile.fetchPictureUrl(current.b, api),
+        ]);
+        const detail = current.married
+          ? (current.days > 0 ? `married ${current.days} day(s)` : 'just married')
+          : `ship score ${num(current.score)}`;
+        card = await cards.duoCard({
+          title: current.foreign ? 'A COUPLE IN THE CHAT' : 'CURRENT PARTNER',
+          emoji: '💘',
+          subtitle: `${an} + ${bn}`,
+          body: `${an} + ${bn} · ${detail}`,
+          quote: current.foreign
+            ? 'The matchmaker\'s pick, not yours. 5,000 fixes that.'
+            : current.married
+              ? (current.days > 0
+                ? 'Logistics, pending chores, and a love that is still sweet.'
+                : 'Calendars synced, chores negotiable, romance loading.')
+              : 'Permanent, no take-backs, no appeals. The chat has receipts.',
+          status: current.foreign
+            ? 'A COUPLE IN THE CHAT'
+            : current.married
+              ? `CURRENT MARRIAGE · ${current.days} DAY(S)`
+              : `SHIPPED · ${num(current.score)} PTS`,
+          footer: current.married
+            ? 'THE MATCHMAKER TAKES NO RESPONSIBILITY FOR THE CHORES.'
+            : 'NO TAKE-BACKS. NO APPEALS. THE CHAT HAS THE RECEIPTS.',
+          api,
+          left: { uid: current.a, name: an, thumbSrc: aPic || '' },
+          right: { uid: current.b, name: bn, thumbSrc: bPic || '' },
+          design: {
+            bg1: '#1b0b1f', bg2: '#3b0f2e', accent: '#ff5c8a', accent2: '#ffd166',
+            border: '#ff5c8a', text: '#fff5f7', muted: '#f2c6d6',
+          },
+        });
+      }
+
+      if (card) {
+        await reply({
+          body: [
+            `💑 **THE COUPLES (${rows.length})**`,
+            '· · · · · · ·',
+            currentLine,
+            ...lines,
+            rows.length > 15 ? `…and ${rows.length - 15} more.` : '',
+            shipped.length
+              ? `💘 ${shipped.length} of those ${shipped.length === 1 ? 'is a' : 'are'} \`!ship\` pair${shipped.length === 1 ? '' : 's'} from this chat.`
+              : '',
+            '',
+            mine,
+          ].filter((l) => l !== '').join('\n'),
+          attachment: { type: 'image', data: { url: card } },
+        }, event.messageID);
+        return;
+      }
+
       await reply(
         `💑 **THE COUPLES (${rows.length})**\n`
         + '· · · · · · ·\n'
+        + `${currentLine}\n`
         + `${lines.join('\n')}\n`
         + (rows.length > 15 ? `…and ${rows.length - 15} more.\n` : '')
         + (shipped.length
-          ? `\n💘 ${shipped.length} of those ${shipped.length === 1 ? 'is a' : 'are'} \`!ship\` pair${shipped.length === 1 ? '' : 's'} from this chat.\n`
+          ? `💘 ${shipped.length} of those ${shipped.length === 1 ? 'is a' : 'are'} \`!ship\` pair${shipped.length === 1 ? '' : 's'} from this chat.\n`
           : '')
         + `\n${mine}`,
         event.messageID,
       );
     }),
+  });
+
+commands.push(    // ─────────────────────────────────────────────────────────
+    // 40$ — your relationship history
+    // ─────────────────────────────────────────────────────────
+    {
+      name: 'couplehistory',
+      aliases: ['exes', 'couplelog', 'relationshiphistory'],
+      category: 'fun',
+      description: '📜 Your couple history — every marriage and divorce on record',
+      usage: '!couplehistory',
+      hint: 'The matchmaker keeps a ledger: who you married, when, and whether it ended.',
+      cooldown: 10,
+      permission: 'all',
+      execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'couplehistory', async () => {
+        await react('📜');
+        const history = (userDoc && userDoc.coupleHistory) || [];
+        if (!history.length) {
+          await reply(
+            '📜 **YOUR COUPLE HISTORY**\n'
+            + '· · · · · · ·\n'
+            + 'No marriages on record yet.\n'
+            + `💘 \`!marry @user\` starts one, \`!divorce @user\` ends one.\n`,
+            event.messageID,
+          );
+          return;
+        }
+
+        const started = (d) => (d ? new Date(d).toLocaleDateString() : '—');
+        const now = Date.now();
+        const lines = history.map((e) => {
+          const startedStr = e.marriedAt ? new Date(e.marriedAt).toLocaleDateString() : '—';
+          const ended = e.divorcedAt ? ` · ended ${new Date(e.divorcedAt).toLocaleDateString()}` : '';
+          const status = e.status === 'divorced' ? '💔 divorced' : '💍 married';
+          return `${status} — ${e.partnerName || 'somebody'} (${e.partnerUid.slice(-4)}) · ${startedStr}${ended}`;
+        });
+
+        let card = null;
+        const latest = history[history.length - 1];
+        if (latest && latest.status === 'married' && latest.partnerUid) {
+          const [myPic, partnerPic] = await Promise.all([
+            profile.fetchPictureUrl(userDoc.uid, api),
+            profile.fetchPictureUrl(latest.partnerUid, api),
+          ]);
+          const daysTogether = latest.marriedAt
+            ? Math.max(0, Math.floor((Date.now() - new Date(latest.marriedAt).getTime()) / 86400000))
+            : 0;
+          card = await cards.duoCard({
+            title: 'CURRENT PARTNER',
+            emoji: '💘',
+            subtitle: `${userDoc.name} + ${latest.partnerName}`,
+            body: `${userDoc.name} + ${latest.partnerName} · married since ${started(latest.marriedAt)}`,
+            quote: 'The ledger remembers, and the group chat has notes.',
+            status: `CURRENT · ${daysTogether} DAY(S)`,
+            footer: 'THE LEDGER REMEMBERS. YOUR GROUP CHAT DOES TOO.',
+            api,
+            left: { uid: userDoc.uid, name: userDoc.name, thumbSrc: myPic || '' },
+            right: { uid: latest.partnerUid, name: latest.partnerName, thumbSrc: partnerPic || '' },
+            design: {
+              bg1: '#1a0a1a', bg2: '#2a0f2a', accent: '#ff4d94', accent2: '#ffb3e6',
+              border: '#ff4d94', text: '#fff5f7', muted: '#f2c6d6',
+            },
+          });
+        }
+
+        const text = [
+          `📜 **YOUR COUPLE HISTORY** (${history.length})`,
+          '· · · · · · ·',
+          ...lines.map((l) => `  ${l}`),
+          '',
+          `💬 Current spouse: ${userDoc.spouse ? (await nameOf(String(userDoc.spouse), api)) : 'nobody'}`,
+        ];
+        if (card) {
+          await reply({
+            body: text.join('\n'),
+            attachment: { type: 'image', data: { url: card } },
+          }, event.messageID);
+        } else {
+          await reply(text.join('\n'), event.messageID);
+        }
+      }),
   });
 
 commands.push(    // ─────────────────────────────────────────────────────────
@@ -2664,7 +2924,7 @@ commands.push(    // ───────────────────�
     hint: 'Save anything you want to remember later. Items are user-specific and persist between sessions.',
     cooldown: 10,
     permission: 'all',
-    execute: async ({ args, event, api, reply, react, userDoc }) => {
+    execute: async ({ args, event, api, reply, react, userDoc }) => guard(reply, event.messageID, 'save', async () => {
       await react('💾');
   
       // Validate arguments
@@ -2690,7 +2950,7 @@ commands.push(    // ───────────────────�
       });
   
       await reply(`✅ Saved \`${name}\`:\n${content}`, event.messageID);
-    },
+    }),
   },
   );
 
@@ -2703,7 +2963,7 @@ commands.push(  {
     hint: 'See everything you have saved. Items are stored per-user and persist between sessions.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ event, reply, react, userDoc }) => {
+    execute: async ({ event, reply, react, userDoc }) => guard(reply, event.messageID, 'saved', async () => {
       await react('📋');
   
       // List all saved items
@@ -2720,7 +2980,7 @@ commands.push(  {
       });
   
       await reply(lines.join('\n'), event.messageID);
-    },
+    }),
   },
   );
 
@@ -2733,7 +2993,7 @@ commands.push(  {
     hint: 'Delete a previously saved item. Cannot be undone.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, event, reply, react, userDoc }) => {
+    execute: async ({ args, event, reply, react, userDoc }) => guard(reply, event.messageID, 'unsave', async () => {
       await react('🗑️');
   
       // Validate arguments
@@ -2756,7 +3016,7 @@ commands.push(  {
         return;
       }
       await reply(`❌ No saved item named \`${name}\` found.`, event.messageID);
-    },
+    }),
   },
   );
 

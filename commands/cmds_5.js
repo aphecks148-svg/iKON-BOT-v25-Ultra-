@@ -33,6 +33,7 @@ const cards = require('../bot/cards');
 const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
 const aifun = require('../bot/aifun');
+const xp = require('../bot/xp');
 
 const CASH = 'K-Cash';
 const ULTRA = 'iKON-BOT v2 Ultra';
@@ -467,7 +468,7 @@ const commands = [];
     category: 'games',
     description: '🔤 Hangman — guess the word one letter at a time, ropes included',
     usage: '!hangmanbet [amount]',
-    hint: 'The word is chosen, the rope is not. Every wrong letter is one rope, and the pot is yours if the word survives.',
+    hint: 'Defaults to a 20,000 coin stake. Every wrong letter burns a rope; solve it with `!hangletter <a-z>` before six wrong guesses and the pot doubles. Six wrong and the rope takes you — stake lost.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangmanbet', async () => {
@@ -507,7 +508,7 @@ const commands = [];
     category: 'games',
     description: '🔤 Guess one letter of your open hangman word',
     usage: '!hangletter <a-z>',
-    hint: 'One letter at a time, lower case. The board shows what is left and the ropes show what it has cost.',
+    hint: 'One letter at a time, a-z only. Six ropes total: solve the word and the pot (2x your `!hangmanbet` stake) pays out; run out of ropes and the stake is lost. Opens a fresh game with `!hangmanbet`.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hangletter', async () => {
@@ -628,7 +629,7 @@ const commands = [];
     category: 'games',
     description: '🧮 Take a math duel — solve with !mathsolve before 60 seconds',
     usage: '!mathaccept',
-    hint: 'Takes the duel and shows the question. Sixty seconds, and the pot goes to the first right answer.',
+    hint: 'Both sides stake before the question appears, so the pot is real coins on both sides. Sixty seconds to solve with `!mathsolve <number>`; first right answer takes the doubled pot, a wrong answer pays the bet. Cross: `!mathduel`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -690,7 +691,7 @@ const commands = [];
     category: 'games',
     description: '✅ Answer your open math duel question',
     usage: '!mathsolve <number>',
-    hint: 'Your answer to the open question. The first correct one takes the pot, whatever anybody else says.',
+    hint: 'Answer your open math duel with a number. Correct: you take the doubled pot set up by `!mathaccept`. Wrong: your bet is lost and the question closes. Sixty-second clock.',
     cooldown: 5,
     permission: 'all',
     hiddenFromMenu: true,
@@ -737,9 +738,9 @@ const commands = [];
     name: 'chainword',
     aliases: ['cw'],
     category: 'games',
-    description: '⛓️ Chain word — last letter starts the next, break it and pay 200',
+    description: '⛓️ Chain word — last letter starts the next, break it and pay 20,000',
     usage: '!chainword <word>',
-    hint: 'The last letter starts the next word. Break the chain and you pay 200.',
+    hint: 'Opening a chain stakes 20,000 coins. Keep the last letter matching or pay 20,000 to break someone else\'s chain and end it. The chain lives ten minutes per chat. Cross: `!bank`, `!shop` to refill.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'chainword', async () => {
@@ -758,7 +759,7 @@ const commands = [];
       // Starting a chain, or continuing one the hunter opened themselves.
       if (!open || open.ownerUid === String(event.senderID)) {
         if (!open) {
-          const staked = await wager(userDoc, 200, 'game:chainword');
+          const staked = await wager(userDoc, 20000, 'game:chainword');
           if (!staked.ok) {
             await reply(staked.reason, event.messageID);
             return;
@@ -769,7 +770,7 @@ const commands = [];
         }, 10 * 60 * 1000);
         await sendCard(reply, event, api, userDoc, {
           title: '⛓️ CHAIN STARTED', emoji: '⛓️',
-          body: `📝 ${word}\n▶️ Next word must start with **${word.slice(-1)}**. Break it and pay 200.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          body: `📝 ${word}\n▶️ Next word must start with **${word.slice(-1)}**. Break it and pay 20,000.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           footer: story(),
           accent: '#a855f7',
         });
@@ -778,7 +779,7 @@ const commands = [];
 
       // Somebody else's chain: this hunter must supply a matching word or pay.
       if (word[0] !== open.last) {
-        const staked = await wager(userDoc, 200, 'game:chainword_break');
+        const staked = await wager(userDoc, 20000, 'game:chainword_break');
         if (!staked.ok) {
           await reply(staked.reason, event.messageID);
           return;
@@ -787,7 +788,7 @@ const commands = [];
         await recordLoss(userDoc, 'game:chainword_break');
         await sendCard(reply, event, api, userDoc, {
           title: '⛓️ CHAIN BROKEN', emoji: '💥',
-          body: `"${word}" starts with ${word[0]}, not ${open.last}.\n💸 -${kc(200)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          body: `"${word}" starts with ${word[0]}, not ${open.last}.\n💸 -${kc(20000)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           footer: story(),
           accent: '#ff4444',
         });
@@ -812,7 +813,7 @@ const commands = [];
     category: 'games',
     description: '💣 Light the group bomb — it ticks, then somebody is holding it',
     usage: '!bombgame <amount>',
-    hint: 'The bomb is lit and it moves around the chat. Whoever is holding it when it goes off, pays.',
+    hint: 'Default stake 1000 coins; the fuse burns 2-5 passes and only `!passbomb @user` moves it. Whoever holds it at zero pays the pot — add `!passbomb @user [amount]` to top up the pot before you pass it on. Cross: `!passbomb`, `!bank`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'bombgame', async () => {
@@ -891,7 +892,7 @@ const commands = [];
     category: 'games',
     description: '💣 Pass the lit bomb to somebody else in this chat',
     usage: '!passbomb @user',
-    hint: 'Hands the lit bomb to somebody else. A tag, and it is theirs now.',
+    hint: 'Hand the lit bomb to a tagged hunter; the fuse ticks down and zero passes means it blows in their hands — the pot then goes to the passer. Top up with `!passbomb @user [amount]` before you hand it over. Cross: `!bombgame`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'passbomb', async () => {
@@ -1032,7 +1033,7 @@ const commands = [];
     category: 'games',
     description: '⭕ Take a tic-tac-toe duel — pass a square to play first',
     usage: '!tttaccept [1-9]',
-    hint: 'Take the duel and pick your first square, 1 to 9. The board is numbered in a row and the picture is above it.',
+    hint: 'Both sides stake before the board opens, so the pot is covered. Pass `[1-9]` to play your first square, or accept bare and move with `!tttplay <1-9>`. First to a line takes the doubled pot. Cross: `!tictactoe`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1216,7 +1217,7 @@ const commands = [];
     category: 'games',
     description: '❌ Continue an open tic-tac-toe board with a square 1-9',
     usage: '!tttplay <1-9>',
-    hint: 'Play on an open board with a square from 1 to 9. It is your move or it is refused.',
+    hint: 'Your mark is set when the board opens — play only empty squares 1-9, and out-of-turn taps are refused. Complete a line to take the doubled pot; a full board returns both stakes. Cross: `!tttaccept`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1351,7 +1352,7 @@ const commands = [];
     category: 'games',
     description: '♟️ Take a chess duel — white moves first',
     usage: '!chessaccept',
-    hint: 'Take the duel and take the white pieces. White moves first.',
+    hint: 'Both sides stake before the 4x4 board appears; white (the challenger) moves first with `!chessplay a1a2`. Capture the king to take the doubled pot; eight moves without a capture returns both stakes. Cross: `!chessmini`.',
     cooldown: 60,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1409,7 +1410,7 @@ const commands = [];
     category: 'games',
     description: '♟️ Move the chess board, e.g. !chessplay a1a2 — 8 moves max',
     usage: '!chessplay <e.g. a1a2>',
-    hint: 'A move as two squares, e.g. `a1a2`. Eight moves each, and then the board decides.',
+    hint: 'Move as `!chessplay a1a2` — file, rank, file, rank on the 4x4 board. Kings move one square, knights in an L; capture the king and take the pot. Eight moves with no capture is a draw, stakes returned. Cross: `!chessaccept`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1597,7 +1598,7 @@ const commands = [];
     category: 'games',
     description: '🪙 Take a coin flip duel — winner takes all',
     usage: '!cfaccept',
-    hint: 'Take the duel and flip the coin. The winner takes all of it.',
+    hint: 'Both sides stake before the 1200ms spin, so the doubled pot is real coins on both sides. HEADS or TAILS — winner takes all, loser pays the bet. Cross: `!coinflipduel`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1702,7 +1703,7 @@ const commands = [];
     category: 'games',
     description: '🎲 Take a dice war — highest roll wins',
     usage: '!dicewaraccept',
-    hint: 'Take the duel and roll. The higher number takes the pot.',
+    hint: 'Both sides stake before the d20 rolls. Higher number takes the doubled pot; a tie re-rolls with the pot still covered. The loser pays their bet. Cross: `!dicewar`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1804,7 +1805,7 @@ const commands = [];
     category: 'games',
     description: '✊ Take an RPS duel and throw your hand',
     usage: '!rpsaccept <rock|paper|scissors>',
-    hint: 'Take the duel and throw your hand: rock, paper or scissors.',
+    hint: 'Throw `rock`, `paper` or `scissors` after both sides stake. Rock beats scissors, scissors beats paper, paper beats rock; a tie returns both stakes. Cross: `!rpsduel`.',
     cooldown: 30,
     permission: 'all',
     hiddenFromMenu: true,
@@ -1934,7 +1935,7 @@ const commands = [];
     category: 'games',
     description: '🃏 Sit down at a poker duel — best five card hand wins',
     usage: '!pokeraccept',
-    hint: 'Sit down and take five cards. The best hand at the end takes the pot.',
+    hint: 'Both sides stake, then five cards are dealt to each (values 2-14). Best hand — pair through four of a kind — takes the doubled pot; a tie splits it and returns the stakes. Cross: `!pokerduel`.',
     cooldown: 60,
     permission: 'all',
     hiddenFromMenu: true,
@@ -2036,7 +2037,7 @@ const commands = [];
     category: 'games',
     description: '💀 Six chambers, one bullet. Win the pot or get banned for an hour',
     usage: '!russianroulette [amount]',
-    hint: 'One bullet, six chambers. Win the pot, or lose an hour of the bot to go with it.',
+    hint: 'Default stake 1000 coins. One chamber in six fires: five of six doubles your pot, one bang loses the stake and bans you from games for one hour. Luck charms do not save you here. Cross: `!bank`, `!shop`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'russianroulette', async () => {
@@ -2083,7 +2084,7 @@ const commands = [];
     category: 'games',
     description: '🎰 Gamble the entire wallet in one pull. No survivors',
     usage: '!gambaall',
-    hint: 'The whole wallet, one pull. There is no careful version of this command.',
+    hint: 'All-in on one pull: stake your entire wallet and a 30% roll doubles it, otherwise everything is gone. Your permanent lucky charm nudges the odds by at most 15%. No refunds, no halfway. Cross: `!bank`, `!shop`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gambaall', async () => {
@@ -2139,7 +2140,7 @@ const commands = [];
     category: 'games',
     description: '🌀 Roll against the iKON algorithm. Usually nothing. Sometimes not',
     usage: '!anarchy [amount]',
-    hint: 'The algorithm decides and it is usually nothing. The times it is not are the reason anybody plays.',
+    hint: 'Stake any amount and roll 1-100: 95 or higher pays triple, 80-95 refunds your stake, below 80 loses it. The algorithm decides, and it usually decides against you. Cross: `!bank`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'anarchy', async () => {
@@ -2239,7 +2240,7 @@ const commands = [];
     category: 'games',
     description: '😂 Tell a joke for 10 coins. The house is always laughing',
     usage: '!jokeultra',
-    hint: 'Ten coins for a joke. The house is always laughing, and it is never at your expense.',
+    hint: 'Ten coins taken up front, win or lose — the joke comes from AI when it answers, from the table when it does not. You pay for the tell, not the laugh. Cross: `!shop`, `!bank`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'jokeultra', async () => {
@@ -2276,7 +2277,7 @@ const commands = [];
     category: 'games',
     description: '💬 Guess the author of a quote — bet on your memory',
     usage: '!quoteultra [amount]',
-    hint: 'A quote and your memory of who wrote it. The bet is on your memory.',
+    hint: 'Default stake 2000 coins; pot doubles to the first right author name within 90 seconds. Answer with `!quoteanswer <name>` — a substring match counts. Wrong answer loses the bet. Cross: `!quoteanswer`.',
     cooldown: 45,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'quoteultra', async () => {
@@ -2315,7 +2316,7 @@ const commands = [];
     category: 'games',
     description: '✅ Name the author of an open quote',
     usage: '!quoteanswer <author>',
-    hint: 'Name the author of the open quote. The pot goes to the first right name.',
+    hint: 'Answer an open quote inside its 90-second window. Right: you take the doubled pot from `!quoteultra`. Wrong: the bet is lost and the quote closes. Partial author names match. Cross: `!quoteultra`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'quoteanswer', async () => {
@@ -2365,7 +2366,7 @@ const commands = [];
     category: 'games',
     description: '🧩 Solve a riddle for the pot',
     usage: '!riddleultra [amount]',
-    hint: 'A riddle and a pot. It is not always fair, and the answer is always one word.',
+    hint: 'Default stake 300 coins, pot doubles, two minutes to solve. Answer with `!riddleanswer <answer>` — word-level matching accepts close forms. Wrong or out of time loses the bet. Cross: `!riddleanswer`.',
     cooldown: 45,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'riddleultra', async () => {
@@ -2404,7 +2405,7 @@ const commands = [];
     category: 'games',
     description: '✅ Answer an open riddle',
     usage: '!riddleanswer <answer>',
-    hint: 'Your answer to the open riddle. The pot goes to the first right one.',
+    hint: 'Your one-shot answer to the open riddle. Right: doubled pot from `!riddleultra`. Wrong: bet lost, riddle closes. AI word matching accepts variants like "a keyboard" for "keyboard". Cross: `!riddleultra`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'riddleanswer', async () => {
@@ -2456,7 +2457,7 @@ const commands = [];
     category: 'games',
     description: '🧠 Trivia sprint — answer before the clock runs out',
     usage: '!triviaultra [amount]',
-    hint: 'A trivia sprint with a clock on it. Answer before the clock runs out and the pot is yours.',
+    hint: 'Default stake 500 coins; pot doubles, 30 seconds on the clock. A correct answer pays out plus 10 XP and a trivia win on your arcade record. Cross: `!triviaanswer`, `!bank`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'triviaultra', async () => {
@@ -2495,7 +2496,7 @@ const commands = [];
     category: 'games',
     description: '✅ Answer an open trivia question',
     usage: '!triviaanswer <answer>',
-    hint: 'Answer the open trivia question. The first correct answer takes the pot.',
+    hint: 'Answer inside the 30-second sprint opened by `!triviaultra`. Correct: doubled pot plus 10 XP. Wrong: the bet is lost and the question closes. First correct answer wins. Cross: `!triviaultra`.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'triviaanswer', async () => {
@@ -2520,6 +2521,8 @@ const commands = [];
 
       if (right) {
         await payout(userDoc, bet * 2, 'game:trivia_win', { bet });
+        await xp.grantXp(userDoc, 10);
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {}; userDoc.rpg.stats.triviaWins = (userDoc.rpg.stats.triviaWins || 0) + 1;
         await sendCard(reply, event, api, userDoc, {
           title: '✅ CORRECT', emoji: '🧠',
           body: `💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
@@ -2545,7 +2548,7 @@ const commands = [];
     category: 'games',
     description: '📊 Your arcade record — wins, losses, wagered, biggest win',
     usage: '!gstats',
-    hint: 'The whole arcade record: wins, losses, everything wagered and the biggest single win.',
+    hint: 'Wins, losses, total wagered, biggest win, win rate, streak and lucky charm percent — the charm nudges every gamble by up to 15%. Your arcade record follows you across every game. Cross: `!streakgame`, `!bank`.',
     cooldown: 20,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gstats', async () => {
@@ -2573,7 +2576,7 @@ const commands = [];
     category: 'games',
     description: '❓ Host a trivia night — first correct answer wins the pot',
     usage: '!trivianight <bet>',
-    hint: 'Host a trivia night for the whole chat. The pot goes to the first correct answer.',
+    hint: 'You stake the pot and post a trivia question to the whole chat; the first correct reply within 30 seconds takes it. A chat-wide race, not a solo sprint. Cross: `!triviaultra`, `!bank`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, reply, react, event, userDoc, api }) => guard(reply, event.messageID, 'trivianight', async () => {
@@ -2611,7 +2614,7 @@ const commands = [];
     category: 'games',
     description: '🎲 Roll dice — `!dicecup 3d6+2` shows every face and the total',
     usage: '!dicecup <dice>d<sides>[+/-modifier]',
-    hint: 'Free, and it costs nothing and wins nothing. It is the roller for a tabletop game, not another bet.',
+    hint: 'Free roller — 1 to 10 dice, 2 to 1000 sides, optional modifier. Shows every face and the total; it costs nothing and wins nothing, so it is not a bet.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, reply, react, event }) => guard(reply, event.messageID, 'dicecup', async () => {
@@ -2676,7 +2679,7 @@ const commands = [];
     category: 'games',
     description: '🔥 The daily streak — come back tomorrow, and the payout grows',
     usage: '!streakgame',
-    hint: 'Every third day of the streak also buys a permanent +1% lucky charm on every gamble.',
+    hint: 'Claim once a day: payout grows 500 coins per streak day (cap 50,000), and every third day buys a permanent +1% lucky charm that nudges every gamble. Miss a day and the counter resets — the charm stays. Cross: `!gstats`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'streakgame', async () => {

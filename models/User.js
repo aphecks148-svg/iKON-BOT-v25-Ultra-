@@ -108,6 +108,24 @@ const UserSchema = new mongoose.Schema(
     // it is obvious which fields the fun commands own.
     spouse: { type: String, default: '' },
     marriedAt: { type: Date, default: null },
+    // A relationship ledger: every marriage and divorce this hunter has been
+    // part of, kept so !couplehistory can show who they were with and when.
+    coupleHistory: {
+      type: [{
+        partnerUid: { type: String, default: '' },
+        partnerName: { type: String, default: '' },
+        marriedAt: { type: Date, default: null },
+        divorcedAt: { type: Date, default: null },
+        status: { type: String, default: 'married' },
+      }],
+      default: [],
+    },
+
+    // AFK status — when set, the hunter is away and the bot can say so.
+    afk: {
+      since: { type: Date, default: null },
+      reason: { type: String, default: '' },
+    },
     fun: {
       hugs: { type: Number, default: 0, min: 0 },
       slaps: { type: Number, default: 0, min: 0 },
@@ -141,10 +159,11 @@ const UserSchema = new mongoose.Schema(
       totalHarvest: { type: Number, default: 0, min: 0 },
       prestige: { type: Number, default: 0, min: 0 },  // +10% yield each
       food: { type: Number, default: 0, min: 0 },      // feeds !petheal
+      petFood: { type: Object, default: {} },  // foodId -> count (pet inventory)
+      petWater: { type: Number, default: 0, min: 0 }, // water bottles
       stones: { type: Number, default: 0, min: 0 },    // evolution currency
       stolen: { type: Number, default: 0, min: 0 },
       taxAt: { type: Date, default: null },
-      dailyAt: { type: Date, default: null },
     },
 
     mine: {
@@ -196,6 +215,30 @@ const UserSchema = new mongoose.Schema(
         duelsWon: { type: Number, default: 0 },
         duelsLost: { type: Number, default: 0 },
         monstersSlain: { type: Number, default: 0 },
+        // Economy stats kept inside the same subdocument so `!work stats` and
+        // `!gamble stats` read one source of truth. Mongoose strict mode would
+        // otherwise strip these on the first save.
+        begCount: { type: Number, default: 0, min: 0 },
+        begWins: { type: Number, default: 0, min: 0 },
+        gambleCount: { type: Number, default: 0, min: 0 },
+        gambleWins: { type: Number, default: 0, min: 0 },
+        gambleLosses: { type: Number, default: 0, min: 0 },
+        contracts: { type: Number, default: 0, min: 0 },
+      },
+      // Shared world progression: achievement ids are also stored so a badge
+      // is earned once and survives a restart. `contract` is the active hunter
+      // contract; `lastContractAt` is the cooldown gate for the next one.
+      achievements: { type: [String], default: [] },
+      contracts: { type: Number, default: 0, min: 0 },
+      lastContractAt: { type: Date, default: null },
+      // Contract ids already paid. Without this, `!work contract <id>` could be
+      // repeated forever and the same mission would mint money on a timer.
+      completedContracts: { type: [String], default: [] },
+      contract: {
+        id: { type: String, default: '' },
+        title: { type: String, default: '' },
+        claimedAt: { type: Date, default: null },
+        reward: { type: Number, default: 0 },
       },
     },
 
@@ -250,11 +293,18 @@ const UserSchema = new mongoose.Schema(
       weapons: { type: [Object], default: [] },
       activeCar: { type: String, default: '' },
       activeWeapon: { type: String, default: '' },
+      // Multi-equip: up to 5 things (cars and/or weapons, repeats allowed).
+      activeWeapons: { type: [String], default: [] },
+      activeCars: { type: [String], default: [] },
+      // Fuel drain bookkeeping: every 3rd car-using GTA command drains fuel and
+      // every 3rd mission/tune/nitro use is when a repair or expiry check fires.
+      fuelDrainCount: { type: Number, default: 0, min: 0 },
+      fuelExhausted: { type: Boolean, default: false },
+      // Car runs since the last nitro/tune expiry (every 3rd run expires them).
+      carUseCount: { type: Number, default: 0, min: 0 },
       // Cartel this player founded or joined.
       cartel: { type: String, default: '' },
       cartelRank: { type: String, default: '' },
-      // Daily claim marker for !gtadaily.
-      gtadaily: { type: Date, default: null },
       lastTaxi: { type: Date, default: null },
       // Street sweep marker for !gtapickup. Separate from the cab: a player
       // who just finished a shift can still walk the street.
@@ -283,6 +333,8 @@ const UserSchema = new mongoose.Schema(
       takenAt: { type: Date, default: null },          // when the loan was taken
       dueAt: { type: Date, default: null },            // when it must be repaid
     },
+    // module 2 — stock portfolio. { ticker, qty, avgPrice, boughtAt }.
+    stocks: { type: [Object], default: [] },
 
     lastSeen: { type: Date, default: Date.now },
   },
