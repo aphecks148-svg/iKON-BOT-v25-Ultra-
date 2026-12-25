@@ -28,7 +28,7 @@ const Group = require('../models/Group');
 const mongo = require('../bot/mongo');
 const cache = require('../bot/cache');
 const canvasKit = require('../bot/canvas');
-const { fmt, savage } = require('../bot/helpers');
+const { fmt, savage, parseAmount } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
@@ -3445,7 +3445,7 @@ module.exports = [
       let auc = global.auctions[thread];
 
       if (sub === 'bid') {
-        const amount = Number(args[1]);
+        const amount = parseAmount(args[1]);
         if (!amount || amount < 1000000) { await reply('❌ Minimum bid is 1,000,000 K-Cash. `!auction bid <amount>`', event.messageID); return; }
         if (!auc) { await reply('🔨 No active auction. Start one with `!auction start`.', event.messageID); return; }
         if (amount <= (auc.highBid || 0)) { await reply('🔨 Bid must be higher than current high bid: ' + kc(auc.highBid || 0), event.messageID); return; }
@@ -3525,7 +3525,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinbuy', async () => {
       await react('💱');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 1) {
         await reply('❌ Usage: `!coinbuy <amount>` — amount must be at least 1 coin.', event.messageID);
         return;
@@ -3570,7 +3570,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinsell', async () => {
       await react('💱');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 1) {
         await reply('❌ Usage: `!coinsell <amount>` — amount must be at least 1 coin.', event.messageID);
         return;
@@ -3717,7 +3717,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'deposit', async () => {
       await react('🏦');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 1) {
         await reply('❌ Usage: `!deposit <amount>`', event.messageID);
         return;
@@ -3753,7 +3753,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'withdraw', async () => {
       await react('🏦');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 1) {
         await reply('❌ Usage: `!withdraw <amount>`', event.messageID);
         return;
@@ -3910,7 +3910,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'loan', async () => {
       await react('💳');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 250000) {
         await reply('❌ Minimum loan is 250,000 K-Cash.', event.messageID);
         return;
@@ -3998,7 +3998,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'repay', async () => {
       await react('💳');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 1) {
         await reply('❌ Usage: `!repay <amount>`', event.messageID);
         return;
@@ -4062,7 +4062,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
       await react('🪙');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4112,7 +4112,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
       await react('🎰');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4179,7 +4179,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
       await react('🎡');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4247,7 +4247,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
       await react('🃏');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4378,7 +4378,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'insurance', async () => {
       await react('🛡️');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 100000) {
         await reply('❌ Minimum insurance is 100,000 K-Cash.', event.messageID);
         return;
@@ -4426,7 +4426,7 @@ module.exports = [
       await react('🏛️');
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'withdraw') {
-        const amt = Number(args[1]);
+        const amt = parseAmount(args[1]);
         if (!userDoc.pension || (userDoc.pension.balance || 0) <= 0) { await reply('🏛️ No pension balance to withdraw.', event.messageID); return; }
         const bal = clamp(userDoc.pension.balance || 0);
         const take = amt > 0 ? Math.min(amt, bal) : bal;
@@ -4445,7 +4445,7 @@ module.exports = [
         await reply('🏛️ **PENSION STATUS**\\n· · · · · · ·\\nBalance: ' + kc(bal) + '\\nContributed: ' + kc(contrib) + '\\nInterest: 7.5% daily compound\\nWithdraw early = 20% penalty', event.messageID);
         return;
       }
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (sub && !Number(args[0])) {
         await reply('❌ Usage: `!pension <amount>` to contribute, `!pension withdraw [amount]`, or `!pension status`.', event.messageID);
         return;
@@ -4491,7 +4491,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'charity', async () => {
       await react('🤲');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 100000) {
         await reply('❌ Minimum donation is 100,000 K-Cash.', event.messageID);
         return;
@@ -4530,7 +4530,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
       await react('📊');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 1000000) {
         await reply('❌ Minimum investment is 1,000,000 K-Cash.', event.messageID);
         return;
@@ -4631,7 +4631,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflipcall', async () => {
       await react('🪙');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4693,7 +4693,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crash', async () => {
       await react('📈');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4757,7 +4757,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mines', async () => {
       await react('💣');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;
@@ -4836,7 +4836,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'wheel', async () => {
       await react('🎡');
-      const amount = Number(args[0]);
+      const amount = parseAmount(args[0]);
       if (!amount || amount < 50000) {
         await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
         return;

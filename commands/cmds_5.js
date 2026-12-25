@@ -28,7 +28,7 @@ const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const canvasKit = require('../bot/canvas');
-const { fmt } = require('../bot/helpers');
+const { fmt, parseAmount } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
@@ -38,9 +38,9 @@ const xp = require('../bot/xp');
 const CASH = 'K-Cash';
 const ULTRA = 'iKON-BOT v2 Ultra';
 
-/** Parse a leading integer from the args, falling back when it is not a number. */
+/** Parse an amount from the args, accepting 2k/10m/1b suffixes, with a fallback. */
 function amountArg(args, fallback) {
-  const v = Number(args[0]);
+  const v = parseAmount(args && args[0]);
   return Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
 }
 const BROKE = `💸 **Broke ass.** Farm \`!daily\` (10,000), \`!hourly\` (2,500) first.`;

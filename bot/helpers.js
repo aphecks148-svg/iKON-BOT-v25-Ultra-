@@ -449,8 +449,49 @@ function savage() {
   return SAVAGE[Math.floor(Math.random() * SAVAGE.length)];
 }
 
+// ─────────────────────────────────────────────────────────────
+// Amount parsing (2k / 10m / 1b)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Parse a user-typed money amount into a plain number.
+ *
+ * Commands used to read bets/deposits/repays with a bare `Number(args[0])`,
+ * which made `!pay 10m` mean "10" and `!deposit 2k` mean "2". Accept the
+ * same suffixes the rest of the bot displays (k/m/b), case-insensitive, so
+ * what players type matches what the bot prints back:
+ *
+ *   parseAmount('2500')  -> 2500
+ *   parseAmount('2k')    -> 2000
+ *   parseAmount('1.5m')  -> 1500000
+ *   parseAmount('1b')    -> 1000000000
+ *   parseAmount('2K')    -> 2000   (suffixes are case-insensitive)
+ *
+ * Also accepts a leading '+' and surrounding spaces. Returns NaN when the
+ * input is not a number at all, so callers keep their existing "invalid"
+ * check. A bare word with no suffix (e.g. 'abc') is NaN, not 0.
+ *
+ * NOTE: this is for MONEY amounts only. Time/config values (flood windows,
+ * min seconds, page numbers) are integers and should keep using
+ * Number.parseInt so '30' can never become 30000 here.
+ *
+ * @param {string|number} value
+ * @returns {number} parsed amount, or NaN if unparseable
+ */
+function parseAmount(value) {
+  if (value === null || value === undefined) return NaN;
+  const raw = String(value).trim().toLowerCase().replace(/,/g, '').replace(/\s+/g, '');
+  if (!raw) return NaN;
+  const m = /^([+-]?\d+(?:\.\d+)?)([kmb]?)$/.exec(raw);
+  if (!m) return NaN;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n)) return NaN;
+  const mult = { '': 1, k: 1e3, m: 1e6, b: 1e9 }[m[2]];
+  return n * mult;
+}
+
 module.exports = {
-  log, error, reply, react, typing, thinkPause, safe, isGroupThread, fmt,
+  log, error, reply, react, typing, thinkPause, safe, isGroupThread, fmt, parseAmount,
   clearSendError, lastSendError: () => lastSendError, describeSendError,
   lastSent, rememberLastSent, isSessionLost, noteSessionLost,
   savage,
