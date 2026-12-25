@@ -523,7 +523,11 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
   }
 
   try {
-    // ── COOLDOWN RESERVED BEFORE EXECUTION ────────────────────
+    // ── COOLDOWN CHECK (no reservation yet) ──────────────────
+    // The cooldown must NOT start before the command runs, or a command that
+    // refuses (no pet, not started, bad args, etc.) would still lock the user
+    // out for the full cooldown. We reserve it only after the command has
+    // actually done its work; if it throws, we clear it.
     const cd = Number.isFinite(Number(cmd.cooldown)) ? Number(cmd.cooldown) : config.DEFAULT_COOLDOWN;
     const cdKey = typeof cmd.cooldownKey === 'function' ? String(cmd.cooldownKey(parsed.args) || cmd.name) : cmd.name;
     const left = cooldownCheck(senderID, cdKey, cd);
@@ -531,7 +535,6 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
       await say(`⏳ Slow down, turbo. Wait ${left}s.`);
       return;
     }
-    cooldownSet(senderID, cdKey, cd);
 
     // ── PROFILE ───────────────────────────────────────────────
     // TODO: copy bot/cache.js getOrCreateUser — never null, never throws.
@@ -551,13 +554,19 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
     if (config.REACTIONS_ENABLED) react(api, messageID, config.REACT_EMOJI);
 
     // ── EXECUTE ───────────────────────────────────────────────
+    // The command gets a tiny control so it can say "I refused, don't
+    // penalize me" (e.g. no pet, not started, bad args) and have the
+    // cooldown cancelled instead of started.
+    let skipCooldown = false;
     try {
       await cmd.execute({
         api, event, args: parsed.args, config, registry: reg || registry, aliases: al || aliases, ai,
         reply: say, react: (emoji) => react(api, messageID, emoji), userDoc,
+        skipCooldown: () => { skipCooldown = true; },
       });
       STATE.commandsRun += 1;
       await recordActivity(senderID, true, threadID);
+      if (!skipCooldown) cooldownSet(senderID, cdKey, cd);
     } catch (err) {
       cooldownClear(senderID, cdKey);
       STATE.errors += 1;

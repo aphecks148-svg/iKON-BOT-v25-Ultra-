@@ -913,12 +913,13 @@ const commands = [];
     hint: 'Your whole record: level, wanted stars, the garage, the armoury and what you have won.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtastats', async () => {
+    execute: async ({ userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'gtastats', async () => {
       await react('📊');
       const t = g(userDoc);
       await settleHunt(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -954,7 +955,7 @@ const commands = [];
     hint: 'The day job. Pick a mission from !gtamission list, start it with !gtamission start <mission>. Only one active mission at a time. Solo street race, heist, taxi and robbery all live here.',
     cooldown: 120,
     permission: 'all',
-    execute: async ({ event, userDoc, reply, react, api, args }) => guard(reply, event.messageID, 'gtamission', async () => {
+    execute: async ({ event, userDoc, reply, react, api, args, skipCooldown }) => guard(reply, event.messageID, 'gtamission', async () => {
       await react('🎯');
       const t = g(userDoc);
 
@@ -965,10 +966,12 @@ const commands = [];
           + `📖 Then \`!gtamission list\` to see the 15 missions.`,
           event.messageID,
         );
+        skipCooldown();
         return;
       }
       if (jailed(userDoc)) {
         await reply(`🔒 **Still in the cell.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -1017,6 +1020,7 @@ const commands = [];
           || MISSIONS_15.find((x) => x.id.startsWith(q));
         if (!m) {
           await reply(`❌ No mission called \`${args[1] || ''}\`. \`!gtamission list\` shows all 15.`, event.messageID);
+          skipCooldown();
           return;
         }
         await reply(
@@ -1037,14 +1041,17 @@ const commands = [];
       if (sub === 'start') {
         if (!t.cars.length || !t.weapons.length) {
           await reply('❌ You need a car and a weapon for missions. `!gtabuycar` + `!gtabuyweapon`.', event.messageID);
+          skipCooldown();
           return;
         }
         if (!await mainPet(userDoc.uid)) {
           await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
+          skipCooldown();
           return;
         }
         if (t.activeMission) {
           await reply(`🎯 You already have an active mission: \`${t.activeMission.name}\`. Finish or abandon it first with \`!gtamission abandon\`.`, event.messageID);
+          skipCooldown();
           return;
         }
         const q = String(args[1] || '').toLowerCase();
@@ -1052,10 +1059,12 @@ const commands = [];
           || MISSIONS_15.find((x) => x.id.startsWith(q));
         if (!m) {
           await reply(`❌ No mission called \`${args[1] || ''}\`. \`!gtamission list\` shows all 15.`, event.messageID);
+          skipCooldown();
           return;
         }
         if ((m.level || 1) > (Number(t.level) || 1)) {
           await reply(`🔒 **${m.name}** needs Level ${m.level}. You are Level ${t.level}.`, event.messageID);
+          skipCooldown();
           return;
         }
         // Entry cost
@@ -1142,6 +1151,7 @@ const commands = [];
       if (sub === 'status') {
         if (!t.activeMission) {
           await reply(`🎯 No active mission. \`!gtamission start <mission>\` to take one.`, event.messageID);
+          skipCooldown();
           return;
         }
         const m = t.activeMission;
@@ -1160,6 +1170,7 @@ const commands = [];
       if (sub === 'abandon') {
         if (!t.activeMission) {
           await reply(`🎯 No active mission to abandon.`, event.messageID);
+          skipCooldown();
           return;
         }
         const m = t.activeMission;
@@ -1174,6 +1185,7 @@ const commands = [];
         const hist = t.missionHistory || [];
         if (!hist.length) {
           await reply(`🧾 No mission history yet. \`!gtamission start <mission>\` to begin.`, event.messageID);
+          skipCooldown();
           return;
         }
         const lines = hist.slice(-15).reverse().map((h) =>
@@ -1216,6 +1228,7 @@ const commands = [];
       }
 
       await reply(`❌ Unknown \`!gtamission\` subcommand \`${sub}\`. Try \`!gtamission list\`.`, event.messageID);
+      skipCooldown();
     }),
   });
 
@@ -1229,15 +1242,17 @@ const commands = [];
     hint: 'The cars you own, and which one is on the road. The active car is the one that drives.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtagarage', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'gtagarage', async () => {
       await react('🔑');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       if (!t.cars.length) {
         await reply('🔑 Empty garage. `!gtabuycar <name>` first.', event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -1475,15 +1490,17 @@ const commands = [];
     hint: 'Fire the equipped gun. Each shot costs a round and can cost a weapon life. Missed shots may drop loot. A dry gun needs resupply via !gtamission or a shop.',
     cooldown: 45,
     permission: 'all',
-    execute: async ({ api, args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtashoot', async () => {
+    execute: async ({ api, args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'gtashoot', async () => {
       await react('💥');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       if (jailed(userDoc)) {
         await reply(`🔒 **Still in the cell.** ${jailLeft(userDoc)} minutes left.`, event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -2025,15 +2042,17 @@ const commands = [];
     hint: 'Where you sit on that board, against everybody else.',
     cooldown: 60,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtarank', async () => {
+    execute: async ({ userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'gtarank', async () => {
       await react('📍');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       if (!mongo.isReady()) {
         await reply('📍 No rank without the database. Try again shortly.', event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -2090,15 +2109,17 @@ const commands = [];
     hint: 'No heat, no risk, no skill. Sometimes there is nothing. Sometimes there is a folding 500.',
     cooldown: 900,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtapickup', async () => {
+    execute: async ({ userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'gtapickup', async () => {
       await react('🧹');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🧹 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       if (jailed(userDoc)) {
         await reply(`🔒 You are in the can for ${num(jailLeft(userDoc))} more minute(s).`, event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -2165,11 +2186,12 @@ const commands = [];
     hint: 'Buy a business, resupply it, and collect passive income. Businesses: nightclub, garage, warehouse, bunker.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'business', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'business', async () => {
       await react('🏢');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       const sub = String(args[0] || 'list').toLowerCase();
@@ -2346,11 +2368,12 @@ const commands = [];
     hint: 'Boost a car off a tagged hunter. They keep 3 lives on each car; strip one and you can take it. Bigger cars are harder.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stealcar', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api, skipCooldown }) => guard(reply, event.messageID, 'stealcar', async () => {
       await react('🚗');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       if (jailed(userDoc)) {
@@ -2474,11 +2497,12 @@ const commands = [];
     hint: 'Pick a gun off a tagged hunter. They keep 3 lives per weapon; strip one and you can take it.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'stealweapon', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api, skipCooldown }) => guard(reply, event.messageID, 'stealweapon', async () => {
       await react('🔫');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       if (jailed(userDoc)) {
@@ -2639,11 +2663,12 @@ const commands = [];
     hint: 'Pay the mob to protect your garage and arsenal. While protected, `!stealcar` and `!stealweapon` cannot strip your stuff. Cost: 5% of wallet.',
     cooldown: 86400,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'protection', async () => {
+    execute: async ({ userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'protection', async () => {
       await react('🤝');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        skipCooldown();
         return;
       }
       const cost = Math.floor((userDoc.coins || 0) * 0.05);

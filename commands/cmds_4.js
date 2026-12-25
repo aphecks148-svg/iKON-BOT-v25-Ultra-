@@ -1299,7 +1299,7 @@ module.exports = [
     hint: 'Level 15 Fire, 30 Inferno, 50 Titan, 75 Void, 100 iKON Titan. Each one costs stones, and the stones cost money.',
     cooldown: 120,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petevolve', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petevolve', async () => {
       await react('🔥');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
@@ -1400,19 +1400,22 @@ module.exports = [
     hint: 'Five zones, and the deeper ones pay better and hurt worse. A pet can come back carrying nothing but a story.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petexplore', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petexplore', async () => {
       await react('🗺️');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 You have no pet to send anywhere. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
+        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+        skipCooldown();
         return;
       }
       if (pet.isDead) {
         await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\`.`, event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -1422,9 +1425,11 @@ module.exports = [
         await reply(
           `😴 ${pet.name} is still out there. It comes back in ${fmt.dur(Math.ceil(left / 1000))}.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
+        // The pet's own lastExplore is the real gate here — don't also start
+        // a separate engine cooldown on a refusal.
+        skipCooldown();
         return;
       }
       if (clamp(pet.hunger) < 10) {
@@ -1433,6 +1438,7 @@ module.exports = [
           + `🛒 Feed it: \`!market buy pet_food\``,
           event.messageID,
         );
+        skipCooldown();
         return;
       }
 
@@ -1490,7 +1496,7 @@ module.exports = [
     hint: '5-turn battle, each pet uses its element skills. Winner takes 20% of loser coins + 100 XP. Feed your pet first — it needs stamina. The target answers with `!petaccept` to take it, or `!petdeny` to refuse.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petbattle', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petbattle', async () => {
       await react('⚔️');
       if (!mongo.isReady()) {
         await reply('💾 The pet arena is closed — The city grid is down right now.', event.messageID);
@@ -1855,7 +1861,7 @@ module.exports = [
     hint: '20,000 and a Revive Crystal, or 50,000 without one. A dead pet is gone for good after 48 hours.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrevive', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petrevive', async () => {
       await react('💀');
       if (!mongo.isReady()) {
         await reply('💾 The resurrection desk is closed — The city grid is down right now.', event.messageID);
@@ -1931,19 +1937,22 @@ module.exports = [
      hint: '+25 hunger for 100 coins, or free scraps when you are broke. It also refills one point of your stamina.',
      cooldown: 60,
      permission: 'all',
-     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petfeed', async () => {
+     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petfeed', async () => {
        await react('🍖');
        const pet = await getPet(userDoc.uid, args);
        if (!pet) {
          await reply('🐾 No pet to feed. Adopt one with `!adopt`.', event.messageID);
+         skipCooldown();
          return;
        }
        if (Array.isArray(pet)) {
-         await reply(ambiguousPetList(pet, args.join(' ')));
+         await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+         skipCooldown();
          return;
        }
       if (clamp(pet.hunger) >= 100) {
          await reply(`🍖 ${pet.name} is stuffed. Full bar, no appetite.`, event.messageID);
+         skipCooldown();
          return;
       }
 
@@ -2357,11 +2366,12 @@ module.exports = [
     hint: 'The pet goes out and comes back with loot, coins, and the occasional trouble. It is their job now.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pethunt', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'pethunt', async () => {
       await react('🗡️');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No pet to send hunting. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -2594,7 +2604,7 @@ module.exports = [
     hint: '1,000 coins of care, spent on somebody else\'s pet. It feeds and heals it, and it is not the same as sending money.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petgift', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petgift', async () => {
       await react('🎁');
       const target = await targetOr(reply, event.messageID, args[0], event, 'petgift', api);
       if (!target) return;
@@ -2645,7 +2655,7 @@ module.exports = [
     hint: 'Hand your pet over to a friend. The pet leaves your menagerie and joins theirs. Cannot gift dead or equipped pets.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petgive', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petgive', async () => {
       await react('🎁');
       if (!args[0] || !args[1]) {
         await reply(
@@ -2729,7 +2739,7 @@ module.exports = [
     hint: 'Costs 500 K-Cash. Cannot rename dead pets. `!petrename #2 NewName` renames pet number 2.',
     cooldown: 30,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrename', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petrename', async () => {
       await react('📛');
       if (!args[0] || !args[1]) {
         await reply('❌ Usage: `!petrename <name> <new name>`', event.messageID);
@@ -2745,6 +2755,7 @@ module.exports = [
       const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
         await reply(`🐾 You have no pet named \`${petName}\`.`, event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -2832,6 +2843,7 @@ module.exports = [
       const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
         await reply(`🐾 You have no pet named \`${petName}\`.`, event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -2907,11 +2919,12 @@ module.exports = [
     hint: 'Consumes 5,000 K-Cash. Boost lasts 1 hour. Cannot stack.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petboost', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petboost', async () => {
       await react('⚡');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No pet to boost. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -2968,11 +2981,12 @@ module.exports = [
     hint: 'Free XP for a little hunger, and now and then something that bonds the two of you for good.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petplay', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petplay', async () => {
       await react('🎾');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No pet to play with. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -3022,11 +3036,12 @@ module.exports = [
     hint: 'Eight hours off the clock, and hunger comes back on its own. It is free, which is why everybody does it.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petsleep', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petsleep', async () => {
       await react('😴');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No pet to sleep. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -3132,6 +3147,7 @@ module.exports = [
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply(`🐾 You have no pet named \`${args.join(' ')}\`.`, event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -3307,11 +3323,12 @@ module.exports = [
     hint: 'Ten percent onto your own pet for an hour, for 2,000. A short, expensive good mood.',
     cooldown: 1800,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbless', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petbless', async () => {
       await react('🙏');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No pet to bless. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
@@ -3355,11 +3372,12 @@ module.exports = [
     hint: 'Permanent power that survives both a rebirth and an evolution. The only bond the game keeps for you.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petlove', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petlove', async () => {
       await react('💘');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No pet to bond with. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
