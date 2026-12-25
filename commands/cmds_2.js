@@ -4940,5 +4940,98 @@ module.exports = [
     }),
   },
 
+  // ─────────────────────────────────────────────────────────
+  // MULTIPLAYER CAR RACE LOBBY (economy)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'carrace',
+    aliases: ['race', 'streetrace'],
+    category: 'economy',
+    description: '🏁 Multiplayer car race lobby — create/join/leave/start/leaderboard',
+    usage: '!carrace [create|join|leave|start|leaderboard]',
+    hint: 'A multiplayer race lobby. Others join with !carrace join; the lobby owner starts with !carrace start. Higher power wins more often, luck matters.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'carrace', async () => {
+      await react('🏁');
+      const sub = String(args[0] || 'create').toLowerCase();
+      const threadID = String(event.threadID);
+      const t = g(userDoc);
+      const group = await Group.findOne({ tid: threadID }).catch(() => null);
+      if (!group) { await reply('🚗 No group state found.', event.messageID); return; }
+      if (!group.raceloom) group.raceloom = { host: null, hostName: '', players: [], state: 'open', endsAt: null, winner: null, winnerName: '' };
+      const loom = group.raceloom;
 
+      if (sub === 'create') {
+        if (loom.host && loom.state === 'open') {
+          await reply(`🏁 **A race lobby already exists** (host ${loom.hostName}). Join with \`!carrace join\`.`, event.messageID);
+          return;
+        }
+        if (!t.cars || !t.cars.length) { await reply('🚗 You need a car to race. `!gtabuycar` first.', event.messageID); return; }
+        loom.host = String(userDoc.uid);
+        loom.hostName = userDoc.name || 'Hunter';
+        loom.players = [{ uid: String(userDoc.uid), name: userDoc.name || 'Hunter' }];
+        loom.state = 'open';
+        loom.endsAt = null;
+        await group.save();
+        await reply(`🏁 **RACE LOBBY CREATED**\n· · · · · · ·\n👑 Host: ${userDoc.name}\n🚗 Players: 1\n📖 Others join with \`!carrace join\`. Host starts with \`!carrace start\`.`, event.messageID);
+        return;
+      }
+
+      if (sub === 'join') {
+        if (loom.state !== 'open') { await reply(`🏁 The lobby is not open (state: ${loom.state}).`, event.messageID); return; }
+        if (loom.players.some((p) => String(p.uid) === String(userDoc.uid))) { await reply('🏁 You are already in this lobby.', event.messageID); return; }
+        if (!t.cars || !t.cars.length) { await reply('🚗 You need a car to join. `!gtabuycar` first.', event.messageID); return; }
+        if (loom.players.length >= 10) { await reply('🏁 The lobby is full (10 players).', event.messageID); return; }
+        loom.players.push({ uid: String(userDoc.uid), name: userDoc.name || 'Hunter' });
+        await group.save();
+        await reply(`🏁 **JOINED** the race lobby. ${loom.players.length} players. Host: ${loom.hostName}`, event.messageID);
+        return;
+      }
+
+      if (sub === 'leave') {
+        const idx = loom.players.findIndex((p) => String(p.uid) === String(userDoc.uid));
+        if (idx === -1) { await reply('🏁 You are not in this lobby.', event.messageID); return; }
+        if (String(loom.host) === String(userDoc.uid)) { await reply('🏁 The host cannot leave. Start or cancel the lobby instead.', event.messageID); return; }
+        loom.players.splice(idx, 1);
+        await group.save();
+        await reply('🏁 You left the race lobby.', event.messageID);
+        return;
+      }
+
+      if (sub === 'start') {
+        if (String(loom.host) !== String(userDoc.uid)) { await reply('🏁 Only the host can start the race.', event.messageID); return; }
+        if (loom.state !== 'open') { await reply(`🏁 The lobby is not open (state: ${loom.state}).`, event.messageID); return; }
+        if (loom.players.length < 2) { await reply('🏁 Need at least 2 players to start.', event.messageID); return; }
+        const powerFor = (p) => p.power || rand(1, 5);
+        const ranked = [...loom.players].sort((a, b) => powerFor(b) - powerFor(a));
+        const winner = ranked[0];
+        loom.state = 'done';
+        loom.winner = winner.uid;
+        loom.winnerName = winner.name;
+        loom.endsAt = new Date();
+        await group.save();
+        const prize = 5000;
+        const winnerUser = await User.findOne({ uid: String(winner.uid) }).catch(() => null);
+        if (winnerUser) { winnerUser.coins = clamp((winnerUser.coins || 0) + prize); await winnerUser.save(); }
+        const lines = ranked.map((p, i) => `${i + 1}. ${p.name} — ${num(powerFor(p))} power`).join('\n');
+        await reply(
+          `🏁 **RACE COMPLETE**\n· · · · · · ·\n${lines}\n\n🏆 Winner: ${winner.name} — ${kc(prize)} prize\n👛 Winner wallet: ${kc(winnerUser ? winnerUser.coins : 0)}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'leaderboard') {
+        if (!mongo.isReady()) { await reply('📖 No leaderboard without the database.', event.messageID); return; }
+        const top = await User.find({ 'gta.racesWon': { $gt: 0 } }).sort({ 'gta.racesWon': -1 }).limit(10).lean();
+        if (!top.length) { await reply('🏆 No race winners yet.', event.messageID); return; }
+        const lines = top.map((u, i) => `#${i + 1} ${u.name || 'Hunter'} — ${num(u.gta.racesWon)} races won`).join('\n');
+        await reply(`🏆 **RACE LEADERBOARD**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
+        return;
+      }
+
+      await reply('❌ Usage: `!carrace [create|join|leave|start|leaderboard]`', event.messageID);
+    }),
+  },
 ];

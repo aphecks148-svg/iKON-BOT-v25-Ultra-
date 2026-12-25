@@ -2644,6 +2644,252 @@ const commands = [];
 
 
 // ───────────────────────────────────────────────────────────
+// CARTEL MANAGEMENT COMMANDS (group-only, gta category)
+// ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'gtainvite',
+    aliases: ['gtacinvite', 'invitecartel'],
+    category: 'gta',
+    description: '💀 Invite a player to this cartel',
+    usage: '!gtainvite <user>',
+    hint: 'Invite someone to the cartel in this chat. They join with !gtacjoin.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gtainvite', async () => {
+      await react('💀');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.** Found one with `!gtacreate <name>`.', event.messageID); return; }
+      if (!Array.isArray(group.cartel.members)) group.cartel.members = [];
+      const mine = g(userDoc);
+      const isMember = mine.cartel === group.cartel.name || group.cartel.members.some((m) => String(m.uid) === String(userDoc.uid));
+      if (!isMember) { await reply('💀 You are not a member. Join with `!gtacjoin`.', event.messageID); return; }
+      const who = String(args[0] || '').trim();
+      if (!who) { await reply('❌ Usage: `!gtainvite <user>`.', event.messageID); return; }
+      let uid = String(event.senderID);
+      try { const t = await userTarget.userDoc(who, event, api); if (t) uid = String(t.uid); } catch { /* keep sender */ }
+      if (group.cartel.members.some((m) => String(m.uid) === uid)) { await reply('💀 That player is already a member.', event.messageID); return; }
+      if (!group.cartel.invites) group.cartel.invites = [];
+      group.cartel.invites.push({ uid, name: who, by: String(userDoc.uid), at: new Date() });
+      await group.save();
+      await reply(`💀 **INVITED** ${who} to ${group.cartel.name}. They can join with \`!gtacjoin\`.`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtaleave',
+    aliases: ['gtacleave', 'leavecartel'],
+    category: 'gta',
+    description: '💀 Leave your current cartel',
+    usage: '!gtaleave',
+    hint: 'Leave the cartel in this chat. Your cartel rank resets.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtaleave', async () => {
+      await react('💀');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const t = g(userDoc);
+      if (!t.cartel) { await reply('💀 You are not in a cartel.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 No cartel here.', event.messageID); return; }
+      if (String(group.cartel.founder) === String(userDoc.uid)) { await reply('💀 The founder cannot leave. Transfer leadership first.', event.messageID); return; }
+      group.cartel.members = (group.cartel.members || []).filter((m) => String(m.uid) !== String(userDoc.uid));
+      t.cartel = '';
+      t.cartelRank = '';
+      await group.save();
+      await save(userDoc);
+      await reply(`💀 **YOU LEFT** ${group.cartel.name}. Your cartel rank has been reset.`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtakick',
+    aliases: ['gtackick', 'kickmember'],
+    category: 'gta',
+    description: '💀 Remove a member from this cartel (leader/officer only)',
+    usage: '!gtakick <user>',
+    hint: 'Remove a cartel member. Only the founder or an officer can do this.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtakick', async () => {
+      await react('💀');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
+      const mine = g(userDoc);
+      const isOfficer = String(group.cartel.founder) === String(userDoc.uid) || mine.cartelRank === 'officer' || mine.cartelRank === 'boss';
+      if (!isOfficer) { await reply('💀 Only the founder or an officer can kick members.', event.messageID); return; }
+      const who = String(args[0] || '').trim();
+      if (!who) { await reply('❌ Usage: `!gtakick <user>`.', event.messageID); return; }
+      const before = (group.cartel.members || []).length;
+      group.cartel.members = (group.cartel.members || []).filter((m) => String(m.uid) !== String(who) && String(m.name).toLowerCase() !== who.toLowerCase());
+      if ((group.cartel.members || []).length === before) { await reply('💀 That player is not a member.', event.messageID); return; }
+      if (String(group.cartel.founder) === String(who)) { await reply('💀 You cannot kick the founder.', event.messageID); return; }
+      await group.save();
+      await reply(`💀 **KICKED** ${who} from ${group.cartel.name}.`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtacdonate',
+    aliases: ['gtacfund', 'fundcartel'],
+    category: 'gta',
+    description: '💰 Contribute K-Cash to the cartel vault',
+    usage: '!gtacdonate <amount>',
+    hint: 'Add money to the cartel vault. Only members can donate.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacdonate', async () => {
+      await react('💰');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
+      const mine = g(userDoc);
+      const isMember = mine.cartel === group.cartel.name || (group.cartel.members || []).some((m) => String(m.uid) === String(userDoc.uid));
+      if (!isMember) { await reply('💀 You are not a member. Join with `!gtacjoin`.', event.messageID); return; }
+      const amount = clamp(args[0]);
+      if (amount < 1000) { await reply('❌ Minimum donation is 1,000 K-Cash.', event.messageID); return; }
+      if ((userDoc.coins || 0) < amount) { await reply(`❌ You need ${kc(amount)} and have ${kc(userDoc.coins)}.`, event.messageID); return; }
+      userDoc.coins = clamp(userDoc.coins - amount);
+      group.cartel.vault = clamp(group.cartel.vault) + amount;
+      await userDoc.save();
+      await group.save();
+      await reply(`💰 **DONATED TO ${group.cartel.name.toUpperCase()}**\n· · · · · · ·\n💸 Your donation: ${kc(amount)}\n🏦 Vault: ${kc(group.cartel.vault)}\n📖 ${story()}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtacinfo',
+    aliases: ['gtacard', 'cartelinfo'],
+    category: 'gta',
+    description: '💀 Detailed cartel card: vault, members, wars, territory',
+    usage: '!gtacinfo',
+    hint: 'Full cartel details: vault, member list, wars, rank and your role.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gtacinfo', async () => {
+      await react('💀');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
+      const cartel = group.cartel;
+      const mine = g(userDoc);
+      const isMember = mine.cartel === cartel.name || (cartel.members || []).some((m) => String(m.uid) === String(userDoc.uid));
+      const rank = isMember ? (mine.cartelRank || 'member') : 'none';
+      const war = cartel.warEnds ? new Date(cartel.warEnds).getTime() - Date.now() : 0;
+      const members = (cartel.members || []).map((m) => `  • ${m.name || m.uid}${String(m.uid) === String(cartel.founder) ? ' 👑' : ''}`).join('\n') || '  (none)';
+      await reply(
+        `💀 **CARTEL: ${String(cartel.name).toUpperCase()}**\n`
+        + '· · · · · · ·\n'
+        + `👑 Founder: ${cartel.founder}\n`
+        + `🏦 Vault: ${kc(cartel.vault)}\n`
+        + `👥 Members (${num((cartel.members || []).length)}):\n${members}\n`
+        + `⚔️ War: ${war > 0 ? `running, ${Math.ceil(war / 60000)} min left` : 'none running'}\n`
+        + `⭐ Your rank: ${rank}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'gtaterritory',
+    aliases: ['territory', 'gtaterr'],
+    category: 'gta',
+    description: '🌍 View cartel territory ownership',
+    usage: '!gtaterritory',
+    hint: 'Shows territory control.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtaterritory', async () => {
+      await react('🌍');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
+      const territory = group.cartel.territory || {};
+      const zones = Object.keys(territory);
+      if (!zones.length) { await reply('🌍 This cartel holds no territory yet.', event.messageID); return; }
+      const lines = zones.map((z) => `  🌍 ${z} — ${territory[z]} control`).join('\n');
+      await reply(`🌍 **TERRITORY**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtacupgrade',
+    aliases: ['gtacup', 'upgrade'],
+    category: 'gta',
+    description: '⬆️ Upgrade a cartel facility (leader/officer only)',
+    usage: '!gtacupgrade <facility>',
+    hint: 'Upgrade a cartel facility (vault/security/ops) for bonuses. Costs K-Cash from the vault.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacupgrade', async () => {
+      await react('⬆️');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
+      const mine = g(userDoc);
+      const isOfficer = String(group.cartel.founder) === String(userDoc.uid) || mine.cartelRank === 'officer' || mine.cartelRank === 'boss';
+      if (!isOfficer) { await reply('💀 Only the founder or an officer can upgrade facilities.', event.messageID); return; }
+      const facility = String(args[0] || '').toLowerCase();
+      const valid = ['vault', 'security', 'ops'];
+      if (!valid.includes(facility)) { await reply(`❌ Unknown facility. Try: ${valid.join(', ')}`, event.messageID); return; }
+      const cost = 50000;
+      if (clamp(group.cartel.vault) < cost) { await reply(`💀 Upgrade costs ${kc(cost)} from the vault. Vault: ${kc(group.cartel.vault)}`, event.messageID); return; }
+      group.cartel.vault = clamp(group.cartel.vault) - cost;
+      group.cartel[facility + 'Level'] = (group.cartel[facility + 'Level'] || 1) + 1;
+      await group.save();
+      await reply(`⬆️ **UPGRADED ${facility.toUpperCase()}** to L${group.cartel[facility + 'Level']}\n💸 Cost: ${kc(cost)}\n🏦 Vault: ${kc(group.cartel.vault)}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtacmembers',
+    aliases: ['gtaccrew', 'cartelmembers'],
+    category: 'gta',
+    description: '👥 List this cartel\'s members and ranks',
+    usage: '!gtacmembers',
+    hint: 'List all cartel members and the founder.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacmembers', async () => {
+      await react('👥');
+      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
+      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
+      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
+      const members = group.cartel.members || [];
+      if (!members.length) { await reply('👥 No members yet.', event.messageID); return; }
+      const lines = members.map((m) => `  • ${m.name || m.uid}${String(m.uid) === String(group.cartel.founder) ? ' 👑' : ''}`).join('\n');
+      await reply(`👥 **CARTEL MEMBERS — ${group.cartel.name}**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'gtacboard',
+    aliases: ['gtacrankboard', 'topcartels'],
+    category: 'gta',
+    description: '🏆 Top cartels by vault',
+    usage: '!gtacboard',
+    hint: 'Leaderboard of cartels ranked by vault.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacboard', async () => {
+      await react('🏆');
+      if (!mongo.isReady()) { await reply('📖 No leaderboard without the database.', event.messageID); return; }
+      const top = await Group.aggregate([
+        { $match: { 'cartel.name': { $ne: '' } } },
+        { $project: { name: '$cartel.name', vault: '$cartel.vault', members: { $size: '$cartel.members' } } },
+        { $sort: { vault: -1 } },
+        { $limit: 10 },
+      ]);
+      if (!top.length) { await reply('🏆 No cartels yet.', event.messageID); return; }
+      const lines = top.map((c, i) => `#${i + 1} ${c.name} — ${kc(c.vault)} · ${num(c.members)} members`).join('\n');
+      await reply(`🏆 **TOP CARTELS**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
+    }),
+  });
+
+
+// ───────────────────────────────────────────────────────────
 // THE KINGDOM COMMANDS
 // ───────────────────────────────────────────────────────────
 
