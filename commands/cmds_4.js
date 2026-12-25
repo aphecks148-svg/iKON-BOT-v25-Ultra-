@@ -553,6 +553,22 @@ async function getPet(uid, name) {
   }
 
   // ── name / id lookup ──────────────────────────────────────
+  // No name given: fall back to the equipped (active) pet so a player with
+  // several pets but one active doesn't get "you have multiple pets" when
+  // they just want to send their active pet out. Only ambiguous *named*
+  // lookups return an array.
+  if (!key) {
+    const equipped = await Pet.findOne({ ownerUid: String(uid), equipped: true, isDead: { $ne: true } })
+      .sort({ basePower: -1, level: -1 });
+    if (equipped) return equipped;
+    // Nothing equipped: fall through to the strongest living pet.
+    const all = await Pet.find({ ownerUid: String(uid), isDead: { $ne: true } })
+      .sort({ basePower: -1, level: -1 });
+    const alive = await applyHungerDecay(all);
+    if (!alive.length) return null;
+    return alive[0];
+  }
+
   let filter = { ownerUid: String(uid) };
   if (key) {
     if (/^[0-9a-fA-F]{24}$/.test(key)) {
