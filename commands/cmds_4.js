@@ -588,11 +588,21 @@ async function getPet(uid, name) {
       filter._id = new RegExp(`^${key}`, 'i');
     } else {
       const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      // Full name (with any trailing " #N") or the base name.
-      filter.name = new RegExp(`^(?:${esc})(?: #\\d+)?$`, 'i');
+      // Full name with an optional trailing number, with or without a space:
+      // `necrotitan3`, `necrotitan #3`, and the bare base name all resolve.
+      filter.name = new RegExp(`^(?:${esc})(?:\\s*#?\\d+)?$`, 'i');
     }
   }
   const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
+  // An explicit typed name can target a dead pet (for revive/delete), so do
+  // not filter dead ones out here; the caller decides. Only the no-name path
+  // and ambiguous lists should ignore corpses.
+  if (key) {
+    const named = pets;
+    if (named.length === 1) return named[0];
+    if (named.length > 1) return named;
+    return null;
+  }
   const living = await applyHungerDecay(pets);
   if (!living.length) return null;
   if (living.length === 1) return living[0];
@@ -601,9 +611,11 @@ async function getPet(uid, name) {
 
 /** A name that is unique among one owner's pets.
  *
- * The first pet keeps the plain name; a duplicate gets ` #2`, then ` #3`, and
- * so on. The number is unique across the whole collection (not just the one
- * base name), so `!pet #2` always points at exactly one pet.
+ * The first pet keeps the plain name; a duplicate gets a trailing number with
+ * NO space — `necrotitan`, then `necrotitan2`, `necrotitan3`, and so on. The
+ * number is unique across the whole collection (not just the one base name),
+ * so `!pet necrotitan3` always resolves to exactly one pet. The old spaced
+ * scheme (`necrotitan #2`) is still accepted for existing pets.
  */
 async function uniquePetName(ownerUid, baseName) {
   const clean = String(baseName || '').trim() || 'Pet';
@@ -614,12 +626,17 @@ async function uniquePetName(ownerUid, baseName) {
   if (!lower.has(clean.toLowerCase())) return clean;
   let max = 0;
   for (const n of names) {
-    const m = n.match(/#(\d+)$/);
-    if (m) max = Math.max(max, Number(m[1]));
+    const nl = n.toLowerCase();
+    const spaced = nl.match(/ #(\d+)$/);
+    if (spaced) max = Math.max(max, Number(spaced[1]));
+    // Trailing number only counts as a suffix when it belongs to this base
+    // name (so "my pet 2" does not bump the counter for "my pet").
+    const joined = nl.match(new RegExp(`^${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`));
+    if (joined) max = Math.max(max, Number(joined[1]));
   }
   let n = Math.max(2, max + 1);
-  while (lower.has(`${clean} #${n}`.toLowerCase())) n += 1;
-  return `${clean} #${n}`;
+  while (lower.has(`${clean}${n}`.toLowerCase())) n += 1;
+  return `${clean}${n}`;
 }
 
 /** Format an ambiguous pet list so the user can pick the right one. */
@@ -675,12 +692,15 @@ async function petXp(pet, amount) {
   return levels;
 }
 
+/** A dead pet is gone for good after this many hours (3 days). */
+const GRAVE_HOURS = 72;
+
 /** Has a dead pet been dead long enough to be deleted forever? */
 const graveExpired = (pet) => (
-  pet.isDead && pet.diedAt && (Date.now() - new Date(pet.diedAt).getTime() > 48 * 3600 * 1000)
+  pet.isDead && pet.diedAt && (Date.now() - new Date(pet.diedAt).getTime() > GRAVE_HOURS * 3600 * 1000)
 );
 
-/** Delete any pet that has been dead past the 48h window. */
+/** Delete any pet that has been dead past the 3-day window. */
 async function reapGraves(uid) {
   if (!mongo.isReady()) return [];
   const gone = await Pet.find({ ownerUid: String(uid), isDead: true });
@@ -836,7 +856,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
       loserPet.diedAt = new Date();
     }
     if (loserIsDead) {
-      payoutText += `💀 **${loserPet.name} IS DEAD.** Revive it: \`!petrevive\` (48h before it is gone).\n`;
+      payoutText += `💀 **${loserPet.name} IS DEAD.** Revive it: \`!petrevive\` (3 days before it is gone).\n`;
     }
   }
 
@@ -1883,9 +1903,9 @@ module.exports = [
     name: 'petrevive',
     aliases: [],
     category: 'pets',
-    description: '💀 Revive a dead pet — 20k + Revive Crystal, or 50k alone. Dead pets vanish after 48h',
+    description: '💀 Revive a dead pet — 20k + Revive Crystal, or 50k alone. Dead pets vanish after 3 days',
     usage: '!petrevive [name]',
-    hint: '20,000 and a Revive Crystal, or 50,000 without one. A dead pet is gone for good after 48 hours.',
+    hint: '20,000 and a Revive Crystal, or 50,000 without one. A dead pet is gone for good after 3 days.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petrevive', async () => {
@@ -1895,7 +1915,7 @@ module.exports = [
         return;
       }
 
-      // Anything past the 48h window is gone for good.
+      // Anything past the 3-day (72h) window is gone for good.
       const reaped = await reapGraves(userDoc.uid);
       if (reaped.length) {
         await reply(`🪦 **${reaped.join(', ')}** crossed the 48-hour line and was deleted forever.`, event.messageID);
@@ -1903,7 +1923,12 @@ module.exports = [
       }
 
       const filter = { ownerUid: String(userDoc.uid), isDead: true };
-      if (args[0]) filter.name = new RegExp(`^${String(args[0]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+      if (args[0]) {
+        const esc = String(args[0]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        // Accept the exact name, or with an optional trailing number
+        // (necrotitan3 / necrotitan #3), so renamed-and-numbered dead pets resolve.
+        filter.name = new RegExp(`^(?:${esc})(?:\\s*#?\\d+)?$`, 'i');
+      }
       const pet = await Pet.findOne(filter).sort({ diedAt: -1 });
       if (!pet) {
         await reply('💀 You have no dead pet. Your pets are all still breathing.', event.messageID);
@@ -1924,7 +1949,7 @@ module.exports = [
           `💸 Resurrection costs ${kc(cost)}${hasCrystal ? ' (Crystal discount applied)' : ' — buy a Revive Crystal to pay 20,000'}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `🛒 Crystals: \`!market buy revive_crystal\`\n`
-          + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, 48 * 3600 * 1000 - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
+          + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, 72 * 3600 * 1000 - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
           event.messageID,
         );
         return;
@@ -3745,7 +3770,21 @@ module.exports = [
         return;
       }
       if (pet.isDead) {
-        await reply(`💀 ${pet.name} is already dead. It will be removed after 48 hours.`, event.messageID);
+        // Dead pets can be purged immediately with `free` instead of waiting
+        // out the 3-day grave window; otherwise revive via !petrevive.
+        if (forceFree) {
+          await Pet.deleteOne({ _id: pet._id });
+          await ledger(userDoc.uid, 'pet:free_delete_dead', 0, userDoc.coins, { pet: pet.name, dead: true });
+          await reply(
+            `💀 **${pet.name} permanently deleted** (it was dead, purged immediately). · CHAPTER 3: TITAN AWAKENS\n`
+            + '· · · · · · ·\n'
+            + '💸 No refund — gone forever.\n'
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        await reply(`💀 ${pet.name} is already dead. Revive it with \`!petrevive ${pet.name}\`, or purge it now with \`!petrelease ${pet.name} free\`. It would also be removed automatically after 3 days.`, event.messageID);
         return;
       }
       if (pet.equipped) {
@@ -3906,7 +3945,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
         + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
-        + (reaped.length ? `🪦 Deleted past 48h: ${reaped.join(', ')}\n` : '')
+        + (reaped.length ? `🪦 Deleted past 3 days: ${reaped.join(', ')}\n` : '')
         + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
         + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
         + `📖 ${story()}`,
