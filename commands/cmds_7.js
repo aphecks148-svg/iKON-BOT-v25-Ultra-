@@ -1885,7 +1885,7 @@ const commands = [];
   commands.push({
     name: 'gtawork',
     aliases: ['gtajobshift', 'gtashift'],
-    category: 'gta',
+    category: 'business',
     description: '🔧 A legal shift at the chop shop. Small money, zero heat',
     usage: '!work [!gtawork]',
     hint: 'A legal shift at the chop shop. Small money, and not one star of heat.',
@@ -2928,7 +2928,7 @@ const commands = [];
   commands.push({
     name: 'business',
     aliases: ['biz', 'businesses'],
-    category: 'gta',
+    category: 'business',
     description: '🏢 Buy and manage criminal businesses — passive income empire',
     usage: '!business [buy <type> | resupply | collect | list]',
     hint: 'Buy a business, resupply it, and collect passive income. Businesses: nightclub, garage, warehouse, bunker.',

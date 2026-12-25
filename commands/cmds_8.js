@@ -2413,7 +2413,7 @@ const commands = [];
   commands.push({
     name: 'crypto',
     aliases: ['coinprice', 'cryptoprice'],
-    category: 'downloader',
+    category: 'business',
     description: '🪙 Crypto prices — `!crypto btc` for one coin, `!crypto` for the top ten',
     usage: '!crypto [symbol]',
     hint: 'Straight from the market feed, with the 24-hour change and the market cap. No advice, just the number.',

@@ -62,6 +62,15 @@ const CATEGORIES = [
     lookfor: ['system', 'core', 'settings', 'admin', 'moderation'],
   },
   {
+    key: 'business',
+    label: 'BUSINESS EMPIRE',
+    emoji: '🏢',
+    symbol: '◈',
+    blurb: 'Businesses, jobs, stocks, crypto, real estate — build an empire, not just a wallet.',
+    hint: '`!bizlist` to buy your first business, `!work` for a shift, `!stock list` to trade, `!crypto` for prices. `!propbuy` for real estate.',
+    lookfor: ['business', 'biz', 'businesses', 'empire', 'stocks', 'stock', 'crypto', 'work', 'jobs', 'job', 'property', 'properties', 'real estate', 'invest', 'investment', 'salary', 'career', 'business empire', 'company'],
+  },
+  {
     key: 'economy',
     label: 'Economy & Treasury',
     emoji: '💰',

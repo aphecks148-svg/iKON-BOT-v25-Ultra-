@@ -885,9 +885,8 @@ module.exports = [
   // 6
   // ─────────────────────────────────────────────────────────
   {
-    name: 'work',
-    aliases: ['job'],
-    category: 'economy',
+    name: 'work',    aliases: ['job'],
+    category: 'business',
     description: '💼 Clock into a shift — six jobs, six hunter contracts, one paycheck at a time.',
     usage: '!work [list|stats|contracts|contract <id>|<job>]',
     hint: '`!work list` shows the jobs board (miner, fisher, hunter, farmer, hacker, trader); `!work contracts` shows one-time hunter contracts. `!work contract <id>` accepts and pays one contract per hour. Farm first with !farm to keep energy up, then !deposit your pay and !buy gear at !shop.',
@@ -2877,9 +2876,8 @@ module.exports = [
   // BUSINESSES — buy, upgrade and collect passive income
   // ─────────────────────────────────────────────────────────
   {
-    name: 'bizlist',
-    aliases: [],
-    category: 'economy',
+    name: 'bizlist',    aliases: [],
+    category: 'business',
     description: '🏢 Businesses for sale — buy and earn passive income',
     usage: '!bizlist',
     hint: 'See every business you can buy. Each pays out every 4 hours.',
@@ -2900,9 +2898,8 @@ module.exports = [
     }),
   },
   {
-    name: 'bizbuy',
-    aliases: ['buybusiness'],
-    category: 'economy',
+    name: 'bizbuy',    aliases: ['buybusiness'],
+    category: 'business',
     description: '🏢 Buy a business — passive income every 4 hours',
     usage: '!bizbuy <name>',
     hint: 'Pick a business from !bizlist. It pays out on a timer; collect with !bizcollect.',
@@ -2941,9 +2938,8 @@ module.exports = [
     }),
   },
   {
-    name: 'bizinfo',
-    aliases: ['mybiz'],
-    category: 'economy',
+    name: 'bizinfo',    aliases: ['mybiz'],
+    category: 'business',
     description: '🏢 View your businesses and their income',
     usage: '!bizinfo',
     hint: 'See what you own, what level each is at, and when income is ready to collect.',
@@ -2977,9 +2973,8 @@ module.exports = [
     }),
   },
   {
-    name: 'bizcollect',
-    aliases: ['collectbiz'],
-    category: 'economy',
+    name: 'bizcollect',    aliases: ['collectbiz'],
+    category: 'business',
     description: '💰 Collect income from your businesses',
     usage: '!bizcollect [name]',
     hint: 'Pick up ready business income. Without a name, collects from all businesses. With a name, collects from that business only.',
@@ -3027,9 +3022,8 @@ module.exports = [
     }),
   },
   {
-    name: 'bizupgrade',
-    aliases: ['upgradebiz'],
-    category: 'economy',
+    name: 'bizupgrade',    aliases: ['upgradebiz'],
+    category: 'business',
     description: '🔧 Upgrade a business — more income per cycle',
     usage: '!bizupgrade <name>',
     hint: 'Pick Security, Marketing or Equipment. Each raises income and costs more each time.',
@@ -3096,9 +3090,8 @@ module.exports = [
   // PROPERTIES — real estate you can own
   // ─────────────────────────────────────────────────────────
   {
-    name: 'proplist',
-    aliases: ['properties', 'prop'],
-    category: 'economy',
+    name: 'proplist',    aliases: ['properties', 'prop'],
+    category: 'business',
     description: '🏠 Properties for sale — real estate with daily income',
     usage: '!proplist',
     hint: 'Buy real estate. Each property pays daily income. Collect with !propcollect.',
@@ -3131,9 +3124,8 @@ module.exports = [
     }),
   },
   {
-    name: 'propbuy',
-    aliases: ['buyproperty'],
-    category: 'economy',
+    name: 'propbuy',    aliases: ['buyproperty'],
+    category: 'business',
     description: '🏠 Buy a property — daily passive income',
     usage: '!propbuy <name>',
     hint: 'Pick a property from !proplist. It pays daily; collect with !propcollect.',
@@ -3184,9 +3176,8 @@ module.exports = [
     }),
   },
   {
-    name: 'propcollect',
-    aliases: ['collectprop'],
-    category: 'economy',
+    name: 'propcollect',    aliases: ['collectprop'],
+    category: 'business',
     description: '💰 Collect income from your properties',
     usage: '!propcollect [name]',
     hint: 'Pick up ready property income. Without a name, collects from all properties. With a name, collects from that property only.',
@@ -3232,9 +3223,8 @@ module.exports = [
     }),
   },
   {
-    name: 'propupgrade',
-    aliases: ['upgradeprop'],
-    category: 'economy',
+    name: 'propupgrade',    aliases: ['upgradeprop'],
+    category: 'business',
     description: '🔧 Upgrade a property — more income per day',
     usage: '!propupgrade <name> [type]',
     hint: 'Pick Security, Marketing or Equipment. Each raises income and costs more each time. Use !propinfo to see what you own.',
@@ -3294,9 +3284,8 @@ module.exports = [
     }),
   },
   {
-    name: 'propinfo',
-    aliases: ['myprop'],
-    category: 'economy',
+    name: 'propinfo',    aliases: ['myprop'],
+    category: 'business',
     description: '🏠 View your properties and their income',
     usage: '!propinfo',
     hint: 'See what real estate you own and when income is ready.',
@@ -3328,9 +3317,8 @@ module.exports = [
     }),
   },
   {
-    name: 'propstatus',
-    aliases: ['propready'],
-    category: 'economy',
+    name: 'propstatus',    aliases: ['propready'],
+    category: 'business',
     description: '🏠 What property income is ready to collect right now',
     usage: '!propstatus',
     hint: 'Reads your properties without paying out: shows each one, its rate, and whether the daily timer has come round. `!propcollect` then takes the ready ones.',
@@ -3365,9 +3353,8 @@ module.exports = [
     }),
   },
   {
-    name: 'bizstatus',
-    aliases: ['bizready'],
-    category: 'economy',
+    name: 'bizstatus',    aliases: ['bizready'],
+    category: 'business',
     description: '🏢 What business income is ready to collect right now',
     usage: '!bizstatus',
     hint: 'Reads your businesses without paying out: shows each one, its rate, and whether the 4-hour timer has come round. `!bizcollect` then takes the ready ones.',
@@ -3406,9 +3393,8 @@ module.exports = [
   },
 
   {
-    name: 'stock',
-    aliases: ['stocks', 'market'],
-    category: 'economy',
+    name: 'stock',    aliases: ['stocks'],
+    category: 'business',
     description: '📈 Buy and sell stocks — prices move every hour',
     usage: '!stock [buy|sell] <ticker> <qty>',
     hint: 'Buy low, sell high. Prices shift every hour. !stock list to see the market.',
@@ -4535,9 +4521,8 @@ module.exports = [
   },
 
   {
-    name: 'invest',
-    aliases: ['investment', 'cityinvest'],
-    category: 'economy',
+    name: 'invest',    aliases: ['investment', 'cityinvest'],
+    category: 'business',
     description: '📊 Invest in city projects — passive returns with risk',
     usage: '!invest <amount>',
     hint: 'Invest K-Cash in city projects. Returns after 24 hours with 0-15% profit (or loss). Minimum 10,000.',
@@ -4596,9 +4581,8 @@ module.exports = [
   },
 
   {
-    name: 'investclaim',
-    aliases: ['claiminvest', 'investcollect'],
-    category: 'economy',
+    name: 'investclaim',    aliases: ['claiminvest', 'investcollect'],
+    category: 'business',
     description: '📊 Claim matured investment returns',
     usage: '!investclaim',
     hint: 'Collect your investment payout after 24 hours.',
