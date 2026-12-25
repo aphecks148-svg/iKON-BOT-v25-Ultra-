@@ -4615,18 +4615,21 @@ module.exports = [
   },
 
   // ─────────────────────────────────────────────────────────
-  // Casino — solo coin flip
+  // Casino — solo coin flip (call your side)
+  // Kept separate from the plain `coinflip` so both are reachable:
+  //   !coinflip <amount>              (double-or-nothing)
+  //   !coinflipcall <amount> heads|tails
   // ─────────────────────────────────────────────────────────
   {
-    name: 'coinflip',
-    aliases: ['cf', 'flip'],
+    name: 'coinflipcall',
+    aliases: ['cf'],
     category: 'economy',
     description: '🪙 Solo coin flip — heads you win ~1.95×, tails you lose',
-    usage: '!coinflip <amount> <heads|tails>',
+    usage: '!coinflipcall <amount> <heads|tails>',
     hint: 'Pick heads or tails. 50/50 against the house. Wins pay 1.95× (house edge). Minimum 500.',
     cooldown: 5,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflipcall', async () => {
       await react('🪙');
       const amount = Number(args[0]);
       if (!amount || amount < 50000) {
