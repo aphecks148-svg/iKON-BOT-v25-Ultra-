@@ -24,7 +24,7 @@ const Inventory = require('../models/Inventory');
 const MarketItem = require('../models/MarketItem');
 const MarketListing = require('../models/MarketListing');
 const MarketTransaction = require('../models/MarketTransaction');
-const market = require('../The-Klerk/src/services/market');
+const market = require('../models/market');
 const { guard } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
