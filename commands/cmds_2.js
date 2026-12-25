@@ -661,6 +661,10 @@ async function collectBiz(userDoc) {
   const now = Date.now();
   let total = 0;
   for (const biz of b.owned) {
+    // GTA businesses live in the same array but are a separate economy; skip
+    // them so they aren't paid at the economy rate (GTA nightclub/warehouse
+    // share ids with economy businesses).
+    if (biz.src === 'gta') continue;
     const data = BUSINESSES[biz.id];
     if (!data) continue;
     const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
@@ -3873,7 +3877,8 @@ module.exports = [
       // an owner who upgraded but never typed !bizcollect should not lose that
       // income just because this command happened to be the one to pay them.
       for (const b of bizs) {
-        if (!b || !BUSINESSES[b.id]) continue;
+        if (!b || b.src === 'gta') continue; // GTA businesses are paid by !business, not here
+        if (!BUSINESSES[b.id]) continue;
         const data = BUSINESSES[b.id];
         total += bizIncomeOf(b, data.income);
       }

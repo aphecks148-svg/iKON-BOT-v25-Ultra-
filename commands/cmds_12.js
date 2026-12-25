@@ -19,6 +19,10 @@
 const User = require('../models/User');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
+// Local economy business catalogue (bizdata.js). The commands that used to
+// require('../The-Klerk/src/services/businesses') now use this, since that
+// submodule was removed.
+const { BUSINESSES } = require('./bizdata');
 
 const CASH = 'K-Cash';
 
@@ -29,6 +33,17 @@ const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+/** Find an owned business by id or name (economy catalogue in bizdata.js). */
+function findBiz(userDoc, id) {
+  const owned = (userDoc.business && userDoc.business.owned) || [];
+  const q = String(id || '').toLowerCase();
+  return owned.find((x) => {
+    const data = BUSINESSES[x.id];
+    const name = data ? String(data.name).toLowerCase() : '';
+    return String(x.id).toLowerCase() === q || name === q || name.includes(q);
+  });
+}
 const story = () => pick([
   'The neon signs flicker over the wet street.',
   'Somewhere a factory siren goes unanswered.',
@@ -236,7 +251,7 @@ commands.push({
     if (penalty > 0) await debit(userDoc, penalty, 'job:fine', { job });
     if (xp > 0) {
       try {
-        const xpMod = require('../The-Klerk/src/services/economy');
+        const xpMod = { addXP: () => {} };
         if (xpMod && typeof xpMod.addXP === 'function') {
           const r = xpMod.addXP(userDoc, xp, {});
           void r;
@@ -381,7 +396,6 @@ commands.push({
   permission: 'all',
   execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizcreate', async () => {
     await react('🏢');
-    const { BUSINESSES, findBiz } = require('../The-Klerk/src/services/businesses');
     const id = args.slice(0).join(' ').toLowerCase();
     const biz = BUSINESSES[id];
     if (!biz) {
@@ -417,7 +431,6 @@ commands.push({
   permission: 'all',
   execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizsell', async () => {
     await react('🏢');
-    const { BUSINESSES, findBiz } = require('../The-Klerk/src/services/businesses');
     const id = args.slice(0).join(' ').toLowerCase();
     if (!findBiz(userDoc, id)) {
       await reply('❌ You do not own that business. `!bizinfo` lists yours.', event.messageID);

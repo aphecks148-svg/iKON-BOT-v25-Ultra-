@@ -2196,10 +2196,10 @@ const commands = [];
           );
           return;
         }
-        const lines = owned.map((b) => {
-          const ready = Date.now() - (b.lastCollect || 0) >= 3600000
+        const lines = owned.filter((b) => b.src === 'gta').map((b) => {
+          const ready = Date.now() - (b.lastCollect || 0) >= 216000000
             ? ` 💰 ${kc(clamp(b.income || 0))} ready`
-            : ` ⏳ ${Math.ceil((3600000 - (Date.now() - (b.lastCollect || 0))) / 60000)}m`;
+            : ` ⏳ ${Math.ceil((216000000 - (Date.now() - (b.lastCollect || 0))) / 3600000)}h`;
           return `${b.emoji || '🏢'} ${b.name} — ${kc(clamp(b.income || 0))}/hr${ready}`;
         }).join('\n');
         await reply(
@@ -2241,6 +2241,7 @@ const commands = [];
           income: spec.income,
           lastCollect: 0,
           upgrades: [],
+          src: 'gta',
         });
         if (!userDoc.business) userDoc.business = { owned: [] };
         userDoc.business.owned = owned;
@@ -2296,16 +2297,17 @@ const commands = [];
         let total = 0;
         let collected = 0;
         for (const b of owned) {
+          if (b.src !== 'gta') continue; // skip economy businesses in the GTA collector
           const income = clamp(b.income || 0);
           const last = b.lastCollect || 0;
-          if (now - last >= 3600000) {
+          if (now - last >= 216000000) { // 6 hours
             total += income;
             b.lastCollect = now;
             collected += 1;
           }
         }
         if (total <= 0) {
-          await reply('🏢 No business income ready yet. Come back in an hour.', event.messageID);
+          await reply('🏢 No business income ready yet. Come back in 6 hours.', event.messageID);
           return;
         }
         userDoc.coins = clamp((userDoc.coins || 0) + total);
