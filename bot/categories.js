@@ -23,8 +23,10 @@
  * Two decks did not earn their own place. `kingdom` was twelve commands about
  * a treasury and a war, which is the same game `gta` already plays with a
  * wallet; `football` was ten commands about scores, which is the same thing
- * `games` already does with dice and chess. Eleven decks is a worse index than
- * ten, and a deck with one page of nothing in it is worse than no deck.
+ * `games` already does with dice and chess. `marketadmin` was one command that
+ * only manages the `market` catalog — owner-only, no other command belongs to
+ * it — so it lives in the `market` drawer too. Eleven decks is a worse index
+ * than ten, and a deck with one page of nothing in it is worse than no deck.
  *
  * The command's own `category` string is NOT changed. That string is stored in
  * group settings and compared against `disabledModules`, so a group that
@@ -37,6 +39,7 @@
 const MERGED_INTO = {
   kingdom: 'gta',
   football: 'games',
+  marketadmin: 'market',
 };
 
 /**
@@ -157,17 +160,8 @@ const CATEGORIES = [
     emoji: '🛒',
     symbol: '❖',
     blurb: 'One marketplace for everything — browse, buy, sell, crates, stones, and player listings.',
-    hint: '`!market` opens the market. `!marketadmin` manages it (owner only).',
-    lookfor: ['market', 'marketplace', 'shop', 'buy', 'sell', 'universal market'],
-  },
-  {
-    key: 'marketadmin',
-    label: 'Market Administration',
-    emoji: '👑',
-    symbol: '◈',
-    blurb: 'Owner-only tools to manage the market catalog, prices, stock, discounts, and settings.',
-    hint: '`!marketadmin` — add, edit, price, stock, feature, and remove market items.',
-    lookfor: ['marketadmin', 'market administration', 'market admin'],
+    hint: '`!market` opens the market. Owner-only catalog tools (`!marketadmin`: add, edit, price, stock, feature, remove) are folded into this same category.',
+    lookfor: ['market', 'marketplace', 'shop', 'buy', 'sell', 'universal market', 'marketadmin', 'market administration', 'market admin'],
   },
 ];
 
