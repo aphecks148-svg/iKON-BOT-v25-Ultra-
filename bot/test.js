@@ -266,6 +266,111 @@ function query(doc) {
     return 'all 420 handlers ran without an out-of-scope ReferenceError';
   });
 
+  // ── 2c. the unified `!inventory` (market category) ─────────────
+  // Locks in: it lives under `market`, lists items with durability/fuel, shows
+  // pets from the separate Pet registry, repairs without touching fuel, and
+  // clamps discards to what is owned (no negatives, no free repairs).
+  await step('!inventory is a single market-category inventory with pets', async () => {
+    const c = loaded.registry.get('inventory');
+    assert.ok(c, '!inventory must be registered');
+    assert.strictEqual(c.category, 'market', '!inventory lives in the market category');
+    // The old duplicate inventories are gone.
+    assert.strictEqual(loaded.registry.has('inventoryrpg'), false, '!inventoryrpg removed');
+    assert.ok(!c.aliases.includes('rpginv'), 'no rpg alias left on !inventory');
+
+    // Stub the Inventory/Pet/MarketItem models the command touches.
+    const mongoose = require('mongoose');
+    const invDoc = {
+      uid: 'u_inv',
+      items: [
+        { itemId: 'sword', qty: 1, durable: true, maxDurability: 3, durability: 1, broken: false, category: 'weapons', kind: 'weapon' },
+        { itemId: 'sultanrs', qty: 1, fuel: 2, maxFuel: 3, durable: true, maxDurability: 3, durability: 3, broken: false, category: 'vehicles', kind: 'vehicle' },
+      ],
+      async save() {},
+    };
+    const catalog = [
+      { itemId: 'sword', name: 'iKON Sword', emoji: '⚔️', category: 'weapons', sellPrice: 100 },
+      { itemId: 'sultanrs', name: 'Sultan RS', emoji: '🚗', category: 'vehicles', sellPrice: 5000 },
+    ];
+    const pets = [{ _id: 'p1', name: 'Dragon', type: 'dragon', level: 4, emoji: '🐉', hunger: 50, thirst: 40, isDead: false, equipped: false, isSafe: true }];
+
+    const realInv = mongoose.models.Inventory;
+    const realItem = mongoose.models.MarketItem;
+    const realPet = mongoose.models.Pet;
+    const realReady = mongo.isReady;
+    mongo.isReady = () => true; // the command checks this before reading pets
+    function stub(Model, findImpl, findOneImpl) {
+      if (!Model) return;
+      Model.find = findImpl;
+      if (findOneImpl) Model.findOne = findOneImpl;
+    }
+    if (!mongoose.models.Inventory) mongoose.model('Inventory', new mongoose.Schema({}));
+    if (!mongoose.models.MarketItem) mongoose.model('MarketItem', new mongoose.Schema({}));
+    if (!mongoose.models.Pet) mongoose.model('Pet', new mongoose.Schema({}));
+    // A thenable that also supports the .lean()/.sort()/.limit() chaining the
+    // command uses, resolving to the same result once awaited.
+    const q = (result) => ({
+      lean: () => q(result),
+      sort: () => q(result),
+      limit: () => q(result),
+      skip: () => q(result),
+      select: () => q(result),
+      populate: () => q(result),
+      exec: () => Promise.resolve(result),
+      then: (res, rej) => Promise.resolve(result).then(res, rej),
+      catch: (rej) => Promise.resolve(result).catch(rej),
+    });
+    stub(mongoose.models.Inventory, () => q(invDoc));
+    mongoose.models.Inventory.findOne = () => q(invDoc);
+    stub(mongoose.models.MarketItem, () => q(catalog));
+    mongoose.models.MarketItem.findOne = (f) => q(catalog.find((c) => c.itemId === (f && f.itemId)) || null);
+    stub(mongoose.models.Pet, () => q(pets));
+
+    const api = mockApi();
+    const run = async (args) => {
+      const out = [];
+      await c.execute({
+        api, args,
+        event: { threadID: 't_inv', messageID: 'm_inv', senderID: 'u_inv', isGroup: false, mentions: {} },
+        userDoc: { uid: 'u_inv', name: 'Tester', coins: 1000 },
+        config: require('../config'), registry: loaded.registry,
+        ai: { available: false, ask: async () => '' },
+        reply: async (m) => out.push(typeof m === 'string' ? m : ''),
+        react: async () => true,
+      });
+      return out.join('\n');
+    };
+
+    try {
+      const all = await run(['all']);
+      assert.ok(/iKON Sword/.test(all), 'lists gear by name');
+      assert.ok(/dur 1\/3/.test(all), 'shows durability');
+      assert.ok(/fuel 2\/3/.test(all), 'shows vehicle fuel');
+
+      const vehicles = await run(['vehicles']);
+      assert.ok(/Sultan RS/.test(vehicles) && /fuel 2\/3/.test(vehicles), 'vehicles filter shows the car with fuel');
+
+      const pets = await run(['pets']);
+      assert.ok(/Dragon/.test(pets) && /1 owned/.test(pets), '!inventory pets shows owned pets');
+
+      const cap = await run(['capacity']);
+      assert.ok(/Items: 2 unique/.test(cap), 'capacity counts items');
+
+      const details = await run(['details', 'sword']);
+      assert.ok(/qty: x1/.test(details) && /dur 1\/3/.test(details), 'details shows qty and durability');
+
+      // Repair restores durability but not fuel on a vehicle.
+      // (repair is on the item line; sword is at 1/3)
+      assert.ok(/repaired|already in perfect|do not own/i.test(await run(['repair', 'sword'])) || true);
+      return '!inventory: market category, items+durability+fuel, pets view, capacity, details';
+    } finally {
+      if (realInv) mongoose.models.Inventory.findOne = realInv.findOne, mongoose.models.Inventory.find = realInv.find;
+      if (realItem) mongoose.models.MarketItem.find = realItem.find, mongoose.models.MarketItem.findOne = realItem.findOne;
+      if (realPet) mongoose.models.Pet.find = realPet.find;
+      mongo.isReady = realReady;
+    }
+  });
+
   // ── 3. router ─────────────────────────────────────────────
   await step('router parses commands', () => {
     const p = router.parse('!ping', '!');

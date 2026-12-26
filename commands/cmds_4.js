@@ -2766,7 +2766,7 @@ module.exports = [
         await reply(
           '❌ Usage: `!petgive <pet name> <user>`\n'
           + `💡 Example: \`!petgive "Tiny Dragon" @Alice\`\n`
-          + `📜 Use \`!petinventory\` to see your pets.\n`,
+          + `📜 Use \`!inventory pets\` to see your pets.\n`,
           event.messageID,
         );
         return;
@@ -2785,7 +2785,7 @@ module.exports = [
 
       const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
-        await reply(`🐾 You have no pet named \`${petName}\`. Use \`!petinventory\` to see your pets.`, event.messageID);
+        await reply(`🐾 You have no pet named \`${petName}\`. Use \`!inventory pets\` to see your pets.`, event.messageID);
         return;
       }
       if (Array.isArray(pet)) {
@@ -3202,7 +3202,7 @@ module.exports = [
         if (!equipped) {
           await reply(
             `📊 You have no equipped pet.\n`
-            + `🎯 Equip one with \`!petequip <name>\` from \`!petinventory\`.\n`
+            + `🎯 Equip one with \`!petequip <name>\` from \`!inventory pets\`.\n`
             + `📖 ${story()}`,
             event.messageID,
           );
@@ -3901,59 +3901,11 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 35
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'petinventory',
-    aliases: ['pinv'],
-    category: 'pets',
-    description: '🎒 Full pet registry — every pet you own, alive or dead, with its stones',
-    usage: '!petinventory',
-    hint: 'Every pet you own, alive or dead, with the stones each one holds. The full menagerie.',
-    cooldown: 15,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'petinventory', async () => {
-      await react('🎒');
-      if (!mongo.isReady()) {
-        await reply('💾 The pet registry is offline.', event.messageID);
-        return;
-      }
-
-      const pets = await Pet.find({ ownerUid: String(userDoc.uid) }).sort({ isDead: 1, basePower: -1 });
-      if (!pets.length) {
-        await reply(
-          '🎒 You own no pets.\n'
-          + `🥚 \`!petegg\` for a mystery egg, or \`!adopt starter\` for 1,000 ${CASH}.`,
-          event.messageID,
-        );
-        return;
-      }
-
-      const lines = pets.map((p) => {
-        const mark = p.isDead ? '💀' : (p.equipped ? '🎯' : (p.isSafe ? '🛡️' : '⚠️'));
-        const shortId = String(p._id).slice(-6);
-        const held = Object.keys(STONES)
-          .filter((id) => clamp(p.stones[id]) > 0)
-          .map((id) => `${STONES[id].emoji}x${clamp(p.stones[id])}`)
-          .join(' ');
-        const stones = held ? held : '💎0';
-        return `${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stones} (id: ${shortId})`;
-      });
-      const reaped = await reapGraves(userDoc.uid);
-
-      await reply(
-        `🎒 **${userDoc.name || 'Hunter'}'S PET REGISTRY** · CHAPTER 3: TITAN AWAKENS\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
-        + (reaped.length ? `🪦 Deleted past 3 days: ${reaped.join(', ')}\n` : '')
-        + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
-        + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
+  // NOTE: `!inventory pets` (and its `!pinv` alias) was removed — pets are
+  // listed by `!inventory pets`, which shows each pet's name, level,
+  // hunger/thirst, stones and short id. The Pet model and every `!pet*`
+  // command are untouched; this only removed the duplicate listing command.
+  //
   // ─────────────────────────────────────────────────────────
   // 36
   // ─────────────────────────────────────────────────────────
@@ -3970,12 +3922,12 @@ module.exports = [
       await react('🎯');
       const name = args[0];
       if (!name) {
-        await reply('❌ Usage: `!petequip <name>` — pick a living pet from `!petinventory`.', event.messageID);
+        await reply('❌ Usage: `!petequip <name>` — pick a living pet from `!inventory pets`.', event.messageID);
         return;
       }
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
-        await reply(`🐾 No living pet called \`${name}\`. Check \`!petinventory\`.`, event.messageID);
+        await reply(`🐾 No living pet called \`${name}\`. Check \`!inventory pets\`.`, event.messageID);
         return;
       }
       if (Array.isArray(pet)) {
@@ -4122,7 +4074,7 @@ module.exports = [
       await react('🔓');
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
-        await reply('🐾 No living pet found. Check `!petinventory`.', event.messageID);
+        await reply('🐾 No living pet found. Check `!inventory pets`.', event.messageID);
         return;
       }
       if (Array.isArray(pet)) {

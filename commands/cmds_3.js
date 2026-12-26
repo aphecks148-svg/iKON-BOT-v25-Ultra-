@@ -1681,52 +1681,11 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 20
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'inventoryrpg',
-    aliases: ['rpginv'],
-    category: 'rpg',
-    description: '🎒 Your RPG pack — potions, gear, equipped items, and what each one does',
-    usage: '!inventoryrpg',
-    hint: 'Your black-market pack: potions to heal, swords and shields to win fights, crystals to craft with. Equipped items show ⭐. Equip with `!equip <item>`, take off with `!unequip <item>`, drink a potion with `!heal`.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'inventoryrpg', async () => {
-      await react('🎒');
-      const inv = await getInv(userDoc.uid);
-      const items = (inv.items || []).filter((i) => i.qty > 0);
-      const data = rpg(userDoc);
-
-      if (!items.length) {
-        await reply(
-          `🎒 EMPTY PACK\n`
-          + '· · · · · · ·\n'
-          + `Your RPG pack is empty.\n🛒 Gear lives in the black market: \`!shop\` — potions heal, swords win fights.\n📖 ${story()}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      const NAMES = {
-        sword: { emoji: '⚔️', name: 'iKON Sword' },
-        shield: { emoji: '🛡️', name: 'Vault Shield' },
-        potion: { emoji: '🧪', name: 'iKON Potion' },
-        diamond: { emoji: '💎', name: 'K-Crystal Diamond' },
-      };
-      const lines = items.map((i) => {
-        const meta = NAMES[i.itemId] || { emoji: '📦', name: i.itemId };
-        const on = hasEquipped(userDoc, i.itemId) ? ' ⭐ EQUIPPED' : '';
-        return `${meta.emoji} **${meta.name}** x${i.qty}${on}`;
-      });
-
-      await reply(
-        `🎒 ${userDoc.name || 'Hunter'}'S RPG PACK\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n⚔️ Equip with \`!equip <item>\`, take off with \`!unequip <item>\`\n🧪 \`!heal\` drinks a potion\n📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
-
+  // NOTE: the old `!inventoryrpg` (rpg) was removed — the single general
+  // inventory now lives in the market category as `!inventory` (cmds_11).
+  // `!equip` / `!unequip` / `!heal` still read and write the same Inventory
+  // document, so nothing lost data.
+  //
   // ─────────────────────────────────────────────────────────
   // 21
   // ─────────────────────────────────────────────────────────

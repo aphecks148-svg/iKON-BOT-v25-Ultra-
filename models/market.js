@@ -53,6 +53,32 @@ function findItemInInv(inv, itemId) {
   return (inv.items || []).find((i) => String(i.itemId) === String(itemId));
 }
 
+/**
+ * Back-fill an inventory line's metadata (category/kind/durability/fuel) from
+ * the catalog, without clobbering existing values. Market purchases call this
+ * so a vehicle carries fuel 3/3 and a tool carries durability 3/3 from the
+ * moment it is owned.
+ */
+async function enrichLine(inv, line) {
+  const item = await MarketItem.findOne({ itemId: line.itemId }).lean();
+  if (!item) return line;
+  if (!line.category) line.category = item.category || '';
+  if (line.kind === undefined) line.kind = item.kind || '';
+  const reusable = item.equippable || item.weapon || item.vehicle
+    || ['mining', 'farming', 'fishing', 'hunting', 'weapons', 'armor', 'tools', 'vehicles'].includes(item.category);
+  if (reusable) {
+    if (line.durable == null) line.durable = true;
+    if (line.maxDurability == null) line.maxDurability = 3;
+    if (line.durability == null) line.durability = 3;
+    if (line.broken == null) line.broken = false;
+  }
+  if (item.vehicle) {
+    if (line.fuel == null) line.fuel = 3;
+    if (line.maxFuel == null) line.maxFuel = 3;
+  }
+  return line;
+}
+
 /* ──────────────────────────────────────────────────────────────
    Catalog
    ───────────────────────────────────────────────────────────── */
@@ -189,6 +215,7 @@ async function npcBuy(uid, itemId, qty, opts = {}) {
   } else {
     inv.items.push({ itemId, qty });
   }
+  await enrichLine(inv, findItemInInv(inv, itemId) || inv.items[inv.items.length - 1]);
   await saveInventory(inv);
 
   // Record transaction
@@ -389,6 +416,7 @@ async function cancelListing(listingId, uid) {
   } else {
     inv.items.push({ itemId: listing.itemId, qty: listing.qty });
   }
+  await enrichLine(inv, findItemInInv(inv, listing.itemId));
   await saveInventory(inv);
 
   listing.status = 'cancelled';

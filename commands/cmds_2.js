@@ -1556,53 +1556,10 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 18
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'inventory',
-    aliases: ['inv'],
-    category: 'economy',
-    description: '🎒 Your backpack — every potion, blade and crystal you own.',
-    usage: '!inventory',
-    hint: 'Stacks show counts, and gear value shows resale worth at 60%. `!networth` folds it into your total, and RPG battles read this list.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'inventory', async () => {
-      await react('🎒');
-      const inv = await getInv(userDoc.uid);
-      const items = (inv.items || []).filter((i) => i.qty > 0);
-
-      if (!items.length) {
-        await reply(
-          '🎒 BACKPACK — EMPTY\n'
-          + '· · · · · · ·\n'
-          + 'Your backpack is empty.\n'
-          + '🛒 Load up at the black market: `!shop`\n'
-          + `📖 ${story()}` + "\n",
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
-      }
-
-      const lines = items.map((i) => {
-        const item = SHOP_ITEMS[i.itemId];
-        const icon = item ? item.emoji : '📦';
-        const label = item ? item.name : i.itemId;
-        return `${icon} **${label}** x${i.qty} — worth ${kc(item ? item.price * i.qty : 0)}`;
-      });
-      const total = invValue(inv);
-
-      await reply(
-        `🎒 ${userDoc.name || 'Hunter'}'S BACKPACK\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n\n`
-        + `💎 Gear value: ${kc(total)} (resale ${kc(Math.floor(total * 0.6))})\n`
-        + '⚔️ RPG battles in cmds_3 will read this list.\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
+  // NOTE: the old `!inventory` (economy) and `!inventoryrpg` (rpg) were
+  // removed — the single general inventory now lives in the market category
+  // as `!inventory` (see cmds_11). These helpers stay because other commands
+  // use them directly.
 
   // ─────────────────────────────────────────────────────────
   // 19
