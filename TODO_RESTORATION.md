@@ -89,6 +89,7 @@ Note: `gtarace` was later moved to `carrace` in cmds_2 (per commit
 - [x] Audit + TODO_RESTORATION.md
 - [x] cmds_10 — 13 shop commands (`4be2289`)
 - [x] cmds_4 — 4 pet commands (`979ff71`)
-- [x] cmds_2 — `!inventory` in economy
-- [ ] cmds_7 — GTA restore (33 commands + 59 aliases) — needs its own pass
-- [ ] Final full-suite run + report
+- [x] cmds_2 — `!inventory` in economy (`bf95f4f`)
+- [~] cmds_7 — GTA restore (33 commands + 59 aliases) — NOT STARTED, needs its own pass
+- [x] All-commit + uncommitted modifications committed (5b2ff82, deb4680)
+- [x] Final full-suite run: 195 passed, 0 failed, exit 0
