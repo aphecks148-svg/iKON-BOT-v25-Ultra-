@@ -35,6 +35,11 @@
  *
  * @type {Record<string,string>}
  */
+// The `marketadmin` key was folded into `market` for display, and the
+// `!marketadmin` command and the `!market`/`!inventory` command surface
+// were removed with cmds_11. The key itself is kept so a group that has
+// `marketadmin` or `market` saved in disabledModules still resolves to
+// this deck instead of reporting an unknown category.
 const MERGED_INTO = {
   marketadmin: 'market',
 };
@@ -157,7 +162,7 @@ const CATEGORIES = [
     emoji: '🛒',
     symbol: '❖',
     blurb: 'One marketplace for everything — browse, buy, sell, crates, stones, and player listings.',
-    hint: '`!market` opens the market. Owner-only catalog tools (`!marketadmin`: add, edit, price, stock, feature, remove) are folded into this same category.',
+    hint: 'The marketplace command and the single inventory were removed with cmds_11 — this deck is retired. Keeping the key means old `!disablemod market` switches in group settings still match something.',
     lookfor: ['market', 'marketplace', 'shop', 'buy', 'sell', 'universal market', 'marketadmin', 'market administration', 'market admin'],
   },
 ];

@@ -33,6 +33,7 @@ async function mainPet(uid) {
 }
 const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
+const invService = require('../bot/inventoryService');
 const Pet = require('../models/Pet');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
@@ -547,6 +548,11 @@ async function jail(userDoc, minutes, action) {
 /**
  * The player's car record, or null when the garage is empty.
  * `id` accepts an id or a name, so `!gtatune Phantom Prime` works.
+ *
+ * Fuel lives in the shared inventory line when there is one (that is where
+ * `!gtafuel` writes it), so sync readers use it when they can; otherwise the
+ * `gta.cars` counter. Callers in async handlers should prefer the inventory
+ * service rather than the returned `rec.fuel` once fuel is being changed.
  */
 function ownedCar(userDoc, id) {
   const t = g(userDoc);
@@ -1319,6 +1325,13 @@ const commands = [];
       }
       rec.fuel = 100;
       await save(userDoc);
+      // Keep the shared inventory vehicle in step so `!inventory` and
+      // `!inventory repair`/`!inventory use` show the same tank.
+      const line = await invService.line(String(userDoc.uid), rec.id);
+      if (line && line.fuel != null) {
+        line.fuel = 3;
+        await line.save();
+      }
 
       await reply(`⛽ **TANK FULL.** · CHAPTER 2: FIRST WHIP\n· · · · · · ·\n💸 -500\n🚙 ${base.name}\n📖 ${story()}`, event.messageID);
     }),
@@ -1358,6 +1371,16 @@ const commands = [];
       rec.crashed = false;
       rec.fuel = Math.max(clamp(rec.fuel), 50);
       await save(userDoc);
+      // A repair is a repair in both places: the shared line goes back to full
+      // durability, and the tank is topped to at least half so the car is not
+      // left stranded on the lift.
+      const line = await invService.line(String(userDoc.uid), rec.id);
+      if (line && line.durable) {
+        line.durability = line.maxDurability || 3;
+        line.broken = false;
+        if (line.fuel != null) line.fuel = Math.max(clamp(line.fuel), 1);
+        await line.save();
+      }
 
       await reply(
         `🔧 **BACK ON THE ROAD.** · CHAPTER 2: FIRST WHIP\n`
@@ -1694,6 +1717,21 @@ const commands = [];
       const chance = Math.max(0.02, Math.min(0.95, pwr / 1200 + bonus / 100));
       // Cars have 3 lives: each lost stage costs one. At 0 the car is totaled.
       const lives = clamp(rec.lives == null ? 3 : rec.lives);
+
+      // Fuel is the car's own counter, not durability: a long chase burns
+      // tank even when the car is only scratched. One point per run; when the
+      // tank empties the run is called off with a `!gtafuel` nudge rather than
+      // letting the player drive on a dry tank.
+      const line = await invService.line(String(userDoc.uid), rec.id);
+      if (line && line.fuel != null) {
+        if (Number(line.fuel) <= 0) {
+          await reply(`⛽ The ${base.name} is dry. \`!gtafuel\` first.`, event.messageID);
+          return;
+        }
+        line.fuel = Math.max(0, Number(line.fuel) - 1);
+        await line.save();
+        rec.fuel = Number(line.fuel) * 100 / (line.maxFuel || 3);
+      }
 
       await reply(
         `🏃 **THE CHASE** · ${base.name} ⚡ ${num(pwr)} power\n`

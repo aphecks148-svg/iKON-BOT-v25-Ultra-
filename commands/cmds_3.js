@@ -1682,8 +1682,8 @@ module.exports = [
   // 20
   // ─────────────────────────────────────────────────────────
   // NOTE: the old `!inventoryrpg` (rpg) was removed — the single general
-  // inventory now lives in the market category as `!inventory` (cmds_11).
-  // `!equip` / `!unequip` / `!heal` still read and write the same Inventory
+  // inventory command was removed with cmds_11. `!equip` / `!unequip` / `!heal`
+  // still read and write the same Inventory
   // document, so nothing lost data.
   //
   // ─────────────────────────────────────────────────────────

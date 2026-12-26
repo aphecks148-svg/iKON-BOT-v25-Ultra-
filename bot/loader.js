@@ -3,7 +3,7 @@
 /**
  * Command loader (LOADER stage).
  *
- * Scans commands/cmds_1.js … cmds_12.js. Each module must export a plain array of
+ * Scans commands/cmds_1.js … cmds_11.js. Each module must export a plain array of
  * command objects shaped like:
  *   { name, aliases, category, description, usage, cooldown, permission, execute }
  *
@@ -15,9 +15,9 @@ const path = require('path');
 const { log, error } = require('./helpers');
 const deckMeta = require('./categories');
 
-// Commands live in cmds_1.js … cmds_12.js. The count is the number of modules
+// Commands live in cmds_1.js … cmds_11.js. The count is the number of modules
 // on disk, not a fixed 10: a deck added later must not also require this edit.
-const MODULE_COUNT = 12;
+const MODULE_COUNT = 11;
 const COMMANDS_DIR = path.join(__dirname, '..', 'commands');
 
 /**

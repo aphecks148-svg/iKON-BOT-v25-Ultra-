@@ -215,6 +215,12 @@ async function setEquipped(uid, itemId, on) {
   return { ok: true };
 }
 
+/** The single line for an item, or null. Does not save. */
+async function line(uid, itemId) {
+  const inv = await load(uid);
+  return inv.items.find((i) => i.itemId === itemId) || null;
+}
+
 /** List a player's items, optionally filtered by category/kind, skipping zero-qty. */
 async function list(uid, filter) {
   const inv = await load(uid);
@@ -244,6 +250,7 @@ async function value(uid) {
 module.exports = {
   THREE,
   load,
+  line,
   add,
   remove,
   consumeQty,

@@ -21,8 +21,8 @@ const config = require('../config');
 
 const SHAPE = ['name', 'aliases', 'category', 'description', 'usage', 'cooldown', 'permission', 'execute'];
 // The floor is "enough commands to be a real bot", not a fixed per-module
-// count: cmds_11 and cmds_12 are the newest decks and hold 2 and 36 commands.
-const MODULES = 12;
+// count: cmds_11 is the newest deck and holds 36 commands.
+const MODULES = 11;
 const TARGET_PER_MODULE = 35;
 
 /**
@@ -101,7 +101,7 @@ function validate(registry, loaderResult) {
   };
 }
 
-// Command count per module key (cmds_1 … cmds_12). */
+// Command count per module key (cmds_1 … cmds_11). */
 function perModule(registry) {
   const all = [...registry.values()];
   const out = [];

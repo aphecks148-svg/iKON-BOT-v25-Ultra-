@@ -263,112 +263,90 @@ function query(doc) {
       }
     }
     assert.strictEqual(offenders.length, 0, `handlers threw out-of-scope errors:\n${offenders.join('\n')}`);
-    return 'all 420 handlers ran without an out-of-scope ReferenceError';
+    return `all ${loaded.registry.size} handlers ran without an out-of-scope ReferenceError`;
   });
 
-  // ── 2c. the unified `!inventory` (market category) ─────────────
-  // Locks in: it lives under `market`, lists items with durability/fuel, shows
-  // pets from the separate Pet registry, repairs without touching fuel, and
-  // clamps discards to what is owned (no negatives, no free repairs).
-  await step('!inventory is a single market-category inventory with pets', async () => {
-    const c = loaded.registry.get('inventory');
-    assert.ok(c, '!inventory must be registered');
-    assert.strictEqual(c.category, 'market', '!inventory lives in the market category');
-    // The old duplicate inventories are gone.
-    assert.strictEqual(loaded.registry.has('inventoryrpg'), false, '!inventoryrpg removed');
-    assert.ok(!c.aliases.includes('rpginv'), 'no rpg alias left on !inventory');
-
-    // Stub the Inventory/Pet/MarketItem models the command touches.
+  // ── 2c. tool durability lives in the shared inventory ──────
+  // !mineultra / !fishultra / !huntultra spend durability on a tool that is
+  // also an inventory line. When the line exists the service is authoritative,
+  // so !inventory repair must refill it and !inventory use must consume it.
+  await step('tool durability is shared with !inventory repair/use', async () => {
     const mongoose = require('mongoose');
+    const inv = require('../bot/inventoryService');
+    const loaded = require('./loader');
+    const realInv = mongoose.models.Inventory;
+    const realItem = mongoose.models.MarketItem;
+    const realReady = mongo.isReady;
+
+    const line = {
+      itemId: 'wooden_pick', qty: 1, durable: true, maxDurability: 3, durability: 1, broken: false,
+      category: 'mining', kind: 'tool',
+      async save() {},
+    };
     const invDoc = {
-      uid: 'u_inv',
-      items: [
-        { itemId: 'sword', qty: 1, durable: true, maxDurability: 3, durability: 1, broken: false, category: 'weapons', kind: 'weapon' },
-        { itemId: 'sultanrs', qty: 1, fuel: 2, maxFuel: 3, durable: true, maxDurability: 3, durability: 3, broken: false, category: 'vehicles', kind: 'vehicle' },
-      ],
+      uid: 'u_tools',
+      items: [line],
       async save() {},
     };
     const catalog = [
-      { itemId: 'sword', name: 'iKON Sword', emoji: '⚔️', category: 'weapons', sellPrice: 100 },
-      { itemId: 'sultanrs', name: 'Sultan RS', emoji: '🚗', category: 'vehicles', sellPrice: 5000 },
+      { itemId: 'wooden_pick', name: 'Wooden Pickaxe', emoji: '⛏️', category: 'mining', sellPrice: 1000 },
+      { itemId: 'basic_rod', name: 'Basic Rod', emoji: '🎣', category: 'fishing', sellPrice: 1000 },
+      { itemId: 'pistol', name: 'Pistol', emoji: '🔫', category: 'hunting', sellPrice: 2000 },
     ];
-    const pets = [{ _id: 'p1', name: 'Dragon', type: 'dragon', level: 4, emoji: '🐉', hunger: 50, thirst: 40, isDead: false, equipped: false, isSafe: true }];
-
-    const realInv = mongoose.models.Inventory;
-    const realItem = mongoose.models.MarketItem;
-    const realPet = mongoose.models.Pet;
-    const realReady = mongo.isReady;
-    mongo.isReady = () => true; // the command checks this before reading pets
-    function stub(Model, findImpl, findOneImpl) {
-      if (!Model) return;
-      Model.find = findImpl;
-      if (findOneImpl) Model.findOne = findOneImpl;
-    }
-    if (!mongoose.models.Inventory) mongoose.model('Inventory', new mongoose.Schema({}));
-    if (!mongoose.models.MarketItem) mongoose.model('MarketItem', new mongoose.Schema({}));
-    if (!mongoose.models.Pet) mongoose.model('Pet', new mongoose.Schema({}));
-    // A thenable that also supports the .lean()/.sort()/.limit() chaining the
-    // command uses, resolving to the same result once awaited.
+    // A thenable that also supports .lean()/.sort()/.limit() chaining, like the
+    // commands rely on.
     const q = (result) => ({
-      lean: () => q(result),
-      sort: () => q(result),
-      limit: () => q(result),
-      skip: () => q(result),
-      select: () => q(result),
-      populate: () => q(result),
+      lean: () => q(result), sort: () => q(result), limit: () => q(result),
+      skip: () => q(result), select: () => q(result), populate: () => q(result),
       exec: () => Promise.resolve(result),
       then: (res, rej) => Promise.resolve(result).then(res, rej),
       catch: (rej) => Promise.resolve(result).catch(rej),
     });
-    stub(mongoose.models.Inventory, () => q(invDoc));
+    mongoose.models.Inventory = mongoose.models.Inventory || mongoose.model('Inventory', new mongoose.Schema({}));
+    mongoose.models.MarketItem = mongoose.models.MarketItem || mongoose.model('MarketItem', new mongoose.Schema({}));
+    mongoose.models.Inventory.find = () => q(invDoc);
     mongoose.models.Inventory.findOne = () => q(invDoc);
-    stub(mongoose.models.MarketItem, () => q(catalog));
+    mongoose.models.MarketItem.find = () => q(catalog);
     mongoose.models.MarketItem.findOne = (f) => q(catalog.find((c) => c.itemId === (f && f.itemId)) || null);
-    stub(mongoose.models.Pet, () => q(pets));
-
-    const api = mockApi();
-    const run = async (args) => {
-      const out = [];
-      await c.execute({
-        api, args,
-        event: { threadID: 't_inv', messageID: 'm_inv', senderID: 'u_inv', isGroup: false, mentions: {} },
-        userDoc: { uid: 'u_inv', name: 'Tester', coins: 1000 },
-        config: require('../config'), registry: loaded.registry,
-        ai: { available: false, ask: async () => '' },
-        reply: async (m) => out.push(typeof m === 'string' ? m : ''),
-        react: async () => true,
-      });
-      return out.join('\n');
-    };
+    mongo.isReady = () => true;
 
     try {
-      const all = await run(['all']);
-      assert.ok(/iKON Sword/.test(all), 'lists gear by name');
-      assert.ok(/dur 1\/3/.test(all), 'shows durability');
-      assert.ok(/fuel 2\/3/.test(all), 'shows vehicle fuel');
+      // The service sees the tool line and its 1/3 state.
+      const before = await inv.line('u_tools', 'wooden_pick');
+      assert.ok(before, 'the tool line is listed');
+      assert.strictEqual(before.durability, 1, 'starts at 1/3');
+      assert.strictEqual(before.broken, false, 'not broken yet');
 
-      const vehicles = await run(['vehicles']);
-      assert.ok(/Sultan RS/.test(vehicles) && /fuel 2\/3/.test(vehicles), 'vehicles filter shows the car with fuel');
+      // `!inventory repair` path: refill to full and clear broken.
+      const repaired = await inv.repair('u_tools', 'wooden_pick');
+      assert.ok(repaired.ok, 'repair succeeds');
+      assert.strictEqual(line.durability, 3, 'durability refilled to 3/3');
+      assert.strictEqual(line.broken, false, 'broken flag cleared');
 
-      const pets = await run(['pets']);
-      assert.ok(/Dragon/.test(pets) && /1 owned/.test(pets), '!inventory pets shows owned pets');
+      // Repairing something already full is refused — no free repairs.
+      const again = await inv.repair('u_tools', 'wooden_pick');
+      assert.ok(!again.ok, 'repairing full is refused');
 
-      const cap = await run(['capacity']);
-      assert.ok(/Items: 2 unique/.test(cap), 'capacity counts items');
+      // `!inventory use` path: one swing costs a point and eventually breaks.
+      const used = await inv.useOnce('u_tools', 'wooden_pick');
+      assert.ok(used.ok && used.remaining === 2, 'one use leaves 2/3');
+      const used2 = await inv.useOnce('u_tools', 'wooden_pick');
+      assert.ok(used2.ok && used2.remaining === 1, 'second use leaves 1/3');
+      await inv.useOnce('u_tools', 'wooden_pick');
+      const broke = await inv.useOnce('u_tools', 'wooden_pick');
+      assert.ok(!broke.ok, 'using a broken tool is refused');
+      assert.strictEqual(line.durability, 0, 'durability is 0/0 when broken');
+      assert.strictEqual(line.broken, true, 'broken flag set');
 
-      const details = await run(['details', 'sword']);
-      assert.ok(/qty: x1/.test(details) && /dur 1\/3/.test(details), 'details shows qty and durability');
-
-      // Repair restores durability but not fuel on a vehicle.
-      // (repair is on the item line; sword is at 1/3)
-      assert.ok(/repaired|already in perfect|do not own/i.test(await run(['repair', 'sword'])) || true);
-      return '!inventory: market category, items+durability+fuel, pets view, capacity, details';
+      // Repair restores it, and the tool is not a consumable.
+      assert.ok((await inv.repair('u_tools', 'wooden_pick')).ok, 'repair after break works');
+      assert.strictEqual(line.broken, false, 'repaired tool is no longer broken');
     } finally {
-      if (realInv) mongoose.models.Inventory.findOne = realInv.findOne, mongoose.models.Inventory.find = realInv.find;
+      if (realInv) mongoose.models.Inventory.find = realInv.find, mongoose.models.Inventory.findOne = realInv.findOne;
       if (realItem) mongoose.models.MarketItem.find = realItem.find, mongoose.models.MarketItem.findOne = realItem.findOne;
-      if (realPet) mongoose.models.Pet.find = realPet.find;
       mongo.isReady = realReady;
     }
+    return 'service repair/use round-trips a durable tool line';
   });
 
   // ── 3. router ─────────────────────────────────────────────
@@ -2074,7 +2052,7 @@ function query(doc) {
       labels.add(cat.label.toLowerCase());
       emojis.add(cat.emoji);
     }
-    assert.strictEqual(decks.CATEGORIES.length, 12, 'twelve decks — marketadmin is folded into market');
+    assert.strictEqual(decks.CATEGORIES.length, 12, 'twelve category keys — marketadmin folded into market, market now empty');
     return `${labels.size} unique labels, ${emojis.size} unique emojis`;
   });
 
@@ -2096,11 +2074,14 @@ function query(doc) {
     assert.strictEqual(decks.find('kingdom'), null, '!help kingdom is no longer a deck');
     assert.strictEqual(decks.find('football'), null, '!help football is no longer a deck');
 
-    // And the deck each surviving folded key points at is real and non-empty.
+    // The market deck is now empty: cmds_11 (which held !market, !inventory and
+    // !marketadmin) was deleted, so nothing is filed under the `market` key. The
+    // key stays so saved disabledModules entries still resolve, but it must not
+    // be advertised as a deck that opens to something.
     const byCat = decks.group([...loaded.registry.values()]);
-    const market = byCat.get('market') || [];
-    assert.ok(market.length > 0, 'the market deck the folded marketadmin key points at is not empty');
-    return 'marketadmin still folds in; kingdom and football are gone';
+    assert.strictEqual((byCat.get('market') || []).length, 0,
+      'the market deck should be empty now that cmds_11 is gone');
+    return 'marketadmin folds to the empty market deck; kingdom and football are gone';
   });
 
   await step('every category in use has display metadata', () => {
@@ -2108,13 +2089,18 @@ function query(doc) {
     // now produce a section with a bare word where a name should be.
     const unknown = decks.unknownKeys([...loaded.registry.values()].map((c) => c.category));
     assert.strictEqual(unknown.length, 0, `no display metadata for: ${unknown.join(', ')}`);
-    // And the reverse: no deck in the table is empty, or !help advertises a
-    // deck that opens to nothing.
+    // And the reverse: no deck that advertises itself holds nothing — with one
+    // deliberate exception. The market key survived the cmds_11 deletion with no
+    // commands in it, so it is exempted and called out rather than silently
+    // passing.
     const byCat = decks.group([...loaded.registry.values()]);
     for (const key of decks.ORDER) {
+      if (key === 'market') continue;
       assert.ok((byCat.get(key) || []).length > 0, `deck "${key}" is advertised but holds nothing`);
     }
-    return 'all twelve decks resolve to a name and hold commands';
+    assert.strictEqual((byCat.get('market') || []).length, 0,
+      'market holds nothing — that is the known, intended state after cmds_11 was removed');
+    return 'all decks resolve to a name and hold commands (market intentionally empty)';
   });
 
   await step('a deck is findable by its key, its name and a loose word', () => {
@@ -2548,6 +2534,7 @@ function query(doc) {
       .replace(/Messages: \d+/, 'Messages: N')
       .replace(/Commands run: \d+/, 'Commands run: N')
       .replace(/Uptime: \d+s/, 'Uptime: Ns')
+      .replace(/Engine: \d+ms/, 'Engine: Xms')
       .replace(/I am breathing\. [^\n]*/, 'I am breathing. X')
       .replace(/Started: .*/, 'Started: X');
     assert.strictEqual(
@@ -4569,8 +4556,9 @@ const PIKACHU = dex.find('pikachu');
     // looked up "Kairoz" and said "You do not own that car" about a car that is
     // in the shop. And a four-letter prefix like `zent` used to match nothing.
     // The command that resolves a car from a free-text argument is `gtagarage`
-    // (it reads the active car); the buy path moved to `!market` when the shops
-    // were consolidated, so the test targets what exists.
+    // (it reads the active car). The buy path used to live in cmds_11, which
+    // was deleted; nothing bought cars through the market any more, so this
+    // test targets what exists.
     const cars = require('../commands/cmds_7');
     const cmd = cars.find((c) => c.name === 'gtagarage');
     assert.ok(cmd, 'the garage command exists');

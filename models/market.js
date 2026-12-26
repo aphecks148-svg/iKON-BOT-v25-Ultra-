@@ -44,6 +44,56 @@ async function loadInventory(uid) {
   return inv;
 }
 
+/**
+ * Load (or create) a player's inventory as a LIVE mongoose document, so
+ * callers can mutate it and save it. Every mutating path in this file must
+ * use this rather than the lean `loadInventory`, otherwise two writes in the
+ * same tick can read the same copy of the items array and one is lost.
+ *
+ * @param {string} uid
+ * @returns {Promise<object>} a document with .save()
+ */
+async function loadInventoryDoc(uid) {
+  let inv = await Inventory.findOne({ uid });
+  if (!inv) inv = await Inventory.create({ uid, items: [] });
+  return inv;
+}
+
+/**
+ * Fill an inventory line's meta fields from the catalog without clobbering
+ * stored values.
+ *
+ * Fixes a purchase into an EXISTING stack that only set `durable` and left
+ * `durability`/`maxDurability` undefined, which showed as `dur NaN/3` and made
+ * `useOnce` subtract from NaN. Also clears stale durable/broken flags on a
+ * stack whose catalog entry is a consumable.
+ *
+ * @param {object} line inventory line
+ * @param {object} item MarketItem doc
+ * @returns {object} the same line
+ */
+function enrichLineMeta(line, item) {
+  if (!line || !item) return line;
+  if (!line.category) line.category = item.category || '';
+  if (line.kind === undefined || line.kind === null) line.kind = item.kind || '';
+  const reusable = item.equippable || item.weapon || item.vehicle
+    || ['mining', 'farming', 'fishing', 'hunting', 'weapons', 'armor', 'tools', 'vehicles'].includes(item.category);
+  if (reusable) {
+    if (line.durable == null) line.durable = true;
+    if (line.maxDurability == null) line.maxDurability = 3;
+    if (line.durability == null) line.durability = 3;
+    if (line.broken == null) line.broken = false;
+  } else {
+    line.durable = false;
+    line.broken = false;
+  }
+  if (item.vehicle) {
+    if (line.fuel == null) line.fuel = 3;
+    if (line.maxFuel == null) line.maxFuel = 3;
+  }
+  return line;
+}
+
 async function saveInventory(inv) {
   if (!inv || !inv.save) return;
   await inv.save();
@@ -116,7 +166,9 @@ async function searchItems(query, { limit = 50, skip = 0 } = {}) {
 
 /** List all categories that have items. */
 async function getCategories() {
-  return MarketItem.distinct('category', { buyPrice: { $gt: 0 } }).sort();
+  // `distinct` resolves to an array, not a query, so it has no `.sort()`.
+  // Chained it threw "sort is not a function" on every !market overview.
+  return MarketItem.distinct('category', { buyPrice: { $gt: 0 } });
 }
 
 /** Get featured items. */
@@ -207,16 +259,18 @@ async function npcBuy(uid, itemId, qty, opts = {}) {
     await MarketItem.updateOne({ itemId }, { $inc: { stock: -qty } });
   }
 
-  // Add to inventory
-  const inv = await loadInventory(uid);
+  // Add to inventory. Uses the live document (not the lean copy) so a
+  // purchase cannot lose a concurrent write, and the new meta backfill so a
+  // consumable is never left with `durable` undefined.
+  const inv = await loadInventoryDoc(uid);
   const stack = findItemInInv(inv, itemId);
   if (stack) {
     stack.qty = (stack.qty || 0) + qty;
   } else {
     inv.items.push({ itemId, qty });
   }
-  await enrichLine(inv, findItemInInv(inv, itemId) || inv.items[inv.items.length - 1]);
-  await saveInventory(inv);
+  enrichLineMeta(findItemInInv(inv, itemId) || inv.items[inv.items.length - 1], item);
+  await inv.save();
 
   // Record transaction
   await MarketTransaction.create({
@@ -252,11 +306,14 @@ async function npcSell(uid, itemId, qty, opts = {}) {
   const item = await getItem(itemId);
   if (!item) return { ok: false, reason: `❌ No item called \`${itemId}\` in the market catalog.` };
   if (item.sellPrice <= 0) return { ok: false, reason: `❌ \`${item.name}\` cannot be sold to the market.` };
+  if (item.tradable === false) {
+    return { ok: false, reason: `❌ \`${item.name}\` is not tradable and cannot be sold to the market.` };
+  }
 
   const userDoc = opts.userDoc || (await User.findOne({ uid }).lean());
   if (!userDoc) return { ok: false, reason: '❌ Profile not found.' };
 
-  const inv = opts.inv || (await loadInventory(uid));
+  const inv = opts.inv || (await loadInventoryDoc(uid));
   const stack = findItemInInv(inv, itemId);
   if (!stack || (stack.qty || 0) <= 0) {
     return { ok: false, reason: `❌ You don't own any \`${item.name}\`.` };
@@ -446,6 +503,12 @@ async function purchaseListing(listingId, buyerUid, opts = {}) {
 
   const item = await getItem(listing.itemId);
   if (!item) return { ok: false, reason: '❌ Item no longer in catalog.' };
+  // A listing is only ever created for tradable items, but the listing row is
+  // the thing being trusted here — never re-check the seller's word later.
+  // If the catalog now says non-tradable, refuse rather than move it.
+  if (item.tradable === false) {
+    return { ok: false, reason: `❌ \`${item.name}\` is not tradable and can no longer be sold this way.` };
+  }
 
   const total = listing.price * listing.qty;
   const buyer = opts.userDoc || (await User.findOne({ uid: buyerUid }).lean());
@@ -474,13 +537,14 @@ async function purchaseListing(listingId, buyerUid, opts = {}) {
   await seller.save();
 
   // Give items to buyer
-  const buyerInv = await loadInventory(buyerUid);
+  const buyerInv = await loadInventoryDoc(buyerUid);
   const buyerStack = findItemInInv(buyerInv, listing.itemId);
   if (buyerStack) {
     buyerStack.qty = (buyerStack.qty || 0) + listing.qty;
   } else {
     buyerInv.items.push({ itemId: listing.itemId, qty: listing.qty });
   }
+  enrichLineMeta(buyerStack || buyerInv.items[buyerInv.items.length - 1], item);
   await saveInventory(buyerInv);
 
   // Mark listing sold
