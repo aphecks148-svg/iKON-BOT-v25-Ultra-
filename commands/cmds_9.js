@@ -75,13 +75,7 @@ const KILL_METHODS = [
 ];
 
 /** Stabs. Same rule. */
-const STAB_WAYS = [
-  'a butter knife, so it barely counts',
-  'a letter opener, with the paperwork stacked neatly',
-  'the one from the kitchen drawer everybody knows about',
-  'a very sharp spoon',
-  'a broken bottle and poor judgment',
-];
+;
 
 /** Roasts. The offline fallback — the AI writes them when Groq answers. */
 const ROASTS = [
@@ -703,10 +697,6 @@ function meter(pct, label) {
 // ───────────────────────────────────────────────────────────
 
 /** A dare is a plain string; this keeps the reply code readable. */
-function open_dare_line(dare) {
-  return String(dare || '').trim();
-}
-
 /** Run a handler with a user-facing safety net. */
 
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));

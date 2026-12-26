@@ -97,15 +97,6 @@ const JOBS = {
   trader:  { emoji: '📈', pay: [0, 0],        xp: 40, risk: 0,    desc: 'Market play: 50/50 double or lose your stake.' },
 };
 
-const CONTRACTS = [
-  { id: 'delivery', title: 'Package Run', pay: [1200, 2400], xp: 80, minLevel: 1, desc: 'Carry crates across the district without losing one.' },
-  { id: 'escort', title: 'VIP Escort', pay: [2250, 4200], xp: 120, minLevel: 5, desc: 'Walk a client across town. Stay alive.' },
-  { id: 'recovery', title: 'Data Recovery', pay: [3300, 6000], xp: 160, minLevel: 8, desc: 'Get into the archive and out again.' },
-  { id: 'guard', title: 'Warehouse Guard', pay: [2700, 4800], xp: 140, minLevel: 10, desc: 'Stand post for four hours. Nothing moves.' },
-  { id: 'run', title: 'One-Way Run', pay: [4500, 8250], xp: 220, minLevel: 15, desc: 'Drop something off before the heat arrives.' },
-  { id: 'negotiate', title: 'Negotiation', pay: [6000, 11250], xp: 300, minLevel: 25, desc: 'Talk the deal through. No violence required.' },
-];
-
 const STOCKS = {
   KLRK:  { name: 'Klerk Holdings',  emoji: '🏢', base: 200,  vol: 12 },
   PZZA:  { name: 'PizzaChain',      emoji: '🍕', base: 150,  vol: 18 },

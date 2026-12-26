@@ -37,7 +37,7 @@ const PLACEHOLDER_NAMES = new Set([
 ]);
 
 const NAME_TTL = 10 * 60 * 1000;
-const PIC_TTL = 30 * 60 * 1000;
+
 
 /** uid -> { name, picUrl, expires } */
 const nameCache = new Map();

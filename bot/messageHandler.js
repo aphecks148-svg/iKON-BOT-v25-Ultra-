@@ -60,9 +60,6 @@ const threadPaused = new Map();  // threadID -> resume timestamp
 const commandCooldowns = new Map(); // `${uid}::${name}` -> timestamp of last use
 const lockMap = new Map();        // uid -> {since} while a command runs
 
-const pendingLocks = new Set();   // chats awaiting owner approval
-const ALWAYS_ALLOWED = new Set(['pending', 'approve', 'deny']);
-
 const botSleeping = false; // set true during sleep hours (e.g. 03:00-05:00)
 const botSafeMode = false; // true => only admins get replies
 

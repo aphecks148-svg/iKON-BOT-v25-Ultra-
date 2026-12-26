@@ -41,11 +41,7 @@ const OWNER_ICON = '👑';
 /** Seconds -> "1d 2h 3m" */
 const dur = (sec) => fmt.dur(sec);
 
-/** Resolve the effective prefix for a thread. */
-async function currentPrefix(threadID, config) {
-  const group = await toggles.findGroup(threadID);
-  return (group && group.prefix) || config.PREFIX;
-}
+
 
 /** Split a long reply on line boundaries so one command cannot exceed the message limit. */
 function splitMessage(text, limit = 2800) {

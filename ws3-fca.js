@@ -1766,18 +1766,6 @@ function attachClient(api) {
  * @param {number} [limit] max characters
  * @returns {string}
  */
-function safeInspect(value, limit = 500) {
-  try {
-    return JSON.stringify(value).slice(0, limit);
-  } catch {
-    try {
-      return JSON.stringify(Object.keys(value || {})).slice(0, limit);
-    } catch {
-      return '(unserialisable)';
-    }
-  }
-}
-
 /**
  * Route ws3-fca MQTT events into the command chain.
  *

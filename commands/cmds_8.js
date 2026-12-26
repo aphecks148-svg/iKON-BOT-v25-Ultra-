@@ -406,67 +406,6 @@ function prettyId(id) {
  * @param {string} id the CoinGecko id, e.g. bitcoin
  * @returns {Promise<object|null>} null when nobody answered
  */
-async function cryptoQuote(symbol, id) {
-  // 1. CoinGecko — price, 24h change, market cap, rank.
-  const g = await fetchJson(
-    `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(id)}&price_change_percentage=24h`,
-  );
-  if (Array.isArray(g) && g.length) {
-    const c = g[0];
-    return {
-      source: 'CoinGecko',
-      name: c.name,
-      symbol: c.symbol,
-      price: Number(c.current_price),
-      change: Number(c.price_change_percentage_24h),
-      cap: Number(c.market_cap),
-      rank: c.market_cap_rank || null,
-    };
-  }
-
-  // 2. Kraken — last price and yesterday's open, which is a 24-hour change.
-  // Kraken answers with an `error` array that is empty when nothing is wrong,
-  // and an empty array is truthy: `!k.error` would throw the answer away.
-  const k = await fetchJson(`https://api.kraken.com/0/public/Ticker?pair=${encodeURIComponent(symbol)}USD`);
-  const krakenError = k && Array.isArray(k.error) && k.error.length;
-  if (k && !krakenError && k.result && typeof k.result === 'object') {
-    const key = Object.keys(k.result)[0];
-    const t = k.result[key];
-    const last = Number(t && t.c && t.c[0]);
-    const open = Number(t && t.o);
-    if (Number.isFinite(last) && last > 0) {
-      return {
-        source: 'Kraken',
-        name: prettyId(id),
-        symbol,
-        price: last,
-        change: Number.isFinite(open) && open > 0 ? ((last - open) / open) * 100 : NaN,
-        cap: NaN,
-        rank: null,
-      };
-    }
-  }
-
-  // 3. Coinbase — the spot price, with yesterday's open for the change.
-  const spot = await fetchJson(`https://api.exchange.coinbase.com/products/${encodeURIComponent(symbol)}-USD/ticker`);
-  if (spot && spot.price) {
-    const stats = await fetchJson(`https://api.exchange.coinbase.com/products/${encodeURIComponent(symbol)}-USD/stats`);
-    const last = Number(spot.price);
-    const open = Number(stats && stats.open);
-    return {
-      source: 'Coinbase',
-      name: prettyId(id),
-      symbol,
-      price: last,
-      change: Number.isFinite(open) && open > 0 ? ((last - open) / open) * 100 : NaN,
-      cap: NaN,
-      rank: null,
-    };
-  }
-
-  return null;
-}
-
 // ───────────────────────────────────────────────────────────
 // MONEY
 // ───────────────────────────────────────────────────────────
@@ -543,10 +482,6 @@ async function save(doc) {
 // ───────────────────────────────────────────────────────────
 
 /** Does this string look like a URL we can try to fetch? */
-function isUrl(ref) {
-  return /^https?:\/\/\S+$/i.test(String(ref || '').trim());
-}
-
 /** Pull the bare host out of a link, for a friendly "wrong site" message. */
 function hostOf(ref) {
   try {
@@ -557,17 +492,6 @@ function hostOf(ref) {
 }
 
 /** Which platform a link belongs to, by hostname. */
-function platformOf(ref) {
-  const h = hostOf(ref);
-  if (/facebook|fb\.watch|fbsbx/i.test(h)) return 'facebook';
-  if (/tiktok/i.test(h)) return 'tiktok';
-  if (/instagram/i.test(h)) return 'instagram';
-  if (/youtu\.?be|piped|vimeo/i.test(h)) return 'youtube';
-  if (/twitter|x\.com/i.test(h)) return 'twitter';
-  if (/pinterest/i.test(h)) return 'pinterest';
-  return null;
-}
-
 /**
  * The URL of the image the user replied to.
  *
@@ -575,24 +499,6 @@ function platformOf(ref) {
  * up. Returns { url } or null — every image command treats null as "reply to a
  * photo first" rather than crashing.
  */
-async function repliedImage(api, event) {
-  try {
-    const info = await api.getThreadInfo(event.threadID);
-    const list = (info && (info.messageList || info.messages)) || [];
-    const msg = list.find((m) => String(m.messageID) === String(event.messageID))
-      || list[list.length - 1];
-    const atts = (msg && msg.attachments) || [];
-    for (const a of atts) {
-      const url = (a && (a.url || a.fileUrl || (a.data && a.data.url))) || '';
-      const isImage = !a.type || a.type === 'image' || String(url).match(/\.(jpe?g|png|webp|gif)(\?|$)/i);
-      if (url && isImage) return { url };
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 /** The body of the message this command is replying to, or null. */
 async function repliedText(api, event) {
   if (!event || !event.messageReply || !event.messageReply.messageID) return null;
@@ -714,19 +620,6 @@ async function upscale(url, factor) {
  * is the multiplier, and it is clamped here rather than trusted from the model.
  * @returns {Promise<string|null>} data URL
  */
-async function enhanceImage(url, fix, strength) {
-  const amount = Number.isFinite(strength) ? Math.max(0.5, Math.min(2, strength)) : 1.2;
-  const filters = {
-    contrast: `contrast(${amount}) brightness(${(1 + (amount - 1) * 0.5).toFixed(2)})`,
-    saturation: `saturate(${amount})`,
-    sharpen: 'grayscale(0) contrast(1.1)',
-    brightness: `brightness(${amount})`,
-    grayscale: 'grayscale(1) contrast(1.15)',
-  };
-  const shot = await drawScaled(url, 1, filters[String(fix || '').toLowerCase()] || filters.contrast);
-  return shot ? shot.url : null;
-}
-
 /**
  * Knock a flat background out by colour-keying it transparent.
  *
@@ -740,54 +633,6 @@ async function enhanceImage(url, fix, strength) {
  *   colour was understood, so the caller can say so instead of claiming a cut
  *   it did not perform.
  */
-async function knockOut(url, colour) {
-  const shot = await drawScaled(url, 1);
-  if (!shot) return null;
-
-  let hex = BGCOLOURS[String(colour || '').toLowerCase().trim()];
-  if (!hex && /^#[0-9a-f]{3,8}$/i.test(String(colour).trim())) hex = String(colour).trim();
-  if (!hex) return { url: shot.url, keyed: false };
-
-  const made = canvasKit.create(shot.width, shot.height);
-  if (!made) return { url: shot.url, keyed: false };
-  const { ctx } = made;
-  ctx.drawImage(shot.canvas, 0, 0);
-
-  let pixels;
-  try {
-    pixels = ctx.getImageData(0, 0, shot.width, shot.height);
-  } catch {
-    return { url: shot.url, keyed: false };
-  }
-
-  const tr = parseInt(hex.slice(1, 3), 16);
-  const tg = parseInt(hex.slice(3, 5), 16);
-  const tb = parseInt(hex.slice(5, 7), 16);
-  const data = pixels.data;
-  // Tolerance scaled by how dark the key colour is: a near-black background
-  // needs a tighter window than a cream one or the subject goes with it.
-  const tol = 60 + (Math.max(tr, tg, tb) < 90 ? 20 : 0);
-
-  let cleared = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (Math.abs(data[i] - tr) < tol
-      && Math.abs(data[i + 1] - tg) < tol
-      && Math.abs(data[i + 2] - tb) < tol) {
-      data[i] = 0;
-      data[i + 1] = 0;
-      data[i + 2] = 0;
-      data[i + 3] = 0;
-      cleared += 1;
-    }
-  }
-  // Keying a colour that is not in the picture would otherwise report success
-  // while doing nothing, which is worse than saying so.
-  if (!cleared) return { url: shot.url, keyed: false };
-  ctx.putImageData(pixels, 0, 0);
-  const out = await pngUrl(made);
-  return { url: out || shot.url, keyed: true };
-}
-
 /** A canvas to a data URL, or null when canvas is unavailable. */
 async function pngUrl(canvasObj) {
   const buffer = await canvasKit.toBuffer(canvasObj && canvasObj.canvas);
@@ -869,16 +714,6 @@ function wrap(ctx, text, x, y, maxWidth, lineHeight) {
  * recovery hint can name it instead of telling the user to invent one. Returns
  * '' when the link has no slug, and the caller words the hint accordingly.
  */
-function pinTopic(link) {
-  const slug = String(link || '').match(/\/pin\/[^/?#]+\/([^/?#]+)/);
-  if (!slug) return '';
-  try {
-    return decodeURIComponent(slug[1]).replace(/[-_+]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
-  } catch {
-    return '';
-  }
-}
-
 // ───────────────────────────────────────────────────────────
 // SENDING THE ACTUAL THING
 //
@@ -913,57 +748,6 @@ function humanSize(bytesCount) {
  * @param {number} [o.fee] what was charged, so a failure can say so
  * @returns {Promise<boolean>} whether the file went out
  */
-async function sendFile({ reply, messageID, resolved, caption = '', label = 'download', fee = 0 }) {
-  const file = resolved && resolved.file;
-  if (!file || !file.url) {
-    await reply(noFileLine(label, fee, resolved), messageID);
-    return false;
-  }
-
-  const header = [
-    `📥 **${(resolved.title || 'Downloaded').slice(0, 90)}**`,
-    resolved.author ? `👤 ${String(resolved.author).slice(0, 60)}` : '',
-    resolved.music ? `🎵 ${String(resolved.music).slice(0, 60)}` : '',
-    [
-      resolved.platform ? `📡 ${resolved.platform}` : '',
-      resolved.mode === 'audio' ? '🎧 audio only' : '',
-      resolved.qualityLabel ? `🎞️ ${resolved.qualityLabel}` : '',
-      file.mimeType ? `📄 ${file.mimeType}` : '',
-      file.size ? `💾 ${humanSize(file.size)}` : '',
-    ].filter(Boolean).join(' · '),
-  ].filter(Boolean).join('\n');
-
-  const body = [caption, header].filter(Boolean).join('\n\n');
-
-  // A file we already know is too big is not worth downloading to find out.
-  // Facebook's ceiling is around 50MB and Render's free memory is smaller, so
-  // the raw link beats an upload that fails after a long wait.
-  if (file.size && file.size > media.MAX_UPLOAD_BYTES) {
-    await reply(
-      `${body}\n\n⚠️ That file is ${humanSize(file.size)}, over what Messenger will take. `
-      + `Here is the link — \`!mp3\` for the audio on its own is usually small enough:\n⬇️ ${file.url}`,
-      messageID,
-    );
-    return false;
-  }
-
-  // A resolved stream is the difference between the file arriving and not.
-  const stream = await media.attachment(file.url, { maxBytes: media.MAX_UPLOAD_BYTES });
-  if (stream) {
-    await reply({ body, attachment: stream }, messageID);
-    return true;
-  }
-
-  // The resolver found a URL but the upload did not take. Handing over the link
-  // still lets the user get the file, so this is a downgraded success, not a
-  // silent failure.
-  await reply(
-    `${body}\n\n⚠️ Messenger would not take the upload, so here is the raw link:\n⬇️ ${file.url}`,
-    messageID,
-  );
-  return false;
-}
-
 /** The "nothing came back" message, with the charged fee spelled out. */
 function noFileLine(label, fee, resolved) {
   const why = (resolved && resolved.reason) || 'every free endpoint for it is down or blocked';

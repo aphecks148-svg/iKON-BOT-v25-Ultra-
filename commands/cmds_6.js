@@ -79,13 +79,7 @@ const DARES = [
   'Hand the next person to speak a compliment in 5 words or fewer.',
 ];
 
-const ROASTS = [
-  'That link has seen things. Your balance is paying for them.',
-  'Your fingers moved faster than your wallet could afford.',
-  'The house thanks you for your donation.',
-  'Spam is free. Consequences are not.',
-  'You brought a link into a warzone. Bold.',
-];
+;
 
 const CONFESSIONS = [
   'I read the rules after breaking them.',
@@ -493,125 +487,8 @@ async function exemptIds(api, event) {
  * Paint the group banner. Returns a data URL, or null when the native canvas
  * binary is missing so the caller can fall back to text.
  */
-async function renderBanner(tid, level, msgs, dominated) {
-  const made = canvasKit.create(900, 480);
-  if (!made) return null;
-  const { ctx } = made;
-
-  const bg = ctx.createLinearGradient(0, 0, 900, 480);
-  bg.addColorStop(0, canvasKit.theme.bg1);
-  bg.addColorStop(1, canvasKit.theme.bg2);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 900, 480);
-
-  ctx.fillStyle = canvasKit.theme.accent;
-  ctx.fillRect(0, 0, 900, 6);
-  ctx.fillStyle = canvasKit.theme.accent2;
-  ctx.fillRect(0, 474, 900, 6);
-
-  ctx.fillStyle = canvasKit.theme.text;
-  ctx.font = 'bold 54px iKonSans';
-  ctx.fillText('iKON CITY', 48, 110);
-
-  ctx.fillStyle = canvasKit.theme.muted;
-  ctx.font = '26px iKonSans';
-  ctx.fillText(`CHAT ${String(tid).slice(-6)}`, 48, 156);
-
-  ctx.fillStyle = canvasKit.theme.gold;
-  ctx.font = 'bold 40px iKonSans';
-  ctx.fillText(`LEVEL ${level}`, 48, 250);
-
-  ctx.fillStyle = canvasKit.theme.text;
-  ctx.font = '30px iKonSans';
-  ctx.fillText(`${num(msgs)} lifetime messages`, 48, 302);
-
-  // Level bar, clamped so a maxed chat cannot draw past the panel.
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fillRect(48, 340, 804, 22);
-  const pct = Math.max(0, Math.min(1, clamp(level) / 100));
-  ctx.fillStyle = canvasKit.theme.accent;
-  ctx.fillRect(48, 340, Math.round(804 * pct), 22);
-
-  if (dominated) {
-    ctx.fillStyle = canvasKit.theme.accent2;
-    ctx.font = 'bold 28px iKonSans';
-    ctx.fillText('DOMINATED BY THE HOUSE', 48, 420);
-  }
-
-  const buffer = await canvasKit.toBuffer(made.canvas);
-  return buffer ? `data:image/png;base64,${buffer.toString('base64')}` : null;
-}
-
 /** Paint a welcome card for one hunter. */
-async function renderWelcome(name, uid, message) {
-  const made = canvasKit.create(700, 340);
-  if (!made) return null;
-  const { ctx } = made;
-
-  const bg = ctx.createLinearGradient(0, 0, 700, 340);
-  bg.addColorStop(0, canvasKit.theme.bg2);
-  bg.addColorStop(1, canvasKit.theme.bg1);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 700, 340);
-
-  ctx.fillStyle = canvasKit.theme.accent;
-  ctx.fillRect(0, 0, 700, 5);
-
-  ctx.fillStyle = canvasKit.theme.muted;
-  ctx.font = '22px iKonSans';
-  ctx.fillText('WELCOME TO THE iKON ARCADE', 40, 70);
-
-  ctx.fillStyle = canvasKit.theme.text;
-  ctx.font = 'bold 44px iKonSans';
-  ctx.fillText(String(name).slice(0, 22), 40, 140);
-
-  ctx.fillStyle = canvasKit.theme.accent2;
-  ctx.font = '22px iKonSans';
-  ctx.fillText(`ID ${uid}`, 40, 180);
-
-  // Word-wrap the configured welcome text by measuring it.
-  ctx.fillStyle = canvasKit.theme.muted;
-  ctx.font = '20px iKonSans';
-  const words = String(message).split(' ');
-  let line = '';
-  let y = 226;
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > 620 && line) {
-      ctx.fillText(line, 40, y);
-      line = w;
-      y += 28;
-      if (y > 320) break;
-    } else {
-      line = test;
-    }
-  }
-  if (line && y <= 320) ctx.fillText(line, 40, y);
-
-  const buffer = await canvasKit.toBuffer(made.canvas);
-  return buffer ? `data:image/png;base64,${buffer.toString('base64')}` : null;
-}
-
 /** Paint a square icon preview. */
-async function renderIcon(emoji, tid) {
-  const made = canvasKit.create(256, 256);
-  if (!made) return null;
-  const { ctx } = made;
-
-  ctx.fillStyle = canvasKit.theme.bg1;
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 120px iKonSans';
-  ctx.fillText(String(emoji).slice(0, 2), 128, 118);
-  ctx.fillStyle = canvasKit.theme.muted;
-  ctx.font = '16px iKonSans';
-  ctx.fillText(`CHAT ${String(tid).slice(-6)}`, 128, 220);
-
-  const buffer = await canvasKit.toBuffer(made.canvas);
-  return buffer ? `data:image/png;base64,${buffer.toString('base64')}` : null;
-}
-
 /** Take coins from a hunter for a group offence. Returns what was taken. */
 async function fine(userDoc, amount, action) {
   const take = Math.min(clamp(userDoc.coins), clamp(amount));

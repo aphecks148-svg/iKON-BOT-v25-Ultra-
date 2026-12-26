@@ -452,20 +452,6 @@ function ownerNameOf(userDoc) {
  * @param {object} api ws3-fca client
  * @returns {Promise<string>} never the literal string "unknown"
  */
-async function ownerLabel(pet, api) {
-  const uid = String((pet && pet.ownerUid) || '');
-  try {
-    const live = await profile.fetchRealName(uid, api);
-    if (live) return live;
-  } catch { /* fall through to the stamp */ }
-  if (pet && pet.ownerName && !profile.isPlaceholderName(pet.ownerName)) return String(pet.ownerName);
-  try {
-    const doc = await User.findOne({ uid }).lean();
-    if (doc && doc.name && !profile.isPlaceholderName(doc.name)) return String(doc.name);
-  } catch { /* fall through to the id */ }
-  return uid ? `Hunter ${uid.slice(-4)}` : 'unknown owner';
-}
-
 /** Any living pet(s) matching the name, or a specific pet by _id.
  *
  * Returns:

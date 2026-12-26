@@ -230,14 +230,6 @@ async function charge(uid, amount, action) {
   }
 }
 
-function kc(n) {
-  const v = clamp(n);
-  if (v >= 1e9) return `${(v / 1e9).toFixed(1)}B`;
-  if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
-  if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
-  return String(v);
-}
-
 /**
  * Count a link against the sender and put them aside if they keep bringing them.
  *

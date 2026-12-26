@@ -712,25 +712,6 @@ async function collectProp(userDoc) {
 }
 
 /** Accrue daily interest on an active loan. */
-function accrueLoan(userDoc) {
-  const l = userDoc.loan;
-  if (!l || l.amount <= 0 || !l.dueAt) return 0;
-  const now = Date.now();
-  const due = new Date(l.dueAt).getTime();
-  if (now >= due) return 0;
-  const last = l.lastAccrued ? new Date(l.lastAccrued).getTime() : new Date(l.takenAt).getTime();
-  const daysPassed = Math.floor((now - last) / 86400000);
-  if (daysPassed < 1) return 0;
-  let totalInterest = 0;
-  for (let d = 0; d < daysPassed; d += 1) {
-    const interest = Math.floor(l.owed * l.rate);
-    l.owed = clamp(l.owed + interest);
-    totalInterest += interest;
-  }
-  l.lastAccrued = new Date();
-  return totalInterest;
-}
-
 module.exports = [
   // ─────────────────────────────────────────────────────────
   // 1
