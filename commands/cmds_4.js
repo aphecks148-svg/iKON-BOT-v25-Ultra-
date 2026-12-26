@@ -1700,7 +1700,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'petfight',
-    aliases: ['pfight', 'attackpet'],
+    aliases: ['pfight', 'attackpet', 'stealpet'],
     category: 'pets',
     description: '🔪 REPLY to an unsafe pet owner with this to attack their pet — instant, 1 turn',
     usage: '!petfight (as a reply to the victim\'s message)',

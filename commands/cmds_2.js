@@ -3344,7 +3344,7 @@ module.exports = [
   },
 
   {
-    name: 'stock',    aliases: ['stocks'],
+    name: 'stock',    aliases: ['stocks', 'market'],
     category: 'business',
     description: '📈 Buy and sell stocks — prices move every hour',
     usage: '!stock [buy|sell] <ticker> <qty>',

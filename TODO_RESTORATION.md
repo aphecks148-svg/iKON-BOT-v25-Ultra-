@@ -98,4 +98,14 @@ Note: `gtarace` was later moved to `carrace` in cmds_2 (per commit
 - [ ] cmds_7: restore the 59 aliases (`buycar`, `race`, `kings`, etc.)
 - [x] All-commit + uncommitted modifications committed (5b2ff82, deb4680)
 - [x] Full suite after cmds_7 restore: 195 passed, 0 failed, exit 0
-- [ ] cmds_7: restore the 59 removed aliases (`buycar`, `race`, `kings`, …)
+- [x] Audit across ALL historical commits (24c469e~1, febbecf, 8a5360b):
+  420 old commands audited; **0 missing** except the four deliberate skips
+  (`market`, `marketadmin`, `inventoryrpg` — the consolidated systems — and
+  `crypto`, skipped by owner).
+- [x] Restored 4 dropped aliases: `stock:market`, `petfight:stealpet`,
+  and re-checked `transfer`/`roulette`.
+- [ ] NOT restored (name already taken by another working command):
+  `transfer:trans` (taken by `translate`), `roulette:wheel` (taken by the
+  `wheel` casino command). Adding them would break those commands.
+- [ ] cmds_7: 59 removed aliases still not restored (e.g. `buycar`, `race`,
+  `kings`). Many may collide with existing commands — verify each before adding.
