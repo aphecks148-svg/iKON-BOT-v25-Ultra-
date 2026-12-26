@@ -1557,9 +1557,8 @@ module.exports = [
   // 18
   // ─────────────────────────────────────────────────────────
   // NOTE: the old `!inventory` (economy) and `!inventoryrpg` (rpg) were
-  // removed — the single general inventory now lives in the market category
-  // as `!inventory` (see cmds_11). These helpers stay because other commands
-  // use them directly.
+  // removed — the single general inventory command was removed with cmds_11.
+  // These helpers stay because other commands use them directly.
 
   // ─────────────────────────────────────────────────────────
   // 19
@@ -4992,4 +4991,151 @@ module.exports = [
       await reply('❌ Usage: `!carrace [create|join|leave|start|leaderboard]`', event.messageID);
     }),
   },
+
+// ─────────────────────────────────────────────────────────
+// 18 — THE GENERAL INVENTORY
+//
+// This is the ONLY inventory command in the bot. It reads the shared
+// General Inventory (models/Inventory.js via bot/inventoryService.js), which
+// every purchase, activity and pet feed writes to. There is no second, flat
+// backpack: the old economy `!inventory` is replaced by this one, not added
+// beside it. It lives in `economy` because that is where it used to be, and
+// because it is a wallet-adjacent command — not because there is an
+// "inventory category".
+// ─────────────────────────────────────────────────────────
+{
+  name: 'inventory',
+  aliases: ['inv', 'bag', 'backpack'],
+  category: 'economy',
+  description: '🎒 Your General Inventory — every item you own, from one place',
+  usage: '!inventory [all|<category>|details <item>|use <item>|equip <item>|unequip <item>|repair <item>|discard <item> [qty]|capacity]',
+  hint: 'One inventory for everything: market gear, tools, weapons, vehicles, potions, materials and costumes. Reusable gear has 3 uses; when they hit 0 it breaks and needs `!inventory repair <item>`. `!inventory details <item>` shows qty and durability.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'inventory', async () => {
+    await react('🎒');
+    const sub = String(args[0] || '').toLowerCase();
+    const inv = require('../bot/inventoryService');
+    const MarketItem = require('../models/MarketItem');
+
+    const filter = sub && !['all'].includes(sub) ? sub : 'all';
+
+    // Capacity / value summary works with no arguments.
+    if (sub === 'capacity' || sub === 'value') {
+      const lines = await inv.list(userDoc.uid);
+      await reply(
+        `💎 **INVENTORY VALUE**\n`
+        + '· · · · · · ·\n'
+        + `Items: ${num(lines.length)} unique · qty total ${num(lines.reduce((s, i) => s + (i.qty || 0), 0))}\n`
+        + `Resale value: ${kc(await inv.value(userDoc.uid))}\n`
+        + `👛 Wallet: ${kc(userDoc.coins || 0)}\n`
+        + '🐾 `!inventory pets` — see the pets command for your menagerie',
+        event.messageID,
+      );
+      return;
+    }
+
+    const lines = await inv.list(userDoc.uid, filter === 'all' ? undefined : filter);
+    if (!lines.length) {
+      await reply(
+        `🎒 **INVENTORY — EMPTY**\n`
+        + '· · · · · · ·\n'
+        + 'Nothing here yet. Buy gear with `!shop buy <item>` or `!market browse`.\n'
+        + '🔧 `!inventory repair <item>` fixes broken tools.',
+        event.messageID,
+      );
+      return;
+    }
+
+    // Resolve display names/emoji from the catalog.
+    const ids = [...new Set(lines.map((l) => l.itemId))];
+    const catalog = await MarketItem.find({ itemId: { $in: ids } }).lean();
+    const byId = new Map(catalog.map((c) => [c.itemId, c]));
+
+    if (sub === 'details') {
+      const target = String(args[1] || '').trim().toLowerCase();
+      if (!target) {
+        await reply('❌ Usage: `!inventory details <item>`', event.messageID);
+        return;
+      }
+      const line = lines.find((l) => String(l.itemId).toLowerCase() === target)
+        || lines.find((l) => String(byId.get(l.itemId)?.name || '').toLowerCase() === target);
+      if (!line) {
+        await reply(`❌ You do not own \`${target}\`.`, event.messageID);
+        return;
+      }
+      const meta = byId.get(line.itemId);
+      await reply(
+        `📦 **${line.itemId}**\n`
+        + '· · · · · · ·\n'
+        + `${(meta && meta.emoji) || '📦'} ${meta ? meta.name : line.itemId}\n`
+        + `qty: x${line.qty}\n`
+        + `${line.durable ? `dur ${clamp(line.durability)}/${clamp(line.maxDurability) || 3}` : 'consumable'}\n`
+        + (line.fuel != null ? `fuel ${clamp(line.fuel)}/${clamp(line.maxFuel) || 3}\n` : '')
+        + (meta?.description ? `\n📝 ${meta.description}\n` : ''),
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'use' || sub === 'equip' || sub === 'unequip' || sub === 'repair' || sub === 'discard') {
+      const target = String(args.slice(1).join(' ') || '').trim();
+      if (!target) {
+        await reply(`❌ Usage: \`!inventory ${sub} <item>\``, event.messageID);
+        return;
+      }
+      const line = lines.find((l) => String(l.itemId).toLowerCase() === target)
+        || lines.find((l) => String(byId.get(l.itemId)?.name || '').toLowerCase() === target);
+      if (!line) {
+        await reply(`❌ You do not own \`${target}\`.`, event.messageID);
+        return;
+      }
+      if (sub === 'repair') {
+        const r = await inv.repair(userDoc.uid, line.itemId);
+        await reply(r.ok
+          ? `🔧 **${line.itemId}** repaired to ${clamp(line.maxDurability) || 3}/3.`
+          : `❌ ${r.reason}.`, event.messageID);
+        return;
+      }
+      if (sub === 'discard') {
+        const r = await inv.remove(userDoc.uid, line.itemId, 1);
+        await reply(`🗑️ Discarded ${r} x **${line.itemId}**.`, event.messageID);
+        return;
+      }
+      if (sub === 'use') {
+        const r = await inv.useOnce(userDoc.uid, line.itemId);
+        await reply(r.ok
+          ? `✅ Used **${line.itemId}**. Durability: ${r.remaining}/3${r.remaining === 0 ? ' — BROKEN. Repair with `!inventory repair <item>`.' : ''}`
+          : `❌ ${r.reason}.`, event.messageID);
+        return;
+      }
+      const r = await inv.setEquipped(userDoc.uid, line.itemId, sub === 'equip');
+      await reply(r.ok
+        ? `${sub === 'equip' ? '⚔️' : '📦'} ${line.itemId} ${sub === 'equip' ? 'equipped' : 'unequipped'}.`
+        : `❌ ${r.reason}.`, event.messageID);
+      return;
+    }
+
+    // Default: list the bag.
+    const shown = lines.map((l) => {
+      const meta = byId.get(l.itemId);
+      const icon = (meta && meta.emoji) || '📦';
+      const name = (meta && meta.name) || l.itemId;
+      const bits = [`x${l.qty || 0}`];
+      if (l.durable) bits.push(`dur ${clamp(l.durability)}/${clamp(l.maxDurability) || 3}${l.broken ? ' 💥BROKEN' : ''}`);
+      if (l.fuel != null) bits.push(`fuel ${clamp(l.fuel)}/${clamp(l.maxFuel) || 3}`);
+      return `${icon} **${name}** (\`${l.itemId}\`) — ${bits.join(' · ')}`;
+    });
+
+    await reply(
+      `🎒 **${userDoc.name || 'Hunter'}'S GENERAL INVENTORY** · ${filter === 'all' ? 'everything' : filter}\n`
+      + '· · · · · · ·\n'
+      + `${shown.join('\n')}\n\n`
+      + `💎 Resale value: ${kc(await inv.value(userDoc.uid))}\n`
+      + '🔧 `!inventory repair <item>` · 🗑️ `!inventory discard <item> [qty]` · `!inventory use <item>` · `!inventory equip <item>`',
+      event.messageID,
+    );
+  }),
+},
+
 ];
