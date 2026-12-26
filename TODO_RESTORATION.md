@@ -84,6 +84,22 @@ Note: `gtarace` was later moved to `carrace` in cmds_2 (per commit
 4. Full `node bot/test.js` green
 5. Commit
 
+## Market category — DELETED
+
+The empty `market` category key was removed from `bot/categories.js`, and the
+`marketadmin → market` fold with it. `MERGED_INTO` is now `{}`.
+
+Consequences:
+- 12 categories, all with commands; no empty decks.
+- `!help market` / `!help marketadmin` now report "unknown topic" instead of
+  opening an empty deck.
+- Group settings that still hold `market` / `marketadmin` in `disabledModules`
+  will simply never match (harmless — nothing is disabled). To clear them, use
+  `!enablemod market` / `!enablemod marketadmin` for the record, or edit the
+  group document.
+- `bot/test.js` assertions updated: 12 categories, no folds, no empty-deck
+  exception, retired keys reported as unknown.
+
 ## Progress
 
 - [x] Audit + TODO_RESTORATION.md

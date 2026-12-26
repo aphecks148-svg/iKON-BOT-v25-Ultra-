@@ -2052,35 +2052,32 @@ function query(doc) {
       labels.add(cat.label.toLowerCase());
       emojis.add(cat.emoji);
     }
-    assert.strictEqual(decks.CATEGORIES.length, 13, 'thirteen category keys — kingdom restored, market now empty');
+    assert.strictEqual(decks.CATEGORIES.length, 12, 'twelve category keys — the empty market category was deleted');
     return `${labels.size} unique labels, ${emojis.size} unique emojis`;
   });
 
-  await step('a folded-away category still finds the deck that took it', () => {
-    // Only `marketadmin` is still folded: it was one command that managed the
-    // `market` catalog, and it lives in the market drawer now.
-    //
-    // The `kingdom` and `football` keys were folded here too, but those decks
-    // and their commands were both removed (commit 29ae8ed). They must NOT
-    // resolve anymore — a stale alias would send people to a deck that no
-    // longer holds anything.
-    assert.strictEqual(decks.resolve('marketadmin'), 'market', 'marketadmin folds into market');
-    assert.strictEqual(decks.find('marketadmin').key, 'market', 'and by name too');
-    assert.strictEqual(decks.unknownKeys(['marketadmin']).length, 0, 'a folded key is not unknown');
+  await step('no category is folded, and the empty market category is gone', () => {
+    // Nothing is folded any more: `marketadmin` used to point at `market`, but
+    // both the command and the category were removed, so the fold is gone too.
+    assert.deepStrictEqual(decks.MERGED_INTO, {}, 'MERGED_INTO must be empty');
+    assert.strictEqual(decks.resolve('marketadmin'), 'marketadmin', 'marketadmin no longer folds');
+    assert.strictEqual(decks.find('marketadmin'), null, '!help marketadmin is not a deck');
+    assert.strictEqual(decks.find('market'), null, '!help market is not a deck');
+    assert.deepStrictEqual(decks.unknownKeys(['market', 'marketadmin']), ['market', 'marketadmin'],
+      'the retired keys are reported as unknown, not silently folded');
 
-    // The removed decks must not be reachable by their old names.
-    assert.strictEqual(decks.resolve('football'), 'football', 'football is no longer folded into games');
+    // The removed `football` deck must not resolve.
+    assert.strictEqual(decks.resolve('football'), 'football', 'football is not folded into games');
     assert.strictEqual(decks.find('football'), null, '!help football is no longer a deck');
 
-    // `kingdom` was removed (commit 29ae8ed) and has now been restored together
-    // with its commands, so it is a real deck again — and it must hold them.
-    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is its own deck again');
+    // `kingdom` was removed and has been restored with its commands, so it is a
+    // real deck again — and it must hold them.
+    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is its own deck');
     assert.ok(decks.find('kingdom'), '!help kingdom opens the deck');
     const byCat = decks.group([...loaded.registry.values()]);
     assert.ok((byCat.get('kingdom') || []).length > 0, 'the kingdom deck holds commands');
-    assert.strictEqual((byCat.get('market') || []).length, 0,
-      'the market deck should be empty now that cmds_11 is gone');
-    return 'marketadmin folds to the empty market deck; kingdom is restored; football is gone';
+    assert.strictEqual(decks.CATEGORIES.length, 12, 'exactly twelve categories');
+    return 'no folds; market/marketadmin retired; kingdom restored; twelve categories';
   });
 
   await step('every category in use has display metadata', () => {
@@ -2088,18 +2085,15 @@ function query(doc) {
     // now produce a section with a bare word where a name should be.
     const unknown = decks.unknownKeys([...loaded.registry.values()].map((c) => c.category));
     assert.strictEqual(unknown.length, 0, `no display metadata for: ${unknown.join(', ')}`);
-    // And the reverse: no deck that advertises itself holds nothing — with one
-    // deliberate exception. The market key survived the cmds_11 deletion with no
-    // commands in it, so it is exempted and called out rather than silently
-    // passing.
+    // And the reverse: every deck that advertises itself must hold something.
+    // There is no empty-deck exception any more — the market category was
+    // deleted, so nothing is left holding zero commands.
     const byCat = decks.group([...loaded.registry.values()]);
     for (const key of decks.ORDER) {
-      if (key === 'market') continue;
       assert.ok((byCat.get(key) || []).length > 0, `deck "${key}" is advertised but holds nothing`);
     }
-    assert.strictEqual((byCat.get('market') || []).length, 0,
-      'market holds nothing — that is the known, intended state after cmds_11 was removed');
-    return 'all decks resolve to a name and hold commands (market intentionally empty)';
+    assert.strictEqual(decks.ORDER.includes('market'), false, 'market must not be a deck any more');
+    return 'all twelve decks resolve to a name and hold commands';
   });
 
   await step('a deck is findable by its key, its name and a loose word', () => {

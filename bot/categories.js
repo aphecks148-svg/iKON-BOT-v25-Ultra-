@@ -18,31 +18,25 @@
  */
 
 /**
- * Categories that have been folded into another one.
+ * Categories folded into another one.
  *
- * `marketadmin` was one command that only manages the `market` catalog —
- * owner-only, no other command belongs to it — so it lives in the `market`
- * drawer too. A deck with one page of nothing in it is worse than no deck.
+ * Nothing is folded any more. `marketadmin` used to live under `market`, but
+ * that command and the whole market/inventory command surface were removed
+ * with cmds_11, and the `market` category was empty anyway — so both the fold
+ * and the category it pointed at are gone.
  *
- * The `kingdom` and `football` keys used to be folded the same way. Those
- * decks and their commands were both removed (commit 29ae8ed), so the keys
- * are gone from this map as well: a category key that exists in no command
- * does not need an entry.
+ * The `kingdom` and `football` keys were folded in the past; those decks and
+ * their commands were both removed (commit 29ae8ed), so the keys are gone too.
+ * A category key that exists in no command does not need an entry.
  *
  * The command's own `category` string is NOT changed. That string is stored in
  * group settings and compared against `disabledModules`, so a group that
- * switched a folded deck off must keep doing so after the deck is folded away.
+ * switched a module off keeps that switch working even if the deck later
+ * disappears — the key just resolves to itself and `!check` reports it.
  *
  * @type {Record<string,string>}
  */
-// The `marketadmin` key was folded into `market` for display, and the
-// `!marketadmin` command and the `!market`/`!inventory` command surface
-// were removed with cmds_11. The key itself is kept so a group that has
-// `marketadmin` or `market` saved in disabledModules still resolves to
-// this deck instead of reporting an unknown category.
-const MERGED_INTO = {
-  marketadmin: 'market',
-};
+const MERGED_INTO = {};
 
 /**
  * @typedef {Object} Category
@@ -165,15 +159,6 @@ const CATEGORIES = [
     hint: 'Farm first, hunt second. The loop: `!plant` → `!water` → `!harvest` → `!farmsell`, then `!huntstart` → `!huntshop` → `!huntultra` → `!huntsell`. `!loops` shows the full chain.',
     lookfor: ['farming', 'farm', 'hunt', 'mine', 'fish', 'farm & hunt'],
   },
-  {
-    key: 'market',
-    label: 'Universal Market',
-    emoji: '🛒',
-    symbol: '❖',
-    blurb: 'One marketplace for everything — browse, buy, sell, crates, stones, and player listings.',
-    hint: 'The marketplace command and the single inventory were removed with cmds_11 — this deck is retired. Keeping the key means old `!disablemod market` switches in group settings still match something.',
-    lookfor: ['market', 'marketplace', 'shop', 'buy', 'sell', 'universal market', 'marketadmin', 'market administration', 'market admin'],
-  },
 ];
 
 const BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));
@@ -185,13 +170,8 @@ for (const cat of CATEGORIES) {
   for (const word of cat.lookfor) BY_LOOKFOR.set(word.toLowerCase(), cat);
 }
 
-// Folded-away keys point at the deck that swallowed them, so
-// `!help marketadmin` opens the market drawer instead of answering
-// "unknown topic".
-for (const [old, parent] of Object.entries(MERGED_INTO)) {
-  const cat = BY_KEY.get(parent);
-  if (cat) BY_LOOKFOR.set(old.toLowerCase(), cat);
-}
+// Nothing is folded: MERGED_INTO is empty, so every key resolves to
+// itself and `!help <key>` either opens that deck or says "unknown topic".
 
 /** Presentation order. Deliberate: what a new user needs comes first. */
 const ORDER = CATEGORIES.map((c) => c.key);
@@ -270,8 +250,7 @@ function findExact(query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return null;
   if (BY_KEY.has(q)) return BY_KEY.get(q);
-  // A folded-away key is an exact name too — `!help marketadmin` opens
-  // the market drawer, which is where the market admin commands live.
+  // (No key is folded any more, so this branch is not needed.)
   if (MERGED_INTO[q] && BY_KEY.has(MERGED_INTO[q])) return BY_KEY.get(MERGED_INTO[q]);
   const tight = q.replace(/[^a-z0-9]/g, '');
   return CATEGORIES.find((c) => c.label.toLowerCase().replace(/[^a-z0-9]/g, '') === tight) || null;
@@ -281,8 +260,7 @@ function findExact(query) {
  * Every key that is not in the table. `!check` uses this so a new category
  * cannot be added without deciding what to call it.
  *
- * A folded-away key is not unknown — it is a key that used to have a deck of
- * its own and now shares one, so it must not be reported as a typo.
+ * (No key is folded any more, so every key must be known or it is a typo.)
  *
  * @param {Iterable<string>} keys
  * @returns {string[]}
@@ -297,9 +275,8 @@ function unknownKeys(keys) {
 /**
  * Group commands by category, in presentation order.
  *
- * A command whose category has been folded away is filed under the deck that
- * took it, so the index counts it in the right place and `!help market`
- * opens a page that includes the folded marketadmin commands.
+ * Commands are filed under their own category; a key with no deck would
+ * render as a bare word, which `!check` reports.
  *
  * @param {object[]} commands
  * @returns {Map<string,object[]>}
