@@ -4793,4 +4793,295 @@ module.exports = [
     }),
   },
 
+
+// ─────────────────────────────────────────────────────────
+// PET SHOP — feed, evolution stones and revive crystals
+// ─────────────────────────────────────────────────────────
+{
+  name: 'petshop',
+  aliases: [],
+  category: 'pets',
+  description: '🛒 Feed, evolution stones and Revive Crystals — the whole dangerous supply table',
+  usage: '!petshop [item] [qty]',
+  hint: 'Feed, evolution stones and Revive Crystals. The whole dangerous supply table, and the prices that come with it.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petshop', async () => {
+    await react('🛒');
+    const catalogue = [
+      { id: 'feed', name: 'Raw Feed', emoji: '🍖', price: 100, desc: '+25 hunger. The reason pets stay alive.' },
+      ...Object.keys(STONES).map((id) => ({ id, ...STONES[id] })),
+    ];
+    const wantId = String(args[0] || '').toLowerCase();
+
+    if (!wantId) {
+      const lines = catalogue.map((i) => `${i.emoji} **${i.name}** — ${kc(i.price)}\n   \`!petshop ${i.id} [qty]\``);
+      await reply(
+        `🛒 **iKON PET SUPPLY**\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `💎 Stones unlock evolution. Crystals bring back the dead.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const item = catalogue.find((i) => i.id === wantId);
+    if (!item) {
+      await reply(
+        `❌ Unknown item \`${wantId}\`. Stock: ${catalogue.map((i) => `\`${i.id}\``).join(', ')}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const qty = Math.max(1, Number.parseInt(args[1], 10) || 1);
+    const cost = item.price * qty;
+    if (clamp(userDoc.coins || 0) < cost) {
+      await reply(`💸 ${item.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+
+    if (item.id === 'feed') {
+      // Feed is a consumable in General Inventory, not a pet field.
+      let inv = await Inventory.findOne({ uid: String(userDoc.uid) }).lean();
+      if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
+      const before = clamp((inv.items || []).find((i) => i.itemId === 'feed')?.qty || 0);
+      await spend(userDoc, cost, 'pet:shop_feed', { item: 'feed', qty });
+      const saved = await Inventory.findOne({ uid: String(userDoc.uid) });
+      if (!saved) await Inventory.create({ uid: String(userDoc.uid), items: [] });
+      const stack = saved.items.find((i) => i.itemId === 'feed');
+      if (stack) stack.qty = clamp(stack.qty) + qty;
+      else saved.items.push({ itemId: 'feed', qty, durable: false, kind: 'consumable' });
+      await saved.save();
+      await reply(
+        `🍖 Bought **${num(qty)}x Raw Feed** for ${kc(cost)}.\n`
+        + `🥫 In your inventory: ${num(clamp((await Inventory.findOne({ uid: String(userDoc.uid) })).items.find((i) => i.itemId === 'feed')?.qty || 0))}x feed.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // Stones and crystals attach to the active pet's stone bag.
+    const pet = await mainPet(userDoc.uid);
+    if (!pet) {
+      await reply('🐾 You have no active pet. Adopt one first with `!adopt`.', event.messageID);
+      return;
+    }
+    await spend(userDoc, cost, 'pet:shop_item', { item: item.id, qty });
+    giveStone(pet, item.id, qty);
+    await save(pet);
+    await reply(
+      `🛒 Bought **${num(qty)}x ${item.emoji || '💎'} ${item.name}** for ${kc(cost)}.\n`
+      + `🐾 ${pet.name} now holds ${num(clamp(pet.stones[item.id]) + qty)}x ${item.id}.`,
+      event.messageID,
+    );
+  }),
+},
+
+// ─────────────────────────────────────────────────────────
+// PET MARKET — list a pet, or buy one another hunter listed
+// ─────────────────────────────────────────────────────────
+{
+  name: 'petsell',
+  aliases: ['listpet'],
+  category: 'pets',
+  description: '🏷️ List your pet on the pet market for sale',
+  usage: '!petsell <name> <price>',
+  hint: 'Sets a price in K-Cash. Other hunters can buy it with !petbuy. 5% listing fee.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petsell', async () => {
+    await react('🏷️');
+    if (!args[0] || !args[1]) {
+      await reply('❌ Usage: `!petsell <name> <price>`', event.messageID);
+      return;
+    }
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply(`🐾 You have no pet named \`${args.join(' ')}\`.`, event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')));
+      return;
+    }
+    if (pet.isDead) {
+      await reply('💀 Cannot list a dead pet.', event.messageID);
+      return;
+    }
+    if (pet.equipped) {
+      await reply(`⚔️ ${pet.name} is equipped. Unequip it first.`, event.messageID);
+      return;
+    }
+    if (pet.forSale) {
+      await reply(`🏷️ ${pet.name} is already on the market for ${kc(pet.salePrice)}.`, event.messageID);
+      return;
+    }
+
+    const price = Number(args[args.length - 1]);
+    if (!price || price < 1000) {
+      await reply('❌ Minimum listing price is 1,000 K-Cash.', event.messageID);
+      return;
+    }
+
+    const fee = Math.floor(price * 0.05);
+    if (clamp(userDoc.coins || 0) < fee) {
+      await reply(`💸 Listing fee is ${kc(fee)} (5%). Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+
+    await spend(userDoc, fee, 'pet:market_list', { pet: pet.name, price });
+    pet.forSale = true;
+    pet.salePrice = price;
+    pet.saleListedBy = String(userDoc.uid);
+    pet.saleListedAt = new Date();
+    await save(pet);
+
+    await reply(
+      `🏷️ **${pet.name} listed on the Pet Market!**\n`
+      + '· · · · · · ·\n'
+      + `💰 Price: ${kc(price)}\n`
+      + `💸 Listing fee (5%): ${kc(fee)}\n`
+      + `👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `💡 Others can buy it with \`!petbuy ${pet.name}\`\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petbuy',
+  aliases: ['buypet'],
+  category: 'pets',
+  description: '🛒 Buy a pet listed on the pet market',
+  usage: '!petbuy <name>',
+  hint: 'Buys a pet another hunter has listed with !petsell. Pays the seller directly.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbuy', async () => {
+    await react('🛒');
+    if (!args[0]) {
+      await reply('❌ Usage: `!petbuy <name>`', event.messageID);
+      return;
+    }
+    const petName = args.join(' ');
+
+    const listed = await Pet.findOne({
+      forSale: true,
+      name: new RegExp(`^${petName.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`, 'i'),
+      isDead: false,
+    }).sort({ saleListedAt: 1 });
+
+    if (!listed) {
+      await reply(`🏷️ No pet named \`${petName}\` is for sale on the market.`, event.messageID);
+      return;
+    }
+
+    if (String(listed.saleListedBy) === String(userDoc.uid)) {
+      await reply('❌ You cannot buy your own pet.', event.messageID);
+      return;
+    }
+
+    const price = Number(listed.salePrice || 0);
+    if (clamp(userDoc.coins || 0) < price) {
+      await reply(`💸 ${petName} costs ${kc(price)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+
+    const owned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
+    if (owned >= 5) {
+      await reply('🚫 You already have 5 pets — zoning limit reached.', event.messageID);
+      return;
+    }
+
+    const fee = Math.floor(price * 0.05);
+    const sellerPayout = price - fee;
+
+    await spend(userDoc, price, 'pet:market_buy', { pet: listed.name, from: String(listed.saleListedBy) });
+    const seller = await User.findOne({ uid: String(listed.saleListedBy) });
+    if (seller) {
+      seller.coins = clamp((seller.coins || 0) + sellerPayout);
+      await save(seller);
+      await ledger(String(listed.saleListedBy), 'pet:market_sold', sellerPayout, seller.coins, { pet: listed.name, to: String(userDoc.uid) });
+    }
+
+    listed.forSale = false;
+    listed.salePrice = 0;
+    listed.saleListedBy = '';
+    listed.saleListedAt = null;
+    listed.ownerUid = String(userDoc.uid);
+    listed.ownerName = ownerNameOf(userDoc);
+    listed.isSafe = true;
+    listed.equipped = false;
+    await save(listed);
+
+    await reply(
+      `🛒 **Bought ${listed.emoji || '🐉'} ${listed.name} from the Pet Market!**\n`
+      + '· · · · · · ·\n'
+      + `💰 Price: ${kc(price)}\n`
+      + `🏛️ Market fee (5%): ${kc(fee)}\n`
+      + `💸 Seller received: ${kc(sellerPayout)}\n`
+      + `⚡ Power: ${num(powerOf(listed))} · Lv ${listed.level}\n`
+      + `🛡️ Safe mode ON — run \`!petsafe off\` to expose it.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petinventory',
+  aliases: ['pinv'],
+  category: 'pets',
+  description: '🎒 Full pet registry — every pet you own, alive or dead, with its stones',
+  usage: '!petinventory',
+  hint: 'Every pet you own, alive or dead, with the stones each one holds. The full menagerie.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'petinventory', async () => {
+    await react('🎒');
+    if (!mongo.isReady()) {
+      await reply('💾 The pet registry is offline.', event.messageID);
+      return;
+    }
+
+    const pets = await Pet.find({ ownerUid: String(userDoc.uid) }).sort({ isDead: 1, basePower: -1 });
+    if (!pets.length) {
+      await reply(
+        '🎒 You own no pets.\n'
+        + `🥚 \`!petegg\` for a mystery egg, or \`!adopt starter\` for 1,000 ${CASH}.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const lines = pets.map((p) => {
+      const mark = p.isDead ? '💀' : (p.equipped ? '🎯' : (p.isSafe ? '🛡️' : '⚠️'));
+      const shortId = String(p._id).slice(-6);
+      const held = Object.keys(STONES)
+        .filter((id) => clamp(p.stones[id]) > 0)
+        .map((id) => `${STONES[id].emoji}x${clamp(p.stones[id])}`)
+        .join(' ');
+      const stones = held || '💎0';
+      return `${mark} ${p.emoji || '🐉'} **${p.name}** Lv ${p.level} ⚡${num(powerOf(p))} 🍖${clamp(p.hunger)} ${stones} (id: ${shortId})`;
+    });
+    const reaped = await reapGraves(userDoc.uid);
+
+    await reply(
+      `🎒 **${userDoc.name || 'Hunter'}'S PET REGISTRY**\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n`
+      + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
+      + (reaped.length ? `🪦 Deleted past 48h: ${reaped.join(', ')}\n` : '')
+      + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
+      + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
 ];
