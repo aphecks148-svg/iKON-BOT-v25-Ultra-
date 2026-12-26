@@ -770,8 +770,7 @@ module.exports = [
           + `⭐ Level: ${userDoc.level || 1}\n`
           + `💰 Interest/Day @${(INTEREST_RATE * 100).toFixed(0)}%: ${kc(Math.round(bank * INTEREST_RATE))}\n`
           + `💬 ${tierDesc}\n`
-          + `📖 ${story()}` + "\n"
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
       }
@@ -800,7 +799,9 @@ module.exports = [
           const left = claimLeft(userDoc, k, ms);
           return left > 0 ? `⏳ ${k}: ${fmt.dur(Math.ceil(left / 1000))}` : `✅ ${k}: ready`;
         });
-        await reply('🎁 **CLAIM STATUS**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        await reply(`🎁 **CLAIM STATUS**
+· · · · · · ·
+${lines.join('\n')}`, event.messageID);
         return;
       }
       const tiers = {
@@ -820,8 +821,7 @@ module.exports = [
           + `• weekly — ${kc(PAYOUT.weekly)} every week\n`
           + `• monthly — ${kc(PAYOUT.monthly)} every month\n`
           + `${savage()}\n`
-          + `📖 ${story()}` + "\n",
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1187,14 +1187,18 @@ module.exports = [
       if (cat === 'level' || cat === 'xp') {
         const top = await User.find({}).sort({ level: -1, xp: -1 }).limit(10).lean();
         const lines = top.map((u, i) => `${i + 1}. ${u.name || u.uid} — Lv ${u.level || 1} (${num(u.xp || 0)} XP)`);
-        await reply('🏆 **LEVEL LEADERBOARD**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        await reply(`🏆 **LEVEL LEADERBOARD**
+· · · · · · ·
+${lines.join('\n')}`, event.messageID);
         return;
       }
       if (cat === 'pets') {
         const Pet = require('../models/Pet');
         const top = await Pet.find({ isDead: false }).sort({ basePower: -1, level: -1 }).limit(10).lean();
         const lines = top.map((p, i) => `${i + 1}. ${p.name} — ⚡${num((p.basePower || 0) + (p.level || 1) * 10)} (Lv ${p.level}) owner: ${p.ownerName || p.ownerUid}`);
-        await reply('🐾 **PET POWER LEADERBOARD**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        await reply(`🐾 **PET POWER LEADERBOARD**
+· · · · · · ·
+${lines.join('\n')}`, event.messageID);
         return;
       }
 
@@ -1260,8 +1264,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
         + `💵 Total on display: ${kc(total)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1346,7 +1349,9 @@ module.exports = [
         const hits = entries.filter(([, it]) => String(it.name || '').toLowerCase().includes(q) || String(it.id || '').toLowerCase().includes(q));
         if (!hits.length) { await reply(`🔍 No items matching \`${q}\`.`, event.messageID); return; }
         const lines = hits.map(([id, it]) => `${it.emoji} **${it.name}** (${id}) — ${kc(it.price)} · Lv${it.level || 1}`);
-        await reply('🛒 **SEARCH RESULTS**\\n· · · · · · ·\\n' + lines.join('\\n'), event.messageID);
+        await reply(`🛒 **SEARCH RESULTS**
+· · · · · · ·
+${lines.join('\n')}`, event.messageID);
         return;
       }
 
@@ -1466,8 +1471,7 @@ module.exports = [
         + `${item.emoji} ${item.name} x${qty} for ${kc(cost)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🎒 Check it with `!inventory`\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1527,8 +1531,7 @@ module.exports = [
         + `${item.emoji} ${item.name} x${sold} for ${kc(payout)} (60% of ${kc(item.price * sold)})\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🧾 "Come back tomorrow, prices go up."\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1789,7 +1792,10 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('🎣 **FISHING STATS**\\n· · · · · · ·\\nCatches: ' + (userDoc.rpg.stats.fishCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        await reply(`🎣 **FISHING STATS**
+· · · · · · ·
+Catches: ${userDoc.rpg.stats.fishCount || 0}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const haul = rand(PAYOUT.fish[0], PAYOUT.fish[1]);
@@ -1809,8 +1815,7 @@ module.exports = [
         + `🐟 Haul: ${kc(haul)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + '🧘 No sirens on the lake. Almost peaceful.\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1833,7 +1838,10 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('🏹 **HUNTING STATS**\\n· · · · · · ·\\nKills: ' + (userDoc.rpg.stats.huntCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        await reply(`🏹 **HUNTING STATS**
+· · · · · · ·
+Kills: ${userDoc.rpg.stats.huntCount || 0}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const bounty = rand(PAYOUT.hunt[0], PAYOUT.hunt[1]);
@@ -1858,8 +1866,7 @@ module.exports = [
         + `💰 Bounty: ${kc(bounty)}\n`
         + `⭐ XP: +25 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1882,7 +1889,10 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('⛏️ **MINING STATS**\\n· · · · · · ·\\nOres mined: ' + (userDoc.rpg.stats.mineCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        await reply(`⛏️ **MINING STATS**
+· · · · · · ·
+Ores mined: ${userDoc.rpg.stats.mineCount || 0}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const ore = rand(PAYOUT.mine[0], PAYOUT.mine[1]);
@@ -1904,8 +1914,7 @@ module.exports = [
         + `💎 Struck ${rock} worth ${kc(ore)}.\n`
         + `⭐ XP: +20 (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1928,7 +1937,10 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('🔥 **DOUBLE STATS**\\n· · · · · · ·\\nDoubles: ' + (userDoc.rpg.stats.doubleCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        await reply(`🔥 **DOUBLE STATS**
+· · · · · · ·
+Doubles: ${userDoc.rpg.stats.doubleCount || 0}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const wallet = userDoc.coins || 0;
@@ -1952,8 +1964,7 @@ module.exports = [
           `🔥 **DOUBLED!** ${kc(bet)} → ${kc(bet * 2)} in your pocket.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `🎉 Owner Aphecks would call that a good decision.\n`
-          + `📖 ${story()}` + "\n",
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1964,8 +1975,7 @@ module.exports = [
         `🔥 **GONE.** Lost ${kc(bet)}. Fortune flipped.\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `🕯️ The candle on your desk burns lower.\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2074,8 +2084,7 @@ module.exports = [
         + `💸 ${kc(amount)} wired to ${target.name}'s vault.\n`
         + `🔐 Your vault: ${kc(userDoc.bank)}\n`
         + '🛡️ Bank-to-bank, robbers can\'t skim it.\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2295,8 +2304,7 @@ module.exports = [
         + `👥 Hunters: ${Number(row.hunters).toLocaleString('en-US')}\n`
         + `📊 Average net worth: ${kc(avg)}\n`
         + `👑 Tycoons (100k+): ${Number(row.rich).toLocaleString('en-US')}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2345,8 +2353,7 @@ module.exports = [
         + ` (collected ${kc(propIncome)} this check)\n\n`
         + `Tier: ${tier} · Level ${Number(userDoc.level || 1)}\n`
         + `💠 Total: ${kc(total)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2431,8 +2438,7 @@ module.exports = [
             + `🎟️ Your tickets: ${mineCount}\n`
             + `💰 Pot: ${kc(result.pot)}\n`
             + `${won ? '🏆 YOU WON ' + kc(result.pot) : '🏆 ' + result.winName + ' won the ' + kc(result.pot) + ' pot.'}\n`
-            + `📖 ${story()}` + "\n",
-            + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
             event.messageID,
           );
         } else {
@@ -2442,8 +2448,7 @@ module.exports = [
             + `Bought ${count} ticket${count === 1 ? '' : 's'} for ${kc(cost)}.\n`
             + `💰 Pot: ${kc(lot.pot)}\n`
             + `🎟️ Your tickets: ${mineCount}\n`
-            + `📖 ${story()}` + "\n",
-            + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
             event.messageID,
           );
         }
@@ -2542,8 +2547,7 @@ module.exports = [
           + `🗒️ ${item.desc}\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `🎒 Check it with \`${config.PREFIX}inventory\`\n`
-          + `📖 ${story()}` + "\n",
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2648,8 +2652,7 @@ module.exports = [
         + `${lines.join('\n')}\n`
         + `• You: ${kc(share)}${rounding ? ` — and you covered the ${kc(rounding)} rounding` : ''}\n`
         + `👛 Your wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2709,8 +2712,7 @@ module.exports = [
         + `📈 Earned: ${kc(earned)} (3%)\n`
         + `🔐 Vault: ${kc(vault)} → ${kc(userDoc.bank)}\n`
         + '📖 Back tomorrow for another 3%.\n'
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2733,7 +2735,10 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'stats') {
         if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply('🔪 **ROB STATS**\\n· · · · · · ·\\nRob attempts: ' + (userDoc.rpg.stats.robCount || 0) + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        await reply(`🔪 **ROB STATS**
+· · · · · · ·
+Rob attempts: ${userDoc.rpg.stats.robCount || 0}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       if (!mongo.isReady()) {
@@ -2776,8 +2781,7 @@ module.exports = [
           + `💰 You took ${kc(take)} from ${victim.name}'s wallet.\n`
           + `👛 Your wallet: ${kc(userDoc.coins)}\n`
           + `💸 Their wallet: ${kc(victim.coins)}\n`
-          + `📖 ${story()}` + "\n",
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2797,8 +2801,7 @@ module.exports = [
         + `💸 Fined ${kc(fine)}.\n`
         + `👛 Your wallet: ${kc(userDoc.coins)}\n`
         + `🔐 Their vault stayed safe.\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3394,13 +3397,20 @@ module.exports = [
         const item = pick(['Mystery Pet Egg', 'Revive Crystal', 'Titan Stone', '50,000 K-Cash Voucher']);
         auc = { item, highBid: 1000000, highBidder: null, highBidderName: null, endsAt: Date.now() + 60000, startedBy: String(userDoc.uid) };
         global.auctions[thread] = auc;
-        await reply('🔨 **AUCTION STARTED**\\n· · · · · · ·\\nItem: ' + item + '\\nStarting bid: 10,000 K-Cash\\nEnds in 60s. Bid with `!auction bid <amount>`.', event.messageID);
+        await reply(`🔨 **AUCTION STARTED**
+· · · · · · ·
+Item: ${item}
+Starting bid: 10,000 K-Cash
+Ends in 60s. Bid with \`!auction bid <amount>\`.`, event.messageID);
         setTimeout(async () => {
           const a = global.auctions[thread];
           if (!a || a.endsAt > Date.now()) return;
           delete global.auctions[thread];
           if (a.highBidder) {
-            await reply('🔨 **AUCTION ENDED**\\n🏆 Winner: ' + a.highBidderName + '\\n💰 Winning bid: ' + kc(a.highBid) + '\\n📦 Item: ' + a.item, event.messageID);
+            await reply(`🔨 **AUCTION ENDED**
+🏆 Winner: ${a.highBidderName}
+💰 Winning bid: ${kc(a.highBid)}
+📦 Item: ${a.item}`, event.messageID);
           } else {
             await reply('🔨 **AUCTION ENDED** — no bids. Item unsold.', event.messageID);
           }
@@ -3411,11 +3421,18 @@ module.exports = [
       if (sub === 'status') {
         if (!auc || auc.endsAt <= Date.now()) { await reply('🔨 No active auction. Start one with `!auction start`.', event.messageID); return; }
         const left = Math.ceil((auc.endsAt - Date.now()) / 1000);
-        await reply('🔨 **AUCTION STATUS**\\nItem: ' + auc.item + '\\nHigh bid: ' + kc(auc.highBid) + ' by ' + (auc.highBidderName || 'none') + '\\nEnds in: ' + left + 's', event.messageID);
+        await reply(`🔨 **AUCTION STATUS**
+Item: ${auc.item}
+High bid: ${kc(auc.highBid)} by ${auc.highBidderName || 'none'}
+Ends in: ${left}s`, event.messageID);
         return;
       }
 
-      await reply('🔨 **AUCTION HOUSE**\\n· · · · · · ·\\n`!auction start` — start a 60s auction\\n`!auction bid <amount>` — place a bid (min 10,000)\\n`!auction status` — current high bid', event.messageID);
+      await reply(`🔨 **AUCTION HOUSE**
+· · · · · · ·
+!auction start — start a 60s auction
+!auction bid <amount> — place a bid (min 10,000)
+!auction status — current high bid`, event.messageID);
     }),
   },
 
@@ -3484,8 +3501,7 @@ module.exports = [
         + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
         + `💰 K-Cash: ${kc(clamp(userDoc.coins))}\n`
         + `💸 Spent: ${kc(cost)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3527,8 +3543,7 @@ module.exports = [
         + `🪙 Coins: ${num(clamp(userDoc.coin))}\n`
         + `💰 K-Cash: ${kc(clamp(userDoc.coins))}\n`
         + `💰 Gained: ${kc(gain)}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3601,8 +3616,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `${lines}\n`
         + `💱 1 coin = 10,000 money\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3631,8 +3645,7 @@ module.exports = [
         + `🚗 GTA purse: ${kc(gtaMoney)}\n`
         + `💸 Total: ${kc(clamp(userDoc.coins || 0) + clamp(userDoc.bank || 0) + gtaMoney)}\n`
         + `🪙 Premium coins: ${num(clamp(userDoc.coin || 0))}\n`
-        + `📖 ${story()}` + "\n",
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -4369,13 +4382,23 @@ module.exports = [
         userDoc.pension.balance = clamp(bal - take);
         userDoc.coins = clamp((userDoc.coins || 0) + payout);
         await save(userDoc);
-        await reply('🏛️ **PENSION WITHDRAWAL**\\n· · · · · · ·\\nWithdrew: ' + kc(take) + (penalty ? '\\nPenalty (early): ' + kc(penalty) : '') + '\\nPaid out: ' + kc(payout) + '\\nWallet: ' + kc(userDoc.coins) + '\\nRemaining: ' + kc(userDoc.pension.balance), event.messageID);
+        await reply(`🏛️ **PENSION WITHDRAWAL**
+· · · · · · ·
+Withdrew: ${kc(take)}${penalty ? '\nPenalty (early): ' + kc(penalty) : ''}
+Paid out: ${kc(payout)}
+Wallet: ${kc(userDoc.coins)}
+Remaining: ${kc(userDoc.pension.balance)}`, event.messageID);
         return;
       }
       if (sub === 'status') {
         const bal = clamp((userDoc.pension && userDoc.pension.balance) || 0);
         const contrib = clamp((userDoc.pension && userDoc.pension.contributed) || 0);
-        await reply('🏛️ **PENSION STATUS**\\n· · · · · · ·\\nBalance: ' + kc(bal) + '\\nContributed: ' + kc(contrib) + '\\nInterest: 7.5% daily compound\\nWithdraw early = 20% penalty', event.messageID);
+        await reply(`🏛️ **PENSION STATUS**
+· · · · · · ·
+Balance: ${kc(bal)}
+Contributed: ${kc(contrib)}
+Interest: 7.5% daily compound
+Withdraw early = 20% penalty`, event.messageID);
         return;
       }
       const amount = parseAmount(args[0]);
