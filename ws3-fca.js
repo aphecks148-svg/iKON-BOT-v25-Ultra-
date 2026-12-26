@@ -1052,6 +1052,12 @@ async function handleMessage(api, event) {
         reply: say,
         react: reactTo,
         userDoc,
+        // Handlers that want to skip the cooldown after an early return
+        // (e.g. showing a help screen) call this. The engine clears it, which
+        // is the same effect messageHandler.js provides. Without this those
+        // handlers threw "skipCooldown is not a function" and the command
+        // appeared to do nothing.
+        skipCooldown: () => cooldown.clear(senderID, cdKey),
       });
       STATE.commandsRun += 1;
       await recordActivity(senderID, true, isGroupThread(threadID, event.isGroup) ? threadID : null);

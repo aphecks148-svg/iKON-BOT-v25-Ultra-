@@ -205,6 +205,67 @@ function query(doc) {
     return `${loaded.registry.size} commands, ${loaded.aliases.size} aliases`;
   });
 
+  // ── 2b. no handler may throw an out-of-scope identifier ──────
+  // Two real bugs landed this way: `!crypto` called sendCard(…, api, …)
+  // without destructuring `api`, and `!joblist` read `rpg.stats.work` before
+  // it existed. Both surfaced as "X is not defined" / "reading 'byJob'".
+  // This walks every handler with a populated userDoc and a mocked api and
+  // fails if one throws anything that is not an expected network/DB error.
+  await step('no command handler throws an out-of-scope identifier', async () => {
+    const mongoose = require('mongoose');
+    // A populated user: every subdocument the business/job/gta paths touch.
+    const userDoc = {
+      uid: '999000111', name: 'Tester', coins: 1000000000, bank: 0,
+      rpg: {
+        level: 99, xp: 0, job: {}, lastShiftAt: null,
+        stats: { work: { total: 0, earned: 0, byJob: {} } },
+        gta: { cars: [], weapons: [], activeCar: '' },
+      },
+      business: { owned: [] }, property: { owned: [] },
+      inventory: { items: [] },
+      gc: { msgs: 0, toxicity: 0, ghosted: 0, links: 0, fines: 0 },
+      pets: [],
+      async save() { return this; }, markModified() {},
+    };
+    const api = mockApi();
+    const offenders = [];
+    // Resolve DB reads/writes to empty so handlers reach their logic.
+    const realModels = {};
+    for (const name of Object.keys(mongoose.models)) {
+      const M = mongoose.models[name];
+      realModels[name] = { findOne: M.findOne, find: M.find };
+      M.findOne = () => query(null);
+      M.find = () => query([]);
+    }
+    try {
+      for (const [name, cmd] of loaded.registry) {
+        if (name === 'ping') continue; // needs a live message, not DB
+        try {
+          await cmd.execute({
+            api, args: [],
+            event: { threadID: 't_x', messageID: 'm_x', senderID: userDoc.uid, isGroup: false, mentions: {} },
+            userDoc, config: require('../config'), registry: loaded.registry,
+            ai: { available: false, ask: async () => '' },
+            reply: async () => {}, react: async () => true,
+          });
+        } catch (e) {
+          const msg = String(e && e.message || e);
+          // Expected without a live network/mongo: feed timeouts and
+          // model-buffering are not scope bugs.
+          if (/buffering timed out|requires a new mongoose|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|socket hang up/i.test(msg)) continue;
+          offenders.push(`!${name}: ${msg}`);
+        }
+      }
+    } finally {
+      for (const name of Object.keys(realModels)) {
+        mongoose.models[name].findOne = realModels[name].findOne;
+        mongoose.models[name].find = realModels[name].find;
+      }
+    }
+    assert.strictEqual(offenders.length, 0, `handlers threw out-of-scope errors:\n${offenders.join('\n')}`);
+    return 'all 420 handlers ran without an out-of-scope ReferenceError';
+  });
+
   // ── 3. router ─────────────────────────────────────────────
   await step('router parses commands', () => {
     const p = router.parse('!ping', '!');

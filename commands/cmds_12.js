@@ -147,8 +147,13 @@ commands.push({
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'joblist', async () => {
     await react('💼');
+    // `stats.work` is created lazily by `!jobwork`, so a user who has never
+    // shifted has no `work` subdocument yet. Initialize it here, or the read
+    // below throws and the whole board crashes.
     if (!userDoc.rpg) userDoc.rpg = {};
-    const stats = userDoc.rpg.stats || {};
+    if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+    if (!userDoc.rpg.stats.work) userDoc.rpg.stats.work = { total: 0, earned: 0, byJob: {} };
+    const stats = userDoc.rpg.stats;
     const lines = Object.entries(JOBS).map(([k, j]) =>
       `${j.emoji} **${k}** — ${j.pay[0] ? `${kc(j.pay[0])}–${kc(j.pay[1])} per shift` : '50/50 gamble'} · ${j.xp} XP · ${j.risk === 0 ? 'no risk' : `${Math.round(j.risk * 100)}% risk`}\n   ${j.desc}`
     );

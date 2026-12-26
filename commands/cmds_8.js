@@ -2411,7 +2411,7 @@ const commands = [];
     hint: 'Straight from the market feed, with the 24-hour change and the market cap. No advice, just the number.',
     cooldown: 20,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crypto', async () => {
+    execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crypto', async () => {
       await react('🪙');
       const want = String(args[0] || '').trim().toLowerCase();
 
