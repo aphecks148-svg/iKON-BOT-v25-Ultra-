@@ -2239,8 +2239,8 @@ module.exports = [
             + `${other.rungs.map((r) => `\`${config.PREFIX}petlist ${r.key}\``).join(', ')}\n`
             + `　 ask for it with \`${config.PREFIX}petlist ${other.n}\``
             + `${ask.kind === 'all' || other.n !== 2 ? '' : ' or `!petlist next`'}\n`
-            + (part.n > 1 ? `↩️ \`${config.PREFIX}petlist 1\` — back to the start\\n` : '')
-          : `✅ That is all ${DANGEROUS_PETS.length} of them.\\n`;
+            + (part.n > 1 ? `↩️ \`${config.PREFIX}petlist 1\` — back to the start\n` : '')
+          : `✅ That is all ${DANGEROUS_PETS.length} of them.\n`;
         await reply(
           `· · · · · · ·\n`
           + `🐉 Part ${part.n}: ${part.pets.length} of ${DANGEROUS_PETS.length} pets.\n`
