@@ -97,4 +97,5 @@ Note: `gtarace` was later moved to `carrace` in cmds_2 (per commit
   `gta` hint. 59 removed aliases are NOT re-added yet.
 - [ ] cmds_7: restore the 59 aliases (`buycar`, `race`, `kings`, etc.)
 - [x] All-commit + uncommitted modifications committed (5b2ff82, deb4680)
-- [ ] Full-suite re-run after cmds_7 restore
+- [x] Full suite after cmds_7 restore: 195 passed, 0 failed, exit 0
+- [ ] cmds_7: restore the 59 removed aliases (`buycar`, `race`, `kings`, …)
