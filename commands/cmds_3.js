@@ -786,7 +786,10 @@ module.exports = [
         const t = (args || []).slice(1).join(' ').trim();
         if (!t) {
           const data = rpg(userDoc);
-          await reply('🧬 **TITLES**\\n· · · · · · ·\\n' + 'Unlocked: ' + (data.titles.length ? data.titles.join(', ') : 'none yet') + '\\n📖 `!profile title <title>` to set your display title.', event.messageID);
+          await reply(`🧬 **TITLES**
+· · · · · · ·
+Unlocked: ${data.titles.length ? data.titles.join(', ') : 'none yet'}
+📖 \`!profile title <title>\` to set your display title.`, event.messageID);
           return;
         }
         const data = rpg(userDoc);
@@ -804,7 +807,10 @@ module.exports = [
         if (!target) { await reply('❌ Usage: `!profile compare @user`', event.messageID); return; }
         const tLevel = Math.max(1, Number(target.level) || 1);
         const uLevel = Math.max(1, Number(userDoc.level) || 1);
-        await reply('🧬 **COMPARE**\\n· · · · · · ·\\nYou: Lv ' + uLevel + ' · ' + kc(userDoc.coins) + '\\n' + (target.name || target.uid) + ': Lv ' + tLevel + ' · ' + kc(target.coins), event.messageID);
+        await reply(`🧬 **COMPARE**
+· · · · · · ·
+You: Lv ${uLevel} · ${kc(userDoc.coins)}
+${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messageID);
         return;
       }
 
@@ -1732,7 +1738,7 @@ module.exports = [
         return;
       }
 
-      data.equipped.set(itemId, true);
+      data.equipped[itemId] = true;
       await save(userDoc);
 
       const meta = EQUIPPABLE[itemId];
@@ -1789,7 +1795,7 @@ module.exports = [
         return;
       }
 
-      data.equipped.set(itemId, false);
+      delete data.equipped[itemId];
       await save(userDoc);
 
       await reply(
@@ -1823,7 +1829,10 @@ module.exports = [
       ];
       if (sub === 'list') {
         const lines = bosses.map((b) => `${b.emoji} **${b.name}** — Lv ${b.lvl}+ ${ (userDoc.level || 1) >= b.lvl ? '✅' : '🔒'}`);
-        await reply('👹 **BOSS LIST**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n📖 `!boss` to fight the highest you can.', event.messageID);
+        await reply(`👹 **BOSS LIST**
+· · · · · · ·
+${lines.join('\n')}
+📖 \`!boss\` to fight the highest you can.`, event.messageID);
         return;
       }
       const level = userDoc.level || 1;
@@ -1896,7 +1905,12 @@ module.exports = [
       const sub = String((args && args[0]) || '').toLowerCase();
       if (sub === 'history' || sub === 'stats') {
         const data = rpg(userDoc);
-        await reply('🤺 **DUEL RECORD**\\n· · · · · · ·\\nWins: ' + num(data.stats.duelsWon) + '\\nLosses: ' + num(data.stats.duelsLost) + '\\nWin rate: ' + (data.stats.duelsWon + data.stats.duelsLost > 0 ? Math.round(data.stats.duelsWon / (data.stats.duelsWon + data.stats.duelsLost) * 100) + '%' : '—') + '\\nWallet: ' + kc(userDoc.coins), event.messageID);
+        await reply(`🤺 **DUEL RECORD**
+· · · · · · ·
+Wins: ${num(data.stats.duelsWon)}
+Losses: ${num(data.stats.duelsLost)}
+Win rate: ${data.stats.duelsWon + data.stats.duelsLost > 0 ? Math.round(data.stats.duelsWon / (data.stats.duelsWon + data.stats.duelsLost) * 100) + '%' : '—'}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const data = rpg(userDoc);
@@ -2029,8 +2043,7 @@ module.exports = [
         + `💰 Pot: ${kc(stake * 2)}${bonus > 0 ? ` + luckycharm bonus ${kc(bonus)}` : ''}\n`
         + `👛 Your wallet: ${kc(winner.coins)}\n`
         + `🩸 Duel record: ${num(wData.stats.duelsWon)}W / ${num(wData.stats.duelsLost)}L\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2129,8 +2142,7 @@ module.exports = [
           + `💰 +${kc(coins)}${extra}\n`
           + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -2152,8 +2164,7 @@ module.exports = [
         + `💸 -${kc(loss)}\n`
         + `${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
         + `🛡️ Gear and levels win hunts.\n`
-        + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2326,8 +2337,7 @@ module.exports = [
           `💾 CENSUS UNAVAILABLE\n`
           + '· · · · · · ·\n'
           + 'The city grid is down right now.\n'
-          + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
