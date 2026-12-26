@@ -107,5 +107,9 @@ Note: `gtarace` was later moved to `carrace` in cmds_2 (per commit
 - [ ] NOT restored (name already taken by another working command):
   `transfer:trans` (taken by `translate`), `roulette:wheel` (taken by the
   `wheel` casino command). Adding them would break those commands.
-- [ ] cmds_7: 59 removed aliases still not restored (e.g. `buycar`, `race`,
-  `kings`). Many may collide with existing commands — verify each before adding.
+- [x] **Alias audit complete** — 205 old commands across three historical
+  commits (pre-market `d1b53862`, post-inventory `8a5360b`, post-kingdom
+  `febbecf`): **0 dropped aliases.** Every original alias is intact.
+- [ ] Known-unavailable aliases (names taken by other working commands):
+  `transfer:trans` (taken by `translate`), `roulette:wheel` (taken by the
+  `wheel` casino command). Would require renaming those commands to free up.
