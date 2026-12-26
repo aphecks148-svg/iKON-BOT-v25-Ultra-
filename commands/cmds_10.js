@@ -60,6 +60,7 @@ const { isGroupThread, guard } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const profile = require('../bot/profile');
 const { k, ...rarity } = require('../bot/content');
+const invService = require('../bot/inventoryService');
 
 /**
  * Highest column a rarity key can sit in.
@@ -877,14 +878,67 @@ function plotAt(farm, n) {
   return farm.land[i];
 }
 
-/** Spend one point of durability. @returns {'ok'|'broke'} */
-function spend(tool) {
-  tool.dur = clamp(tool.dur) - 1;
-  if (tool.dur <= 0) {
-    tool.dur = 0;
-    return 'broke';
+/**
+ * The shared inventory line backing a tool, or null.
+ *
+ * `!mineultra`/`!fishultra`/`!huntultra` keep their durability in
+ * `userDoc.mine.pick.dur`, `userDoc.fish.rod.dur` and `userDoc.hunt.gun.dur`,
+ * but the item also lives in the general inventory as a durable line
+ * (`wooden_pick`, `basic_rod`, `pistol`…). When that line exists the two must
+ * not drift: the command reads the inventory value and writes it back, so
+ * `!inventory repair`/`!inventory use` cover the same tool.
+ *
+ * The `dur` field remains the working copy in memory and in the user document,
+ * so an account with no inventory line (or Mongo asleep) behaves exactly as
+ * before.
+ */
+async function toolLine(uid, toolId) {
+  if (!uid || !toolId) return null;
+  if (!mongo.isReady()) return null;
+  return invService.line(uid, toolId);
+}
+
+/**
+ * Read the effective durability for a tool: the shared inventory line when
+ * there is one, else the local `dur`.
+ *
+ * @returns {Promise<number>} current durability, floored at 0
+ */
+async function toolDur(uid, tool) {
+  const line = await toolLine(uid, tool.id);
+  if (line && line.durable) return Math.max(0, Math.round(Number(line.durability) || 0));
+  return clamp(tool.dur);
+}
+
+/**
+ * Write a tool's durability to both places. When the inventory line exists it
+ * is authoritative and the local `dur` is just a mirror.
+ *
+ * @returns {Promise<number>} the resulting durability
+ */
+async function setToolDur(uid, tool, dur) {
+  const value = clamp(dur);
+  tool.dur = value;
+  const line = await toolLine(uid, tool.id);
+  if (line && line.durable) {
+    line.durability = value;
+    line.broken = value <= 0;
+    if (value <= 0 && !line.broken) line.durability = 0;
+    await line.save();
   }
-  return 'ok';
+  return value;
+}
+
+/**
+ * Spend one durability on a tool, preferring the shared inventory line.
+ *
+ * @returns {Promise<{'ok'|'broke', durability:number}>}
+ */
+async function spendTool(uid, tool) {
+  const before = await toolDur(uid, tool);
+  if (before <= 0) return { ok: 'broke', durability: 0 };
+  const after = await setToolDur(uid, tool, before - 1);
+  return { ok: after > 0 ? 'ok' : 'broke', durability: after };
 }
 
 /** XP needed for the next loop level. Quadratic, so level 50 is a real wall. */
@@ -1388,7 +1442,7 @@ commands.push({
     for (const [tool, table] of [[st.mine.pick, PICKS], [st.fish.rod, RODS], [st.hunt.gun, GUNS]]) {
       const found = gear(table, tool.id);
       if (found && clamp(tool.dur) < found.dur) {
-        tool.dur = found.dur;
+        await setToolDur(userDoc.uid, tool, found.dur);
         refilled.push(found.label);
       }
     }
@@ -1486,12 +1540,12 @@ commands.push({
       return;
     }
     const pick = gear(PICKS, mi.pick.id);
-    if (!pick || clamp(mi.pick.dur) <= 0) {
-      await reply('⛏️ Your pickaxe is **broken** — 0 durability. `!minebuy wooden_pick` for another.', event.messageID);
+    if (!pick || (await toolDur(userDoc.uid, mi.pick)) <= 0) {
+      await reply('⛏️ Your pickaxe is **broken** — 0 durability. `!minebuy wooden_pick` or `!inventory repair` for another.', event.messageID);
       return;
     }
 
-    const state = spend(mi.pick);
+    const { ok: state, durability: left } = await spendTool(userDoc.uid, mi.pick);
     const ore = drawOre(pick);
     mi.ores[ore[0]] = clamp(mi.ores[ore[0]]) + 1;
     const ups = gain(mi, 20 + Math.round(ore[2] / 100));
@@ -1501,11 +1555,9 @@ commands.push({
     await save(userDoc);
     await ledger(userDoc.uid, 'mine:dig', 0, clamp(userDoc.coins), { ore: ore[0] });
 
-    const left = clamp(mi.pick.dur);
-
     await reply(
       `⛏️ You break into the rock and pull out **${ore[4]} ${ore[1]}**.\n`
-      + `Durability \`${left}/${pick.dur}\`${state === 'broke' ? ` — **it snapped.** \`!minebuy ${pick.id}\`` : ''}\n`
+      + `Durability \`${left}/${pick.dur}\`${state === 'broke' ? ` — **it snapped.** \`!inventory repair ${pick.id}\`` : ''}\n`
       + `Carrying ${num(clamp(mi.ores[ore[0]]))}. \`!minesell ${ore[0]} 1\` for ${kc(ore[2])} each.`
       + `${ups ? `\n📈 **Mining level ${clamp(mi.level)}!**` : ''}`,
       event.messageID,
@@ -1555,7 +1607,7 @@ commands.push({
       return;
     }
     const pick = gear(PICKS, mi.pick.id);
-    if (!pick || clamp(mi.pick.dur) <= 0) {
+    if (!pick || (await toolDur(userDoc.uid, mi.pick)) <= 0) {
       await reply('🕳️ Your pickaxe is broken. `!minebuy` first — you cannot dig with a dead tool.', event.messageID);
       return;
     }
@@ -1577,7 +1629,7 @@ commands.push({
     }
 
     if (collapsed) {
-      mi.pick.dur = 0;
+      await setToolDur(userDoc.uid, mi.pick, 0);
       await save(userDoc);
       await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth, collapsed: true });
 
@@ -1590,14 +1642,15 @@ commands.push({
       return;
     }
 
-    mi.pick.dur = Math.max(0, clamp(mi.pick.dur) - wear);
+    await setToolDur(userDoc.uid, mi.pick, clamp(mi.pick.dur) - wear);
     gain(mi, 150);
     await save(userDoc);
     await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth });
 
     await reply(
       `🕳️ **Deep dig.** ${haul.map((h) => `${h.icon} ${h.label} x${h.qty}`).join(' · ')}\n`
-      + `Worth ${kc(worth)} if you sell it. The pickaxe took ${wear} durability — \`${clamp(mi.pick.dur)}/${pick.dur}\` left.`,
+      + `Worth ${kc(worth)} if you sell it. The pickaxe took ${wear} durability — \`${clamp(mi.pick.dur)}/${pick.dur}\` left.`
+      + (clamp(mi.pick.dur) <= 0 ? ` — **it snapped.** \`!minebuy ${pick.id}\` or \`!inventory repair ${pick.id}\`.` : ''),
       event.messageID,
     );
   }),
@@ -1631,6 +1684,9 @@ commands.push({
 
     const rod = RODS[0];
     fi.rod = { id: rod[0], dur: rod[3] };
+    // The free starter rod is the same durable item the inventory knows, so it
+    // starts at full durability in both places.
+    await setToolDur(userDoc.uid, fi.rod, rod[3]);
     await save(userDoc);
 
     await reply(
@@ -1660,12 +1716,12 @@ commands.push({
       return;
     }
     const rod = gear(RODS, fi.rod.id);
-    if (!rod || clamp(fi.rod.dur) <= 0) {
-      await reply('🎣 Your rod is done. `!fishbuy basic_rod` for another.', event.messageID);
+    if (!rod || (await toolDur(userDoc.uid, fi.rod)) <= 0) {
+      await reply('🎣 Your rod is done. `!fishbuy basic_rod` or `!inventory repair` for another.', event.messageID);
       return;
     }
 
-    const state = spend(fi.rod);
+    const { ok: state, durability: left } = await spendTool(userDoc.uid, fi.rod);
     const catchOne = drawFish(rod);
     fi.catch[catchOne[0]] = clamp(fi.catch[catchOne[0]]) + 1;
     const ups = gain(fi, 15 + Math.round(catchOne[2] / 150));
@@ -1679,13 +1735,11 @@ commands.push({
     await tournamentCatch(userDoc, event, catchOne);
     const verdict = await settleTournament(userDoc, event);
 
-    const left = clamp(fi.rod.dur);
-
     const big = rarityOf(FISH, catchOne[0]) >= rarity.rank('epic');
     await reply(
       `${big ? '\u{1F929}' : '\u{1F41F}'} You pull up **${catchOne[4]} ${catchOne[1]}** — ${kc(catchOne[2])}.\n`
       + `The rod banks ${kc(coins)} straight away and you keep the fish.\n`
-      + `Durability \`${left}/${rod.dur}\`${state === 'broke' ? ` — **it snapped.** \`!fishbuy ${rod.id}\`` : ''}\n`
+      + `Durability \`${left}/${rod.dur}\`${state === 'broke' ? ` — **it snapped.** \`!inventory repair ${rod.id}\`` : ''}\n`
       + `_Cooler: ${num(clamp(fi.catch[catchOne[0]]))} ${catchOne[1]}._\n`
       + `${ups ? `📈 **Fishing level ${clamp(fi.level)}!**` : ''}`
       + `${verdict ? `\n\n${verdict}` : ''}`,
@@ -1894,8 +1948,8 @@ commands.push({
       return;
     }
     const gun = gear(GUNS, hu.gun.id);
-    if (!gun || clamp(hu.gun.dur) <= 0) {
-      await reply('🔫 Your gun is scrap metal. `!huntbuy pistol` replaces it.', event.messageID);
+    if (!gun || (await toolDur(userDoc.uid, hu.gun)) <= 0) {
+      await reply('🔫 Your gun is scrap metal. `!huntbuy pistol` or `!inventory repair` replaces it.', event.messageID);
       return;
     }
 
@@ -1907,7 +1961,7 @@ commands.push({
       return;
     }
 
-    const state = spend(hu.gun);
+    const { ok: state, durability: left } = await spendTool(userDoc.uid, hu.gun);
     const shot = drawAnimal(gun);
     const injured = Math.random() < 0.25;
 
@@ -1931,7 +1985,7 @@ commands.push({
       await reply(
         `🏹 You dropped the **${shot[5]} ${shot[1]}** — and then it dropped you.\n`
         + `\u{1F3E5} Hospital ${billed ? kc(HOSPITAL) : 'waived'} · back in \`${rest}m\`\n`
-        + `Meat and skin are on the rack. Durability \`${clamp(hu.gun.dur)}/${gun.dur}\``
+        + `Meat and skin are on the rack. Durability \`${left}/${gun.dur}\``
         + `${state === 'broke' ? ' — **gun broke.**' : ''}`,
         event.messageID,
       );
@@ -1947,9 +2001,140 @@ commands.push({
     await reply(
       `🏹 Clean shot — **${shot[5]} ${shot[1]}**.\n`
       + `\u{1F9AA} Meat ${kc(shot[2])} · \u{1F9B4} Skin ${kc(shot[3])} · \`!huntsell ${shot[0]} 1\`\n`
-      + `Durability \`${clamp(hu.gun.dur)}/${gun.dur}\`${state === 'broke' ? ` — **it broke.** \`!huntbuy ${gun.id}\`` : ''}\n`
+      + `Durability \`${left}/${gun.dur}\`${state === 'broke' ? ` — **it broke.** \`!inventory repair ${gun.id}\`` : ''}\n`
       + `Kills ${num(clamp(hu.kills))}${ups ? ` · 📈 **Hunting level ${clamp(hu.level)}!**` : ''}`
       + `${duelLine ? `\n\n${duelLine}` : ''}`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'huntshop',
+  aliases: ['armshop', 'huntstore'],
+  category: 'farming',
+  description: '🔫 Guns — the most expensive toys in the bot',
+  usage: '!huntshop',
+  hint: 'The guns. The most expensive toys in the bot, and they do not shoot any better than a bow.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntshop', async () => {
+    await react('🔫');
+    const st = s(userDoc);
+    const held = gear(GUNS, st.hunt.gun.id);
+
+    const lines = GUNS.map((g) => {
+      const owned = held && held.id === g[0];
+      return `${owned ? '✅' : '\u{1F52B}'} **${g[1]}** \`${g[0]}\` ${kc(g[2])} · ${g[3]} durability`
+        + `${owned ? ` _dur \u{1F50B}${clamp(st.hunt.gun.dur)}/${g[3]}_` : ''}`;
+    }).join('\n');
+
+    await reply(
+      `🔫 **Gun shop** — you have ${kc(userDoc.coins)}\n`
+      + `${st.hunt.licensed ? '✅ Licence held' : `❌ No licence — \`!huntstart\` ${kc(HUNT_LICENSE)}`}\n\n${lines}\n\n`
+      + `_Buy with \`!huntbuy ${GUNS[0][0]}\`. Bigger guns weight the big game more often._\n`
+      + `_Every fourth shot ends in a ${kc(HOSPITAL)} hospital bill._`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'huntbuy',
+  aliases: ['buyguns', 'buygun'],
+  category: 'farming',
+  description: '🔫 Buy or replace a gun — !huntbuy rifle',
+  usage: '!huntbuy <gun>',
+  hint: 'Buys or replaces your gun. `!huntbuy rifle` is where most people start.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'huntbuy', async () => {
+    await react('🔫');
+    const st = s(userDoc);
+    const want = gearById(GUNS, args[0], ['gun']);
+
+    if (!want) {
+      await reply('❌ Unknown gun. `!huntshop` lists all four.', event.messageID);
+      return;
+    }
+    if (!st.hunt.licensed) {
+      await reply(`🎫 A licence comes first — \`!huntstart\`, ${kc(HUNT_LICENSE)}. The seller will wait.`, event.messageID);
+      return;
+    }
+
+    const held = gear(GUNS, st.hunt.gun.id);
+    // Same rule as minebuy: 0 durability is not ownership.
+    if (held && held.id === want.id && clamp(st.hunt.gun.dur) > 0) {
+      await reply(
+        `🔫 You already own the ${want.label}, \`${clamp(st.hunt.gun.dur)}/${held.dur}\` durability.\n`
+        + `_A replacement is ${kc(want.price)}. !dailyfarm repairs yours free._`,
+        event.messageID,
+      );
+      return;
+    }
+    if (held && want.tier < held.tier) {
+      await reply(
+        `🔫 You have the **${held.label}**. The ${want.label} would be a downgrade, so nothing was charged.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const paid = await fee(userDoc, want.price, 'hunt:buy');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+
+    st.hunt.gun = { id: want.id, dur: 3 };
+    await save(userDoc);
+
+    await reply(`🔫 Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Bigger guns weight the big game more often.\nTake it out: \`!hunting\`.`, event.messageID);
+  }),
+});
+
+commands.push({
+  name: 'huntsell',
+  aliases: ['sellmeat', 'huntmarket'],
+  category: 'farming',
+  description: '💵 Sell meat and skins — !huntsell bear 1',
+  usage: '!huntsell <animal> [qty]',
+  hint: 'Sells meat and skins. Leave the quantity off and it sells everything on the rack.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'huntsell', async () => {
+    await react('💵');
+    const st = s(userDoc);
+
+    const animal = row(ANIMALS, String(args[0] || '').trim().toLowerCase());
+    if (!animal) {
+      await reply('❌ Unknown animal. `!huntinventory` shows the rack.', event.messageID);
+      return;
+    }
+
+    const haveMeat = clamp(st.hunt.meat[animal[0]]);
+    const haveSkin = clamp(st.hunt.skins[animal[0]]);
+    if (haveMeat <= 0 && haveSkin <= 0) {
+      await reply(`📦 No ${animal[1]} on the rack.`, event.messageID);
+      return;
+    }
+
+    // Meat and skin sell together: nobody keeps a rack of split pelts on
+    // purpose, so the meaningful choice is the quantity, not the split.
+    const qty = args[1] ? Math.min(clamp(args[1]), Math.max(haveMeat, haveSkin)) : Math.max(haveMeat, haveSkin);
+    const meatQty = Math.min(haveMeat, qty);
+    const skinQty = Math.min(haveSkin, qty);
+    const worth = animal[2] * meatQty + animal[3] * skinQty;
+
+    st.hunt.meat[animal[0]] = haveMeat - meatQty;
+    st.hunt.skins[animal[0]] = haveSkin - skinQty;
+    await save(userDoc);
+    const got = await give(userDoc, worth, 'hunt:sell', { animal: animal[0], meatQty, skinQty });
+    await ledger(userDoc.uid, 'hunt:sell', got, clamp(userDoc.coins), { animal: animal[0] });
+
+    await reply(
+      `💵 Sold **${num(meatQty)}x \u{1F9AA} meat** and **${num(skinQty)}x \u{1F9B4} skin** `
+      + `from the ${animal[5]} ${animal[1]} for ${kc(got)}.\nBalance ${kc(userDoc.coins)}.`,
       event.messageID,
     );
   }),
@@ -2429,6 +2614,408 @@ commands.push({
       await reply('🏆 MINING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best miner win.', event.messageID);
     }),
   });
+
+
+commands.push({
+  name: 'farmshop',
+  aliases: ['seedshop', 'farmstore'],
+  category: 'farming',
+  description: '🛒 Every farm price in one place — seeds and land',
+  usage: '!farmshop',
+  hint: 'Every farm price in one place — the seeds and the land, and what they run to.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmshop', async () => {
+    await react('🛒');
+    const fm = s(userDoc).farm;
+
+    const seeds = CROPS.map((c) => `${c[4]} **${c[1]}** \`${c[0]}_seed\` ${kc(seedPrice(c))} · grows \`${secs(c[2])}\``).join('\n');
+    const land = clamp(fm.plots) >= MAX_PLOTS
+      ? `📐 **Land is maxed** at ${MAX_PLOTS} plots.`
+      : `📐 Plot ${clamp(fm.plots) + 1} — \`!farmexpand\` ${kc(PLOT_COST)} (${clamp(fm.plots)}/${MAX_PLOTS})`;
+
+    await reply(
+      `🛒 **Farm shop** — you have ${kc(userDoc.coins)}\n\n**Seeds**\n${seeds}\n\n**Land**\n${land}\n\n`
+      + '_Buy with `!farmbuy <crop>_seed [qty]`._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmbuy',
+  aliases: ['buyseed', 'farmpurchase'],
+  category: 'farming',
+  description: '🛍️ Buy seeds — !farmbuy corn_seed',
+  usage: '!farmbuy <crop>_seed [qty]',
+  hint: 'Buys seeds for a crop. `!farmbuy corn_seed` is the shortest form that works.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'farmbuy', async () => {
+    await react('🛍️');
+    const fm = s(userDoc).farm;
+
+    // Both `corn_seed` and `corn` work, because asking someone to type the
+    // suffix twice is how a command ends up unused.
+    const crop = row(CROPS, String(args[0] || '').trim().toLowerCase().replace(/_seed$/, ''));
+    if (!crop) {
+      await reply('❌ Unknown seed. `!farmshop` lists all ten.', event.messageID);
+      return;
+    }
+
+    const qty = clamp(args[1] || 1) || 1;
+    if (qty > 100) {
+      await reply('❌ One order is capped at 100 seeds. The market has limits.', event.messageID);
+      return;
+    }
+
+    const cost = seedPrice(crop) * qty;
+    const paid = await fee(userDoc, cost, 'farm:buyseed');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+
+    const id = `${crop[0]}_seed`;
+    fm.seeds[id] = clamp(fm.seeds[id]) + qty;
+    await save(userDoc);
+
+    await reply(
+      `🛍️ Bought **${qty}x ${crop[4]} ${crop[1]} seed${qty > 1 ? 's' : ''}** for ${kc(cost)}.\n`
+      + `You now hold \`${num(clamp(fm.seeds[id]))}\`. \`!plant ${crop[0]} <plot>\``,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmsell',
+  aliases: ['sellcrop', 'farmmarket'],
+  category: 'farming',
+  description: '💰 Sell crops — !farmsell wheat 10 (no quantity sells all)',
+  usage: '!farmsell <crop> [qty]',
+  hint: 'Sells crops. Leave the quantity off and it sells all of them, which is usually what you want.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'farmsell', async () => {
+    await react('💰');
+    const fm = s(userDoc).farm;
+
+    const crop = row(CROPS, String(args[0] || '').trim().toLowerCase());
+    if (!crop) {
+      await reply('❌ Unknown crop. `!barn` shows what you are holding.', event.messageID);
+      return;
+    }
+
+    const have = clamp(fm.crops[crop[0]]);
+    if (have <= 0) {
+      await reply(`📦 No ${crop[1]} in the barn. Nothing to sell.`, event.messageID);
+      return;
+    }
+
+    const qty = args[1] ? clamp(args[1]) : have;
+    if (qty > have) {
+      await reply(`📦 You only have **${num(have)}** ${crop[1]}. Selling all of them instead.`, event.messageID);
+    }
+    const sold = Math.min(have, qty);
+
+    fm.crops[crop[0]] = have - sold;
+    await save(userDoc);
+    const got = await give(userDoc, crop[3] * sold, 'farm:sell', { crop: crop[0], qty: sold });
+    await ledger(userDoc.uid, 'farm:sell', got, clamp(userDoc.coins), { crop: crop[0], qty: sold });
+
+    await reply(
+      `💰 Sold **${num(sold)}x ${crop[4]} ${crop[1]}** for ${kc(got)}.\n`
+      + `${have - sold > 0 ? `${num(have - sold)} left in the barn.` : 'Barn is clear.'} Balance ${kc(userDoc.coins)}.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmexpand',
+  aliases: ['expandfarm', 'buyplot'],
+  category: 'farming',
+  description: '📐 Buy another plot — 10k each, 10 max',
+  usage: '!farmexpand',
+  hint: 'Another plot for 10,000, ten plots at the most. The land is the only real upgrade.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmexpand', async () => {
+    await react('📐');
+    const fm = s(userDoc).farm;
+
+    if (clamp(fm.plots) >= MAX_PLOTS) {
+      await reply(`📐 You own every plot there is (${MAX_PLOTS}/${MAX_PLOTS}). Go plant them.`, event.messageID);
+      return;
+    }
+
+    const paid = await fee(userDoc, PLOT_COST, 'farm:expand');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+
+    fm.plots = clamp(fm.plots) + 1;
+    if (!Array.isArray(fm.land)) fm.land = [];
+    fm.land.push({ crop: '', plantedAt: 0, readyAt: 0, watered: false });
+    await save(userDoc);
+
+    await reply(
+      `📐 **Plot ${clamp(fm.plots)}** cleared and ready for ${kc(PLOT_COST)}.\n`
+      + `You now farm ${clamp(fm.plots)}/${MAX_PLOTS} plots.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'mineshop',
+  aliases: ['pickaxeshop', 'toolshop'],
+  category: 'farming',
+  description: '🛠️ Pickaxes — the only thing between you and a cave',
+  usage: '!mineshop',
+  hint: 'The pickaxes, and what they cost. This is the only thing standing between you and a cave.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mineshop', async () => {
+    await react('🛠️');
+    const st = s(userDoc);
+    const held = gear(PICKS, st.mine.pick.id);
+
+    const lines = PICKS.map((p) => {
+      const owned = held && held.id === p[0];
+      return `${owned ? '✅' : '\u{1F6E0}'} **${p[1]}** \`${p[0]}\` ${kc(p[2])} · ${p[3]} durability`
+        + `${owned ? ` _dur \u{1F50B}${clamp(st.mine.pick.dur)}/${p[3]}_` : ''}`;
+    }).join('\n');
+
+    await reply(
+      `🛠️ **Mine shop** — you have ${kc(userDoc.coins)}\n\n${lines}\n\n`
+      + `_Buy with \`!minebuy ${PICKS[0][0]}\`. Higher tiers weight the deep ores more often._\n`
+      + '_Refills come free with `!dailyfarm`._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'minebuy',
+  aliases: ['buypick', 'buypickaxe'],
+  category: 'farming',
+  description: '🛠️ Buy or replace a pickaxe — !minebuy diamond_pick',
+  usage: '!minebuy <pick>',
+  hint: 'Buys or replaces your pickaxe. The good ones are the difference between ore and gravel.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'minebuy', async () => {
+    await react('🛠️');
+    const st = s(userDoc);
+    const want = gearById(PICKS, args[0], ['pick', 'pickaxe']);
+    if (!want) {
+      await reply('❌ Unknown pickaxe. `!mineshop` lists all four.', event.messageID);
+      return;
+    }
+
+    const held = gear(PICKS, st.mine.pick.id);
+    // A tool at 0 durability is not "already owned" — it is gone. Blocking the
+    // re-purchase would leave a broke hunter permanently locked out of the loop
+    // with no way back but a daily, which is a dead end rather than a grind.
+    if (held && held.id === want.id && clamp(st.mine.pick.dur) > 0) {
+      await reply(
+        `🛠️ You already own the ${want.label}, \`${clamp(st.mine.pick.dur)}/${held.dur}\` durability left.\n`
+        + `_A fresh one is ${kc(want.price)}. !dailyfarm repairs yours free._`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // Refuse a downgrade BEFORE taking the money, so the refund below can never
+    // be skipped by a throw between the charge and the give-back.
+    if (held && want.tier < held.tier) {
+      await reply(
+        `🛠️ You have the **${held.label}**. The ${want.label} would be a downgrade, so nothing was charged.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const paid = await fee(userDoc, want.price, 'mine:buy');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+
+    st.mine.pick = { id: want.id, dur: 3 };
+    await save(userDoc);
+
+    await reply(
+      `🛠️ Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Expensive tools dig deeper.\n`
+      + 'Go break something: `!m`.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'minesell',
+  aliases: ['sellore', 'oremarket'],
+  category: 'farming',
+  description: '💎 Sell ore — !minesell diamond 5',
+  usage: '!minesell <ore> [qty]',
+  hint: 'Sells ore. Leave the quantity off and it sells the lot.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'minesell', async () => {
+    await react('💎');
+    const st = s(userDoc);
+
+    const ore = row(ORES, String(args[0] || '').trim().toLowerCase());
+    if (!ore) {
+      await reply('❌ Unknown ore. `!mineinventory` shows the pack.', event.messageID);
+      return;
+    }
+
+    const have = clamp(st.mine.ores[ore[0]]);
+    if (have <= 0) {
+      await reply(`📦 No ${ore[1]} in the pack.`, event.messageID);
+      return;
+    }
+
+    const qty = args[1] ? clamp(args[1]) : have;
+    if (qty > have) {
+      await reply(`📦 You only have **${num(have)}** ${ore[1]}. Selling all of them instead.`, event.messageID);
+    }
+    const sold = Math.min(have, qty);
+
+    st.mine.ores[ore[0]] = have - sold;
+    await save(userDoc);
+    const got = await give(userDoc, ore[2] * sold, 'mine:sell', { ore: ore[0], qty: sold });
+    await ledger(userDoc.uid, 'mine:sell', got, clamp(userDoc.coins), { ore: ore[0], qty: sold });
+
+    await reply(
+      `💎 Sold **${num(sold)}x ${ore[4]} ${ore[1]}** for ${kc(got)}.\nBalance ${kc(userDoc.coins)}.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishshop',
+  aliases: ['rodshop', 'tackleshop'],
+  category: 'farming',
+  description: '🪝 Rods — cheap, and the only reason to ever be broke',
+  usage: '!fishshop',
+  hint: 'The rods and the prices. The cheap ones exist, and they are the reason to be broke anyway.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishshop', async () => {
+    await react('🪝');
+    const st = s(userDoc);
+    const held = gear(RODS, st.fish.rod.id);
+
+    const lines = RODS.map((r) => {
+      const owned = held && held.id === r[0];
+      return `${owned ? '✅' : '\u{1F41F}'} **${r[1]}** \`${r[0]}\` ${kc(r[2])} · ${r[3]} durability`
+        + `${owned ? ` _dur \u{1F50B}${clamp(st.fish.rod.dur)}/${r[3]}_` : ''}`;
+    }).join('\n');
+
+    await reply(
+      `🪝 **Tackle shop** — you have ${kc(userDoc.coins)}\n\n${lines}\n\n`
+      + `_Buy with \`!fishbuy ${RODS[0][0]}\`. Pro and iKon rods weight the deep fish more often._\n`
+      + '_A worn rod is refilled free by `!dailyfarm`._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishbuy',
+  aliases: ['buyrod', 'buytackle'],
+  category: 'farming',
+  description: '🪝 Buy or replace a rod — !fishbuy pro_rod',
+  usage: '!fishbuy <rod>',
+  hint: 'Buys or replaces your rod. `!fishbuy pro_rod` is the one worth having.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'fishbuy', async () => {
+    await react('🪝');
+    const st = s(userDoc);
+    const want = gearById(RODS, args[0], ['rod']);
+    if (!want) {
+      await reply('❌ Unknown rod. `!fishshop` lists all three.', event.messageID);
+      return;
+    }
+
+    const held = gear(RODS, st.fish.rod.id);
+    // Same rule as minebuy: 0 durability is not ownership.
+    if (held && held.id === want.id && clamp(st.fish.rod.dur) > 0) {
+      await reply(
+        `🪝 You already own the ${want.label}, \`${clamp(st.fish.rod.dur)}/${held.dur}\` durability.\n`
+        + `_A replacement is ${kc(want.price)}. !dailyfarm repairs yours free._`,
+        event.messageID,
+      );
+      return;
+    }
+    if (held && want.tier < held.tier) {
+      await reply(
+        `🪝 You have the **${held.label}**. The ${want.label} would be a downgrade, so nothing was charged.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const paid = await fee(userDoc, want.price, 'fish:buy');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+
+    st.fish.rod = { id: want.id, dur: 3 };
+    await save(userDoc);
+
+    await reply(`🪝 Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Better rods catch rarer fish.\nCast away: \`!fishing\`.`, event.messageID);
+  }),
+});
+
+commands.push({
+  name: 'fishsell',
+  aliases: ['sellfish', 'fishmarket'],
+  category: 'farming',
+  description: '🐟 Sell fish — !fishsell shark 2',
+  usage: '!fishsell <fish> [qty]',
+  hint: 'Sells fish. Leave the quantity off and it sells the lot.',
+  cooldown: 5,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, args, event }) => guard(reply, event.messageID, 'fishsell', async () => {
+    await react('🐟');
+    const st = s(userDoc);
+
+    const one = row(FISH, String(args[0] || '').trim().toLowerCase());
+    if (!one) {
+      await reply('❌ Unknown fish. `!fishinventory` shows the cooler.', event.messageID);
+      return;
+    }
+
+    const have = clamp(st.fish.catch[one[0]]);
+    if (have <= 0) {
+      await reply(`📦 No ${one[1]} in the cooler.`, event.messageID);
+      return;
+    }
+
+    const qty = args[1] ? clamp(args[1]) : have;
+    if (qty > have) {
+      await reply(`📦 You only have **${num(have)}** ${one[1]}. Selling all of them instead.`, event.messageID);
+    }
+    const sold = Math.min(have, qty);
+
+    st.fish.catch[one[0]] = have - sold;
+    await save(userDoc);
+    const got = await give(userDoc, one[2] * sold, 'fish:sell', { fish: one[0], qty: sold });
+    await ledger(userDoc.uid, 'fish:sell', got, clamp(userDoc.coins), { fish: one[0], qty: sold });
+
+    await reply(`🐟 Sold **${num(sold)}x ${one[4]} ${one[1]}** for ${kc(got)}. Balance ${kc(userDoc.coins)}.`, event.messageID);
+  }),
+});
 
 
 module.exports = commands;
