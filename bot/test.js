@@ -2052,7 +2052,7 @@ function query(doc) {
       labels.add(cat.label.toLowerCase());
       emojis.add(cat.emoji);
     }
-    assert.strictEqual(decks.CATEGORIES.length, 12, 'twelve category keys — marketadmin folded into market, market now empty');
+    assert.strictEqual(decks.CATEGORIES.length, 13, 'thirteen category keys — kingdom restored, market now empty');
     return `${labels.size} unique labels, ${emojis.size} unique emojis`;
   });
 
@@ -2069,19 +2069,18 @@ function query(doc) {
     assert.strictEqual(decks.unknownKeys(['marketadmin']).length, 0, 'a folded key is not unknown');
 
     // The removed decks must not be reachable by their old names.
-    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is no longer folded into gta');
     assert.strictEqual(decks.resolve('football'), 'football', 'football is no longer folded into games');
-    assert.strictEqual(decks.find('kingdom'), null, '!help kingdom is no longer a deck');
     assert.strictEqual(decks.find('football'), null, '!help football is no longer a deck');
 
-    // The market deck is now empty: cmds_11 (which held !market, !inventory and
-    // !marketadmin) was deleted, so nothing is filed under the `market` key. The
-    // key stays so saved disabledModules entries still resolve, but it must not
-    // be advertised as a deck that opens to something.
+    // `kingdom` was removed (commit 29ae8ed) and has now been restored together
+    // with its commands, so it is a real deck again — and it must hold them.
+    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is its own deck again');
+    assert.ok(decks.find('kingdom'), '!help kingdom opens the deck');
     const byCat = decks.group([...loaded.registry.values()]);
+    assert.ok((byCat.get('kingdom') || []).length > 0, 'the kingdom deck holds commands');
     assert.strictEqual((byCat.get('market') || []).length, 0,
       'the market deck should be empty now that cmds_11 is gone');
-    return 'marketadmin folds to the empty market deck; kingdom and football are gone';
+    return 'marketadmin folds to the empty market deck; kingdom is restored; football is gone';
   });
 
   await step('every category in use has display metadata', () => {

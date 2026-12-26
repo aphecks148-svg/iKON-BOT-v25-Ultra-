@@ -90,6 +90,11 @@ Note: `gtarace` was later moved to `carrace` in cmds_2 (per commit
 - [x] cmds_10 — 13 shop commands (`4be2289`)
 - [x] cmds_4 — 4 pet commands (`979ff71`)
 - [x] cmds_2 — `!inventory` in economy (`bf95f4f`)
-- [~] cmds_7 — GTA restore (33 commands + 59 aliases) — NOT STARTED, needs its own pass
+- [x] cmds_7 — GTA restore: 32 commands (all of the removed set except
+  `carrace`, which lives in cmds_2 by design) plus a fresh `gtatournament`
+  (the historical copy was spliced mid-command by a merge). cmds_7 now
+  64 commands. Added a `kingdom` category (10 commands) and updated the
+  `gta` hint. 59 removed aliases are NOT re-added yet.
+- [ ] cmds_7: restore the 59 aliases (`buycar`, `race`, `kings`, etc.)
 - [x] All-commit + uncommitted modifications committed (5b2ff82, deb4680)
-- [x] Final full-suite run: 195 passed, 0 failed, exit 0
+- [ ] Full-suite re-run after cmds_7 restore
