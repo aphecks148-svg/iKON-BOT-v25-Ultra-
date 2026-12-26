@@ -3182,53 +3182,52 @@ module.exports = [
         return;
       }
 
-      // No name → show your equipped (active) pet's detailed battle sheet.
+      // No name → career stats for your whole menagerie.
       if (!args[0]) {
-        const equipped = await Pet.findOne({ ownerUid: String(userDoc.uid), equipped: true }).sort({ basePower: -1, level: -1 });
-        if (!equipped) {
+        const allPets = await Pet.find({ ownerUid: String(userDoc.uid) })
+          .sort({ equipped: -1, basePower: -1, level: -1 });
+        await applyHungerDecay(allPets); // mutates hunger; may mark neglected pets dead
+        if (!allPets.length) {
           await reply(
-            `📊 You have no equipped pet.\n`
-            + `🎯 Equip one with \`!petequip <name>\` from \`!inventory pets\`.\n`
+            `📊 Your menagerie is empty.\n`
+            + `🎯 Adopt your first pet with \`!adopt <name>\`.\n`
             + `📖 ${story()}`,
             event.messageID,
           );
           return;
         }
-        const pet = equipped;
-        const power = powerOf(pet);
-        const elem = pet.element || pb.elementFor(pet.type);
-        const stats = pet.stats || {};
-        const battles = clamp(stats.battles || 0);
-        const wins = clamp(stats.wins || 0);
-        const losses = clamp(stats.losses || 0);
-        const kills = clamp(stats.kills || 0);
-        const winRate = battles > 0 ? Math.round((wins / battles) * 100) : 0;
-        const stam = `${'⚡'.repeat(pb.staminaOf(pet))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(pet))}`;
-        const skills = pb.skillList(pet);
-        const skillStr = skills.map((s) => `${s.emoji}${s.name}`).join(' / ');
-        const evo = pet.form >= 1 ? ' 🔮 EVOLVED' : '';
 
-        const xpNeededForLevel = (Number(pet.level) || 1) * 120;
-        const xpPct = xpNeededForLevel > 0 ? Math.round(((pet.xp || 0) / xpNeededForLevel) * 100) : 0;
-        const hungerPct = clamp(pet.hunger);
+        // Re-sort after decay: equipped first, then power, then level.
+        allPets.sort((a, b) => {
+          if (b.equipped && !a.equipped) return 1;
+          if (a.equipped && !b.equipped) return -1;
+          return (b.basePower || 0) - (a.basePower || 0) || (b.level || 0) - (a.level || 0);
+        });
+
+        let totalBattles = 0, totalWins = 0, totalKills = 0;
+        const lines = allPets.map((p) => {
+          const power = powerOf(p);
+          const stats = p.stats || {};
+          const battles = clamp(stats.battles || 0);
+          const wins = clamp(stats.wins || 0);
+          const kills = clamp(stats.kills || 0);
+          totalBattles += battles;
+          totalWins += wins;
+          totalKills += kills;
+          const mark = p.equipped ? '🎯' : '🐾';
+          const state = p.isDead ? ' 💀 DEAD' : '';
+          const elem = p.element || pb.elementFor(p.type);
+          return `  ${mark} ${p.emoji || '🐉'} **${p.name}**${state} — Lvl ${p.level} · ⚡ ${num(power)} · ${pb.elementLabel(elem)} · ⚔️ ${battles} (${wins}W) · 💀 ${kills}`;
+        });
 
         await reply(
-          `📊 **${pet.emoji || '🐉'} ${pet.name}**${evo} — ACTIVE PET Battle Sheet\n`
+          `📊 **Your Menagerie Career Stats** (${allPets.length} pet${allPets.length > 1 ? 's' : ''})\n`
           + '· · · · · · ·\n'
-          + `⚡ Power: ${num(power)}\n`
-          + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n${progressBar(xpPct)} ${xpPct}% to next level\n`
-          + `🔮 Element: ${pb.elementLabel(elem)}\n`
-          + `🍖 Hunger: ${hungerPct}/100\n${progressBar(hungerPct)}\n`
-          + `⚡ Stamina: ${stam} (${pb.staminaOf(pet)}/${pb.STAMINA_MAX})\n`
-          + `🛡️ Safe: ${pet.isSafe ? 'ON ✅' : 'OFF ⚠️'}\n`
-          + `💀 State: ${pet.isDead ? 'DEAD' : 'alive'}\n`
-          + `⚔️ Battles: ${battles} (${wins}W / ${losses}L) — ${winRate}% win rate\n`
-          + `💀 Kills: ${kills}\n`
-          + `🔮 Tier: ${pet.skillTier || 0} (×${pb.skillTierMult(pet.skillTier || 0).toFixed(1)})\n`
-          + `⚔️ Skills: ${skillStr}\n`
-          + `💎 Bond: ${clamp(pet.bond || 0)}\n`
+          + lines.join('\n')
+          + '\n· · · · · · ·\n'
+          + `⚔️ Total battles: ${totalBattles} · 🏆 Wins: ${totalWins} · 💀 Total kills: ${totalKills}\n`
+          + `🎯 = equipped (active battle pet). Use \`!petstats <name>\` for a detailed battle sheet.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
