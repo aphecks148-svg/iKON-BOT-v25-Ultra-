@@ -6,8 +6,6 @@
  * iKON City is now a hunter academy. Levels come from chatting, quests and
  * battles. Coins are K-Cash and match the boosted economy from module 2.
  * Prestige is the endgame: rebirth at level 10+ for a permanent +10% income.
- * Kingdoms live here too: a crew with a treasury, a monarch and a war
- * standing — the RPG progression system, in one module with the hunter.
  *
  * Exports a plain array. No factories, no legacy loader.
  *
@@ -26,7 +24,7 @@ const User = require('../models/User');
 const Inventory = require('../models/Inventory');
 const mongo = require('../bot/mongo');
 const canvasKit = require('../bot/canvas');
-const { fmt } = require('../bot/helpers');
+const { fmt, guard } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const cache = require('../bot/cache');
 const realProfile = require('../bot/profile');
@@ -35,9 +33,7 @@ const Group = require('../models/Group');
 const dex = require('../bot/pokemon');
 const pokemonSpawn = require('../bot/pokemonSpawn');
 const toggles = require('../bot/toggles');
-const Kingdom = require('../models/Kingdom');
 const Economy = require('../models/Economy');
-const War = require('../models/War');
 const world = require('../bot/world');
 const { k } = require('../bot/content');
 
@@ -287,15 +283,6 @@ const TITLES = [
 // ───────────────────────────────────────────────────────────
 // helpers
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 /** Inclusive random integer. */
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -664,44 +651,7 @@ function ago(date) {
 }
 
 
-// ───────────────────────────────────────────────────────────
-// THE KINGDOM SYSTEM — moved from cmds_11 when the deck was
-// consolidated from eleven modules to ten. Kingdoms are an
-// RPG progression system (a crew with a treasury, a monarch
-// and a standing that can be wagered in a war), so they live
-// in the hunter academy module. The category stays "kingdom":
-// the help deck, the toggles and every stored setting key on
-// the category, never on the file.
-//
-// THE ONE RULE: membership is a fact, not a favour. A hunter
-// belongs to exactly one kingdom at a time, held on the User
-// document (kingdom), and every command that changes it changes
-// both sides — the hunter's field and the kingdom's roster — in
-// the same breath, so a kingdom can never list a member who
-// says they are independent.
-//
-// THE MONEY: founding, donations and wars move real coins, so
-// they use the same discipline as the economy module: the amount
-// is clamped to what is actually there, every transfer is
-// ledgered, and a fee that cannot be covered in full leaves the
-// balance exactly as it was. A treasury cannot go negative and
-// no war can mint money — the pot is only ever what the two
-// kingdoms wagered.
-//
-// RANKS AND LEVELS ARE DERIVED: a knight is a member who has
-// donated 1,000 lifetime; a level is xp over 1,000. Neither is
-// stored, because two numbers that are supposed to describe one
-// thing will eventually disagree.
-// ───────────────────────────────────────────────────────────
-
 const OWNER = 'Aphecks iKon Klerk';
-
-// The economics of a kingdom.
-const FOUND_COST = 100000;   // to found: paid into the new treasury
-
-const WAR_STAKE = 2000;    // each side wagers up to this much
-const WAR_MIN = 100;       // ...but never less than this
-const WAR_COOLDOWN = 60 * 60 * 1000; // one war an hour, per kingdom
 
 // SMALL HELPERS
 // ───────────────────────────────────────────────────────────
@@ -725,8 +675,7 @@ async function ledger(uid, action, amount, balanceAfter, metadata = {}) {
  * Take coins from a hunter. Returns {ok:false, short} when they
  * cannot cover it, so a caller can say "you are broke" instead of
  * silently doing nothing. The amount is clamped to what is actually
- * held, which is what stops a kingdom command from printing a
- * negative balance.
+ * held, which is what stops the balance from going negative.
  */
 async function take(userDoc, amount, action, metadata = {}) {
   const want = clamp(amount);

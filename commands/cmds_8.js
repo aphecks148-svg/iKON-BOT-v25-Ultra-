@@ -58,6 +58,7 @@ const choices = require('../bot/choices');
 const config = require('../config');
 const cache = require('../bot/cache');
 const xp = require('../bot/xp');
+const { guard } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';
@@ -1327,15 +1328,6 @@ function choiceMenu({ candidates, q, emoji = '🎤' }) {
 // ───────────────────────────────────────────────────────────
 // SMALL HELPERS
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 /** Send a canvas card with a plain-text fallback, using a per-command accent. */
 async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = '', footer = '', accent = canvasKit.theme.accent }) {

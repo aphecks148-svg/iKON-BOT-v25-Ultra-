@@ -56,7 +56,7 @@ const cards = require('../bot/cards');
 const { loadImage } = cards;
 const media = require('../bot/media');
 const pokemon = require('../bot/pokemon');
-const { isGroupThread } = require('../bot/helpers');
+const { isGroupThread, guard } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const profile = require('../bot/profile');
 const { k, ...rarity } = require('../bot/content');
@@ -851,15 +851,6 @@ function secs(ms) {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ${m % 60}m`;
   return `${Math.floor(h / 24)}d ${h % 24}h`;
-}
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
 }
 
 /** Seed price: 60% of the sell price, so every crop pays a margin. */

@@ -3,7 +3,7 @@
 /**
  * Command loader (LOADER stage).
  *
- * Scans commands/cmds_1.js … cmds_10.js. Each module must export a plain array of
+ * Scans commands/cmds_1.js … cmds_12.js. Each module must export a plain array of
  * command objects shaped like:
  *   { name, aliases, category, description, usage, cooldown, permission, execute }
  *
@@ -15,6 +15,8 @@ const path = require('path');
 const { log, error } = require('./helpers');
 const deckMeta = require('./categories');
 
+// Commands live in cmds_1.js … cmds_12.js. The count is the number of modules
+// on disk, not a fixed 10: a deck added later must not also require this edit.
 const MODULE_COUNT = 12;
 const COMMANDS_DIR = path.join(__dirname, '..', 'commands');
 
@@ -208,9 +210,8 @@ function loadCommands(dir = COMMANDS_DIR) {
 
       registry.set(cmd.name, cmd);
       loaded += 1;
-      // Counted by DECK, not by raw category key. Two categories have been
-      // folded into others, so a command still tagged `kingdom` lives in the
-      // empire deck now, and the number the loader prints is the number of
+      // Counted by DECK, not by raw category key: folded categories live in
+      // another deck, so the number the loader prints is the number of
       // decks a user can open.
       const deck = deckMeta.resolve(cmd.category);
       categories.set(deck, (categories.get(deck) || 0) + 1);

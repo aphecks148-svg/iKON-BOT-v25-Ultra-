@@ -25,9 +25,9 @@ iKON-BOT/
 ├── ws3-fca.js          central engine (Express, login, routing, permissions, cooldowns)
 ├── config.js           env-only configuration
 ├── commands/
-│   ├── cmds_1.js … cmds_10.js    10 modules, 428 commands
+│   ├── cmds_1.js … cmds_12.js    12 modules, 420 commands
 ├── bot/
-│   ├── loader.js       scans cmds_1..10, builds registry + alias map
+│   ├── loader.js       scans cmds_1..12, builds registry + alias map
 │   ├── router.js       PARSER: "!bank deposit 500" -> { name, args }
 │   ├── cooldown.js     per-user, per-command cooldowns
 │   ├── permissions.js  all / owner (ADMIN_IDS) / groupAdmin
@@ -195,9 +195,9 @@ first if an admin command never answers.
 
 ### AI — Groq only
 
-Module 8 (cmds_8.js) is the AI, download and football module.
-35 of its 44 commands route through `askGroq()`; the rest resolve
-a link through `bot/media.js` or a fixture through `footballData()`.
+Module 8 (cmds_8.js) is the AI, download and translation module.
+Its 20 commands route through `askGroq()` or resolve
+a link through `bot/media.js`.
 They share one client, `bot/groq.js`, which
 POSTs to `https://api.groq.com/openai/v1/chat/completions`. There is no second
 provider and no transport that silently switches.
@@ -263,16 +263,16 @@ rounds of this bug look identical from the chat.
 |---|---|
 | cmds_1 (system) | 47 |
 | cmds_2 (economy) | 38 |
-| cmds_3 (hunter academy + kingdoms) | 52 |
+| cmds_3 (hunter academy) | 38 |
 | cmds_4 (pets) | 43 |
 | cmds_5 (games) | 40 |
 | cmds_6 (group admin) | 50 |
 | cmds_7 (street life) | 38 |
-| cmds_8 (downloads + AI + football) | 44 |
+| cmds_8 (downloads + AI) | 20 |
 | cmds_9 (fun & social) | 35 |
 | cmds_10 (farming) | 40 |
 
-**428 commands** across 10 modules, 604 aliases, 0 conflicts. Every command is
+**420 commands** across 12 modules, 613 aliases, 0 conflicts. Every command is
 shaped, aliased, permission-tagged and carries a hint of its own;
 `node bot/check.js` reports the per-module progress and refuses to pass on a
 malformed entry, a missing hint or a usage line that names a command which
@@ -331,27 +331,6 @@ there rather than on a new system:
 `!petcard` was broken and is fixed in the same pass: it asked the Pet model for
 `owner` and `active`, which are not fields on it, and read a `PETS` table that
 does not exist, so every call threw and no pet was ever drawn.
-
-### Football (a deck in cmds_8.js)
-
-Live scores, fixtures, standings and predictions, all interpreted by Groq. The
-data layer is `footballData()` in `cmds_8.js`, which tries three sources in order:
-
-1. **TheSportsDB v1** — unauthenticated, 100+ leagues, livescores, fixtures,
-   standings and team details from one base URL.
-2. **OpenLigaDB** — the fallback, same shape, different host, so a Cloudflare
-   block on one is not a broken bot.
-3. **API-Football v3** — the best data available, and the only one that costs.
-   Used only when `FOOTBALL_API_KEY` is set.
-
-Every command reports which source answered in its receipt line. The commands:
-`!football`, `!livefootball`, `!score`, `!nextwinner`, `!teaminfo` (badge
-picture card), `!fixtures`, `!footballnews`, `!matchpredict`, `!cricketscore`.
-
-**Goal alerts.** `!follow <team>` subscribes a club to this chat for free, and
-`!alerts` shows what is being watched. `footballTick()` is attached to the cmds_8
-array and wired into the engine's housekeeping sweep: it asks the feeds every
-minute and posts to any chat following a team whose score moved.
 
 ### Group administration (module 6)
 

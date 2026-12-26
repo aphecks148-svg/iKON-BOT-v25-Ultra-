@@ -14,9 +14,9 @@
  *   - no last-two-digits, no "Unknown User", no raw UID, no NaN/0/Lv1 rows
  *
  * Values on a board are calculated, not stored as 0: money is wallet + bank,
- * power is basePower + level*10 + prestige*50 (evolved x1.4), kingdom power is
- * members + treasury + wars won, GC level comes from the message counter, and
- * tournament points come from wins. The helpers normalise all of those.
+ * power is basePower + level*10 + prestige*50 (evolved x1.4), GC level comes
+ * from the message counter, and tournament points come from wins. The helpers
+ * normalise all of those.
  */
 
 const profile = require('./profile');

@@ -7,7 +7,7 @@
  * language. They are not recolours of one card:
  *
  *   rich    gold/black rich list — crown podium, money huge
- *   kingdom royal purple/gold — banner rows, shield shapes, leader avatar
+ *   rpg purple/cyan — banner rows, shield shapes, leader avatar
  *   rpg     violet/cyan hunter board — sword shapes, XP bars, real level
  *   tourney per-season green/blue/orange/grey — crop/fish/target/pick shapes,
  *           season points and the reset date
@@ -100,7 +100,7 @@ async function avatar(ctx, buf, x, y, d, ring, ringWidth = 4) {
 }
 
 /**
- * Draw a shield shape (kingdom rows).
+ * Draw a shield shape (rpg rows).
  */
 function shield(ctx, x, y, s, color) {
   ctx.save();
@@ -307,7 +307,6 @@ async function render(ctx, opts) {
 
   const palettes = {
     rich: { c1: '#ffd700', c2: '#b8860b', bg1: '#0b0b0b', bg2: '#241a05', text: '#fff', muted: '#d9c7a3', row: 'rgba(255,215,0,0.07)' },
-    kingdom: { c1: '#d4af37', c2: '#7b4b1a', bg1: '#1a0b2e', bg2: '#3a1b52', text: '#fff', muted: '#e6ccff', row: 'rgba(212,175,55,0.10)' },
     rpg: { c1: '#a855f7', c2: '#00c8ff', bg1: '#12002b', bg2: '#2a0a4a', text: '#fff', muted: '#d8b4fe', row: 'rgba(168,85,247,0.10)' },
     gc: { c1: '#22d3ee', c2: '#0ea5e9', bg1: '#041c2b', bg2: '#0b3b52', text: '#fff', muted: '#a5f3fc', row: 'rgba(34,211,238,0.10)' },
   };
@@ -329,13 +328,6 @@ async function render(ctx, opts) {
       const x = (i * 197) % W, y = (i * 131) % 1180, r = 1 + (i % 3);
       ctx.fillStyle = `rgba(255,215,0,${0.10 + (i % 4) * 0.04})`;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
-  } else if (design === 'kingdom') {
-    for (let i = 0; i < 24; i += 1) {
-      ctx.save();
-      ctx.globalAlpha = 0.08;
-      shield(ctx, (i * 137) % W, 220 + (i % 8) * 110, 30, '#d4af37');
-      ctx.restore();
     }
   } else if (design === 'rpg') {
     for (let i = 0; i < 20; i += 1) {
@@ -431,8 +423,8 @@ async function render(ctx, opts) {
     ctx.textBaseline = 'middle';
     ctx.fillText(String(3 + i), 150, y + (rh - 16) / 2);
 
-    // Icon: shield for kingdom, sword for rpg, season icon for tourney, bubble for gc
-    if (design === 'kingdom') shield(ctx, 215, y + (rh - 16) / 2, 34, '#d4af37');
+    // Icon: shield for rpg, sword for rpg, season icon for tourney, bubble for gc
+    if (design === 'rpg') sword(ctx, 215, y + (rh - 16) / 2, 34, '#a855f7');
     else if (design === 'rpg') sword(ctx, 215, y + (rh - 16) / 2, 40, '#a855f7');
     else if (design === 'gc') {
       ctx.font = '26px sans-serif';
@@ -504,7 +496,7 @@ async function render(ctx, opts) {
  * Build one of the distinct board images.
  *
  * @param {object} opts
- * @param {'rich'|'kingdom'|'rpg'|'tourney'|'gc'} opts.design
+ * @param {'rich'|'rpg'|'tourney'|'gc'} opts.design
  * @param {Array<object>} opts.rows resolved rows with avatar buffers
  * @param {object|null} opts.caller resolved caller (or null)
  * @returns {Promise<Buffer|null>}
@@ -522,7 +514,6 @@ async function boardCard(opts) {
     const design = o.design || 'rich';
     const palettes = {
       rich: { c1: '#ffd700', c2: '#b8860b', bg1: '#0b0b0b', bg2: '#241a05', muted: '#d9c7a3', row: 'rgba(255,215,0,0.07)' },
-      kingdom: { c1: '#d4af37', c2: '#7b4b1a', bg1: '#1a0b2e', bg2: '#3a1b52', muted: '#e6ccff', row: 'rgba(212,175,55,0.10)' },
       rpg: { c1: '#a855f7', c2: '#00c8ff', bg1: '#12002b', bg2: '#2a0a4a', muted: '#d8b4fe', row: 'rgba(168,85,247,0.10)' },
       gc: { c1: '#22d3ee', c2: '#0ea5e9', bg1: '#041c2b', bg2: '#0b3b52', muted: '#a5f3fc', row: 'rgba(34,211,238,0.10)' },
     };
@@ -538,12 +529,6 @@ async function boardCard(opts) {
       for (let i = 0; i < 40; i += 1) {
         ctx.fillStyle = `rgba(255,215,0,${0.10 + (i % 4) * 0.04})`;
         ctx.beginPath(); ctx.arc((i * 197) % W, (i * 131) % 1180, 1 + (i % 3), 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (design === 'kingdom') {
-      for (let i = 0; i < 24; i += 1) {
-        ctx.save(); ctx.globalAlpha = 0.08;
-        shield(ctx, (i * 137) % W, 220 + (i % 8) * 110, 30, '#d4af37');
-        ctx.restore();
       }
     } else if (design === 'rpg') {
       for (let i = 0; i < 20; i += 1) {
@@ -634,7 +619,7 @@ async function boardCard(opts) {
       ctx.textBaseline = 'middle';
       ctx.fillText(String(3 + i), 150, y + (rh - 16) / 2);
 
-      if (design === 'kingdom') shield(ctx, 215, y + (rh - 16) / 2, 34, '#d4af37');
+      if (design === 'rpg') sword(ctx, 215, y + (rh - 16) / 2, 34, '#a855f7');
       else if (design === 'rpg') sword(ctx, 215, y + (rh - 16) / 2, 40, '#a855f7');
       else if (design === 'gc') {
         ctx.font = '26px sans-serif';

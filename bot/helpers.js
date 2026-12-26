@@ -494,5 +494,18 @@ module.exports = {
   log, error, reply, react, typing, thinkPause, safe, isGroupThread, fmt, parseAmount,
   clearSendError, lastSendError: () => lastSendError, describeSendError,
   lastSent, rememberLastSent, isSessionLost, noteSessionLost,
-  savage,
+  savage, guard,
 };
+
+/**
+ * Run a handler with a user-facing safety net: a throw becomes a notice in the
+ * chat instead of an unhandled rejection, so one broken command cannot kill the
+ * message handler for everyone else in the chat.
+ */
+async function guard(reply, messageID, label, fn) {
+  try {
+    await fn();
+  } catch (err) {
+    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
+  }
+}

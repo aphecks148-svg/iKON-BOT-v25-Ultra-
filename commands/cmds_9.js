@@ -51,6 +51,7 @@ const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
 const gcs = require('../bot/gcs');
 const aifun = require('../bot/aifun');
+const { guard } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';
@@ -707,13 +708,6 @@ function open_dare_line(dare) {
 }
 
 /** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const num = (v) => Number(v || 0).toLocaleString('en-US');

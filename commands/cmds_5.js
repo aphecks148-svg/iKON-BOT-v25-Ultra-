@@ -28,7 +28,7 @@ const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const canvasKit = require('../bot/canvas');
-const { fmt, parseAmount } = require('../bot/helpers');
+const { fmt, parseAmount, guard } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
@@ -127,15 +127,6 @@ const STORY = [
 // ───────────────────────────────────────────────────────────
 // HELPERS
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 

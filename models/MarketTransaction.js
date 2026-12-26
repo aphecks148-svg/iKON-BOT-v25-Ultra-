@@ -40,8 +40,9 @@ const MarketTransactionSchema = new mongoose.Schema(
       enum: ['npc_buy', 'npc_sell', 'player_purchase'],
     },
 
-    // Listing id if this was a player-to-player purchase
-    listingId: { type: String, default: null, index: true },
+    // Listing id if this was a player-to-player purchase. Indexed below,
+    // rather than with `index: true` here, to keep one declaration per key.
+    listingId: { type: String, default: null },
 
     // Timestamps
     createdAt: { type: Date, default: Date.now, index: true },

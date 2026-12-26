@@ -12,8 +12,10 @@ const mongoose = require('mongoose');
 
 const MarketListingSchema = new mongoose.Schema(
   {
-    // Unique listing id (generated on creation)
-    listingId: { type: String, required: true, unique: true, index: true },
+    // Unique listing id (generated on creation). `unique` alone creates the
+    // index; adding `index: true` on top of it would declare the same index
+    // twice and make Mongoose log a duplicate-index warning at boot.
+    listingId: { type: String, required: true, unique: true },
 
     // Seller's Facebook uid
     sellerUid: { type: String, required: true, index: true },

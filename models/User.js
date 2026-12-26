@@ -63,11 +63,6 @@ const UserSchema = new mongoose.Schema(
       // Each entry: key = item name, value = saved text/data
     },
 
-    // The kingdom this hunter belongs to, by name. '' = independent.
-    // A name, not an id, matches how the Kingdom model is keyed and
-    // lets a profile show its kingdom without a join.
-    kingdom: { type: String, default: '' },
-
     // module 5 — iKON arcade. Wagered is gross coins bet, not kept.
     games: {
       wins: { type: Number, default: 0 },

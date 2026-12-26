@@ -3,7 +3,7 @@
 /**
  * Registry validation — shared by `node bot/check.js` and the `!check` command.
  *
- * Verifies the cmds_1..10 contract:
+ * Verifies the cmds_1..12 contract:
  *   - every file exports a plain array
  *   - every command has name/aliases/category/description/usage/cooldown/permission/execute
  *   - every command has a hint of its own
@@ -20,7 +20,9 @@ const categoriesModule = require('./categories');
 const config = require('../config');
 
 const SHAPE = ['name', 'aliases', 'category', 'description', 'usage', 'cooldown', 'permission', 'execute'];
-const MODULES = 10;
+// The floor is "enough commands to be a real bot", not a fixed per-module
+// count: cmds_11 and cmds_12 are the newest decks and hold 2 and 36 commands.
+const MODULES = 12;
 const TARGET_PER_MODULE = 35;
 
 /**
@@ -99,7 +101,7 @@ function validate(registry, loaderResult) {
   };
 }
 
-/** Command count per module key (cmds_1 … cmds_10). */
+// Command count per module key (cmds_1 … cmds_12). */
 function perModule(registry) {
   const all = [...registry.values()];
   const out = [];

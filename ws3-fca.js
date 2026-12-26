@@ -36,7 +36,6 @@ const flood = require('./bot/flood');
 const moderation = require('./bot/moderation');
 const compliance = require('./bot/compliance');
 const media = require('./bot/media');
-const footballCmds = require('./commands/cmds_8');
 const petCleanup = require('./bot/petCleanup');
 const Pet = require('./models/Pet');
 
@@ -2105,13 +2104,6 @@ async function boot() {
       // moderation drops chats it has not been asked about in a while.
       flood.sweep();
       moderation.sweep();
-      // Football goal alerts. A chat following a club gets a message the
-      // moment its score moves, which is the whole point of `!follow`; this
-      // runs in the same minute sweep as the cleanup so the bot has one
-      // background clock for every periodic job.
-      if (api && footballCmds && footballCmds.football) {
-        footballCmds.football.tick(api).catch((err) => error(`[FOOTBALL] tick: ${err.message}`));
-      }
       // Pet lifecycle: delete dead pets past 24h and unsold listings past 3
       // days, so neither can linger in the database without an owner acting.
       petCleanup.sweepExpiredPets(Pet).catch((err) => error(`[PETS] sweep: ${err.message}`));

@@ -448,7 +448,6 @@ const CANVAS_GATED = {
   groq: 'needs a live AI provider',
   rewrite: 'needs a live AI provider',
   score: 'needs a live AI provider',
-  footballnews: 'needs a live AI provider',
   summarize: 'needs a message to reply to',
   divorce: 'needs an existing marriage',
 };

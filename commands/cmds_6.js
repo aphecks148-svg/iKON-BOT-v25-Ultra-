@@ -33,7 +33,7 @@ const canvasKit = require('../bot/canvas');
 // disagree about who somebody is.
 const cards = require('../bot/cards');
 const mongo = require('../bot/mongo');
-const { fmt } = require('../bot/helpers');
+const { fmt, guard } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const pending = require('../bot/pending');
@@ -98,15 +98,6 @@ const CONFESSIONS = [
 // ───────────────────────────────────────────────────────────
 // HELPERS
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = (arr) => arr[rand(0, arr.length - 1)];

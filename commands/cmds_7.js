@@ -41,7 +41,7 @@ const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
 const cards = require('../bot/cards');
-const { fmt } = require('../bot/helpers');
+const { fmt, guard } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
@@ -353,15 +353,6 @@ const COLORS = [
 // ───────────────────────────────────────────────────────────
 // HELPERS
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -2945,21 +2936,4 @@ const commands = [];
       await reply(`🏆 **TOP CARTELS**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
     }),
   });
-
-
-// ───────────────────────────────────────────────────────────
-// THE KINGDOM COMMANDS
-// ───────────────────────────────────────────────────────────
-
-
-
-
-
-
-
-
-
-
-
-
-  module.exports = commands;
+module.exports = commands;

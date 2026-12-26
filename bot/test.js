@@ -193,7 +193,7 @@ function query(doc) {
 
   // ── 2. loader ─────────────────────────────────────────────
   let loaded;
-  await step('loader scans commands/cmds_1..10', () => {
+  await step('loader scans commands/cmds_1..12', () => {
     loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
     assert.ok(loaded.registry instanceof Map);
     assert.ok(loaded.registry.size >= 1, 'expected at least the ping command');
@@ -1230,13 +1230,6 @@ function query(doc) {
           balance: 100000 - i * 5000, level: 20 - i,
         })),
       });
-      const kingdomCard = await cards.kingdomLeaderboardCard({
-        rows: Array.from({ length: 10 }, (_, i) => ({
-          rank: i + 1, name: `Citadel ${i + 1}`, tag: `K${i + 1}`, emoji: '🏰',
-          treasury: 500000 - i * 25000, level: 10 - Math.floor(i / 2),
-          members: 20 - i, warsWon: 8 - Math.floor(i / 2), open: i % 2 === 0,
-        })),
-      });
       const chatStatsCard = await cards.chatStatsLeaderboardCard({
         api, chatName: 'Canvas Test Hall', chatLevel: 42, messageCount: 4200,
         metrics: [
@@ -1281,7 +1274,6 @@ function query(doc) {
       assert.deepStrictEqual(dimensions(petCard), [1000, 1350], 'pet pit dimensions');
       assert.deepStrictEqual(dimensions(coinCard), [1000, 1500], 'premium coin podium dimensions');
       assert.deepStrictEqual(dimensions(tournamentCard), [1000, 1400], 'tournament ladder dimensions');
-      assert.deepStrictEqual(dimensions(kingdomCard), [1100, 1320], 'kingdom treasury dimensions');
       assert.deepStrictEqual(dimensions(chatStatsCard), [1200, 1620], 'chat activity hall dimensions');
 
       // A board with no rows is a caller bug, not a card.
@@ -1309,7 +1301,7 @@ function query(doc) {
       axios.get = realGet;
       profile.clear();
     }
-    return 'coin, tournament, kingdom and chat-stat leaderboard cards render as PNGs';
+    return 'coin, tournament and chat-stat leaderboard cards render as PNGs';
   });
 
   await step('cards still render when Facebook has no picture', async () => {
@@ -1570,6 +1562,12 @@ function query(doc) {
     // The realistic case: ws3-fca threw new Error({error:'Not logged in.'}),
     // which discards the object. Nothing on the Error mentions the session —
     // only the tap still has it.
+    //
+    // The child runs the real `node` from PATH, not process.execPath: on
+    // Android this runtime exposes process.execPath as the linker stub, which
+    // cannot execute a script. Spawning by name is what makes this test run at
+    // all on a phone.
+    const nodeBin = process.env.NODE_BIN || 'node';
     const script = `
       const diag = require(${JSON.stringify(diagPath)});
       diag.lastRawSummary = () => 'error=Not logged in. | Not logged in.';
@@ -1589,7 +1587,7 @@ function query(doc) {
     let code = 0;
     let out = '';
     try {
-      out = execFileSync(process.execPath, ['-e', script], { cwd: dir, encoding: 'utf8', timeout: 20000 });
+      out = execFileSync(nodeBin, ['-e', script], { cwd: dir, encoding: 'utf8', timeout: 20000 });
     } catch (err) {
       code = err.status === undefined ? -1 : err.status;
       out = `${err.stdout || ''}`;
@@ -1910,35 +1908,33 @@ function query(doc) {
       labels.add(cat.label.toLowerCase());
       emojis.add(cat.emoji);
     }
-    assert.strictEqual(decks.CATEGORIES.length, 10, 'ten decks — kingdom sits with the empire games and football with the games');
+    assert.strictEqual(decks.CATEGORIES.length, 12, 'twelve decks — marketadmin is folded into market');
     return `${labels.size} unique labels, ${emojis.size} unique emojis`;
   });
 
   await step('a folded-away category still finds the deck that took it', () => {
-    // `kingdom` and `football` no longer have a deck of their own, but the
-    // commands still carry those keys — the keys are what a group's
-    // disabledModules list holds, so they cannot change. The deck they land in
-    // has to be findable by the old name as well, or `!help kingdom` would
-    // answer "unknown topic" about twelve commands that are sitting right
-    // there.
-    assert.strictEqual(decks.find('kingdom').key, 'gta', 'kingdom finds the empire deck');
-    assert.strictEqual(decks.find('football').key, 'games', 'football finds the games deck');
-    assert.strictEqual(decks.findExact('kingdom').key, 'gta', 'and by exact name too');
-    assert.strictEqual(decks.resolve('kingdom'), 'gta', 'the key resolves to its deck');
-    assert.strictEqual(decks.resolve('football'), 'games', 'and so does football');
-    // A folded-away key is not a typo, so it must not be reported as one.
-    assert.strictEqual(decks.unknownKeys(['kingdom', 'football']).length, 0, 'a folded key is not unknown');
-    // And the commands really are filed under the deck that took them.
+    // Only `marketadmin` is still folded: it was one command that managed the
+    // `market` catalog, and it lives in the market drawer now.
+    //
+    // The `kingdom` and `football` keys were folded here too, but those decks
+    // and their commands were both removed (commit 29ae8ed). They must NOT
+    // resolve anymore — a stale alias would send people to a deck that no
+    // longer holds anything.
+    assert.strictEqual(decks.resolve('marketadmin'), 'market', 'marketadmin folds into market');
+    assert.strictEqual(decks.find('marketadmin').key, 'market', 'and by name too');
+    assert.strictEqual(decks.unknownKeys(['marketadmin']).length, 0, 'a folded key is not unknown');
+
+    // The removed decks must not be reachable by their old names.
+    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is no longer folded into gta');
+    assert.strictEqual(decks.resolve('football'), 'football', 'football is no longer folded into games');
+    assert.strictEqual(decks.find('kingdom'), null, '!help kingdom is no longer a deck');
+    assert.strictEqual(decks.find('football'), null, '!help football is no longer a deck');
+
+    // And the deck each surviving folded key points at is real and non-empty.
     const byCat = decks.group([...loaded.registry.values()]);
-    const empire = byCat.get('gta') || [];
-    const games = byCat.get('games') || [];
-    assert.ok(empire.some((c) => c.category === 'kingdom'), 'kingdom commands are in the empire deck');
-    // The folded football key resolves to the games deck above. No live command
-    // carries the old category key any more (the football commands were renamed
-    // into the games deck), so the assertion is that the deck is real and
-    // findable, not that a stale key is still stamped on a command.
-    assert.ok(games.length > 0, 'the games deck the folded key points at is not empty');
-    return 'the old names still find their new deck';
+    const market = byCat.get('market') || [];
+    assert.ok(market.length > 0, 'the market deck the folded marketadmin key points at is not empty');
+    return 'marketadmin still folds in; kingdom and football are gone';
   });
 
   await step('every category in use has display metadata', () => {
@@ -1952,7 +1948,7 @@ function query(doc) {
     for (const key of decks.ORDER) {
       assert.ok((byCat.get(key) || []).length > 0, `deck "${key}" is advertised but holds nothing`);
     }
-    return 'all ten decks resolve to a name and hold commands';
+    return 'all twelve decks resolve to a name and hold commands';
   });
 
   await step('a deck is findable by its key, its name and a loose word', () => {
@@ -2169,7 +2165,7 @@ function query(doc) {
         //
         // This used to look at single-quoted strings only, so every reply
         // written as a template literal got past it — and thirty-eight of them
-        // did, including every football command. A template literal is still a
+        // did. A template literal is still a
         // string literal, and the house style does not care which quotes the
         // reply was written in.
         const literals = [
@@ -4403,52 +4399,67 @@ const PIKACHU = dex.find('pikachu');
   });
 
   await step('a car is found by id, by name, by prefix and across two words', async () => {
-    // `findCar(args[0])` read only the first word, so `!gtabuycar Kairoz
-    // Phantom` looked up "Kairoz" and answered "No such car" about a car that is
-    // in the shop. And `!gtabuycar Zent` matched nothing at all.
+    // `findCar` used to read only `args[0]`, so `!gtagarage Kairoz Phantom`
+    // looked up "Kairoz" and said "You do not own that car" about a car that is
+    // in the shop. And a four-letter prefix like `zent` used to match nothing.
+    // The command that resolves a car from a free-text argument is `gtagarage`
+    // (it reads the active car); the buy path moved to `!market` when the shops
+    // were consolidated, so the test targets what exists.
     const cars = require('../commands/cmds_7');
-    const cmd = cars.find((c) => c.name === 'gtabuycar');
-    assert.ok(cmd, 'the buy command exists');
+    const cmd = cars.find((c) => c.name === 'gtagarage');
+    assert.ok(cmd, 'the garage command exists');
     const realReady = mongo.isReady;
     mongo.isReady = () => false; // ledger entries are not what this asserts
     // Re-implemented against the command itself, because findCar is a local
-    // helper: the only honest way to assert it is to buy a car.
-    // Rich, started, and a document-shaped object: the command spends coins and
-    // saves, and those writes are not what this test is about.
+    // helper: the only honest way to assert it is to run the command.
+    // Rich, started, and a document-shaped object: the command writes back and
+    // those writes are not what this test is about.
     const usr = {
-      uid: '999000111', name: 'Buyer', coins: 5000000, gta: { started: true, level: 99, xp: 0, cars: [], spent: 0 },
+      uid: '999000111', name: 'Buyer', coins: 5000000,
+      // Own two cars: one for the single-word/prefix spellings, one for the
+      // two-word name, so both paths resolve to the right car.
+      gta: {
+        started: true, level: 99, xp: 0, spent: 0, activeCar: '',
+        cars: [
+          { id: 'zentorno', fuel: 100, nitro: false, tuned: false, crashed: false, color: '#ff9f1c' },
+          { id: 'phantomprime', fuel: 100, nitro: false, tuned: false, crashed: false, color: '#b14bff' },
+        ],
+      },
       async save() { return this; }, markModified() {},
     };
     const mk = async (args) => {
       const api = mockApi();
       const before = api.sent.length;
-      // A clean garage and a full wallet for every call. This compares two
-      // ways of BUYING the same car, so the second one must not find the first
-      // one's car in the garage and answer "you already own that" instead.
-      usr.gta.cars = [];
+      // Same cars in the garage for every call, so the only thing that can change
+      // the answer is how the argument was spelled.
+      usr.gta.cars = [
+        { id: 'zentorno', fuel: 100, nitro: false, tuned: false, crashed: false, color: '#ff9f1c' },
+        { id: 'phantomprime', fuel: 100, nitro: false, tuned: false, crashed: false, color: '#b14bff' },
+      ];
+      usr.gta.activeCar = '';
       usr.coins = 5000000;
       await cmd.execute({
-        api, args, event: { threadID: 't_buy', messageID: `m_${args.join('_')}`, senderID: '999000111' },
+        api, args, event: { threadID: 't_garage', messageID: `m_${args.join('_')}`, senderID: '999000111' },
         userDoc: usr, reply: async (msg) => { api.sent.push({ body: String(msg) }); },
         react: async () => true,
       });
       return texts(api.sent.slice(before));
     };
     try {
-    const byId = await mk(['zentorno']);
+      const byId = await mk(['zentorno']);
       const byPrefix = await mk(['zent']);
       const twoWords = await mk(['phantom', 'prime']);
       const byName = await mk(['Phantom Prime']);
-      void byPrefix; void byName;
-      // The reply ends with a random story line, so two buys of the same car are
-      // never byte-for-byte equal. The car is what is being compared.
+      // The reply ends with a random story line, so two runs of the same lookup
+      // are never byte-for-byte equal. What matters is that all four name the
+      // same car and none of them fail to resolve.
       const sameCar = (s) => String(s).split('\n').filter((l) => !/📖/.test(l)).join('\n');
-      assert.ok(!/No such car/i.test(byId), `an id must find its car, got: ${byId}`);
-      assert.strictEqual(sameCar(byId), sameCar(byPrefix), 'a prefix must find the same car as the id');
-      assert.ok(!/No such car/i.test(twoWords), `the second word is part of the name, got: ${twoWords}`);
+      assert.ok(!/do not own that car/i.test(byId), `an id must resolve to a car, got: ${byId}`);
+      assert.strictEqual(sameCar(byId), sameCar(byPrefix), 'a prefix must resolve the same car as the id');
+      assert.ok(!/do not own that car/i.test(twoWords), `the second word is part of the name, got: ${twoWords}`);
       assert.strictEqual(sameCar(twoWords), sameCar(byName), '"Kairoz Phantom" style and "Phantom Prime" are one lookup');
-    const nothing = await mk(['zzz']);
-    assert.ok(/No such car/i.test(nothing), `a name that is not a car must still say so, got: ${nothing}`);
+      const nothing = await mk(['zzz']);
+      assert.ok(/do not own that car/i.test(nothing), `a name that is not a car must still say so, got: ${nothing}`);
     } finally { mongo.isReady = realReady; }
     return 'id, prefix and a two-word name all buy a car';
   });
@@ -4886,9 +4897,8 @@ const PIKACHU = dex.find('pikachu');
 
     const calls = src.split('\n').filter((l) => /await pick\(reply/.test(l));
     // 21 before the cleanup, 18 after it retired the two taggable meters and
-    // the numeric aura meter, and 13 after the kingdom work retired six more
-    // social verbs. The floor is a change-detector: a command that stops
-    // resolving a person has to be noticed here.
+    // the numeric aura meter. The floor is a change-detector: a command that
+    // stops resolving a person has to be noticed here.
     assert.ok(calls.length >= 12, `expected the tagging commands to call pick(), found ${calls.length}`);
     const missing = calls.filter((l) => !/\bpick\([^)]*\bapi\b/.test(l));
     assert.strictEqual(missing.length, 0, `pick() called without api:\n${missing.join('\n')}`);
@@ -6431,27 +6441,18 @@ const PIKACHU = dex.find('pikachu');
   });
 
   await step('eligible leaderboard commands send their canvas cards', async () => {
-    const Kingdom = require('../models/Kingdom');
     const loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
     const realReady = mongo.isReady;
     const realAggregate = User.aggregate;
     const realFind = User.find;
     const realGroupFindOne = Group.findOne;
-    const realKingdomFind = Kingdom.find;
     const realName = cards.realName;
     const realCoinCard = cards.coinLeaderboardCard;
     const realTournamentCard = cards.tournamentLeaderboardCard;
-    const realKingdomCard = cards.kingdomLeaderboardCard;
     const realChatCard = cards.chatStatsLeaderboardCard;
     const tourRows = [
       { uid: 'tour-one', name: 'Ada', total: 9000, level: 12 },
       { uid: 'tour-two', name: 'Grace', total: 6000, level: 9 },
-    ];
-    const kingdomRows = [
-      {
-        name: 'Northstar', tag: 'NOR', emoji: '🦅', treasury: 12000, xp: 400,
-        members: [{ uid: 'a' }, { uid: 'b' }], stats: { warsWon: 3 }, open: true,
-      },
     ];
     const hunters = [
       { uid: 'gc-one', name: 'Lin', coins: 3000, gc: { msgs: 40, toxicity: 3, ghosted: 2, links: 1, fines: 900 } },
@@ -6493,7 +6494,6 @@ const PIKACHU = dex.find('pikachu');
       tid: 't-card-chat', threadName: 'Canvas Hall',
       gc: { msgs: 900, level: 9 },
     });
-    Kingdom.find = () => makeQuery(kingdomRows);
     cards.realName = async (row) => row.name;
     cards.coinLeaderboardCard = async (opts) => {
       assert.strictEqual(opts.rows[0].coin, 24);
@@ -6502,10 +6502,6 @@ const PIKACHU = dex.find('pikachu');
     cards.tournamentLeaderboardCard = async (opts) => {
       assert.strictEqual(opts.rows[0].balance, 9000);
       return 'data:image/png;base64,dG91cm5hbWVudA==';
-    };
-    cards.kingdomLeaderboardCard = async (opts) => {
-      assert.strictEqual(opts.rows[0].warsWon, 3);
-      return 'data:image/png;base64,a2luZ2RvbQ==';
     };
     cards.chatStatsLeaderboardCard = async (opts) => {
       assert.strictEqual(opts.metrics.length, 6);
@@ -6516,27 +6512,23 @@ const PIKACHU = dex.find('pikachu');
     try {
       const coin = await execute('coinleaderboard', 't-card-coin', 'tester-coin');
       const tour = await execute('tournboard', 't-card-tour', 'tester-tour');
-      const kingdom = await execute('kingdoms', 't-card-kingdom', 'tester-kingdom');
       const chat = await execute('gcstatsultra', 't-card-chat', 'tester-chat');
       assert.strictEqual(coin[0].attachment.data.url, 'data:image/png;base64,Y29pbg==');
       assert.strictEqual(tour[0].attachment.data.url, 'data:image/png;base64,dG91cm5hbWVudA==');
-      assert.strictEqual(kingdom[0].attachment.data.url, 'data:image/png;base64,a2luZ2RvbQ==');
       assert.strictEqual(chat[0].attachment.data.url, 'data:image/png;base64,Y2hhdA==');
     } finally {
       mongo.isReady = realReady;
       User.aggregate = realAggregate;
       User.find = realFind;
       Group.findOne = realGroupFindOne;
-      Kingdom.find = realKingdomFind;
       cards.realName = realName;
       cards.coinLeaderboardCard = realCoinCard;
       cards.tournamentLeaderboardCard = realTournamentCard;
-      cards.kingdomLeaderboardCard = realKingdomCard;
       cards.chatStatsLeaderboardCard = realChatCard;
     }
 
-    assert.strictEqual(sent.length, 4);
-    return 'coin, tournament, kingdom and chat-stat commands attach their canvases';
+    assert.strictEqual(sent.length, 3);
+    return 'coin, tournament and chat-stat commands attach their canvases';
   });
 
   await step('the money board ranks by total wealth, vault included', async () => {
@@ -7675,12 +7667,8 @@ const PIKACHU = dex.find('pikachu');
     return 'every command describes its own task';
   });
 
-  // ── the football commands ──────────────────────────────
-  // Every one of these used to charge first and ask questions later, and two
-  // of them used to spend an AI round trip to spell a league name. The rule
-  // the tests below hold them to: no money moves until there is something to
-  // show, and the facts come from the feed rather than from a language model.
-  await step('football was retired on purpose; the games deck still answers', () => {
+  // ── the games deck ───────────────────────────────────────
+  await step('the games deck is intact and has no retired live-score commands', () => {
     // The live-score commands were cut in the cleanup that removed external
     // API dependencies (c1e2cea). They must not come back as half-working
     // commands that take a fee and show nothing.
@@ -7689,294 +7677,11 @@ const PIKACHU = dex.find('pikachu');
       assert.ok(!loaded.registry.has(gone), `!${gone} should stay retired`);
     }
     const games = [...loaded.registry.values()].filter((c) => c.category === 'games');
-    assert.ok(games.length > 0, 'the games deck the football key folds into is not empty');
+    assert.ok(games.length > 0, 'the games deck is not empty');
     return 'the external feed is gone, and the games deck is intact';
   });
 
-  // ── the kingdom system ──────────────────────────────
-  // Ten commands, one crew system. These tests mock the
-  // Kingdom store in memory, the same way the contact tests
-  // mock User and Group, and assert the two invariants the
-  // whole economy is built on: a treasury only ever grows by
-  // what was paid into it, and a war moves coins rather than
-  // minting them.
-  await step('the kingdom system is registered', async () => {
-    const loader = require('./loader');
-    const loaded = loader.loadCommands(path.join(__dirname, '..', 'commands'));
-    const names = ['kingdom', 'kingdomjoin', 'kingdomleave', 'kingdominvite',
-      'kingdomkick', 'kingdominfo', 'kingdomdonate', 'kingdommembers',
-      'kingdomwar', 'kingdoms'];
-    for (const n of names) {
-      assert.ok(loaded.registry.has(n), `!${n} is registered`);
-      assert.strictEqual(loaded.registry.get(n).category, 'kingdom', `!${n} is in the kingdom deck`);
-    }
-    for (const [alias, owner] of [['kjoin', 'kingdomjoin'], ['kleave', 'kingdomleave'],
-      ['kinvite', 'kingdominvite'], ['kkick', 'kingdomkick'], ['kinfo', 'kingdominfo'],
-      ['kdonate', 'kingdomdonate'], ['kmembers', 'kingdommembers'], ['kwar', 'kingdomwar'],
-      ['kings', 'kingdoms'], ['kleaderboard', 'kingdoms']]) {
-      assert.strictEqual(loaded.aliases.get(alias), owner, `!${alias} resolves to !${owner}`);
-    }
-    return 'ten kingdom commands, ten aliases, one crew system';
-  });
-
-  // A shared in-memory Kingdom store for the behaviour tests.
-  // findOne is handed a RegExp by kingdomOf(), so the mock has
-  // to test the pattern, not compare it to a string.
-  function kingdomStore() {
-    const Kingdom = require('../models/Kingdom');
-    const User = require('../models/User');
-    const Economy = require('../models/Economy');
-    const mongo = require('./mongo');
-    const realFindOne = Kingdom.findOne;
-    const realFind = Kingdom.find;
-    const realDelete = Kingdom.deleteOne;
-    const realSave = Kingdom.prototype.save;
-    const realUserFindOne = User.findOne;
-    const realLedger = Economy.prototype.save;
-    const realReady = mongo.isReady;
-    const store = [];
-    mongo.isReady = () => true;
-    Economy.prototype.save = async function stub() { return this; };
-    // `new Kingdom({...})` builds a real mongoose document, and its
-    // save() would buffer against a database that is not there. Route
-    // it into the in-memory store instead, so a founded kingdom lands
-    // somewhere the lookups can find it.
-    Kingdom.prototype.save = function stubSave() {
-      const i = store.findIndex((k) => String(k._id) === String(this._id));
-      if (i >= 0) store[i] = this;
-      else store.push(this);
-      return Promise.resolve(this);
-    };
-    Kingdom.findOne = (cond) => {
-      const re = cond && cond.name;
-      if (re instanceof RegExp) {
-        return Promise.resolve(store.find((k) => re.test(k.name)) || null);
-      }
-      return Promise.resolve(null);
-    };
-    Kingdom.find = () => {
-      const q = {
-        sort: () => q, limit: () => q,
-        then: (a, b) => Promise.resolve(store.slice()).then(a, b),
-        catch: () => Promise.resolve(store.slice()),
-      };
-      return q;
-    };
-    Kingdom.deleteOne = (cond) => {
-      const i = store.findIndex((k) => String(k._id) === String(cond._id));
-      if (i >= 0) store.splice(i, 1);
-      return Promise.resolve({ deletedCount: 1 });
-    };
-    return {
-      store,
-      restore() {
-        Kingdom.findOne = realFindOne;
-        Kingdom.find = realFind;
-        Kingdom.deleteOne = realDelete;
-        Kingdom.prototype.save = realSave;
-        User.findOne = realUserFindOne;
-        Economy.prototype.save = realLedger;
-        mongo.isReady = realReady;
-      },
-    };
-  }
-
-  await step('a kingdom is founded, joined and paid for', async () => {
-    const cmds3 = require('../commands/cmds_7');
-    const { store, restore } = kingdomStore();
-    const User = require('../models/User');
-    const realUserFindOne = User.findOne;
-
-    const mkUser = (uid, name) => ({
-      uid, name, coins: 5000000, bank: 0, kingdom: '', transient: false,
-      async save() { return this; }, markModified() {},
-    });
-    const founder = mkUser('111111111', 'Ada Lovelace');
-    const recruit = mkUser('222222222', 'Grace Hopper');
-    User.findOne = (cond) => Promise.resolve(
-      [founder, recruit].find((u) => String(u.uid) === String(cond.uid)) || null,
-    );
-
-    const api = {
-      async getThreadInfo() {
-        return {
-          threadTitle: 'Kingdom Chat', participantIDs: ['111111111', '222222222'],
-          userInfo: [
-            { id: '111111111', name: 'Ada Lovelace' },
-            { id: '222222222', name: 'Grace Hopper' },
-          ],
-        };
-      },
-    };
-    const run = async (cmd, args, userDoc) => {
-      const out = [];
-      await cmd.execute({
-        api, args, userDoc,
-        event: { threadID: 't_k', isGroup: true, messageID: 'm1', senderID: userDoc.uid, mentions: {} },
-        reply: async (m) => out.push(String(m)), react: async () => true,
-      });
-      return out.join('\n');
-    };
-
-    try {
-      const kingdom = cmds3.find((c) => c.name === 'kingdom');
-      const join = cmds3.find((c) => c.name === 'kingdomjoin');
-      const donate = cmds3.find((c) => c.name === 'kingdomdonate');
-
-      const founded = await run(kingdom, ['create', 'Lovelace'], founder);
-      assert.ok(/KINGDOM FOUNDED: Lovelace/.test(founded), founded);
-      assert.strictEqual(founder.coins, 5000000 - 100000, 'the founding fee left the wallet');
-      assert.strictEqual(founder.kingdom, 'Lovelace', 'the founder is in the kingdom');
-      const k = store[0];
-      assert.ok(k, 'the kingdom was persisted');
-      assert.strictEqual(k.treasury, 100000, 'the founding fee seeds the treasury');
-      assert.strictEqual(k.members.length, 1, 'the founder is the first member');
-      assert.strictEqual(String(k.leaderUid), '111111111', 'the founder is the monarch');
-
-      const joined = await run(join, ['Lovelace'], recruit);
-      assert.ok(/WELCOME TO Lovelace/.test(joined), joined);
-      assert.strictEqual(recruit.kingdom, 'Lovelace', 'the recruit joined');
-      assert.strictEqual(k.members.length, 2, 'the roster grew');
-
-      const gave = await run(donate, ['500'], recruit);
-      assert.ok(/DONATION TO Lovelace/.test(gave), gave);
-      assert.strictEqual(recruit.coins, 5000000 - 500, 'the donation left the wallet');
-      assert.strictEqual(k.treasury, 100000 + 500, 'the donation reached the treasury');
-      assert.strictEqual(k.members.find((m) => String(m.uid) === '222222222').donated, 500, 'the donation is on the record');
-
-      return 'founded, joined, and the treasury only ever grew by what was paid in';
-    } finally {
-      restore();
-      User.findOne = realUserFindOne;
-    }
-  });
-
-  await step('a kingdom war pays the pot to the winner and mints nothing', async () => {
-    const cmds3 = require('../commands/cmds_7');
-    const { store, restore } = kingdomStore();
-
-    const mkUser = (uid, name, kingdom) => ({
-      uid, name, coins: 5000, bank: 0, kingdom, transient: false,
-      async save() { return this; }, markModified() {},
-    });
-    const alphaLeader = mkUser('111111111', 'Ada Lovelace', 'Alpha');
-    // Two kingdoms with known coffers, so the pot is knowable.
-    store.push({
-      _id: 'k_alpha', name: 'Alpha', leaderUid: '111111111', leaderName: 'Ada Lovelace',
-      members: [
-        { uid: '111111111', name: 'Ada Lovelace', donated: 0 },
-        { uid: '222222222', name: 'Grace Hopper', donated: 0 },
-      ],
-      treasury: 3000, xp: 0, open: true, lastWarAt: null,
-      stats: { warsWon: 0, warsLost: 0, donations: 0 },
-      async save() { return this; }, markModified() {},
-    });
-    store.push({
-      _id: 'k_beta', name: 'Beta', leaderUid: '333333333', leaderName: 'Alan Turing',
-      members: [
-        { uid: '333333333', name: 'Alan Turing', donated: 0 },
-        { uid: '444444444', name: 'Edsger Dijkstra', donated: 0 },
-      ],
-      treasury: 4000, xp: 0, open: true, lastWarAt: null,
-      stats: { warsWon: 0, warsLost: 0, donations: 0 },
-      async save() { return this; }, markModified() {},
-    });
-
-    const api = { async getThreadInfo() { return { participantIDs: [], userInfo: [] }; } };
-    const war = cmds3.find((c) => c.name === 'kingdomwar');
-    const out = [];
-    const before = store[0].treasury + store[1].treasury;
-
-    try {
-      await war.execute({
-        api, args: ['Beta'], userDoc: alphaLeader,
-        event: { threadID: 't_k', isGroup: true, messageID: 'm1', senderID: '111111111', mentions: {} },
-        reply: async (m) => out.push(String(m)), react: async () => true,
-      });
-      const said = out.join('\n');
-      assert.ok(/WAR: Alpha vs Beta/.test(said), said);
-      assert.ok(/Pot: 4,000 K-Cash/.test(said), `the pot is both wagers: ${said}`);
-
-      // The whole point: the war MOVES coins, it does not make them.
-      const after = store[0].treasury + store[1].treasury;
-      assert.strictEqual(after, before, `a war conserves coins — ${before} before, ${after} after`);
-      // The outcome is a coin flip weighted by power, so the
-      // test reads who won off the reply instead of assuming
-      // it. Either way the loser pays its wager and the winner
-      // banks the pot — that is the invariant, not who won.
-      const alphaWon = /Alpha WINS/.test(said);
-      const wager = 2000;
-      const pot = 4000;
-      const alpha = store.find((k) => k.name === 'Alpha');
-      const beta = store.find((k) => k.name === 'Beta');
-      if (alphaWon) {
-        assert.strictEqual(alpha.treasury, 3000 - wager + pot, 'Alpha, the winner, banked the pot');
-        assert.strictEqual(beta.treasury, 4000 - wager, 'Beta, the loser, paid its wager');
-      } else {
-        assert.strictEqual(beta.treasury, 4000 - wager + pot, 'Beta, the winner, banked the pot');
-        assert.strictEqual(alpha.treasury, 3000 - wager, 'Alpha, the loser, paid its wager');
-      }
-      // The war is on the record, and neither side may fight again for an hour.
-      assert.ok(store.every((k) => k.lastWarAt), 'both kingdoms recorded the war');
-      assert.ok(
-        store.some((k) => k.stats.warsWon === 1) && store.some((k) => k.stats.warsLost === 1),
-        'one kingdom won and one lost',
-      );
-      return 'the pot moved to the winner and no coin was minted';
-    } finally {
-      restore();
-    }
-  });
-
-  await step('only the monarch may run the crown commands', async () => {
-    const cmds3 = require('../commands/cmds_7');
-    const { store, restore } = kingdomStore();
-
-    const mkUser = (uid, name) => ({
-      uid, name, coins: 5000, bank: 0, kingdom: 'Alpha', transient: false,
-      async save() { return this; }, markModified() {},
-    });
-    store.push({
-      _id: 'k_alpha', name: 'Alpha', leaderUid: '111111111', leaderName: 'Ada Lovelace',
-      members: [
-        { uid: '111111111', name: 'Ada Lovelace', donated: 0 },
-        { uid: '222222222', name: 'Grace Hopper', donated: 0 },
-      ],
-      treasury: 1000, xp: 0, open: true, lastWarAt: null,
-      stats: { warsWon: 0, warsLost: 0, donations: 0 },
-      async save() { return this; }, markModified() {},
-    });
-    const member = mkUser('222222222', 'Grace Hopper');
-    const api = { async getThreadInfo() { return { participantIDs: [], userInfo: [] }; } };
-    const run = async (cmd, args) => {
-      const out = [];
-      await cmd.execute({
-        api, args, userDoc: member,
-        event: { threadID: 't_k', isGroup: true, messageID: 'm1', senderID: member.uid, mentions: {} },
-        reply: async (m) => out.push(String(m)), react: async () => true,
-      });
-      return out.join('\n');
-    };
-
-    try {
-      // Every crown command refuses a peasant before it touches anything.
-      const invite = cmds3.find((c) => c.name === 'kingdominvite');
-      const kick = cmds3.find((c) => c.name === 'kingdomkick');
-      const disband = cmds3.find((c) => c.name === 'kingdom');
-      const war = cmds3.find((c) => c.name === 'kingdomwar');
-      for (const [cmd, args] of [[invite, ['@Grace']], [kick, ['@Grace']], [disband, ['disband']], [war, ['Beta']]]) {
-        const said = await run(cmd, args);
-        assert.ok(/Only the monarch/.test(said), `a peasant must be refused: ${said}`);
-      }
-      // And nothing changed: the roster and the treasury are untouched.
-      const k = store[0];
-      assert.strictEqual(k.members.length, 2, 'the roster is untouched');
-      assert.strictEqual(k.treasury, 1000, 'the treasury is untouched');
-      return 'a peasant cannot invite, kick, disband or declare war';
-    } finally {
-      restore();
-    }
-  });
+  // ── business income ───────────────────────────────────────
 
   await step('an upgrade raises what a business or property can collect', async () => {
     // The claim path used to multiply only the base income, so a player who
@@ -8064,11 +7769,11 @@ const PIKACHU = dex.find('pikachu');
       return out.join('\n');
     };
 
-    // Businesses pay every 4 hours, properties every 24 — a readiness
+    // Businesses pay every 12 hours, properties every 24 — a readiness
     // check has to use the right cycle for the thing it is looking at.
     const bizReady = {
       id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],
-      lastCollect: new Date(Date.now() - 5 * 3600 * 1000),
+      lastCollect: new Date(Date.now() - 13 * 3600 * 1000),
     };
     const bizNotReady = {
       id: 'diner', level: 2, income: 1000, upgrades: ['marketing'],

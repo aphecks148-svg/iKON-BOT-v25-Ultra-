@@ -23,6 +23,7 @@ const mongo = require('../bot/mongo');
 // require('../The-Klerk/src/services/businesses') now use this, since that
 // submodule was removed.
 const { BUSINESSES } = require('./bizdata');
+const { guard } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 

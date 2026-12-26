@@ -28,7 +28,7 @@ const Group = require('../models/Group');
 const mongo = require('../bot/mongo');
 const cache = require('../bot/cache');
 const canvasKit = require('../bot/canvas');
-const { fmt, savage, parseAmount } = require('../bot/helpers');
+const { fmt, savage, parseAmount, guard } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
@@ -190,15 +190,6 @@ const SHOP_ITEMS = {
 // ───────────────────────────────────────────────────────────
 // helpers
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 /** Send an attractive card with a text fallback. Uses textCard with per-command
  *  accent colors so each economy action looks distinct in a busy chat. */
@@ -4964,7 +4955,9 @@ module.exports = [
       await react('🏁');
       const sub = String(args[0] || 'create').toLowerCase();
       const threadID = String(event.threadID);
-      const t = g(userDoc);
+      // Cars live in userDoc.gta.cars (see models/User.js). Older documents may
+      // have no gta subdocument at all, so create it before reading.
+      const t = userDoc.gta || (userDoc.gta = {});
       const group = await Group.findOne({ tid: threadID }).catch(() => null);
       if (!group) { await reply('🚗 No group state found.', event.messageID); return; }
       if (!group.raceloom) group.raceloom = { host: null, hostName: '', players: [], state: 'open', endsAt: null, winner: null, winnerName: '' };

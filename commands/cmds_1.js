@@ -22,7 +22,7 @@ const toggles = require('../bot/toggles');
 const mongo = require('../bot/mongo');
 const canvas = require('../bot/canvas');
 const loader = require('../bot/loader');
-const { fmt, describeSendError, lastSent, error, reply: helpersReply, savage } = require('../bot/helpers');
+const { fmt, describeSendError, lastSent, error, reply: helpersReply, savage, guard } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const moderation = require('../bot/moderation');
 // The same real-name resolution the cards use, so a text list and a card cannot
@@ -40,15 +40,6 @@ const OWNER_ICON = '👑';
 
 /** Seconds -> "1d 2h 3m" */
 const dur = (sec) => fmt.dur(sec);
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 /** Resolve the effective prefix for a thread. */
 async function currentPrefix(threadID, config) {
@@ -574,7 +565,7 @@ module.exports = [
       }
       const name = (args[0] || '').toLowerCase();
       if (!name) {
-        await reply('❌ Usage: `!enablemod system`\nModules: cmds_1 … cmds_10', event.messageID);
+        await reply(`❌ Usage: \`!enablemod system\`\nModules: ${moduleList(registry)}`, event.messageID);
         return;
       }
       const known = registry.size && [...registry.values()].some((c) => c.module === name)
@@ -608,7 +599,7 @@ module.exports = [
       }
       const name = (args[0] || '').toLowerCase();
       if (!name) {
-        await reply('❌ Usage: `!disablemod system`\nModules: cmds_1 … cmds_10', event.messageID);
+        await reply(`❌ Usage: \`!disablemod system\`\nModules: ${moduleList(registry)}`, event.messageID);
         return;
       }
       const known = [...registry.values()].some((c) => c.module === name)
@@ -1973,6 +1964,19 @@ async function measure(fn) {
     await fn();
   } catch { /* a failed probe is still a latency sample */ }
   return Date.now() - started;
+}
+
+/** Name the modules a group can switch, from the registry itself. */
+function moduleList(registry) {
+  const modules = [...new Set([...registry.values()].map((c) => c.module).filter(Boolean))].sort();
+  // One example command per module, so the admin knows which word to try.
+  return modules.map((m) => `${m} (${registry.get(m)?.aliases?.[0] || m})`).join(', ');
+}
+
+function moduleList(registry) {
+  const modules = [...new Set([...registry.values()].map((c) => c.module).filter(Boolean))].sort();
+  // One example command per module, so the admin knows which word to try.
+  return modules.map((m) => `${m} (${registry.get(m)?.aliases?.[0] || m})`).join(', ');
 }
 
 /** Hide the credentials inside a Mongo URI: mongodb+srv://host/db */

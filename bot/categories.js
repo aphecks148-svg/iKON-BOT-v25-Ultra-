@@ -20,25 +20,22 @@
 /**
  * Categories that have been folded into another one.
  *
- * Two decks did not earn their own place. `kingdom` was twelve commands about
- * a treasury and a war, which is the same game `gta` already plays with a
- * wallet; `football` was ten commands about scores, which is the same thing
- * `games` already does with dice and chess. `marketadmin` was one command that
- * only manages the `market` catalog — owner-only, no other command belongs to
- * it — so it lives in the `market` drawer too. Eleven decks is a worse index
- * than ten, and a deck with one page of nothing in it is worse than no deck.
+ * `marketadmin` was one command that only manages the `market` catalog —
+ * owner-only, no other command belongs to it — so it lives in the `market`
+ * drawer too. A deck with one page of nothing in it is worse than no deck.
+ *
+ * The `kingdom` and `football` keys used to be folded the same way. Those
+ * decks and their commands were both removed (commit 29ae8ed), so the keys
+ * are gone from this map as well: a category key that exists in no command
+ * does not need an entry.
  *
  * The command's own `category` string is NOT changed. That string is stored in
  * group settings and compared against `disabledModules`, so a group that
- * switched the kingdom commands off must keep doing so after the deck is
- * folded away. The commands still live under `kingdom`; the deck just sits in
- * the same drawer as the rest of the empire games.
+ * switched a folded deck off must keep doing so after the deck is folded away.
  *
  * @type {Record<string,string>}
  */
 const MERGED_INTO = {
-  kingdom: 'gta',
-  football: 'games',
   marketadmin: 'market',
 };
 
@@ -107,7 +104,7 @@ const CATEGORIES = [
     symbol: '◈',
     blurb: 'RPS, chess, dice, trivia — and the duel games that stake coins on the outcome.',
     hint: 'Duel games are zero-sum: challenge with `!rpsduel`, `!dicewar` or `!pokerduel` and answer with the matching accept command. `!passbomb` is the party game.',
-    lookfor: ['games', 'game', 'arena', 'gambling', 'games & arena', 'games & sports', 'football', 'soccer', 'premier', 'fixture', 'match', 'goal', 'league'],
+    lookfor: ['games', 'game', 'arena', 'gambling', 'games & arena', 'games & sports', 'soccer', 'premier', 'fixture', 'match', 'goal', 'league'],
   },
   {
     key: 'group',
@@ -123,9 +120,9 @@ const CATEGORIES = [
     label: 'Empire & Street',
     emoji: '🚗',
     symbol: '❖',
-    blurb: 'Cars, crime, turf and crews — and the kingdoms that outgrow them.',
-    hint: 'Steal a car before anything else; most of Street Life needs one. `!kingdom create <name>` starts an empire.',
-    lookfor: ['gta', 'street', 'street life', 'cars', 'crime', 'crew', 'empire', 'empire & street', 'kingdom', 'kingdoms', 'guild', 'war', 'monarch'],
+    blurb: 'Cars, crime, turf and crews — build an empire, not just a wallet.',
+    hint: 'Steal a car before anything else; most of Street Life needs one. `!gtabuycar` is gone — buy vehicles through `!market`.',
+    lookfor: ['gta', 'street', 'street life', 'cars', 'crime', 'crew', 'empire', 'empire & street', 'guild', 'war', 'monarch'],
   },
   {
     key: 'downloader',
@@ -174,9 +171,9 @@ for (const cat of CATEGORIES) {
   for (const word of cat.lookfor) BY_LOOKFOR.set(word.toLowerCase(), cat);
 }
 
-// The folded-away keys point at the deck that swallowed them, so `!help
-// kingdom` opens the empire deck and `!help football` opens the games deck
-// instead of answering "unknown topic".
+// Folded-away keys point at the deck that swallowed them, so
+// `!help marketadmin` opens the market drawer instead of answering
+// "unknown topic".
 for (const [old, parent] of Object.entries(MERGED_INTO)) {
   const cat = BY_KEY.get(parent);
   if (cat) BY_LOOKFOR.set(old.toLowerCase(), cat);
@@ -259,8 +256,8 @@ function findExact(query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return null;
   if (BY_KEY.has(q)) return BY_KEY.get(q);
-  // A folded-away key is an exact name too — `!help kingdom` opens the empire
-  // deck, which is where the kingdom commands now live.
+  // A folded-away key is an exact name too — `!help marketadmin` opens
+  // the market drawer, which is where the market admin commands live.
   if (MERGED_INTO[q] && BY_KEY.has(MERGED_INTO[q])) return BY_KEY.get(MERGED_INTO[q]);
   const tight = q.replace(/[^a-z0-9]/g, '');
   return CATEGORIES.find((c) => c.label.toLowerCase().replace(/[^a-z0-9]/g, '') === tight) || null;
@@ -287,8 +284,8 @@ function unknownKeys(keys) {
  * Group commands by category, in presentation order.
  *
  * A command whose category has been folded away is filed under the deck that
- * took it, so the index counts it in the right place and `!help games` opens a
- * page that includes the football commands.
+ * took it, so the index counts it in the right place and `!help market`
+ * opens a page that includes the folded marketadmin commands.
  *
  * @param {object[]} commands
  * @returns {Map<string,object[]>}

@@ -31,7 +31,7 @@ const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const profile = require('../bot/profile');
 const pb = require('../bot/petbattler');
-const { fmt } = require('../bot/helpers');
+const { fmt, guard } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
 const cards = require('../bot/cards');
@@ -304,15 +304,6 @@ function deepestZone() {
 // ───────────────────────────────────────────────────────────
 // helpers
 // ───────────────────────────────────────────────────────────
-
-/** Run a handler with a user-facing safety net. */
-async function guard(reply, messageID, label, fn) {
-  try {
-    await fn();
-  } catch (err) {
-    await reply(`⚠️ \`${label}\` failed: ${err.message}`, messageID);
-  }
-}
 
 /** Sleep, so a turn-by-turn fight reads like a fight. */
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });

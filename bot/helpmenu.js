@@ -340,10 +340,9 @@ function commandPage({ cmd, prefix, cat = categories.get(cmd.category) }) {
   if (hint) lines.push('', `💡 ${hint}`);
   // The way back names the category the COMMAND is in, not the deck that
   // holds it. Those are the same thing for most commands, but a folded
-  // category is filed in a bigger deck: a kingdom command lives in the empire
-  // deck, and `!help kingdom` is the name the person already knows. It still
-  // opens the right deck, because a folded key resolves to the deck that took
-  // it.
+  // category is filed in a bigger deck: a command whose category was folded
+  // away lives in the deck that replaced it, and `!help <oldkey>` still
+  // resolves to that deck.
   lines.push(`↩️ \`${prefix}help ${cmd.category}\` — the rest of ${cat.label}`);
   return lines.join('\n');
 }
@@ -450,7 +449,7 @@ function workflowsPage({ prefix }) {
         [`${prefix}gtabankrob`, 'crime pays dirty and adds heat'],
         [`${prefix}gtabribe`, 'buy the stars off all at once when the heat gets loud'],
       ],
-      note: '`!business` collects income, `!kingdom create <name>` scales it into a crew and turf. A failed job, race or robbery still takes a cleanup cut — the deck will say how much.',
+      note: '`!business` collects income. A failed job, race or robbery still takes a cleanup cut — the deck will say how much.',
       next: `Then spend the empire on ${prefix}gtabuycar, ${prefix}gtacustomize or ${prefix}gtatune.`,
     },
     {
