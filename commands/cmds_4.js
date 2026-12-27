@@ -1895,7 +1895,7 @@ module.exports = [
       // Anything past the 3-day (72h) window is gone for good.
       const reaped = await reapGraves(userDoc.uid);
       if (reaped.length) {
-        await reply(`🪦 **${reaped.join(', ')}** crossed the 48-hour line and was deleted forever.`, event.messageID);
+        await reply(`🪦 **${reaped.join(', ')}** crossed the 72-hour line and was deleted forever.`, event.messageID);
         return;
       }
 
@@ -2518,7 +2518,6 @@ module.exports = [
         return;
       }
 
-      pb.spendStamina(pet);
       // Brief cooldown so it's not spammable.
       pet.lastBattleAt = new Date();
 
@@ -2657,11 +2656,8 @@ module.exports = [
       const shareB = haul - mine - shareA;
 
       await earn(userDoc, mine, 'pet:heist', { tier, haul, crew: [a.uid, b.uid] });
-      await bank(userDoc, mine);
       await earn(a, shareA, 'pet:heist_share', { from: String(event.senderID), crew: [String(b.uid)] });
-      await bank(a, shareA);
       await earn(b, shareB, 'pet:heist_share', { from: String(event.senderID), crew: [String(a.uid)] });
-      await bank(b, shareB);
 
       pet.stats.kills = clamp(pet.stats.kills) + 1;
       await save(pet);
@@ -2980,7 +2976,7 @@ module.exports = [
 
       if (coinAmount > 0) {
         await spend(userDoc, coinAmount, 'pet:trade', { to: target.uid, pet: pet.name });
-        await credit(target, coinAmount, 'pet:trade', { from: String(userDoc.uid), pet: pet.name });
+        await earn(target, coinAmount, 'pet:trade', { from: String(userDoc.uid), pet: pet.name });
         await save(target);
       }
 
@@ -5060,7 +5056,7 @@ module.exports = [
       + '· · · · · · ·\n'
       + `${lines.join('\n')}\n`
       + `🐾 Total: ${num(pets.length)} · Dead: ${num(pets.filter((p) => p.isDead).length)}\n`
-      + (reaped.length ? `🪦 Deleted past 48h: ${reaped.join(', ')}\n` : '')
+      + (reaped.length ? `🪦 Deleted past 72h: ${reaped.join(', ')}\n` : '')
       + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
       + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
       + `📖 ${story()}`,
