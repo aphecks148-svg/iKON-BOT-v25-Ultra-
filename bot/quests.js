@@ -13,6 +13,9 @@ const DAILY = [
   { id: 'd_beg', label: 'Beg 3 times', cat: 'economy', stat: 'rpg.stats.begCount', target: 3, reward: 80000 },
   { id: 'd_rob', label: 'Rob 2 times', cat: 'economy', stat: 'rpg.stats.robCount', target: 2, reward: 120000 },
   { id: 'd_double', label: 'Double 2 times', cat: 'economy', stat: 'rpg.stats.doubleCount', target: 2, reward: 120000 },
+  { id: 'd_battle3', label: 'Win 3 battles', cat: 'rpg', stat: 'rpg.stats.battles', target: 3, reward: 250000 },
+  { id: 'd_equip', label: 'Equip a weapon', cat: 'rpg', stat: 'rpg.equippedCount', target: 1, reward: 150000, absolute: true },
+  { id: 'd_pet', label: 'Own a pet', cat: 'pets', stat: 'pets.length', target: 1, reward: 200000, absolute: true },
 ];
 
 const WEEKLY = [
@@ -45,9 +48,19 @@ const MONTHLY = [
   { id: 'm_petwins25', label: 'Win 25 pet battles', cat: 'pets', stat: 'rpg.stats.petWins', target: 25, reward: 8000000, absolute: true },
   { id: 'm_trivia25', label: 'Win 25 trivia', cat: 'games', stat: 'rpg.stats.triviaWins', target: 25, reward: 7000000, absolute: true },
   { id: 'm_level50', label: 'Reach level 50', cat: 'rpg', stat: 'level', target: 50, reward: 20000000, absolute: true },
+  { id: 'm_weapons5', label: 'Own 5 weapons', cat: 'rpg', stat: 'rpg.equippedCount', target: 5, reward: 10000000, absolute: true },
+  { id: 'm_pets5', label: 'Own 5 pets', cat: 'pets', stat: 'pets.length', target: 5, reward: 10000000, absolute: true },
+  { id: 'm_level100', label: 'Reach level 100', cat: 'rpg', stat: 'level', target: 100, reward: 50000000, absolute: true },
 ];
 
 function getStat(userDoc, path) {
+  if (path === 'rpg.equippedCount') {
+    const eq = userDoc && userDoc.rpg && userDoc.rpg.equipped;
+    if (!eq) return 0;
+    if (eq instanceof Map) return eq.size;
+    if (typeof eq === 'object') return Object.keys(eq).length;
+    return 0;
+  }
   const parts = path.split('.');
   let cur = userDoc;
   for (const p of parts) {
@@ -56,6 +69,7 @@ function getStat(userDoc, path) {
   }
   if (typeof cur === 'boolean') return cur ? 1 : 0;
   if (Array.isArray(cur)) return cur.length;
+  if (cur && typeof cur === 'object' && !(cur instanceof Date)) return Object.keys(cur).length;
   return Number(cur) || 0;
 }
 
