@@ -550,6 +550,23 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
     // ── REACTION ACK ──────────────────────────────────────────
     if (config.REACTIONS_ENABLED) react(api, messageID, config.REACT_EMOJI);
 
+    // ── JAIL GATE (GTA) ─────────────────────────────────────────
+    // While a player is jailed, GTA commands are suspended except the two
+    // escape hatches: `!gtaescape` (get out) and `!gtabribe` (buy your way
+    // out). This is enforced centrally so every GTA command is covered, not
+    // just the ones that remember to ask.
+    if (userDoc && userDoc.gta && userDoc.gta.jailedUntil && cmd && cmd.category === 'gta') {
+      const until = new Date(userDoc.gta.jailedUntil).getTime();
+      if (until > Date.now()) {
+        const exempt = cmd.name === 'gtaescape' || cmd.name === 'gtabribe';
+        if (!exempt) {
+          const left = Math.ceil((until - Date.now()) / 60000);
+          await say(`🔒 **You are in the cell** — ${left} minute(s) left. GTA work is suspended. \`!gtaescape\` and \`!gtabribe\` still work.`);
+          return;
+        }
+      }
+    }
+
     // ── EXECUTE ───────────────────────────────────────────────
     // The command gets a tiny control so it can say "I refused, don't
     // penalize me" (e.g. no pet, not started, bad args) and have the
