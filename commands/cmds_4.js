@@ -2311,7 +2311,11 @@ module.exports = [
         const esc = String(args[0]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         // Accept the exact name, or with an optional trailing number
         // (necrotitan3 / necrotitan #3), so renamed-and-numbered dead pets resolve.
-        filter.name = new RegExp(`^(?:${esc})(?:\\s*#?\\d+)?$`, 'i');
+        // A pet's stored `name` is its display name (e.g. "iKON Titan Prime"),
+        // while its `type` is the species id (e.g. "titanprime"). Match either
+        // so `!petrevive titanprime` finds the pet instead of saying "no dead pet".
+        const nameRx = new RegExp(`^(?:${esc})(?:\\s*#?\\d+)?$`, 'i');
+        filter.$or = [{ name: nameRx }, { type: new RegExp(`^${esc}$`, 'i') }];
       }
       const pet = await Pet.findOne(filter).sort({ diedAt: -1 });
       if (!pet) {
