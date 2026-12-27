@@ -38,6 +38,4 @@ const kingdomSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
-kingdomSchema.index({ leaderUid: 1 }, { unique: false });
-
 module.exports = mongoose.models.Kingdom || mongoose.model('Kingdom', kingdomSchema);
