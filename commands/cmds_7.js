@@ -872,7 +872,6 @@ const commands = [];
         + `💵 Wallet: ${kc(userDoc.coins)}\n\n`
         + 'Missions pay. Cars cost. Fuel costs. The maths is the game.\n'
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -914,7 +913,6 @@ const commands = [];
         + `🔫 Armoury: ${t.weapons.length} weapon(s) — ${t.activeWeapon || 'none equipped'}\n`
         + `🏁 Races ${num(t.racesWon)}W/${num(t.racesLost)}L · Missions ${num(t.missions)}\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -960,7 +958,6 @@ const commands = [];
           + MISSIONS_15.map((m) => `• ${m.emoji || '🎯'} **${m.name}** — ${m.difficulty}${m.level > (t.level || 1) ? ` 🔒Lv${m.level}` : ''} · ${num(m.reward[0])}–${num(m.reward[1])} K-Cash`).join('\n')
           + `\n\n📖 Subcommands: \`!gtamission list\` · \`!gtamission info <mission>\` · \`!gtamission start <mission>\` · \`!gtamission status\` · \`!gtamission abandon\` · \`!gtamission history\` · \`!gtamission leaderboard\` · \`!gtamission rewards\`\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1743,7 +1740,6 @@ const commands = [];
           + `⭐ They are now wanted ${stars(target.gta.wanted)} (${target.gta.wanted}/5)\n`
           + `⭐ You are wanted ${stars(stars2)} (${stars2}/5)\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1972,7 +1968,6 @@ const commands = [];
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `🚨 The hunt is called off. Car intact.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
       }
@@ -2098,7 +2093,6 @@ const commands = [];
         + `🏦 Vault: ${kc(group.cartel.vault)}\n`
         + `💸 Your 10% mission tax now goes to the cartel vault.\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2324,7 +2318,6 @@ const commands = [];
         + `👥 ${members.length} people are in this chat.\n`
         + `🎯 Any member can score with \`!gtarace\` or \`!gtabankrob\`. First side to the higher score takes the vault.\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2389,7 +2382,6 @@ const commands = [];
         + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
         + `🚙 ${car ? CAR_BY_ID.get(car.id).name : 'no car'} · ${num(carPower(userDoc))} pwr\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3250,7 +3242,6 @@ commands.push({
           + `📉 Confiscated: car + weapon.\n`
           + `👮 They will take half your coins unless you bribe or run.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -3277,7 +3268,6 @@ commands.push({
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + (pet.note ? `${pet.note}\n` : '')
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3626,7 +3616,6 @@ commands.push({
           + `📉 Confiscated: car + weapon.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -3652,7 +3641,6 @@ commands.push({
         + `📅 The van is a write-off. Another one will do.\n`
         + (pet.note ? `${pet.note}\n` : '')
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3826,7 +3814,6 @@ commands.push({
         + `💰 +${kc(scrap)} scrap\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),

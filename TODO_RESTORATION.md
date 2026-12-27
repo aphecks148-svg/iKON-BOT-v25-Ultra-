@@ -908,3 +908,22 @@ Verified both commands work correctly after the reply-to fix (commit 6052d9c):
 - `!petsafe off` when already off: refuses with "already UNSAFE".
 
 Harness `/tmp/test_adopt_petsafe.js`: 15/15 passed. Full suite unchanged: 484/484 commands answered, 0 silent, 0 throws, 0 metadata gaps; payday 20/20, business 120/120, economy 35/35, registry 484 commands / 754 aliases / 0 conflicts.
+
+## Reply-to (messageID) bug fix across all command modules
+
+- Systematic bug: 21 command reply() calls ended with a stray
+  `, + \`🔫 _In iKON City, a pet is family — and family fights back.\`,\n`
+  argument before `event.messageID`. The `say(text, replyTo, label)` helper
+  received `replyTo = NaN` (unary `+` on a string), so Facebook rejected the
+  send — commands reacted but never delivered their message.
+- Fixed in: cmds_2.js (beg), cmds_3.js (profile), cmds_4.js (49 pet commands
+  including trainpet, petrevive, petrename, petoutfit, petgym), cmds_6.js
+  (group/pending commands), cmds_7.js (gtamission overview, gtastart,
+  gtastats, and other GTA commands).
+- gtamission specifically: `!gtamission` with no args (overview showing all
+  missions) now delivers its message. `!gtamission list`, `info`, `status`,
+  `abandon`, `history`, `rewards` all respond correctly.
+- All regression suites green: 484/484 commands answered, 0 silent, 0 throws,
+  0 metadata gaps; payday 20/20, business 120/120, economy 35/35, pets 27/27,
+  adopt/petsafe 15/15, pending-invest 28/28, gtamission 11/11.
+- Registry: 484 commands / 754 aliases / 11 categories / 0 conflicts.

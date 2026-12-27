@@ -1082,8 +1082,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         + `🏅 Achievements: ${(userDoc.rpg?.achievements || []).length}/${world.HUNTER_ACHIEVEMENTS.length}\n`
         + `🌾 Farm Lv ${userDoc.farm?.level || 1} · ⛏️ Mine Lv ${userDoc.mine?.level || 1} · 🎣 Fish Lv ${userDoc.fish?.level || 1} · 🏹 Hunt Lv ${userDoc.hunt?.level || 1} · 🚗 GTA Lv ${userDoc.gta?.level || 1}\n`
         + `${data.bio ? `📝 "${data.bio}"\n` : ''}`
-        + `📖 ${story()}\n`
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
+        + `📖 ${story()}\n`,
         event.messageID,
       );
     }),
