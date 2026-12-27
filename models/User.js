@@ -50,6 +50,7 @@ const UserSchema = new mongoose.Schema(
       // The daily vault interest claim. Separate from `daily`, because the two
       // are different promises and a hunter who claims both must be able to.
       interest: { type: Date, default: null },
+      gather: { type: Date, default: null },
     },
 
     reputation: { type: Number, default: 0 },

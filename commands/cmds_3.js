@@ -4439,7 +4439,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const qty = 1 + Math.floor(level / 10);
       const inv = await getInv(userDoc.uid);
       await addItem(inv, node.id, qty);
-      if (userDoc.timers) userDoc.timers.gather = new Date();
+      if (!userDoc.timers) userDoc.timers = {};
+      userDoc.timers.gather = new Date();
       data.gatherRuns = clamp(data.gatherRuns) + 1;
       data.stamina -= 1;
       data.lastStamina = new Date();

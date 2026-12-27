@@ -85,6 +85,7 @@ Aliases `stats` and `level` are already taken by `profile`; `attributes` uses `m
 ### Database additions (models/User.js rpg subdocument + top level)
 - awakened, awakeningLevel, attributes, attributePoints, talents, talentPoints, skillLevels, combatStyle, survival (+lastTick), reputation (Map), examRank, weeklyQuest, weeklyQuestProgress, dungeonRuns/Wins, treasureRuns, adventureRuns, worldBossDamage/LastHit, expedition, battlePass, bounties.
 - top-level `title` so `!profile title` and `!title` persist the equipped display title.
+- `timers.gather` so the resource-gathering cooldown survives restarts.
 - `addItem()` helper added alongside `removeItem()`; raid/worldboss reuse the existing `Group.gymBoss` shared-health pool (raid per thread, worldboss under `__worldboss__`).
 
 ### Verification done
