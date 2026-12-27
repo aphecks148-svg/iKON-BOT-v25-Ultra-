@@ -852,3 +852,40 @@ covering the remaining pet commands. `!coinflipcall` is also gone, so the
   claim refusal, single payout, and no double pay.
 - Full suite still green: 484/484 commands, payday 20/20, business 120/120,
   economy 35/35, registry 484/754/14/0.
+
+## Pet command fixes (trainpet, petgym, petrevive, petrename, petoutfit/petunequip and others)
+
+- Systematic reply bug across cmds_4.js: 49 pet commands ended their reply with
+  `, + \`🔫 ...\`,\n      event.messageID,`, so `say(text, replyTo, label)` was
+  called with `replyTo = NaN` (unary plus on a string) and the real
+  `event.messageID` was silently dropped as the label. ws3-fca then stringified
+  NaN as the reply-to id and Facebook rejected the send — these commands
+  reacted but never delivered their message. Removed the stray argument from
+  all 49 sites: trainpet, petrevive, petrename, pettrade, petboost, petbond,
+  petevolution, petfusion, petbreed, petaccept, petfight, pethunt, petmood,
+  petoutfit, petultimate, petrebirth/prestige paths and the rest of the pet
+  category. Verified by execution: every one of the 484 commands now answers
+  with output and 0 throws.
+- `!trainpet`: deducts 15 hunger, grants XP, levels up and reports power
+  change; refuses hungry pets. Previously replied with NaN reply-to (silent).
+- `!petrename`: costs 500, renames 1–30 chars, refuses dead pets. Previously
+  silent on success; also calls `skipCooldown()` on the no-pet path like the
+  other pet commands.
+- `!petrevive`: 20,000 + 1 Revive Crystal, or 50,000 alone; refuses the poor,
+  restores hunger/thirst and clears isDead, and does not overwrite a pending
+  (not-yet-expired) dead record. Crystal discount path verified.
+- `!petoutfit` (equip pet): equips costumes and weapon/armor/shield/accessory/
+  skillbook slots from General Inventory without consuming or duplicating
+  items; `off <pet> [slot|costume]` stows them back. Previously silent.
+- `!petunequip`: clears the equipped battle pet slot, or reports none equipped.
+  Previously silent on the clear path.
+- `!petgym`: daily guild boss volley — spends stamina, deals damage, pays coins
+  + XP, evolves, clears the boss when killed; reports "No guild hall" when the
+  chat has no Group record. No-guild path verified.
+- Harness `/tmp/test_pet_fix.js` (20 checks) covers trainpet, petrename,
+  petrevive (poor / full price / crystal / no dead pet), petoutfit (list,
+  equip costume, equip slot, off slot, off costume), petunequip (none, clear)
+  and petgym (no guild hall): 20/20.
+
+Full suite unchanged and green: 484/484 commands answered, payday 20/20,
+business 120/120, economy 35/35, registry 484/754/14/0.
