@@ -634,6 +634,7 @@ const commands = [];
         await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
         return;
       }
+      ensureSettings(group);
 
       const msg = args.join(' ').trim();
       if (!msg) {
@@ -2128,6 +2129,7 @@ const commands = [];
         return;
       }
 
+      ensureSettings(group);
       group.gc = { dominated: false, msgs: 0, level: 1 };
       group.settings.welcome = false;
       group.settings.goodbye = false;
