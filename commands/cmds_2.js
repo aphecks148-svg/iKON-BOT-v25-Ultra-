@@ -3565,6 +3565,11 @@ Ends in: ${left}s`, event.messageID);
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'payday', async () => {
       await react('📅');
 
+      if (paydayClaimedToday(userDoc)) {
+        await reply('📅 Payday already claimed today. Try again after the next payday.', event.messageID);
+        return;
+      }
+
       const now = Date.now();
       let total = 0;
       let maturedInvestments = 0;
