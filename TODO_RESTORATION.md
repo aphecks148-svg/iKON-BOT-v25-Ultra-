@@ -584,7 +584,7 @@ its aliases and its documented name onto the keeper.**
 | `!skillslist` | `!skill` | `skilllist`, `allskills`, `skillslist` |
 | `!addself` | `!addmoney` | `selfmoney`, `adminmoney`, `addtome`, `addself` |
 | `!gtacinfo`, `!gtacmembers` | `!cartel` | `gtacard`, `cartelinfo`, `gtaccrew`, `cartelmembers`, `gtacinfo`, `gtacmembers` |
-| `!kingdominfo`, `!kingdommembers` | `!kingdom` (`info <name>` / `members <name>`) | `kinfo`, `kmembers`, `kingdominfo`, `kingdommembers` |
+| `!kingdominfo`, `!kingdommembers` | `!kingdom` (`info <name>` / `members <name>`) — **superseded by upstream dc07e0c**, which removed the whole kingdom category | `kinfo`, `kmembers`, `kingdominfo`, `kingdommembers` |
 | `!gcsettings` | `!groupinfo` | `gclocks`, `gcconfig`, `gcsettings` |
 | `!healme` | `!heal` (`!heal free` / `!healme`) | `hp`, `clinic`, `healme` |
 
@@ -630,19 +630,32 @@ unchanged. The free timer is the old `timers.healme` field.
 
 ### Verification after the batch
 
-- `/tmp/test_all_commands.js` — **525/525** plausible, 525/525 empty,
-  525/525 invalid-argument, 0 metadata gaps, 0 throws; kingdom lifecycle
-  **12/12** (now including `!kingdom info`/`members`); all 12 retired names
-  resolve to their keepers; `!healme` still produces the free clinic.
+- `/tmp/test_all_commands.js` — **509/509** plausible, 509/509 empty,
+  509/509 invalid-argument, 0 metadata gaps, 0 throws. The kingdom lifecycle
+  block was removed with the upstream category deletion; the cartel roster/rank
+  check and all 10 remaining retired-alias checks pass, and `!healme` still
+  produces the free clinic.
 - `/tmp/test_business_cohesion.js` — **120/120** (updated: 53 business
   commands after the four retirements, shared nine-ticker board, and the
   corrected upgrade income).
 - `/tmp/test_payday.js` — 20/20, `/tmp/test_economy_audit.js` — 35/35,
   `/tmp/test_pets.js` — 36/36.
-- `/tmp/global_registry.js` — **525 commands / 803 aliases / 15 categories,
-  0 conflicts** (business 53, economy 50, gta 52, kingdom 8, group 43, rpg 53,
-  pets 79, and the rest unchanged).
+- `/tmp/global_registry.js` — **509 commands / 771 aliases / 14 categories,
+  0 conflicts** (business 53, economy 50, gta 44, group 43, rpg 53, pets 79,
+  and the rest unchanged; the kingdom category is gone upstream).
 - `node --check` on every edited module — OK.
+
+### Integration with upstream dc07e0c
+
+The remote gained a commit that removed eight GTA commands (`gtawork`,
+`gtacarbon`, `gtacrash`, `gtadaily`, `gtaduel`, `gtapvp`, `moneylaunder`,
+`gtabankrob`) and the entire kingdom command/category. This batch was rebased
+onto it. The `cmds_7.js` conflict was resolved in favour of the upstream
+removal: the kingdom command and its `info`/`members` subcommands are gone,
+and the stale kingdom references in that block were removed with it. Every
+non-kingdom merge in this batch (bizupgrade, cryptopnl, stockprices, skill,
+addmoney, cartel roster/rank, groupinfo settings, heal free mode) survived
+the rebase, and the full suite was rerun afterward.
 
 ### Still a product decision (not merged)
 
