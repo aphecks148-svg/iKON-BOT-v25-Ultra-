@@ -135,44 +135,46 @@ const sk = (n) => Math.round((Number(n) || 0) * SHOP_SCALE);
  * day one, which is the whole reason the money was scaled 10x.
  */
 const SHOP_ITEMS = {
-  // ── common ────────────────────────────────────────────────
-  potion: { emoji: '🧪', name: 'iKON Potion', rarity: 'common', level: 1, price: sk(1000), desc: 'Restores a hunter in the middle of a dungeon run.', use: { rpg: { heal: 40 }, pets: { heal: 20 } } },
-  ration: { emoji: '🍞', name: 'Field Ration', rarity: 'common', level: 1, price: sk(800), desc: 'Tastes like cardboard. Works like gold.', use: { pets: { feed: 20 }, rpg: { stamina: 2 } } },
-  bandage: { emoji: '🩹', name: 'Field Bandage', rarity: 'common', level: 1, price: sk(600), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 15 }, pets: { heal: 10 } } },
-  flare: { emoji: '🧯', name: 'Signal Flare', rarity: 'common', level: 1, price: sk(1200), desc: 'Visible from three districts away. Mostly useful for running away.', use: { hunt: { successBonus: 0.05 }, gta: { escapeBonus: 0.05 } } },
-  lockpick: { emoji: '🗝️', name: 'Lockpick Set', rarity: 'common', level: 3, price: sk(2500), desc: 'Opens doors. Doors do not open themselves.', use: { gta: { crimeBonus: 0.05, fineReduction: 0.2 } } },
+  // ── COMMON ── Lv 1-10: starter combat gear, healing, crafting basics ──
+  iron_sword: { emoji: '⚔️', name: 'Iron Sword', rarity: 'common', level: 1, price: sk(500), desc: 'A blade for your first fight. +5% battle win chance when equipped.', use: { rpg: { battleBonus: 0.05 } }, equippable: true },
+  leather_armor: { emoji: '🛡️', name: 'Leather Armor', rarity: 'common', level: 3, price: sk(800), desc: 'Soft but serviceable. -10% damage taken when equipped.', use: { rpg: { lossReduction: 0.10 } }, equippable: true },
+  healing_potion: { emoji: '🧪', name: 'Healing Potion', rarity: 'common', level: 1, price: sk(300), desc: 'Restores 50 HP in the middle of a dungeon run.', use: { rpg: { heal: 50 }, pets: { heal: 25 } } },
+  bandage: { emoji: '𩸽', name: 'Field Bandage', rarity: 'common', level: 1, price: sk(150), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 20 }, pets: { heal: 10 } } },
+  iron_ore: { emoji: '⛏️', name: 'Iron Ore', rarity: 'common', level: 5, price: sk(200), desc: 'Raw ore for crafting weapons and armor.', use: { rpg: { craftMaterial: true } } },
+  leather_hide: { emoji: '🦯', name: 'Leather Hide', rarity: 'common', level: 5, price: sk(200), desc: 'Tanned hide for crafting light armor.', use: { rpg: { craftMaterial: true } } },
 
-  // ── uncommon ──────────────────────────────────────────────
-  shield: { emoji: '🛡️', name: 'Vault Shield', rarity: 'uncommon', level: 3, price: sk(3000), desc: 'Robbers bounce off this one. Mostly.', use: { rpg: { battleBonus: 0.04 }, gta: { robberyDefense: 0.1 } } },
-  sword: { emoji: '⚔️', name: 'iKON Sword', rarity: 'uncommon', level: 5, price: sk(5000), desc: 'Forged in the factory back room. RPG battles will love it.', use: { rpg: { battleBonus: 0.08 }, gta: { robberyOffense: 0.05 } } },
-  duffelbag: { emoji: '🎒', name: 'Burglar Duffel', rarity: 'uncommon', level: 8, price: sk(9000), desc: 'Everything fits. Evidence does not.', use: { gta: { carryBonus: 0.15, crimeBonus: 0.05 } } },
-  nightvision: { emoji: '🥽', name: 'Night Goggles', rarity: 'uncommon', level: 10, price: sk(12000), desc: 'iKON City is dark because of policy.', use: { gta: { nightBonus: 0.1 }, hunt: { successBonus: 0.05 } } },
-  crowbar: { emoji: '🪓', name: 'Crowbar', rarity: 'uncommon', level: 12, price: sk(15000), desc: 'For prying and for settling arguments.', use: { gta: { crimeBonus: 0.08, robberyOffense: 0.05 }, rpg: { battleBonus: 0.03 } } },
+  // ── UNCOMMON ── Lv 15-30: solid mid-tier gear and stronger consumables ──
+  steel_sword: { emoji: '⚔️', name: 'Steel Sword', rarity: 'uncommon', level: 15, price: sk(5000), desc: 'Forged in the factory back room. +8% battle win chance when equipped.', use: { rpg: { battleBonus: 0.08 } }, equippable: true },
+  chainmail: { emoji: '🛡️', name: 'Chainmail', rarity: 'uncommon', level: 18, price: sk(7500), desc: 'Interlocked steel links. -15% damage taken when equipped.', use: { rpg: { lossReduction: 0.15 } }, equippable: true },
+  battle_elixir: { emoji: '⚡', name: 'Battle Elixir', rarity: 'uncommon', level: 20, price: sk(4000), desc: 'Sharpens your edge for one fight. +15% damage on your next battle.', use: { rpg: { battleDamage: 0.15 } } },
+  greater_healing_potion: { emoji: '🧪', name: 'Greater Healing Potion', rarity: 'uncommon', level: 25, price: sk(6000), desc: 'Restores 100 HP. For hunters who take too many hits.', use: { rpg: { heal: 100 }, pets: { heal: 50 } } },
+  steel_ingot: { emoji: '🔩', name: 'Steel Ingot', rarity: 'uncommon', level: 20, price: sk(1000), desc: 'Refined iron for crafting stronger weapons.', use: { rpg: { craftMaterial: true } } },
+  reinforced_leather: { emoji: '🦯', name: 'Reinforced Leather', rarity: 'uncommon', level: 22, price: sk(1200), desc: 'Hardened hide for crafting mid-tier armor.', use: { rpg: { craftMaterial: true } } },
 
-  // ── rare ──────────────────────────────────────────────────
-  diamond: { emoji: '💎', name: 'K-Crystal Diamond', rarity: 'rare', level: 15, price: sk(10000), desc: 'Pure compressed wealth. Glows in the dark alleys.', use: { rpg: { craftMaterial: true }, gta: { fenceBonus: 0.1 } } },
-  medkit: { emoji: '🩺', name: 'Trauma Kit', rarity: 'rare', level: 18, price: sk(28000), desc: 'Everything a hospital would use, in one metal case.', use: { rpg: { heal: 100 }, pets: { heal: 50 }, gta: { robberyDefense: 0.15 } } },
-  incendiary: { emoji: '🔥', name: 'Thermite Charge', rarity: 'rare', level: 22, price: sk(40000), desc: 'Melts one vault door. Loudly.', use: { gta: { heistBonus: 0.15, robberyOffense: 0.1 } } },
-  decrypter: { emoji: '💻', name: 'Ledger Decrypter', rarity: 'rare', level: 26, price: sk(60000), desc: 'Reads the bank\'s books. Nobody asked it to.', use: { gta: { bankBonus: 0.1 }, rpg: { coinBonus: 0.05 } } },
-  vigilstone: { emoji: '💠', name: 'Vigil Stone', rarity: 'rare', level: 30, price: sk(85000), desc: 'Warm. Not psychic. Probably.', use: { rpg: { lossReduction: 0.25 }, hunt: { successBonus: 0.08 } } },
+  // ── RARE ── Lv 35-50: powerful gear and revival tools ──
+  titan_blade: { emoji: '⚔️', name: 'Titan Blade', rarity: 'rare', level: 35, price: sk(25000), desc: 'Heavy and unwieldy, but devastating. +12% battle win chance when equipped.', use: { rpg: { battleBonus: 0.12 } }, equippable: true },
+  dragon_scale_mail: { emoji: '🛡️', name: 'Dragon Scale Mail', rarity: 'rare', level: 40, price: sk(35000), desc: 'Scales from a fallen dragon. -20% damage taken when equipped.', use: { rpg: { lossReduction: 0.20 } }, equippable: true },
+  phoenix_down: { emoji: '🐦', name: 'Phoenix Down', rarity: 'rare', level: 45, price: sk(15000), desc: 'Brings a fallen pet back from the brink.', use: { rpg: { revivePet: true }, pets: { revive: true } } },
+  dragon_scale: { emoji: '🐉', name: 'Dragon Scale', rarity: 'rare', level: 35, price: sk(3000), desc: 'Imbued with draconic fire. For crafting epic gear.', use: { rpg: { craftMaterial: true } } },
+  battle_standard: { emoji: '🏛️', name: 'Battle Standard', rarity: 'rare', level: 30, price: sk(8000), desc: 'Rally your troops. +10% XP gain on your next battle.', use: { rpg: { xpBonus: 0.10 } } },
 
-  // ── epic ──────────────────────────────────────────────────
-  ghostwire: { emoji: '🕸️', name: 'Ghostwire', rarity: 'epic', level: 35, price: sk(120000), desc: 'Trip a vault alarm without tripping the vault.', use: { gta: { heistBonus: 0.1, fineReduction: 0.5 } } },
-  nullsuit: { emoji: '🥷', name: 'Null Suit', rarity: 'epic', level: 40, price: sk(180000), desc: 'Bends one shadow. Yours, ideally.', use: { gta: { robberyDefense: 0.2, stealthBonus: 0.1 }, rpg: { battleBonus: 0.05 } } },
-  titanplate: { emoji: '🛡️', name: 'Titan Plate', rarity: 'epic', level: 45, price: sk(260000), desc: 'Absorbs a car. Twice.', use: { rpg: { lossReduction: 0.5, battleBonus: 0.06 }, gta: { robberyDefense: 0.15 } } },
-  chronolock: { emoji: '⏳', name: 'Chrono Lock', rarity: 'epic', level: 50, price: sk(340000), desc: 'Slows one thing down by one second. Choose well.', use: { rpg: { cooldownReduction: 0.1 }, gta: { cooldownReduction: 0.1 } } },
+  // ── EPIC ── Lv 55-75: elite gear and hunter revival ──
+  dragon_slayer: { emoji: '⚔️', name: 'Dragon Slayer', rarity: 'epic', level: 55, price: sk(80000), desc: 'Forged to pierce dragonhide. +18% battle win chance when equipped.', use: { rpg: { battleBonus: 0.18 } }, equippable: true },
+  ancient_dragon_armor: { emoji: '🛡️', name: 'Ancient Dragon Armor', rarity: 'epic', level: 65, price: sk(120000), desc: 'Armor from an elder dragon. -30% damage taken when equipped.', use: { rpg: { lossReduction: 0.30 } }, equippable: true },
+  supreme_elixir: { emoji: '⚡', name: 'Supreme Elixir', rarity: 'epic', level: 70, price: sk(45000), desc: 'Potent beyond measure. +25% damage on your next battle.', use: { rpg: { battleDamage: 0.25 } } },
+  ancient_ore: { emoji: '🔺', name: 'Ancient Ore', rarity: 'epic', level: 55, price: sk(7500), desc: 'Ore from the deep mines. For crafting legendary gear.', use: { rpg: { craftMaterial: true } } },
+  resurrection_scroll: { emoji: '📜', name: 'Resurrection Scroll', rarity: 'epic', level: 75, price: sk(60000), desc: 'Returns a fallen hunter from the grave.', use: { rpg: { reviveHunter: true } } },
 
-  // ── legendary ─────────────────────────────────────────────
-  goldpass: { emoji: '🎫', name: 'Gold Pass', rarity: 'legendary', level: 60, price: sk(500000), desc: 'Opens every door in the district. Doors open.', use: { gta: { crimeBonus: 0.2, heistBonus: 0.2 }, rpg: { coinBonus: 0.1 } } },
-  klerkey: { emoji: '🔑', name: "Klerk's Key", rarity: 'legendary', level: 70, price: sk(750000), desc: 'Owner Aphecks lost it. Twice. This is the second.', use: { rpg: { coinBonus: 0.15 }, gta: { shopDiscount: 0.2 } } },
-  blackstar: { emoji: '🌟', name: 'Black Star Shard', rarity: 'legendary', level: 80, price: sk(1200000), desc: 'A piece of something that used to shine.', use: { rpg: { coinBonus: 0.2, xpBonus: 0.1 }, gta: { crimeBonus: 0.15 } } },
+  // ── LEGENDARY ── Lv 80-95: near-mythic weapons and armor ──
+  excalibur: { emoji: '⚔️', name: 'Excalibur', rarity: 'legendary', level: 80, price: sk(250000), desc: 'The sword in the stone, pulled free. +25% battle win chance when equipped.', use: { rpg: { battleBonus: 0.25 } }, equippable: true },
+  armor_of_kings: { emoji: '🛡️', name: 'Armor of Kings', rarity: 'legendary', level: 90, price: sk(400000), desc: 'Worn by rulers of old. -40% damage taken when equipped.', use: { rpg: { lossReduction: 0.40 } }, equippable: true },
+  nectar_of_immortals: { emoji: '🍯', name: 'Nectar of Immortals', rarity: 'legendary', level: 95, price: sk(150000), desc: 'Full restore and revival in one draught.', use: { rpg: { heal: 9999, reviveHunter: true } } },
+  star_forged_ingot: { emoji: '🌟', name: 'Star Forged Ingot', rarity: 'legendary', level: 85, price: sk(25000), desc: 'Ingot fallen from the heavens. For crafting divine gear.', use: { rpg: { craftMaterial: true } } },
 
-  // ── mythic ────────────────────────────────────────────────
-  archiver: { emoji: '🗄️', name: 'The Archiver', rarity: 'mythic', level: 90, price: sk(2000000), desc: 'Remembers every transaction in the city. Including yours.', use: { rpg: { coinBonus: 0.25, xpBonus: 0.15 }, gta: { bankBonus: 0.2 } } },
-  ikonforge: { emoji: '⚒️', name: 'iKON Forge', rarity: 'mythic', level: 95, price: sk(3200000), desc: 'Mints nothing. Forges everything. Do not ask how.', use: { rpg: { coinBonus: 0.3, craftBonus: 0.5 }, gta: { heistBonus: 0.25 } } },
-
-  // ── divine ────────────────────────────────────────────────
-  ownerssignet: { emoji: '👑', name: "Owner's Signet", rarity: 'divine', level: 100, price: sk(5000000), desc: 'One exists and it is not for sale. Listed anyway.', use: { rpg: { coinBonus: 0.5, xpBonus: 0.3 }, gta: { crimeBonus: 0.5, heistBonus: 0.5 } } },
+  // ── DIVINE ── Lv 100: endgame artifacts ──
+  aphecks_wrath: { emoji: '⚔️', name: "Apheck's Wrath", rarity: 'divine', level: 100, price: sk(1000000), desc: 'Owner Aphecks\'s personal blade. +35% battle win chance when equipped.', use: { rpg: { battleBonus: 0.35 } }, equippable: true },
+  godforge_armor: { emoji: '🛡️', name: 'Godforge Armor', rarity: 'divine', level: 100, price: sk(1500000), desc: 'Forged in the fires of the city itself. -50% damage taken when equipped.', use: { rpg: { lossReduction: 0.50 } }, equippable: true },
+  ambrosia: { emoji: '🍇', name: 'Ambrosia', rarity: 'divine', level: 100, price: sk(500000), desc: 'Food of the gods. Full restore and permanent +5 max HP.', use: { rpg: { heal: 9999, maxHpBonus: 5 } } },
 };
 
 // ───────────────────────────────────────────────────────────

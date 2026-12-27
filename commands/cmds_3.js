@@ -434,17 +434,19 @@ function xpReward(userDoc, base) {
 /** Battle win chance: 60% base, nudged by class, gear and skills.
  *
  * Equipped shop items add their battleBonus:
- *   sword +8%, shield +4%, crowbar +3%, titanplate +6%, nullsuit +5%.
+ *   iron_sword +5%, steel_sword +8%, titan_blade +12%, dragon_slayer +18%,
+ *   excalibur +25%, aphecks_wrath +35%.
  */
 function winChance(userDoc) {
   let chance = 0.6;
   if (rpg(userDoc).className === 'warrior') chance += 0.1;
   if (hasSkill(userDoc, 'powerstrike')) chance += 0.1 + 0.05 * skillLevel(userDoc, 'powerstrike');
-  if (hasEquipped(userDoc, 'sword')) chance += 0.08;
-  if (hasEquipped(userDoc, 'shield')) chance += 0.04;
-  if (hasEquipped(userDoc, 'crowbar')) chance += 0.03;
-  if (hasEquipped(userDoc, 'titanplate')) chance += 0.06;
-  if (hasEquipped(userDoc, 'nullsuit')) chance += 0.05;
+  if (hasEquipped(userDoc, 'iron_sword')) chance += 0.05;
+  if (hasEquipped(userDoc, 'steel_sword')) chance += 0.08;
+  if (hasEquipped(userDoc, 'titan_blade')) chance += 0.12;
+  if (hasEquipped(userDoc, 'dragon_slayer')) chance += 0.18;
+  if (hasEquipped(userDoc, 'excalibur')) chance += 0.25;
+  if (hasEquipped(userDoc, 'aphecks_wrath')) chance += 0.35;
   const style = rpg(userDoc).combatStyle;
   if (style === 'aggressive') chance += 0.10;
   if (style === 'precision') chance += 0.10;
@@ -455,15 +457,20 @@ function winChance(userDoc) {
 /** Loss penalty, halved by Iron Will and reduced by a defend stance.
  *
  * Equipped shop items reduce loss:
- *   titanplate -50%, vigilstone -25%.
+ *   leather_armor -10%, chainmail -15%, dragon_scale_mail -20%,
+ *   ancient_dragon_armor -30%, armor_of_kings -40%, godforge_armor -50%.
  */
 function lossPenalty(userDoc, base) {
   let amount = base;
   if (hasSkill(userDoc, 'ironwill')) amount /= 2;
   const stance = rpg(userDoc).defending;
   if (stance && Date.now() - new Date(stance).getTime() < 30 * 60 * 1000) amount /= 2;
-  if (hasEquipped(userDoc, 'titanplate')) amount /= 2;
-  if (hasEquipped(userDoc, 'vigilstone')) amount *= 0.75;
+  if (hasEquipped(userDoc, 'leather_armor')) amount *= 0.90;
+  if (hasEquipped(userDoc, 'chainmail')) amount *= 0.85;
+  if (hasEquipped(userDoc, 'dragon_scale_mail')) amount *= 0.80;
+  if (hasEquipped(userDoc, 'ancient_dragon_armor')) amount *= 0.70;
+  if (hasEquipped(userDoc, 'armor_of_kings')) amount *= 0.60;
+  if (hasEquipped(userDoc, 'godforge_armor')) amount /= 2;
   const style = rpg(userDoc).combatStyle;
   if (style === 'defensive') amount *= 0.85;
   if (style === 'aggressive') amount *= 1.10;
@@ -1580,7 +1587,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       const xp = xpReward(userDoc, rand(50, 150));
       let lootLine = '';
       if (Math.random() < 0.15) {
-        const loot = pick([{ id: 'potion', qty: rand(1, 3) }, { id: 'diamond', qty: 1 }, { id: 'scale', qty: rand(1, 3) }]);
+        const loot = pick([{ id: 'healing_potion', qty: rand(1, 3) }, { id: 'iron_ore', qty: 1 }, { id: 'leather_hide', qty: rand(1, 3) }]);
         const inv = await getInv(userDoc.uid);
         await addItem(inv, loot.id, loot.qty);
         lootLine = `\n📦 Loot: ${loot.qty}x ${loot.id} added to your pack.`;
@@ -1912,20 +1919,20 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         xp = xpReward(userDoc, rand(20, 80));
         lines.push(`🪣 You found a small pouch: +${kc(coins)} and ${num(xp)} XP.`);
       } else if (roll < 0.8) {
-        const mat = pick([{ id: 'potion', qty: rand(2, 6) }, { id: 'diamond', qty: rand(1, 3) }, { id: 'scale', qty: rand(2, 5) }]);
+        const mat = pick([{ id: 'healing_potion', qty: rand(2, 6) }, { id: 'iron_ore', qty: rand(1, 3) }, { id: 'leather_hide', qty: rand(2, 5) }]);
         inv = await getInv(userDoc.uid);
         await addItem(inv, mat.id, mat.qty);
         xp = xpReward(userDoc, rand(60, 150));
         lines.push(`🔥 You uncovered ${mat.qty}x ${mat.id}. +${num(xp)} XP.`);
       } else if (roll < 0.95) {
-        const loot = pick([{ id: 'sword', emoji: '⚔️', name: 'iKON Sword' }, { id: 'shield', emoji: '🛡️', name: 'Vault Shield' }]);
+        const loot = pick([{ id: 'iron_sword', emoji: '⚔️', name: 'Iron Sword' }, { id: 'leather_armor', emoji: '🛡️', name: 'Leather Armor' }]);
         inv = await getInv(userDoc.uid);
         await addItem(inv, loot.id, 1);
         coins = coinReward(userDoc, 500);
         xp = xpReward(userDoc, 200);
         lines.push(`✨ A legendary chest held a ${loot.emoji} ${loot.name}! +${kc(coins)} and ${num(xp)} XP.`);
       } else {
-        const loot = pick([{ id: 'sword', emoji: '⚔️', name: 'iKON Sword' }, { id: 'shield', emoji: '🛡️', name: 'Vault Shield' }, { id: 'potion', emoji: '🧪', name: 'iKON Potion' }]);
+        const loot = pick([{ id: 'iron_sword', emoji: '⚔️', name: 'Iron Sword' }, { id: 'leather_armor', emoji: '🛡️', name: 'Leather Armor' }, { id: 'healing_potion', emoji: '🧪', name: 'Healing Potion' }]);
         inv = await getInv(userDoc.uid);
         await addItem(inv, loot.id, 1);
         coins = coinReward(userDoc, 2500);
@@ -1990,7 +1997,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         const coins = coinReward(userDoc, 800 + (userDoc.level || 1) * 200);
         const xp = xpReward(userDoc, 300 + (userDoc.level || 1) * 80);
         const inv = await getInv(userDoc.uid);
-        await addItem(inv, pick(['potion', 'diamond', 'scale']), rand(1, 3));
+        await addItem(inv, pick(['healing_potion', 'iron_ore', 'leather_hide']), rand(1, 3));
         const { levels, newTitles } = await grantXp(userDoc, xp);
         data.expedition = {};
         await credit(userDoc, coins, 'game:expedition_reward');
@@ -2158,7 +2165,12 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       if (wantsQuick) {
         data.stamina -= 1;
         let chance = 0.7;
-        if (hasEquipped(userDoc, 'sword')) chance += 0.1;
+        if (hasEquipped(userDoc, 'iron_sword')) chance += 0.05;
+        if (hasEquipped(userDoc, 'steel_sword')) chance += 0.08;
+        if (hasEquipped(userDoc, 'titan_blade')) chance += 0.12;
+        if (hasEquipped(userDoc, 'dragon_slayer')) chance += 0.18;
+        if (hasEquipped(userDoc, 'excalibur')) chance += 0.25;
+        if (hasEquipped(userDoc, 'aphecks_wrath')) chance += 0.35;
         if (hasSkill(userDoc, 'powerstrike')) chance += 0.1;
         chance = Math.min(0.95, chance);
 
@@ -2189,7 +2201,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         await reply(
           `${crit ? '💥 CRITICAL HIT!' : '✅ HIT'}\n`
           + '· · · · · · ·\n'
-          + `Your ${hasEquipped(userDoc, 'sword') ? 'iKON Sword' : 'fists'} land clean.\n📊 Hit chance ${Math.round(chance * 100)}%${crit ? ' · Critical 20%' : ''}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          + `Your ${hasEquipped(userDoc, 'iron_sword') ? 'Iron Sword' : 'fists'} land clean.\n📊 Hit chance ${Math.round(chance * 100)}%${crit ? ' · Critical 20%' : ''}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -2260,7 +2272,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       data.defending = new Date();
       await save(userDoc);
 
-      const gear = hasEquipped(userDoc, 'shield') ? ' Your shield is already up.\n' : '';
+      const gear = hasEquipped(userDoc, 'leather_armor') || hasEquipped(userDoc, 'chainmail') || hasEquipped(userDoc, 'dragon_scale_mail') || hasEquipped(userDoc, 'ancient_dragon_armor') || hasEquipped(userDoc, 'armor_of_kings') || hasEquipped(userDoc, 'godforge_armor') ? ' Your armor is already on.\n' : '';
       await reply(
         `🛡️ DEFENSIVE STANCE\n`
         + '· · · · · · ·\n'
@@ -2319,19 +2331,19 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         return;
       }
 
-      // Heal items from the black market: potion (40), bandage (15), medkit (100)
-      const HEAL_ITEMS = { potion: 40, bandage: 15, medkit: 100 };
+      // Heal items from the black market: healing_potion (50), bandage (20), greater_healing_potion (100)
+      const HEAL_ITEMS = { healing_potion: 50, bandage: 20, greater_healing_potion: 100, nectar_of_immortals: 9999, ambrosia: 9999 };
       const stack = (inv.items || []).find((i) => HEAL_ITEMS[i.itemId] && i.qty > 0);
       const used = stack ? await removeItem(inv, stack.itemId, 1) : 0;
       const healAmount = stack ? HEAL_ITEMS[stack.itemId] : 0;
-      const source = used ? `🧪 ${stack.itemId === 'potion' ? 'A potion' : stack.itemId === 'bandage' ? 'A bandage' : 'A trauma kit'} from the black market — heals ${healAmount} HP.` : `🏥 Healer took ${kc(cost)}.`;
+      const source = used ? `🧪 ${stack.itemId === 'healing_potion' ? 'A healing potion' : stack.itemId === 'bandage' ? 'A bandage' : stack.itemId === 'greater_healing_potion' ? 'A greater healing potion' : stack.itemId === 'nectar_of_immortals' ? 'Nectar of Immortals' : 'Ambrosia'} from the black market — heals ${healAmount} HP.` : `🏥 Healer took ${kc(cost)}.`;
 
       if (!used) {
         if ((userDoc.coins || 0) < cost) {
           await reply(
           `❌ NO POTION, NO CASH\n`
           + '· · · · · · ·\n'
-          + `No heal item in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy potion\` (1,000 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          + `No heal item in your bag and not enough K-Cash to pay the healer.\n🧪 Buy one with \`!buy healing_potion\` (300 K-Cash in \`!shop\`).\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
           event.messageID,
         );
         return;
@@ -3236,13 +3248,12 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const owned = (inv.items || []).reduce((set, i) => { set.add(i.itemId); return set; }, new Set());
       let coinBonus = 0;
       const itemBonuses = [];
-      if (owned.has('blackstar')) { coinBonus += 0.2; itemBonuses.push('blackstar +20%'); }
-      if (owned.has('archiver')) { coinBonus += 0.25; itemBonuses.push('archiver +25%'); }
-      if (owned.has('ikonforge')) { coinBonus += 0.3; itemBonuses.push('ikonforge +30%'); }
-      if (owned.has('ownerssignet')) { coinBonus += 0.5; itemBonuses.push('ownerssignet +50%'); }
-      if (owned.has('vigilstone')) { itemBonuses.push('vigilstone +8% hunt'); }
-      if (owned.has('flare')) { itemBonuses.push('flare +5% hunt'); }
-      if (owned.has('nightvision')) { itemBonuses.push('nightvision +5% hunt'); }
+      if (owned.has('excalibur')) { coinBonus += 0.2; itemBonuses.push('excalibur +20%'); }
+      if (owned.has('dragon_slayer')) { coinBonus += 0.25; itemBonuses.push('dragon_slayer +25%'); }
+      if (owned.has('aphecks_wrath')) { coinBonus += 0.3; itemBonuses.push("aphecks_wrath +30%"); }
+      if (owned.has('armor_of_kings')) { coinBonus += 0.5; itemBonuses.push('armor_of_kings +50%'); }
+      if (owned.has('battle_elixir')) { itemBonuses.push('battle_elixir +8% hunt'); }
+      if (owned.has('battle_standard')) { itemBonuses.push('battle_standard +5% hunt'); }
 
       data.stats.battles += 1;
       if (Math.random() < chance) {
@@ -3758,8 +3769,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const gains = [];
       if (data.className !== 'warrior') gains.push('⚔️ Be a Warrior — +10% win chance (`!selectclass warrior`)');
       if (!hasSkill(userDoc, 'powerstrike')) gains.push('💥 Power Strike — +10% win chance (`!learn powerstrike`)');
-      if (!hasEquipped(userDoc, 'sword')) gains.push('🗡️ A sword — +8% win chance (`!equip sword`)');
-      if (!hasEquipped(userDoc, 'shield')) gains.push('🛡️ A shield — +4% win chance (`!equip shield`)');
+      if (!hasEquipped(userDoc, 'iron_sword')) gains.push('🗡️ An iron sword — +5% win chance (`!equip iron_sword`)');
+      if (!hasEquipped(userDoc, 'leather_armor')) gains.push('🛡️ Leather armor — -10% damage taken (`!equip leather_armor`)');
 
       const facesLine = faces
         .map((m) => `${m.emoji} ${m.name} (Lv ${m.level})`)
@@ -3800,7 +3811,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       // Then the things that are worth nothing but cost everything.
       if (!data.className) tips.push('🎭 You have no class. `!class` — the Warrior carries +10% on every battle.');
       if (!data.skills.length) tips.push('🔮 You know no skills. `!learn powerstrike` — 5,000 K-Cash for +10% win chance.');
-      if (!hasEquipped(userDoc, 'sword')) tips.push('🗡️ Your hands are empty. `!equip sword` — +8% win chance.');
+      if (!hasEquipped(userDoc, 'iron_sword')) tips.push('🗡️ Your hands are empty. `!equip iron_sword` — +5% win chance.');
       if (data.stamina >= 3) tips.push(`⚡ ${data.stamina} stamina is sitting there. !quest and !adventure spend it.`);
       if (!data.stats.battles) tips.push('⚔️ You have never fought. `!battle` — 60% before any gear at all.');
 
@@ -3889,7 +3900,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       if (data.stamina < 10) nextSteps.push(`⚡ Stamina is ${data.stamina}/10 — it refills every 10 minutes`);
       if (!rank) nextSteps.push(`🎖️ Take \`!exam\` to earn your first hunter rank`);
       else if (rank < 5 && level >= [10,20,35,50,70][rank - 1]) nextSteps.push(`🎖️ Try \`!rankup\` to reach rank ${rank + 1}`);
-      if (!hasEquipped(userDoc, 'sword')) nextSteps.push('⚔️ Craft a sword with `!craft sword` (2 potions) or buy one, then `!equip` it');
+      if (!hasEquipped(userDoc, 'iron_sword')) nextSteps.push('⚔️ Craft an iron sword with `!craft iron_sword` (2 iron ore + 1 leather hide) or buy one, then `!equip` it');
       if (nextSteps.length === 0) nextSteps.push(`⚔️ Try \`!battle\` or \`!attack\` to start fighting`);
       await reply(
         `🎯 **ACADEMY DASHBOARD** — ${userDoc.name || 'Hunter'}\n`
@@ -4358,13 +4369,18 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const inv = await getInv(userDoc.uid);
 
       const recipes = {
-        sword: { cost: { potion: 2 }, result: { id: 'sword', emoji: '⚔️', name: 'iKON Sword' } },
-        shield: { cost: { potion: 3 }, result: { id: 'shield', emoji: '🛡️', name: 'Vault Shield' } },
-        crowbar: { cost: { wood: 2, stone: 1 }, result: { id: 'crowbar', emoji: '🪓', name: 'Crowbar' } },
-        titanplate: { cost: { ore: 5, potion: 2 }, result: { id: 'titanplate', emoji: '🛡️', name: 'Titan Plate' } },
-        nullsuit: { cost: { scale: 3 }, result: { id: 'nullsuit', emoji: '🥷', name: 'Null Suit' } },
-        vigilstone: { cost: { stone: 3 }, result: { id: 'vigilstone', emoji: '💠', name: 'Vigil Stone' } },
-        potion: { cost: { diamond: 1 }, result: { id: 'potion', emoji: '🧪', name: 'iKON Potion' } },
+        iron_sword: { cost: { iron_ore: 2, leather_hide: 1 }, result: { id: 'iron_sword', emoji: '⚔️', name: 'Iron Sword' } },
+        leather_armor: { cost: { leather_hide: 3 }, result: { id: 'leather_armor', emoji: '🛡️', name: 'Leather Armor' } },
+        steel_sword: { cost: { steel_ingot: 3, iron_ore: 1 }, result: { id: 'steel_sword', emoji: '⚔️', name: 'Steel Sword' } },
+        chainmail: { cost: { steel_ingot: 4, reinforced_leather: 1 }, result: { id: 'chainmail', emoji: '🛡️', name: 'Chainmail' } },
+        titan_blade: { cost: { dragon_scale: 2, steel_ingot: 2 }, result: { id: 'titan_blade', emoji: '⚔️', name: 'Titan Blade' } },
+        dragon_scale_mail: { cost: { dragon_scale: 3, ancient_ore: 1 }, result: { id: 'dragon_scale_mail', emoji: '🛡️', name: 'Dragon Scale Mail' } },
+        dragon_slayer: { cost: { ancient_ore: 3, dragon_scale: 2 }, result: { id: 'dragon_slayer', emoji: '⚔️', name: 'Dragon Slayer' } },
+        ancient_dragon_armor: { cost: { ancient_ore: 4, dragon_scale: 3 }, result: { id: 'ancient_dragon_armor', emoji: '🛡️', name: 'Ancient Dragon Armor' } },
+        excalibur: { cost: { star_forged_ingot: 3, ancient_ore: 2 }, result: { id: 'excalibur', emoji: '⚔️', name: 'Excalibur' } },
+        armor_of_kings: { cost: { star_forged_ingot: 4, ancient_ore: 3 }, result: { id: 'armor_of_kings', emoji: '🛡️', name: 'Armor of Kings' } },
+        aphecks_wrath: { cost: { star_forged_ingot: 5 }, result: { id: 'aphecks_wrath', emoji: '⚔️', name: "Apheck's Wrath" } },
+        godforge_armor: { cost: { star_forged_ingot: 5 }, result: { id: 'godforge_armor', emoji: '🛡️', name: 'Godforge Armor' } },
       };
 
       const recipe = recipes[item];
@@ -4372,7 +4388,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         await reply(
           `🔨 CRAFTING\n`
           + '· · · · · · ·\n'
-          + `Available: \`!craft sword\` (2 potions), \`!craft shield\` (3 potions), \`!craft crowbar\` (2 wood + 1 stone), \`!craft titanplate\` (5 ore + 2 potions), \`!craft nullsuit\` (3 scales), \`!craft vigilstone\` (3 stones), \`!craft potion\` (1 diamond)\n`
+          + `Available: \`!craft iron_sword\` (2 iron ore + 1 leather hide), \`!craft leather_armor\` (3 leather hide), \`!craft steel_sword\` (3 steel ingot + 1 iron ore), \`!craft chainmail\` (4 steel ingot + 1 reinforced leather), \`!craft titan_blade\` (2 dragon scale + 2 steel ingot), \`!craft dragon_scale_mail\` (3 dragon scale + 1 ancient ore), \`!craft dragon_slayer\` (3 ancient ore + 2 dragon scale), \`!craft ancient_dragon_armor\` (4 ancient ore + 3 dragon scale), \`!craft excalibur\` (3 star forged ingot + 2 ancient ore), \`!craft armor_of_kings\` (4 star forged ingot + 3 ancient ore), \`!craft aphecks_wrath\` (5 star forged ingot), \`!craft godforge_armor\` (5 star forged ingot)\n`
           + `📖 Materials drop from monsters in \`!battle\` or \`!gather\`.`,
           event.messageID,
         );
