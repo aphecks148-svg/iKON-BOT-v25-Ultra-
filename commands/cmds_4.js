@@ -1924,7 +1924,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'petbattle',
-    aliases: ['pbattle', 'parena', 'petfight', 'pfight', 'attackpet', 'stealpet', 'sparring'],
+    aliases: ['pbattle', 'parena', 'sparring'],
     category: 'pets',
     description: '⚔️ Challenge a hunter — turn-by-turn 5-turn fight, pet skills decide, winner takes 20% + 100 XP',
     usage: '!petbattle <user>',
