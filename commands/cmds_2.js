@@ -1409,6 +1409,90 @@ ${lines.join('\n')}`, event.messageID);
     }),
   },
 
+  // autoreact (owner only)
+  {
+    name: 'autoreact',
+    aliases: ['ar'],
+    category: 'owner',
+    description: 'Owner-only: control auto reactions.',
+    usage: '!autoreact <on|off|add|remove|list> [emoji]',
+    hint: 'Owner only. Toggle auto-reactions and manage emoji list.',
+    cooldown: 2,
+    permission: 'owner',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'autoreact', async () => {
+      await react('😀');
+      if (!mongo.isReady()) { await reply('DB down.', event.messageID); return; }
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) { try { group = await Group.create({ tid: String(event.threadID) }); } catch (e) { await reply('No group record.', event.messageID); return; } }
+      if (!group.autoReact) group.autoReact = { enabled: false, emojis: [] };
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('Auto-react ON.', event.messageID); return; }
+      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('Auto-react OFF.', event.messageID); return; }
+      if (sub === 'add') {
+        const e = args[1];
+        if (!e) { await reply('Usage: !autoreact add <emoji>', event.messageID); return; }
+        if (!group.autoReact.emojis.includes(e)) group.autoReact.emojis.push(e);
+        await group.save();
+        await reply('Added ' + e + '. List: ' + group.autoReact.emojis.join(' '), event.messageID);
+        return;
+      }
+      if (sub === 'remove') {
+        const e = args[1];
+        group.autoReact.emojis = (group.autoReact.emojis || []).filter((x) => x !== e);
+        await group.save();
+        await reply('Removed. List: ' + (group.autoReact.emojis.join(' ') || '(empty)'), event.messageID);
+        return;
+      }
+      if (sub === 'list') {
+        await reply('Auto-react: ' + (group.autoReact.enabled ? 'ON' : 'OFF') + '\nEmojis: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
+        return;
+      }
+      await reply('Usage: !autoreact <on|off|add|remove|list> [emoji]', event.messageID);
+    }),
+  },
+
+  // autoreact (owner only)
+  {
+    name: 'autoreact',
+    aliases: ['ar'],
+    category: 'owner',
+    description: 'Owner-only: control auto reactions.',
+    usage: '!autoreact <on|off|add|remove|list> [emoji]',
+    hint: 'Owner only. Toggle auto-reactions and manage emoji list.',
+    cooldown: 2,
+    permission: 'owner',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'autoreact', async () => {
+      await react('😀');
+      if (!mongo.isReady()) { await reply('DB down.', event.messageID); return; }
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) { try { group = await Group.create({ tid: String(event.threadID) }); } catch (e) { await reply('No group record.', event.messageID); return; } }
+      if (!group.autoReact) group.autoReact = { enabled: false, emojis: [] };
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('Auto-react ON.', event.messageID); return; }
+      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('Auto-react OFF.', event.messageID); return; }
+      if (sub === 'add') {
+        const e = args[1];
+        if (!e) { await reply('Usage: !autoreact add <emoji>', event.messageID); return; }
+        if (!group.autoReact.emojis.includes(e)) group.autoReact.emojis.push(e);
+        await group.save();
+        await reply('Added ' + e + '. List: ' + group.autoReact.emojis.join(' '), event.messageID);
+        return;
+      }
+      if (sub === 'remove') {
+        const e = args[1];
+        group.autoReact.emojis = (group.autoReact.emojis || []).filter((x) => x !== e);
+        await group.save();
+        await reply('Removed. List: ' + (group.autoReact.emojis.join(' ') || '(empty)'), event.messageID);
+        return;
+      }
+      if (sub === 'list') {
+        await reply('Auto-react: ' + (group.autoReact.enabled ? 'ON' : 'OFF') + '\nEmojis: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
+        return;
+      }
+      await reply('Usage: !autoreact <on|off|add|remove|list> [emoji]', event.messageID);
+    }),
+  },
+
   // ─────────────────────────────────────────────────────────
   // 17
   // ─────────────────────────────────────────────────────────
