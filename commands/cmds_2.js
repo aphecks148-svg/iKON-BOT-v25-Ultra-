@@ -4277,9 +4277,33 @@ Withdraw early = 20% penalty`, event.messageID);
         await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
         return;
       }
-      if (userDoc.investment && userDoc.investment.active && Date.now() < userDoc.investment.expiresAt) {
-        await reply(`❌ You already have an active investment. It matures in ${Math.ceil((userDoc.investment.expiresAt - Date.now()) / 3600000)} hour(s).`, event.messageID);
-        return;
+
+      // An investment that matured while the user was away must not be lost by
+      // overwriting the record with the new one. Pay it out first, then place
+      // the new investment; a still-pending one stays pending and still blocks
+      // a new investment until it matures.
+      const previous = userDoc.investment;
+      let autoClaimed = null;
+      if (previous && previous.active) {
+        const expiresAt = Number(previous.expiresAt) || 0;
+        if (expiresAt > 0 && Date.now() < expiresAt) {
+          await reply(`❌ You already have an active investment. It matures in ${Math.ceil((expiresAt - Date.now()) / 3600000)} hour(s).`, event.messageID);
+          return;
+        }
+        if (expiresAt > 0 && Date.now() >= expiresAt) {
+          userDoc.coins = clamp((userDoc.coins || 0) + Number(previous.payout || 0));
+          previous.active = false;
+          await save(userDoc);
+          await ledger(userDoc.uid, 'economy:invest_claim', Number(previous.payout || 0), clamp(userDoc.coins), {
+            originalAmount: previous.amount,
+            result: previous.result,
+            auto: 'on reinvest',
+          });
+          autoClaimed = previous;
+        } else {
+          await reply('❌ Your investment record is incomplete (no maturity time). Contact bot support before investing again.', event.messageID);
+          return;
+        }
       }
 
       userDoc.coins = clamp(userDoc.coins - amount);
@@ -4310,6 +4334,7 @@ Withdraw early = 20% penalty`, event.messageID);
       await reply(
         `📊 **INVESTMENT PLACED**\n`
         + '· · · · · · ·\n'
+        + (autoClaimed ? `ℹ️ Your previous investment had matured, so it was claimed first: +${kc(autoClaimed.payout)}\n` : '')
         + `💰 Invested: ${kc(amount)}\n`
         + `⏳ Matures: 24 hours\n`
         + `📖 Check back with \`!investclaim\` to collect.`,

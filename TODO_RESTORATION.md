@@ -831,3 +831,22 @@ The final counts reflect the rebase onto the remote commits
 `!petdaycare` no longer exist; the pet harness skips their checks and keeps
 covering the remaining pet commands. `!coinflipcall` is also gone, so the
 `!coinflip` vs `!coinflipcall` note above is now moot.
+
+## Pending investment system fix
+
+- Bug: `!invest` treated an investment whose 24h had already matured as
+  "no active investment" and overwrote the record, silently discarding the
+  matured payout (1,000,000 at 1.5x became 0 when the user reinvested).
+- Fix: before placing a new investment, `!invest` pays out a matured but
+  unclaimed investment (coins + payout, `economy:invest_claim` ledger entry
+  with `auto: 'on reinvest'`) and says so in the reply. A still-pending
+  investment still blocks reinvestment with the time remaining, and an
+  incomplete record with no maturity time is refused instead of overwritten.
+  `!investclaim` still refuses early, pays exactly once, and a second claim
+  refuses.
+- `/tmp/test_pending_invest.js` (26 checks) covers: payday leaving a pending
+  investment alone with no collector lock, expired investment auto-claimed
+  on reinvest with the payout preserved, pending blocking reinvest, early
+  claim refusal, single payout, and no double pay.
+- Full suite still green: 484/484 commands, payday 20/20, business 120/120,
+  economy 35/35, registry 484/754/14/0.
