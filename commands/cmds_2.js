@@ -3102,7 +3102,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   },
 
   {
-    name: 'stock',    aliases: ['stocks', 'market'],
+    name: 'stock',    aliases: ['stocks'],
     category: 'business',
     description: '📈 Buy and sell stocks — prices move every hour',
     usage: '!stock [buy|sell] <ticker> <qty>',
@@ -4859,7 +4859,6 @@ Withdraw early = 20% penalty`, event.messageID);
     await react('🎒');
     const sub = String(args[0] || '').toLowerCase();
     const inv = require('../bot/inventoryService');
-    const MarketItem = require('../models/MarketItem');
 
     const filter = sub && !['all'].includes(sub) ? sub : 'all';
 
@@ -4883,17 +4882,12 @@ Withdraw early = 20% penalty`, event.messageID);
       await reply(
         `🎒 **INVENTORY — EMPTY**\n`
         + '· · · · · · ·\n'
-        + 'Nothing here yet. Buy gear with `!shop buy <item>` or `!market browse`.\n'
+        + 'Nothing here yet. Buy gear with `!shop buy <item>`.\n'
         + '🔧 `!inventory repair <item>` fixes broken tools.',
         event.messageID,
       );
       return;
     }
-
-    // Resolve display names/emoji from the catalog.
-    const ids = [...new Set(lines.map((l) => l.itemId))];
-    const catalog = await MarketItem.find({ itemId: { $in: ids } }).lean();
-    const byId = new Map(catalog.map((c) => [c.itemId, c]));
 
     if (sub === 'details') {
       const target = String(args[1] || '').trim().toLowerCase();
@@ -4901,21 +4895,18 @@ Withdraw early = 20% penalty`, event.messageID);
         await reply('❌ Usage: `!inventory details <item>`', event.messageID);
         return;
       }
-      const line = lines.find((l) => String(l.itemId).toLowerCase() === target)
-        || lines.find((l) => String(byId.get(l.itemId)?.name || '').toLowerCase() === target);
+      const line = lines.find((l) => String(l.itemId).toLowerCase() === target);
       if (!line) {
         await reply(`❌ You do not own \`${target}\`.`, event.messageID);
         return;
       }
-      const meta = byId.get(line.itemId);
       await reply(
         `📦 **${line.itemId}**\n`
         + '· · · · · · ·\n'
-        + `${(meta && meta.emoji) || '📦'} ${meta ? meta.name : line.itemId}\n`
+        + `📦 ${line.itemId}\n`
         + `qty: x${line.qty}\n`
         + `${line.durable ? `dur ${clamp(line.durability)}/${clamp(line.maxDurability) || 3}` : 'consumable'}\n`
-        + (line.fuel != null ? `fuel ${clamp(line.fuel)}/${clamp(line.maxFuel) || 3}\n` : '')
-        + (meta?.description ? `\n📝 ${meta.description}\n` : ''),
+        + (line.fuel != null ? `fuel ${clamp(line.fuel)}/${clamp(line.maxFuel) || 3}\n` : ''),
         event.messageID,
       );
       return;
@@ -4927,8 +4918,7 @@ Withdraw early = 20% penalty`, event.messageID);
         await reply(`❌ Usage: \`!inventory ${sub} <item>\``, event.messageID);
         return;
       }
-      const line = lines.find((l) => String(l.itemId).toLowerCase() === target)
-        || lines.find((l) => String(byId.get(l.itemId)?.name || '').toLowerCase() === target);
+      const line = lines.find((l) => String(l.itemId).toLowerCase() === target);
       if (!line) {
         await reply(`❌ You do not own \`${target}\`.`, event.messageID);
         return;
@@ -4961,9 +4951,8 @@ Withdraw early = 20% penalty`, event.messageID);
 
     // Default: list the bag.
     const shown = lines.map((l) => {
-      const meta = byId.get(l.itemId);
-      const icon = (meta && meta.emoji) || '📦';
-      const name = (meta && meta.name) || l.itemId;
+      const icon = '📦';
+      const name = l.itemId;
       const bits = [`x${l.qty || 0}`];
       if (l.durable) bits.push(`dur ${clamp(l.durability)}/${clamp(l.maxDurability) || 3}${l.broken ? ' 💥BROKEN' : ''}`);
       if (l.fuel != null) bits.push(`fuel ${clamp(l.fuel)}/${clamp(l.maxFuel) || 3}`);

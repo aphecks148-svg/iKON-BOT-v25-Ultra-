@@ -69,7 +69,7 @@ const PetSchema = new mongoose.Schema(
       revive: { type: Number, default: 0 },
     },
 
-    // ── pet market ────────────────────────────────────────────
+    // ── pet listings ────────────────────────────────────────────
     // When true, the pet is listed for sale in the city pet market.
     forSale: { type: Boolean, default: false },
     // Price in K-Cash (coins) for the pet.

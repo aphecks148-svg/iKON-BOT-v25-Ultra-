@@ -1810,7 +1810,7 @@ module.exports = [
           + `📊 Needs Level ${next.level}, you are Level ${pet.level} (${short} short).\n`
           + `${next.stone ? `💎 Requires 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n` : ''}`
           + `${line}\n`
-          + `💪 Train with \`!trainpet\`. Stones from \`!market stones\` or \`!petexplore\`.`,
+          + `💪 Train with \`!trainpet\`. Stones from \`!petshop\` or \`!petexplore\`.\n`,
           event.messageID,
         );
         return;
@@ -1822,7 +1822,7 @@ module.exports = [
           `🔥 **EVOLUTION HALTED — missing stone**\n`
           + '· · · · · · ·\n'
           + `📊 Level ${pet.level} ✅ — but you need 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n`
-          + `👛 Buy it for ${kc(STONES[next.stone].price)} with \`!market stones${next.stone}\`.\n`
+          + `👛 Buy it for ${kc(STONES[next.stone].price)} with \`!petshop ${next.stone}\`.\n`
           + `🗺️ Or find one in \`!petexplore\` (${Math.round(deepestZone().stones * 100)}% in ${deepestZone().name}).\n`
           + `📖 ${story()}`,
           event.messageID,
@@ -1901,7 +1901,7 @@ module.exports = [
       if (clamp(pet.hunger) < 10) {
         await reply(
           `🍖 ${pet.name} is too hungry to travel (${clamp(pet.hunger)}/100 hunger).\n`
-          + `🛒 Feed it: \`!market buy pet_food\``,
+          + `🛒 Feed it: \`!petshop feed\``,
           event.messageID,
         );
         skipCooldown();
@@ -2366,7 +2366,7 @@ module.exports = [
         await reply(
           `💸 Resurrection costs ${kc(cost)}${hasCrystal ? ' (Crystal discount applied)' : ' — buy a Revive Crystal to pay 20,000'}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🛒 Crystals: \`!market buy revive_crystal\`\n`
+          + `🛒 Crystals: \`!petshop revive_crystal\`\n`
           + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, 72 * 3600 * 1000 - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
           event.messageID,
         );
@@ -2555,7 +2555,7 @@ module.exports = [
       if (clamp(pet.hunger) < 20) {
         await reply(
           `🍖 ${pet.name} is too hungry to train (${clamp(pet.hunger)}/100).\n`
-          + `🛒 \`!market buy pet_food\` first.`,
+          + `🛒 \`!petshop feed\` first.`,
           event.messageID,
         );
         return;
@@ -3515,7 +3515,7 @@ module.exports = [
       }
       ensurePetState(pet);
       if (clamp(pet.hunger) < 15) {
-        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!market buy pet_food\``, event.messageID);
+        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!petshop feed\``, event.messageID);
         return;
       }
 
@@ -3959,7 +3959,7 @@ module.exports = [
         return;
       }
       if (pet.forSale) {
-        await reply(`🏷️ ${pet.name} is listed on the pet market. Unlist it first with \`!market petlist\`.`, event.messageID);
+        await reply(`🏷️ ${pet.name} is listed on the pet market. Unlist it first with \`!petlist\`.`, event.messageID);
         return;
       }
 
@@ -4077,7 +4077,7 @@ module.exports = [
     category: 'pets',
     description: '👗 List or equip costumes and General Inventory equipment (weapon/armor/shield/accessory/skill book) on one of your pets',
     usage: '!petoutfit [list|equip <item|costume> <pet>|equip <slot> <item> <pet>|off <pet> [slot|costume]]',
-    hint: 'Costumes are cosmetic. Weapons, armor, shields, accessories and skill books stay in General Inventory and are referenced here, so unequipping returns them without duplicating ownership. Buy with `!petbuy` or the Market.',
+    hint: 'Costumes are cosmetic. Weapons, armor, shields, accessories and skill books stay in General Inventory and are referenced here, so unequipping returns them without duplicating ownership. Buy with `!petbuy`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petoutfit', async () => {
@@ -4159,7 +4159,7 @@ module.exports = [
             return;
           }
           if (!owned(item)) {
-            await reply(`🎒 You don't own \`${item}\`. Buy one with \`!petbuy ${item}\` or the Market.`, event.messageID);
+            await reply(`🎒 You don't own \`${item}\`. Buy one with \`!petbuy ${item}\`.`, event.messageID);
             return;
           }
           const pet = await petEquipment(petName);
