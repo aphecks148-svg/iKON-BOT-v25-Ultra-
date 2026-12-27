@@ -1608,56 +1608,9 @@ commands.push({
 // ───────────────────────────────────────────────────────────
 
 commands.push({
-  name: 'mineultra',
-  aliases: ['m', 'dig'],
-  category: 'mining',
-  description: '⛏️ Swing for ore. Costs 1 durability, better picks find rarer stone',
-  usage: '!mineultra',
-  hint: 'One swing, one durability. A better pick finds rarer stone and a worse one finds nothing.',
-  cooldown: 300,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mineultra', async () => {
-    await react('⛏️');
-    const st = s(userDoc);
-    const mi = st.mine;
-
-    if (!mi.pick.id) {
-      await reply('⛏️ No pickaxe. `!mineshop` lists four — wooden is 1k.', event.messageID);
-      return;
-    }
-    const pick = gear(PICKS, mi.pick.id);
-    if (!pick || (await toolDur(userDoc.uid, mi.pick)) <= 0) {
-      await reply('⛏️ Your pickaxe is **broken** — 0 durability. `!minebuy wooden_pick` or `!inventory repair` for another.', event.messageID);
-      return;
-    }
-
-    const { ok: state, durability: left } = await spendTool(userDoc.uid, mi.pick);
-    // The mine upgrade and the pick's own weight both change what you find.
-    const found = drawOre(mineBoostedPick(mi, pick));
-    const amount = mineOreAmount(mi, 1);
-    mi.ores[found[0]] = clamp(mi.ores[found[0]]) + amount;
-    noteOre(mi, found);
-    const ups = gain(mi, 20 + Math.round(found[2] / 100));
-    // Stone is the mine's real currency — module 4 evolution wants it — so it
-    // is banked separately instead of only sitting in the sellable pile.
-    if (found[0] === 'stone') st.farm.stones = clamp(st.farm.stones) + amount;
-    await save(userDoc);
-    await ledger(userDoc.uid, 'mine:dig', 0, clamp(userDoc.coins), { ore: found[0], qty: amount });
-
-    await reply(
-      `⛏️ You break into the rock and pull out **${found[4]} ${found[1]}** x${num(amount)}.\n`
-      + `Durability \`${left}/${pick.dur}\`${state === 'broke' ? ` — **it snapped.** \`!inventory repair ${pick.id}\`` : ''}\n`
-      + `Carrying ${num(clamp(mi.ores[found[0]]))}. \`!minesell ${found[0]} ${num(amount)}\` for ${kc(found[2])} each.`
-      + `${ups ? `\n📈 **Mining level ${clamp(mi.level)}!**` : ''}`,
-      event.messageID,
-    );
-  }),
-});
-
-commands.push({
   name: 'mineinventory',
   aliases: ['myore', 'oresinv'],
-  category: 'mining',
+  category: 'farming',
   description: '🪨 Ore in your pack and what it is worth',
   usage: '!mineinventory',
   hint: 'The ore in your pack and what it is worth if you sold it today.',
@@ -1680,7 +1633,7 @@ commands.push({
 commands.push({
   name: 'minedig',
   aliases: ['deepdig', 'digdeep', 'mineshaft', 'underground'],
-  category: 'mining',
+  category: 'farming',
   description: '🕳️ Hourly deep dig, big haul — 20% chance the cave comes down on your pickaxe',
   usage: '!minedig',
   hint: 'Once an hour, a big haul, and a 20% chance the cave comes down on your pickaxe. `!underground` and `!mineshaft` are the same action.',
@@ -1755,7 +1708,7 @@ commands.push({
 commands.push({
   name: 'fishstart',
   aliases: ['startfish', 'getrod'],
-  category: 'fishing',
+  category: 'farming',
   description: '🎣 Get your first rod — free. The friendliest grind in the bot',
   usage: '!fishstart',
   hint: 'Your first rod, free. The friendliest grind in the bot and the one nobody complains about.',
@@ -1791,78 +1744,9 @@ commands.push({
 });
 
 commands.push({
-  name: 'fishultra',
-  aliases: ['fishing', 'fish2'],
-  category: 'fishing',
-  description: '🎣 Cast a line. Costs 1 durability, better rods catch rarer fish',
-  usage: '!fishultra',
-  hint: 'One cast, one durability. A better rod catches the rarer fish, and the sea is not generous.',
-  cooldown: 180,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'fishultra', async () => {
-    await react('🎣');
-    const st = s(userDoc);
-    const fi = st.fish;
-
-    if (!fi.rod.id) {
-      await reply('🎣 No rod. `!fishstart` is free and takes two seconds.', event.messageID);
-      return;
-    }
-    const rod = gear(RODS, fi.rod.id);
-    if (!rod || (await toolDur(userDoc.uid, fi.rod)) <= 0) {
-      await reply('🎣 Your rod is done. `!fishbuy basic_rod` or `!inventory repair` for another.', event.messageID);
-      return;
-    }
-
-    const { ok: state, durability: left } = await spendTool(userDoc.uid, fi.rod);
-
-    // A boat and the best bait in the cooler both change the draw. The bait is
-    // consumed, the boat is a 24h buff owned on the fish profile.
-    const boat = activeBoat(fi);
-    const baitEntry = Object.entries(fi.bait)
-      .filter(([, q]) => clamp(q) > 0)
-      .map(([id]) => baitById(id))
-      .filter(Boolean)
-      .sort((a, b) => b.boost - a.boost)[0];
-    let baitLine = '';
-    if (baitEntry) {
-      fi.bait[baitEntry.id] = clamp(fi.bait[baitEntry.id]) - 1;
-      baitLine = `\n🪝 ${baitEntry.emoji} ${baitEntry.label} used (x${baitEntry.boost}).`;
-    }
-    const castRod = { ...rod, boost: rod.boost + (boat ? boat.boost : 0) + (baitEntry ? baitEntry.boost : 0) };
-    const catchOne = drawFish(castRod);
-    fi.catch[catchOne[0]] = clamp(fi.catch[catchOne[0]]) + 1;
-    if (!fi.dex.includes(catchOne[0])) fi.dex.push(catchOne[0]);
-    if (rarityOf(FISH, catchOne[0]) > rarityOf(FISH, fi.bestFish)) fi.bestFish = catchOne[0];
-    const ups = gain(fi, 15 + Math.round(catchOne[2] / 150));
-    await save(userDoc);
-
-    // 30% is paid immediately and the fish stays in the barn, so a bad cast is
-    // never worth nothing.
-    const coins = await give(userDoc, Math.floor(catchOne[2] * CATCH_RATE), 'fish:catch', { fish: catchOne[0] });
-    await ledger(userDoc.uid, 'fish:harvest', coins, clamp(userDoc.coins), { fish: catchOne[0] });
-
-    await tournamentCatch(userDoc, event, catchOne);
-    const verdict = await settleTournament(userDoc, event);
-
-    const big = rarityOf(FISH, catchOne[0]) >= rarity.rank('epic');
-    await reply(
-      `${big ? '\u{1F929}' : '\u{1F41F}'} You pull up **${catchOne[4]} ${catchOne[1]}** — ${kc(catchOne[2])}.\n`
-      + `The rod banks ${kc(coins)} straight away and you keep the fish.\n`
-      + `Durability \`${left}/${rod.dur}\`${state === 'broke' ? ` — **it snapped.** \`!inventory repair ${rod.id}\`` : ''}\n`
-      + `_Cooler: ${num(clamp(fi.catch[catchOne[0]]))} ${catchOne[1]}._\n`
-      + `${baitLine}${boat ? `\n⛵ ${boat.emoji} ${boat.label} is active (x${boat.boost}).` : ''}`
-      + `${ups ? `📈 **Fishing level ${clamp(fi.level)}!**` : ''}`
-      + `${verdict ? `\n\n${verdict}` : ''}`,
-      event.messageID,
-    );
-  }),
-});
-
-commands.push({
   name: 'fishinventory',
   aliases: ['fishinv', 'cooler'],
-  category: 'fishing',
+  category: 'farming',
   description: '🐟 The cooler — every fish and what it is worth',
   usage: '!fishinventory',
   hint: 'The cooler: every fish you have and what it is worth.',
@@ -1885,7 +1769,7 @@ commands.push({
 commands.push({
   name: 'fishtournament',
   aliases: ['fishtourney', 'tournamentfish', 'fishcompete', 'fishingcontest'],
-  category: 'fishing',
+  category: 'farming',
   description: '🏆 GC tournament — 10k to whoever lands the rarest fish before the clock runs out',
   usage: '!fishtournament',
   hint: 'Ten thousand to whoever lands the rarest fish before the clock runs out.',
@@ -2056,7 +1940,7 @@ async function settleHuntTournament(userDoc, event) {
 commands.push({
   name: 'huntstart',
   aliases: ['starthunt', 'getlicense'],
-  category: 'hunting',
+  category: 'farming',
   description: '🎫 Hunting licence — 1k. The most expensive way to shoot a squirrel',
   usage: '!huntstart',
   hint: 'A hunting licence for a thousand. The most expensive way to shoot a squirrel.',
@@ -2090,120 +1974,9 @@ commands.push({
 });
 
 commands.push({
-  name: 'huntultra',
-  aliases: ['hunting', 'hunt2'],
-  category: 'hunting',
-  description: '🏹 Hunt an animal. Costs 1 durability, 25% of shots end in hospital',
-  usage: '!huntultra',
-  hint: 'One shot, one durability, and a 25% chance of ending the day in hospital.',
-  cooldown: 300,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'huntultra', async () => {
-    await react('🏹');
-    const st = s(userDoc);
-    const hu = st.hunt;
-
-    if (!hu.licensed) {
-      await reply('🎫 No licence. `!huntstart` costs 1k and it is the cheapest way to waste 1k.', event.messageID);
-      return;
-    }
-    if (!hu.gun.id) {
-      await reply('🔫 No gun. `!huntshop` — a pistol is 2k.', event.messageID);
-      return;
-    }
-    const gun = gear(GUNS, hu.gun.id);
-    if (!gun || (await toolDur(userDoc.uid, hu.gun)) <= 0) {
-      await reply('🔫 Your gun is scrap metal. `!huntbuy pistol` or `!inventory repair` replaces it.', event.messageID);
-      return;
-    }
-
-    // Injury is checked before the shot, so a hunter in hospital is told why
-    // instead of being shot at by a bot that forgot.
-    const hurtUntil = hu.injuredUntil ? Date.parse(hu.injuredUntil) : 0;
-    if (Number.isFinite(hurtUntil) && hurtUntil > Date.now()) {
-      await reply(`\u{1F3E5} You are in hospital until \`${secs(hurtUntil - Date.now())}\`. Somebody shoot the doctor.`, event.messageID);
-      return;
-    }
-
-    const { ok: state, durability: left } = await spendTool(userDoc.uid, hu.gun);
-
-    // A live track and a fed companion both change the draw, so the target
-    // system is a real buff rather than a label. The track is consumed by the
-    // shot either way; a clean tag pays the bonus below.
-    const track = hu.track && hu.track.id ? hu.track : null;
-    const trackLive = track && Number.isFinite(Date.parse(track.expiresAt)) && Date.parse(track.expiresAt) > Date.now();
-    const comp = hu.companion && hu.companion.id ? companionById(hu.companion.id) : null;
-    const fed = !!(hu.companion && hu.companion.fedUntil && Date.now() < Date.parse(hu.companion.fedUntil));
-    const shot = drawAnimal({ ...gun, boost: gun.boost + (trackLive ? 6 : 0) + (fed && comp ? 5 : 0) });
-    const injured = Math.random() < 0.25;
-
-    let trackLine = '';
-    if (trackLive) {
-      hu.track = null;
-      if (shot[0] === track.id) {
-        const bonus = 500 + rarityOf(ANIMALS, shot[0]) * 100;
-        const got = await give(userDoc, bonus, 'hunt:trackbonus', { animal: shot[0] });
-        trackLine = `\n🎯 Track bonus: +${kc(got)} for the **${shot[1]}**.`;
-      } else {
-        trackLine = `\n🎯 The shot missed the **${row(ANIMALS, track.id)?.[1] || track.id}** track; the bonus is gone.`;
-      }
-    }
-
-    // The animal is bagged either way. Missing the point of the shot does not
-    // conjour the carcass into the barn, and it certainly does not refund it.
-    hu.meat[shot[0]] = clamp(hu.meat[shot[0]]) + 1;
-    hu.skins[shot[0]] = clamp(hu.skins[shot[0]]) + 1;
-    hu.kills = clamp(hu.kills) + 1;
-    if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.rarest)) hu.rarest = shot[0];
-    if (!hu.dex.includes(shot[0])) hu.dex.push(shot[0]);
-    if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.bestAnimal)) hu.bestAnimal = shot[0];
-    const ups = gain(hu, 25 + Math.round(shot[2] / 100));
-    const compLine = comp && fed ? `\n🐺 ${comp.label} is fed and added +5 weight.` : '';
-
-    if (injured) {
-      // Too broke to pay is the only way this loop loses you nothing but time.
-      const billed = clamp(userDoc.coins) >= HOSPITAL;
-      const rest = billed ? 10 : 4;
-      hu.injuredUntil = new Date(Date.now() + rest * 60 * 1000).toISOString();
-      if (billed) await take(userDoc, HOSPITAL, 'hunt:hospital', { animal: shot[0] });
-      await save(userDoc);
-      await ledger(userDoc.uid, 'hunt:harvest', 0, clamp(userDoc.coins), { animal: shot[0], injured: true, billed });
-      await scoreHuntTournament(userDoc, event, shot[2] + shot[3]);
-
-      await reply(
-        `🏹 You dropped the **${shot[5]} ${shot[1]}** — and then it dropped you.\n`
-        + `\u{1F3E5} Hospital ${billed ? kc(HOSPITAL) : 'waived'} · back in \`${rest}m\`\n`
-        + `Meat and skin are on the rack. Durability \`${left}/${gun.dur}\``
-        + `${state === 'broke' ? ' — **gun broke.**' : ''}`
-        + `${trackLine}${compLine}`,
-        event.messageID,
-      );
-      return;
-    }
-
-    await save(userDoc);
-    await ledger(userDoc.uid, 'hunt:harvest', 0, clamp(userDoc.coins), { animal: shot[0] });
-    await scoreHuntTournament(userDoc, event, shot[2] + shot[3]);
-    const duelLine = await duelCatch(userDoc, event, shot);
-
-    const best = row(ANIMALS, hu.rarest);
-
-    await reply(
-      `🏹 Clean shot — **${shot[5]} ${shot[1]}**.\n`
-      + `\u{1F9AA} Meat ${kc(shot[2])} · \u{1F9B4} Skin ${kc(shot[3])} · \`!huntsell ${shot[0]} 1\`\n`
-      + `Durability \`${left}/${gun.dur}\`${state === 'broke' ? ` — **it broke.** \`!inventory repair ${gun.id}\`` : ''}\n`
-      + `Kills ${num(clamp(hu.kills))}${ups ? ` · 📈 **Hunting level ${clamp(hu.level)}!**` : ''}`
-      + `${trackLine}${compLine}`
-      + `${duelLine ? `\n\n${duelLine}` : ''}`,
-      event.messageID,
-    );
-  }),
-});
-
-commands.push({
   name: 'huntshop',
   aliases: ['armshop', 'huntstore'],
-  category: 'hunting',
+  category: 'farming',
   description: '🔫 Guns — the most expensive toys in the bot',
   usage: '!huntshop',
   hint: 'The guns. The most expensive toys in the bot, and they do not shoot any better than a bow.',
@@ -2233,7 +2006,7 @@ commands.push({
 commands.push({
   name: 'huntbuy',
   aliases: ['buyguns', 'buygun'],
-  category: 'hunting',
+  category: 'farming',
   description: '🔫 Buy or replace a gun — !huntbuy rifle',
   usage: '!huntbuy <gun>',
   hint: 'Buys or replaces your gun. `!huntbuy rifle` is where most people start.',
@@ -2287,7 +2060,7 @@ commands.push({
 commands.push({
   name: 'huntsell',
   aliases: ['sellmeat', 'huntmarket'],
-  category: 'hunting',
+  category: 'farming',
   description: '💵 Sell meat and skins — !huntsell bear 1',
   usage: '!huntsell <animal> [qty]',
   hint: 'Sells meat and skins. Leave the quantity off and it sells everything on the rack.',
@@ -2334,7 +2107,7 @@ commands.push({
 commands.push({
   name: 'huntinventory',
   aliases: ['huntinv', 'rack'],
-  category: 'hunting',
+  category: 'farming',
   description: '🥩 Meat and skins on the rack, with your licence standing',
   usage: '!huntinventory',
   hint: 'Meat and skins on the rack, and whether your licence is still standing.',
@@ -2373,7 +2146,7 @@ commands.push({
 commands.push({
   name: 'huntduel',
   aliases: ['duelhunt', 'huntversus'],
-  category: 'hunting',
+  category: 'farming',
   description: '🏹 Duel — 3 hunts each, whoever lands the rarest animal takes the pot',
   usage: '!huntduel @user',
   hint: 'Three hunts each, and the rarest animal takes the pot.',
@@ -2837,7 +2610,7 @@ commands.push({
 commands.push({
     name: 'hunttournament',
     aliases: ['hunttour', 'huntcompetition', 'huntcontest'],
-    category: 'hunting',
+    category: 'farming',
     description: '🏆 Hunting tournament — a real pot, scored from kills',
     usage: '!hunttournament',
     hint: 'A group tournament with a live pot. Clean shots and trap catches add meat/skin value to your score. The top scorer when the clock runs out takes the pot; ties split.',
@@ -3051,7 +2824,7 @@ commands.push({
 commands.push({
   name: 'mineshop',
   aliases: ['pickaxeshop', 'toolshop'],
-  category: 'mining',
+  category: 'farming',
   description: '🛠️ Pickaxes — the only thing between you and a cave',
   usage: '!mineshop',
   hint: 'The pickaxes, and what they cost. This is the only thing standing between you and a cave.',
@@ -3080,7 +2853,7 @@ commands.push({
 commands.push({
   name: 'minebuy',
   aliases: ['buypick', 'buypickaxe'],
-  category: 'mining',
+  category: 'farming',
   description: '🛠️ Buy or replace a pickaxe — !minebuy diamond_pick',
   usage: '!minebuy <pick>',
   hint: 'Buys or replaces your pickaxe. The good ones are the difference between ore and gravel.',
@@ -3138,7 +2911,7 @@ commands.push({
 commands.push({
   name: 'minesell',
   aliases: ['sellore', 'oremarket'],
-  category: 'mining',
+  category: 'farming',
   description: '💎 Sell ore — !minesell diamond 5',
   usage: '!minesell <ore> [qty]',
   hint: 'Sells ore. Leave the quantity off and it sells the lot.',
@@ -3181,7 +2954,7 @@ commands.push({
 commands.push({
   name: 'fishshop',
   aliases: ['rodshop', 'tackleshop'],
-  category: 'fishing',
+  category: 'farming',
   description: '🪝 Rods — cheap, and the only reason to ever be broke',
   usage: '!fishshop',
   hint: 'The rods and the prices. The cheap ones exist, and they are the reason to be broke anyway.',
@@ -3210,7 +2983,7 @@ commands.push({
 commands.push({
   name: 'fishbuy',
   aliases: ['buyrod', 'buytackle'],
-  category: 'fishing',
+  category: 'farming',
   description: '🪝 Buy or replace a rod — !fishbuy pro_rod',
   usage: '!fishbuy <rod>',
   hint: 'Buys or replaces your rod. `!fishbuy pro_rod` is the one worth having.',
@@ -3259,7 +3032,7 @@ commands.push({
 commands.push({
   name: 'fishsell',
   aliases: ['sellfish', 'fishmarket'],
-  category: 'fishing',
+  category: 'farming',
   description: '🐟 Sell fish — !fishsell shark 2',
   usage: '!fishsell <fish> [qty]',
   hint: 'Sells fish. Leave the quantity off and it sells the lot.',
@@ -4183,7 +3956,7 @@ async function legendaryHunt(userDoc, event, hu) {
 commands.push({
   name: 'huntmap',
   aliases: ['wildmap'],
-  category: 'hunting',
+  category: 'farming',
   description: '🗺️ Hunting regions, spawn tables and what each one pays',
   usage: '!huntmap',
   hint: 'The map is the progression: low regions give common meat, high regions need a better gun and permit. No command moves you between regions — the gun/permit gates do it.',
@@ -4222,7 +3995,7 @@ commands.push({
 commands.push({
   name: 'hunttrack',
   aliases: ['trackanimal'],
-  category: 'hunting',
+  category: 'farming',
   description: '🎯 Track an animal for the next hunt — a matching shot pays a bonus',
   usage: '!hunttrack [animal|stop]',
   hint: 'Sets a 15-minute target. The next hunt uses boosted weight for that animal, and a clean hit pays a bonus. `stop` clears it.',
@@ -4272,7 +4045,7 @@ commands.push({
 commands.push({
   name: 'hunttrap',
   aliases: ['animaltrap'],
-  category: 'hunting',
+  category: 'farming',
   description: '🪤 Buy, place and check a trap — a trap catches an animal on its own',
   usage: '!hunttrap [list|buy <trap>|place|check]',
   hint: 'Traps have 3 uses. `place` starts the wait, `check` after 10 minutes rolls a catch and spends one use. A broken trap must be replaced.',
@@ -4410,7 +4183,7 @@ commands.push({
 commands.push({
   name: 'huntcompanion',
   aliases: ['huntingpet'],
-  category: 'hunting',
+  category: 'farming',
   description: '🐺 Adopt, feed and train a hunting companion',
   usage: '!huntcompanion [status|adopt <id>|feed|train]',
   hint: 'A companion is a tracked beast that boosts your next hunt when fed. Train it with coin for levels. It does not replace the pet system in module 4.',
@@ -4525,7 +4298,7 @@ commands.push({
 commands.push({
   name: 'legendaryhunt',
   aliases: ['legendary', 'bosshunt'],
-  category: 'hunting',
+  category: 'farming',
   description: '🐉 Hunt a rare boss beast for a large payout — 1h cooldown',
   usage: '!legendaryhunt',
   hint: 'A real boss roll with a chance to win. The payout scales with the beast and your permit; a loss still costs gun durability and a small purse. `huntboss` in the RPG module is a separate command.',
@@ -4542,7 +4315,7 @@ commands.push({
 commands.push({
   name: 'huntcraft',
   aliases: ['wildcraft'],
-  category: 'hunting',
+  category: 'farming',
   description: '🔨 Craft hunter gear from meat and skins',
   usage: '!huntcraft [list|craft <id>]',
   hint: 'Each recipe consumes real meat/skin and adds the item to your crafts. Crafted gear has a sale value shown by `!huntcraft list`.',
@@ -4614,7 +4387,7 @@ commands.push({
 commands.push({
   name: 'huntlicense',
   aliases: ['hunterpermit', 'permit'],
-  category: 'hunting',
+  category: 'farming',
   description: '🪪 Check or upgrade your hunting permit level',
   usage: '!huntlicense [upgrade]',
   hint: 'Permit 0 starts after `!huntstart`. Levels 1–3 widen boss odds and high-tier access. Upgrading costs K-Cash and is permanent for this hunt loop.',
@@ -4667,7 +4440,7 @@ commands.push({
 commands.push({
   name: 'huntcollection',
   aliases: ['wilddex'],
-  category: 'hunting',
+  category: 'farming',
   description: '📖 Your hunting dex and best beast',
   usage: '!huntcollection',
   hint: 'Every animal you have meat or skin for counts once. The dex is 20 animals; rare entries are the flex.',
@@ -4811,7 +4584,7 @@ function fishContractMissing(fi, contract) {
 commands.push({
   name: 'fishmap',
   aliases: ['fishingmap'],
-  category: 'fishing',
+  category: 'farming',
   description: '🗺️ Fishing waters, spawn tables and rod/boat requirements',
   usage: '!fishmap',
   hint: 'The water map is the progression: common waters pay coin, deep waters need a better rod and boat. No command moves you — gear and level gate the rare spawns.',
@@ -4852,7 +4625,7 @@ commands.push({
 commands.push({
   name: 'fishbait',
   aliases: ['baitshop'],
-  category: 'fishing',
+  category: 'farming',
   description: '🪝 Buy bait that changes the next cast\'s odds',
   usage: '!fishbait [list|buy <bait> [qty]]',
   hint: 'One bait is consumed per cast and adds its weight boost to the rod. Bait is a stock on the fisher, not a tool, so it never wears out.',
@@ -4916,7 +4689,7 @@ commands.push({
 commands.push({
   name: 'fishbreed',
   aliases: ['aquaculture'],
-  category: 'fishing',
+  category: 'farming',
   description: '🐟 Fish tanks that produce fish and can be bred',
   usage: '!fishbreed [list|buy <tank> [qty]|collect [tank]|breed <tank>]',
   hint: 'Tanks produce fish every so often; collect pays what is due, capped at a day. Breeding needs two of one tank and 500 coins, and adds one.',
@@ -5044,7 +4817,7 @@ commands.push({
 commands.push({
   name: 'fishboat',
   aliases: ['myboat'],
-  category: 'fishing',
+  category: 'farming',
   description: '⛵ Buy and activate a fishing boat that boosts every cast',
   usage: '!fishboat [list|buy <boat>|use|clear]',
   hint: 'Boats cost K-Cash, have 3 uses and a 24h cast buff. `use` spends one use; `buy` replaces a broken boat. The buff applies on the next `!fishing`.',
@@ -5146,7 +4919,7 @@ commands.push({
 commands.push({
   name: 'fishcontract',
   aliases: ['fishorders'],
-  category: 'fishing',
+  category: 'farming',
   description: '📋 Accept and claim NPC fish contracts for coin, XP and progress',
   usage: '!fishcontract [list|accept <id>|claim|cancel]',
   hint: 'Contracts need fish in your cooler, have a time limit and can be claimed once. Completed ids are remembered.',
@@ -5285,7 +5058,7 @@ commands.push({
 commands.push({
   name: 'fishcollection',
   aliases: ['fishdex'],
-  category: 'fishing',
+  category: 'farming',
   description: '📖 Your fishing dex and best fish',
   usage: '!fishcollection',
   hint: 'Every fish species you have caught counts once. The dex is 20 species; the rare entries are the flex.',
@@ -5478,7 +5251,7 @@ async function settleMiningTournament(userDoc, event) {
 commands.push({
   name: 'minemap',
   aliases: ['miningmap'],
-  category: 'mining',
+  category: 'farming',
   description: '🗺️ Mining depths, ore tables and pick requirements',
   usage: '!minemap',
   hint: 'The depth map is the progression: shallow diggings pay stone, the core pays iKonium. Pick tier and mine upgrade gate the rare finds.',
@@ -5518,7 +5291,7 @@ commands.push({
 commands.push({
   name: 'mineupgrade',
   aliases: ['upgrademining'],
-  category: 'mining',
+  category: 'farming',
   description: '⬆️ Pay to raise mining yield/rare-weight upgrades 0→5',
   usage: '!mineupgrade [buy]',
   hint: 'Each level adds 12% ore yield and 1.5 pick rare-weight boost. This is not a pick purchase — `!minebuy` changes the tool.',
@@ -5568,7 +5341,7 @@ commands.push({
 commands.push({
   name: 'mineexplore',
   aliases: ['miningexploration'],
-  category: 'mining',
+  category: 'farming',
   description: '🕳️ Push the shaft deeper — a timed run with ore, stone and dex progress',
   usage: '!mineexplore',
   hint: 'Spend one pick durability, push the shaft one tier deeper and pull a small haul. Depth raises the rare-ore weight. The two-minute cooldown keeps it a run, not a faucet.',
@@ -5628,7 +5401,7 @@ commands.push({
 commands.push({
   name: 'minecontract',
   aliases: ['miningorders'],
-  category: 'mining',
+  category: 'farming',
   description: '📋 Accept and claim NPC ore contracts for coin, XP and stones',
   usage: '!minecontract [list|accept <id>|claim|cancel]',
   hint: 'Contracts need ore in your pack, have a time limit and can only be claimed once. Completed ids are remembered.',
@@ -5769,7 +5542,7 @@ commands.push({
 commands.push({
   name: 'mineboss',
   aliases: ['guardianboss'],
-  category: 'mining',
+  category: 'farming',
   description: '😈 Mine the guardian boss for rare ore — 2h cooldown',
   usage: '!mineboss',
   hint: 'A rare guardian blocks the core. A real roll; winning drops netherite/ikonium and pays coin/XP. Losing still costs pick durability. `huntboss` is the separate RPG boss command.',
@@ -5845,7 +5618,7 @@ commands.push({
 commands.push({
   name: 'minecollection',
   aliases: ['minedex'],
-  category: 'mining',
+  category: 'farming',
   description: '📖 Your ore dex, best ore, bosses and exploration depth',
   usage: '!minecollection',
   hint: 'Every ore you have ever found counts once. The dex is 20 ores; rare entries are the flex.',
@@ -5881,7 +5654,7 @@ commands.push({
 commands.push({
   name: 'minetournament',
   aliases: ['minetour', 'minecompetition', 'minecontest'],
-  category: 'mining',
+  category: 'farming',
   description: '🏆 Mining tournament — a real pot, scored from deep digs',
   usage: '!minetournament',
   hint: 'A group tournament with a live pot. Deep digs and exploration add ore value to your score. The top scorer when the clock runs out takes the pot; ties split.',
