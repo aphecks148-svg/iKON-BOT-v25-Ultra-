@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * MODULE 3 — iKON HUNTER ACADEMY (52 commands)
+ * MODULE 3 — iKON HUNTER ACADEMY (55 commands)
  *
  * iKON City is now a hunter academy. Levels come from chatting, quests and
  * battles. Coins are K-Cash and match the boosted economy from module 2.
@@ -281,6 +281,57 @@ const TITLES = [
 ];
 
 // ───────────────────────────────────────────────────────────
+// CLASS WEAKNESSES — every class has a strength and a weakness
+// ───────────────────────────────────────────────────────────
+const CLASS_WEAKNESSES = {
+  warrior: { weakness: 'Mage', vs: '+25% damage taken from Mage skills' },
+  mage: { weakness: 'Assassin', vs: '+25% damage taken from Assassin strikes' },
+  archer: { weakness: 'Warrior', vs: '+25% damage taken from Warrior hits' },
+  assassin: { weakness: 'Archer', vs: '+25% damage taken from Archer shots' },
+};
+
+// ───────────────────────────────────────────────────────────
+// TALENTS — permanent character talents, unlocked with talent points
+// ───────────────────────────────────────────────────────────
+const TALENTS = [
+  { id: 'hardened', name: 'Hardened', tier: 1, cost: 1, effect: '+5 max stamina', desc: 'Your body takes more punishment before it breaks.' },
+  { id: 'keeneye', name: 'Keen Eye', tier: 1, cost: 1, effect: '+5% duel hit chance', desc: 'You notice the opening before they do.' },
+  { id: 'toughskin', name: 'Tough Skin', tier: 1, cost: 2, effect: '-5% duel damage taken', desc: 'Blades slide off where they used to bite.' },
+  { id: 'blooded', name: 'Blooded', tier: 2, cost: 2, effect: '+10% battle win chance', desc: 'You have seen enough killing to know how to survive it.' },
+  { id: 'arcane', name: 'Arcane', tier: 2, cost: 3, effect: '+10% XP from all sources', desc: 'The library yields its secrets faster to you.' },
+  { id: 'mercantile', name: 'Mercantile', tier: 2, cost: 2, effect: '+10% coin rewards', desc: 'Every buyer pays a little more when you are doing the selling.' },
+  { id: 'lethal', name: 'Lethal', tier: 3, cost: 3, effect: '+15% duel damage', desc: 'Your strikes find the places armor does not reach.' },
+  { id: 'unyielding', name: 'Unyielding', tier: 3, cost: 4, effect: 'Halve battle losses', desc: 'You do not stay down when you fall.' },
+  { id: 'apex', name: 'Apex Predator', tier: 4, cost: 5, effect: '+20% win chance vs higher-level foes', desc: 'The bigger they are, the harder you hit them.' },
+];
+
+const TALENT_COSTS = [0, 1, 2, 4, 7]; // cumulative points needed to reach each tier
+
+// ───────────────────────────────────────────────────────────
+// ATTRIBUTES — the six core stats every hunter allocates
+// ───────────────────────────────────────────────────────────
+const ATTRIBUTES = {
+  strength:   { label: 'Strength', emoji: '💪', desc: 'Raw power — raises battle damage and carry limit.' },
+  agility:    { label: 'Agility', emoji: '🦶', desc: 'Speed and reflex — raises hit chance and dodge odds.' },
+  intelligence: { label: 'Intelligence', emoji: '🧠', desc: 'Sharp mind — raises XP gain and skill effectiveness.' },
+  vitality:   { label: 'Vitality', emoji: '❤️', desc: 'Toughness — raises max HP and reduces damage taken.' },
+  defense:    { label: 'Defense', emoji: '🛡️', desc: 'Guard and posture — directly reduces incoming damage.' },
+  luck:       { label: 'Luck', emoji: '🍀', desc: 'Fortune — raises crit chance and loot quality.' },
+};
+
+const ATTRIBUTE_ORDER = ['strength', 'agility', 'intelligence', 'vitality', 'defense', 'luck'];
+
+// ───────────────────────────────────────────────────────────
+// AWAKENING — hidden potential tiers, gated by level + XP + quests
+// ───────────────────────────────────────────────────────────
+const AWAKENING_TIERS = [
+  { tier: 1, name: 'First Spark', level: 25, xp: 0, quests: 5, bonus: '+5% all stats', blurb: 'The academy sees something in you now.' },
+  { tier: 2, name: 'Wakened Eye', level: 50, xp: 5000, quests: 15, bonus: '+10% all stats', blurb: 'You notice the pattern behind the chaos.' },
+  { tier: 3, name: 'Iron Will', level: 75, xp: 20000, quests: 30, bonus: '+15% all stats', blurb: 'Fear no longer changes your mind.' },
+  { tier: 4, name: 'Apex', level: 100, xp: 50000, quests: 50, bonus: '+25% all stats', blurb: 'You are what the stories warn about.' },
+];
+
+// ───────────────────────────────────────────────────────────
 // helpers
 // ───────────────────────────────────────────────────────────
 
@@ -361,6 +412,13 @@ function rpg(userDoc) {
 function hasSkill(userDoc, id) {
   return rpg(userDoc).skills.includes(id);
 }
+
+/** Rank of an owned skill (0 if never upgraded). */
+function skillLevel(userDoc, id) {
+  const store = rpg(userDoc).skillLevels;
+  if (!store) return 0;
+  return typeof store.get === 'function' ? (store.get(id) || 0) : Number(store[id] || 0);
+}
 function hasEquipped(userDoc, itemId) {
   return Boolean(rpg(userDoc).equipped && rpg(userDoc).equipped.get
     ? rpg(userDoc).equipped.get(itemId)
@@ -435,12 +493,16 @@ async function grantXp(userDoc, amount) {
 function winChance(userDoc) {
   let chance = 0.6;
   if (rpg(userDoc).className === 'warrior') chance += 0.1;
-  if (hasSkill(userDoc, 'powerstrike')) chance += 0.1;
+  if (hasSkill(userDoc, 'powerstrike')) chance += 0.1 + 0.05 * skillLevel(userDoc, 'powerstrike');
   if (hasEquipped(userDoc, 'sword')) chance += 0.08;
   if (hasEquipped(userDoc, 'shield')) chance += 0.04;
   if (hasEquipped(userDoc, 'crowbar')) chance += 0.03;
   if (hasEquipped(userDoc, 'titanplate')) chance += 0.06;
   if (hasEquipped(userDoc, 'nullsuit')) chance += 0.05;
+  const style = rpg(userDoc).combatStyle;
+  if (style === 'aggressive') chance += 0.10;
+  if (style === 'precision') chance += 0.10;
+  if (style === 'defensive') chance -= 0.05;
   return Math.min(0.9, chance);
 }
 
@@ -456,6 +518,9 @@ function lossPenalty(userDoc, base) {
   if (stance && Date.now() - new Date(stance).getTime() < 30 * 60 * 1000) amount /= 2;
   if (hasEquipped(userDoc, 'titanplate')) amount /= 2;
   if (hasEquipped(userDoc, 'vigilstone')) amount *= 0.75;
+  const style = rpg(userDoc).combatStyle;
+  if (style === 'defensive') amount *= 0.85;
+  if (style === 'aggressive') amount *= 1.10;
   return Math.max(0, Math.floor(amount));
 }
 
@@ -492,6 +557,15 @@ async function getInv(uid) {
   } catch {
     return { uid, items: [], save: async () => {} };
   }
+}
+
+/** Add `qty` of an item to an inventory document, creating the stack if needed. */
+async function addItem(inv, itemId, qty) {
+  const stack = (inv.items || []).find((i) => i.itemId === itemId);
+  if (stack) stack.qty = clamp((stack.qty || 0) + qty);
+  else inv.items.push({ itemId, qty: clamp(qty) });
+  await inv.save();
+  return stack ? stack.qty : qty;
 }
 
 /** Remove up to `qty` of an item. @returns {number} how many were removed */
@@ -740,6 +814,94 @@ async function refreshHunterAchievements(userDoc) {
   return added;
 }
 
+/** Get or initialize the hunter's six core attributes. */
+function getAttributes(userDoc) {
+  const data = rpg(userDoc);
+  if (!data.attributes) {
+    data.attributes = {
+      strength: 5, agility: 5, intelligence: 5, vitality: 5, defense: 5, luck: 5,
+    };
+    data.attributePoints = 0;
+  }
+  for (const key of ATTRIBUTE_ORDER) {
+    if (!Number.isFinite(Number(data.attributes[key]))) data.attributes[key] = 5;
+  }
+  if (!Number.isFinite(Number(data.attributePoints))) data.attributePoints = 0;
+  return data.attributes;
+}
+
+/** Get or initialize the hunter's unlocked talents. */
+function getTalents(userDoc) {
+  const data = rpg(userDoc);
+  if (!Array.isArray(data.talents)) data.talents = [];
+  if (!Number.isFinite(Number(data.talentPoints))) data.talentPoints = 0;
+  return data;
+}
+
+/** Get or initialize the hunter's awakening state. */
+function getAwakening(userDoc) {
+  const data = rpg(userDoc);
+  if (!Number.isFinite(Number(data.awakeningLevel))) data.awakeningLevel = 0;
+  if (data.awakened === undefined) data.awakened = false;
+  return data;
+}
+
+/** Get or initialize the hunter's combat style. */
+function getCombatStyle(userDoc) {
+  const data = rpg(userDoc);
+  if (!data.combatStyle) data.combatStyle = '';
+  return data;
+}
+
+/** Get or initialize the hunter's survival stats. */
+function getSurvival(userDoc) {
+  const data = rpg(userDoc);
+  if (!data.survival) {
+    data.survival = { hunger: 100, thirst: 100, energy: 100, health: 100, lastTick: null };
+  }
+  for (const key of ['hunger', 'thirst', 'energy', 'health']) {
+    if (!Number.isFinite(Number(data.survival[key]))) data.survival[key] = 100;
+  }
+  if (!data.survival.lastTick) data.survival.lastTick = new Date();
+  return data.survival;
+}
+
+/** Get or initialize the hunter's reputation map. */
+function getReputation(userDoc) {
+  const data = rpg(userDoc);
+  if (!data.reputation || typeof data.reputation !== 'object') data.reputation = {};
+  return data.reputation;
+}
+
+/** Read one faction's reputation (0 when unknown). */
+function getRep(rep, faction) {
+  if (!rep) return 0;
+  return typeof rep.get === 'function' ? Number(rep.get(faction) || 0) : Number(rep[faction] || 0);
+}
+
+/** Write one faction's reputation. */
+function setRep(rep, faction, value) {
+  if (!rep) return;
+  const clamped = clamp(value);
+  if (typeof rep.set === 'function') rep.set(faction, clamped);
+  else rep[faction] = clamped;
+}
+
+/** Total attribute bonus multiplier for a given attribute. */
+function attributeMult(userDoc, key) {
+  const attrs = getAttributes(userDoc);
+  const base = Number(attrs[key] || 5);
+  return 1 + (base - 5) * 0.02; // +2% per point above 5
+}
+
+/** Combat style bonuses. */
+const COMBAT_STYLES = {
+  aggressive: { name: 'Aggressive', emoji: '🔥', desc: '+10% damage, +10% damage taken' },
+  defensive: { name: 'Defensive', emoji: '🛡️', desc: '-15% damage taken, -10% damage dealt' },
+  balanced: { name: 'Balanced', emoji: '⚖️', desc: 'No bonuses, no penalties — steady and reliable' },
+  precision: { name: 'Precision', emoji: '🎯', desc: '+10% hit chance, -5% damage' },
+};
+
 module.exports = [
   // ─────────────────────────────────────────────────────────
   // 1
@@ -946,9 +1108,9 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     name: 'prestige',
     aliases: ['rebirth', 'reborn'],
     category: 'rpg',
-    description: '👑 Rebirth to level 1 — keep titles and gear, gain +10% coin income per rebirth, forever',
+    description: '👑 Rebirth to level 1 — keep titles, gear, skills, talents and attributes; gain +10% coin income per rebirth, forever',
     usage: '!prestige',
-    hint: 'Also `!rebirth` — the same rebirth, one name. Reach Level 10+, then reset to level 1 for a one-time bonus and a permanent +10% income. Only `!prestige` can change your class via `!selectclass` afterward. The loop: `!train` → `!prestige` → `!selectclass` → `!battle`.',
+    hint: 'Also `!rebirth` — the same rebirth, one name. Reach Level 10+, then reset to level 1 for a one-time bonus and a permanent +10% income. Titles, gear, skills, talents and attributes all survive. After rebirth you can change class with `!selectclass`. The loop: `!train` → `!prestige` → `!selectclass` → `!battle`.',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'prestige', async () => {
@@ -966,16 +1128,41 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
 
       const bonus = 10000 * (clamp(userDoc.prestige) + 1);
       const oldLevel = level;
+      const oldClass = rpg(userDoc).className || '';
+      const oldSkills = [...(rpg(userDoc).skills || [])];
+      const oldTitles = [...(rpg(userDoc).titles || [])];
+      const oldTalents = [...(rpg(userDoc).talents || [])];
+      const oldTalentPoints = rpg(userDoc).talentPoints || 0;
+      const oldAttributes = { ...rpg(userDoc).attributes };
+      const oldAttributePoints = rpg(userDoc).attributePoints || 0;
+
       userDoc.level = 1;
       userDoc.xp = 0;
       userDoc.prestige = clamp(userDoc.prestige) + 1;
-      await credit(userDoc, bonus, 'game:prestige_bonus', { oldLevel, newPrestige: userDoc.prestige });
+
+      // Permanent rewards survive the rebirth: titles, gear, skills, talents,
+      // attributes and their unspent points. Only level, XP and class choice reset.
+      const data = rpg(userDoc);
+      data.className = '';
+      data.skills = oldSkills;
+      data.titles = oldTitles;
+      data.talents = oldTalents;
+      data.talentPoints = oldTalentPoints;
+      data.attributes = oldAttributes;
+      data.attributePoints = oldAttributePoints;
+
+      await credit(userDoc, bonus, 'game:prestige_bonus', { oldLevel, newPrestige: userDoc.prestige, oldClass });
       await save(userDoc);
+
+      const awake = getAwakening(userDoc);
+      const awakeLine = awake.awakeningLevel > 0
+        ? `\n✨ Awakening tier ${awake.awakeningLevel} (${AWAKENING_TIERS[awake.awakeningLevel - 1]?.name}) survives the rebirth.`
+        : '';
 
       await reply(
         `👑 PRESTIGE ${userDoc.prestige}\n`
         + '· · · · · · ·\n'
-        + `📉 Reset Level ${oldLevel} → 1\n💰 Rebirth bonus: ${kc(bonus)}\n📈 Permanent income bonus: +${Math.round((prestigeBonus(userDoc) - 1) * 100)}%\n👛 Wallet: ${kc(userDoc.coins)}\n🏷️ Titles and gear survive the rebirth.\n📖 ${story()}`,
+        + `📉 Reset Level ${oldLevel} → 1\n💰 Rebirth bonus: ${kc(bonus)}\n📈 Permanent income bonus: +${Math.round((prestigeBonus(userDoc) - 1) * 100)}%\n👛 Wallet: ${kc(userDoc.coins)}\n🏷️ Titles, gear, skills, talents and attributes survive the rebirth.\n🎭 Class choice cleared — pick again with \`!selectclass\`.${awakeLine}\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1072,7 +1259,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   {
     name: 'dailyquest',
-    aliases: ['dq'],
+    aliases: ['dq', 'dailyquests'],
     category: 'rpg',
     description: '🗓️ One daily mission — a fresh posting every 24 hours, costs 1 stamina, pays 2k-5k coins + 100 XP',
     usage: '!dailyquest',
@@ -1083,7 +1270,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       await react('🗓️');
       const data = rpg(userDoc);
 
-      const left = claimLeft(userDoc, 'quest', 86400000);
+      const left = claimLeft(userDoc, 'dailyquest', 86400000);
       if (left > 0) {
         await reply(
           `🗓️ DAILY ALREADY CLAIMED\n`
@@ -1114,7 +1301,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       const xp = xpReward(userDoc, 100);
 
       if (!userDoc.timers) userDoc.timers = {};
-      userDoc.timers.quest = new Date();
+      userDoc.timers.dailyquest = new Date();
       data.stamina -= 1;
       data.lastStamina = new Date();
       data.stats.quests += 1;
@@ -1132,15 +1319,282 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   },
 
   // ─────────────────────────────────────────────────────────
-  // 8
+  // 22 · WEEKLYQUEST — weekly objectives, rare rewards
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'weeklyquest',
+    aliases: ['weeklyquests', 'wq'],
+    category: 'rpg',
+    description: '📅 Weekly objectives — harder than daily, rare rewards, persistent progress, resets every 7 days',
+    usage: '!weeklyquest',
+    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → train → battle → complete → next week.',
+    cooldown: 3600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'weeklyquest', async () => {
+      await react('📅');
+      const data = rpg(userDoc);
+
+      const now = Date.now();
+      const weekly = data.weeklyQuest || {};
+      const weeklyProgress = data.weeklyQuestProgress || {};
+      const resetAt = weekly.resetAt || 0;
+
+      // Reset if the weekly window has passed
+      if (!resetAt || now > resetAt) {
+        data.weeklyQuest = {
+          type: pick(['battle', 'win', 'boss', 'duel']),
+          target: pick([10, 15, 20, 25]),
+          baseline: Number(data.stats.battles || 0),
+          startedAt: new Date(),
+        };
+        data.weeklyQuestProgress = {};
+        data.weeklyQuest.resetAt = now + 7 * 24 * 3600 * 1000;
+        await save(userDoc);
+      }
+
+      const active = data.weeklyQuest;
+      if (!active || !active.type) {
+        await reply(
+          `📅 NO WEEKLY QUEST\n`
+          + '· · · · · · ·\n'
+          + `The academy has no weekly posting right now. Try again shortly.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const labelMap = { battle: 'Fight battles', win: 'Win battles', boss: 'Down bosses', duel: 'Win duels' };
+      const statMap = { battle: 'battles', win: 'wins', boss: 'bosses', duel: 'duelsWon' };
+      const curStat = clamp(data.stats[statMap[active.type]] || 0);
+      const prog = Math.max(0, curStat - (Number(active.baseline) || 0));
+      const done = prog >= active.target;
+
+      const lines = [
+        `📅 **WEEKLY QUEST** — ${labelMap[active.type]}`,
+        '· · · · · · ·',
+        `🎯 Target: ${active.target}\nProgress: ${num(prog)}/${num(active.target)} ${done ? '✅ DONE' : '⏳ In progress'}`,
+        `⏳ Resets in ${fmt.dur(Math.ceil((Number(data.weeklyQuest.resetAt || 0) - now) / 1000))}`,
+      ];
+
+      if (!done) {
+        lines.push('\n💡 Keep fighting to complete it before the weekly reset.');
+        await reply(lines.join('\n') + `\n📖 ${story()}`, event.messageID);
+        return;
+      }
+
+      // Claim reward
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ NO STAMINA\n`
+          + '· · · · · · ·\n'
+          + `It refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const coins = coinReward(userDoc, 15000);
+      const xp = xpReward(userDoc, 500);
+      const attrPt = 1;
+
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      data.stats.quests += 1;
+      // Mark weekly as claimed by resetting it with a fresh baseline
+      const nextType = pick(['battle', 'win', 'boss', 'duel']);
+      const nextTarget = pick([10, 15, 20, 25]);
+      data.weeklyQuest = {
+        type: nextType,
+        target: nextTarget,
+        baseline: Number(data.stats[statMap[nextType]] || 0),
+        resetAt: now + 7 * 24 * 3600 * 1000,
+      };
+      data.weeklyQuestProgress = {};
+      const attrs = getAttributes(userDoc);
+      const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+        const v = Number(attrs[k] || 5);
+        return !best || v < best.v ? { k, v } : best;
+      }, null);
+      if (lowest) attrs[lowest.k] = Number(attrs[lowest.k]) + attrPt;
+
+      await credit(userDoc, coins, 'game:weeklyquest_reward', { type: active.type });
+      const { levels, newTitles } = await grantXp(userDoc, xp);
+      await save(userDoc);
+
+      await reply(
+        `📅 **WEEKLY QUEST COMPLETE**\n`
+        + '· · · · · · ·\n'
+        + `🎯 ${labelMap[active.type]} — ${active.target}/${active.target}\n`
+        + `💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+        + `💪 +${attrPt} attribute point → ${ATTRIBUTES[lowest.k].label}\n`
+        + `⏳ Next weekly quest posts in 7 days.\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 8 · EXAM — Hunter examination for rank qualification
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'exam',
+    aliases: ['hunterexam'],
+    category: 'rpg',
+    description: '📝 Hunter examination — test your level, battles and stats to qualify for rank advancement',
+    usage: '!exam',
+    hint: 'The academy exam gates rank promotion. Requirements scale by rank: battles won, XP earned, duels won and bosses downed. Pass it to unlock `!rankup`. The loop: `!exam` → `!rankup` → `!battle`.',
+    cooldown: 3600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'exam', async () => {
+      await react('📝');
+      const data = rpg(userDoc);
+      const level = userDoc.level || 1;
+      const s = data.stats || {};
+      const rank = clamp(data.examRank || 0);
+
+      const ranks = [
+        { rank: 1, name: 'E Rank', battles: 0, wins: 0, duels: 0, bosses: 0, xp: 0, reward: 'Access to Rank D missions' },
+        { rank: 2, name: 'D Rank', battles: 5, wins: 3, duels: 1, bosses: 0, xp: 1000, reward: 'Access to Rank C missions' },
+        { rank: 3, name: 'C Rank', battles: 15, wins: 10, duels: 3, bosses: 2, xp: 5000, reward: 'Access to Rank B missions' },
+        { rank: 4, name: 'B Rank', battles: 40, wins: 25, duels: 8, bosses: 6, xp: 15000, reward: 'Access to Rank A missions' },
+        { rank: 5, name: 'A Rank', battles: 80, wins: 50, duels: 15, bosses: 12, xp: 40000, reward: 'Access to S Rank missions' },
+      ];
+
+      const next = ranks.find((r) => r.rank > rank);
+      if (!next) {
+        await reply(
+          `📝 EXAM — MAX RANK REACHED\n`
+          + '· · · · · · ·\n'
+          + `You are ${ranks[ranks.length - 1].name}. There is nothing higher to examine for.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const battles = clamp(s.battles || 0);
+      const wins = clamp(s.wins || 0);
+      const duels = clamp(s.duelsWon || 0);
+      const bosses = clamp(s.bosses || 0);
+      const lifetime = lifetimeXp(userDoc);
+
+      const missing = [];
+      if (battles < next.battles) missing.push(`${next.battles} battles won total (have ${battles})`);
+      if (wins < next.wins) missing.push(`${next.wins} battle wins (have ${wins})`);
+      if (duels < next.duels) missing.push(`${next.duels} duel wins (have ${duels})`);
+      if (bosses < next.bosses) missing.push(`${next.bosses} bosses downed (have ${bosses})`);
+      if (lifetime < next.xp) missing.push(`${num(next.xp)} lifetime XP (have ${num(lifetime)})`);
+
+      if (missing.length > 0) {
+        await reply(
+          `📝 EXAM BLOCKED — ${next.name}\n`
+          + '· · · · · · ·\n'
+          + `Requirements:\n${missing.map((m) => `• ${m}`).join('\n')}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      data.examRank = next.rank;
+      await save(userDoc);
+
+      await reply(
+        `📝 EXAM PASSED — ${next.name}\n`
+        + '· · · · · · ·\n'
+        + `🎖️ ${next.reward}\n⚔️ ${battles} battles · ${wins} wins · ${duels} duel wins · ${bosses} bosses\n`
+        + `Now advance with \`!rankup\`.\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 9 · RANKUP — advance Hunter ranks after XP/level/exam requirements
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'rankup',
+    aliases: ['promote'],
+    category: 'rpg',
+    description: '🎖️ Advance your Hunter rank — requires a passed exam and the level/XP to match',
+    usage: '!rankup',
+    hint: 'Promote E → D → C → B → A → S after passing `!exam`. Each rank grants attribute points and a permanent stat bonus. The loop: `!exam` → `!rankup` → `!battle`.',
+    cooldown: 3600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rankup', async () => {
+      await react('🎖️');
+      const data = rpg(userDoc);
+      const level = userDoc.level || 1;
+      const rank = clamp(data.examRank || 0);
+      const curRank = rank === 0 ? { rank: 0, name: 'Unranked' } : { rank, name: ['E Rank','D Rank','C Rank','B Rank','A Rank','S Rank'][rank - 1] };
+
+      const ranks = [
+        { rank: 1, name: 'E Rank', level: 10, xp: 0, attr: 1, bonus: '+2% battle win chance' },
+        { rank: 2, name: 'D Rank', level: 20, xp: 5000, attr: 1, bonus: '+5% coin rewards' },
+        { rank: 3, name: 'C Rank', level: 35, xp: 20000, attr: 2, bonus: '+10% XP gain' },
+        { rank: 4, name: 'B Rank', level: 50, xp: 60000, attr: 2, bonus: '+10% duel damage' },
+        { rank: 5, name: 'A Rank', level: 70, xp: 120000, attr: 3, bonus: '+15% stamina regen' },
+      ];
+
+      const next = ranks.find((r) => r.rank > rank);
+      if (!next) {
+        await reply(
+          `🎖️ RANK — MAXIMUM\n`
+          + '· · · · · · ·\n'
+          + `You are already S Rank. There is no higher hunter rank.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (level < next.level) {
+        await reply(
+          `🎖️ RANKUP BLOCKED — ${next.name}\n`
+          + '· · · · · · ·\n'
+          + `Need Level ${next.level} (you are ${level}) and a passed ${['','E Rank','D Rank','C Rank','B Rank','A Rank'][rank]} exam.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const lifetime = lifetimeXp(userDoc);
+      if (lifetime < next.xp) {
+        await reply(
+          `🎖️ RANKUP BLOCKED — ${next.name}\n`
+          + '· · · · · · ·\n'
+          + `Need ${num(next.xp)} lifetime XP (have ${num(lifetime)}).\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      data.examRank = next.rank;
+      const attrs = getAttributes(userDoc);
+      const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+        const v = Number(attrs[k] || 5);
+        return !best || v < best.v ? { k, v } : best;
+      }, null);
+      if (lowest) attrs[lowest.k] = Number(attrs[lowest.k]) + next.attr;
+
+      await save(userDoc);
+
+      await reply(
+        `🎖️ RANKUP — ${curRank.name} → ${next.name}\n`
+        + '· · · · · · ·\n'
+        + `💪 +${next.attr} attribute point → ${ATTRIBUTES[lowest.k].label}\n`
+        + `📈 Permanent: ${next.bonus}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // 10
   // ─────────────────────────────────────────────────────────
   {
     name: 'adventure',
     aliases: ['adv'],
     category: 'rpg',
-    description: '🗺️ Explore iKON City — 500-3,000 coins and a 25% chance of an injury bill instead',
+    description: '🗺️ Explore iKON City — six regions, 500-3,000 coins, a rare-material find, and a 25% chance of an injury bill instead',
     usage: '!adventure',
-    hint: 'Burns 1 stamina and visits one of seven city locations. Mostly you find cash; sometimes something finds you and you pay an injury bill. No risk, no reward — `!work` is the safe alternative. The loop: `!adventure` → `!heal` if hurt → `!train` → `!battle`.',
+    hint: 'Burns 1 stamina and visits one of six city regions. Mostly you find cash; sometimes a material (potion, diamond or scale) goes straight into your pack for `!craft`, and rarely something finds you and you pay an injury bill. For timed missions use `!expedition` and for rare treasure rolls use `!treasurehunt`. The loop: `!adventure` → `!craft` → `!equip` → `!battle`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'adventure', async () => {
@@ -1183,6 +1637,14 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
 
       const coins = coinReward(userDoc, rand(500, 3000));
       const xp = xpReward(userDoc, rand(50, 150));
+      let lootLine = '';
+      if (Math.random() < 0.15) {
+        const loot = pick([{ id: 'potion', qty: rand(1, 3) }, { id: 'diamond', qty: 1 }, { id: 'scale', qty: rand(1, 3) }]);
+        const inv = await getInv(userDoc.uid);
+        await addItem(inv, loot.id, loot.qty);
+        lootLine = `\n📦 Loot: ${loot.qty}x ${loot.id} added to your pack.`;
+      }
+      data.adventureRuns = clamp(data.adventureRuns) + 1;
       await credit(userDoc, coins, 'game:adventure_reward', { place });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
@@ -1198,7 +1660,418 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       await reply(
         `🗺️ ADVENTURE FOUND\n`
         + '· · · · · · ·\n'
-        + `You set out toward ${place}.\n🔎 ${find}\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        + `You set out toward ${place}.\n🔎 ${find}\n💰 +${kc(coins)}${lootLine}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 Runs: ${data.adventureRuns}\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 9 · DUNGEON — multi-stage dungeon run
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'dungeon',
+    aliases: ['dungeons'],
+    category: 'rpg',
+    description: '🏰 Enter a multi-stage dungeon — three progressively stronger fights, then a boss reward',
+    usage: '!dungeon',
+    hint: 'Pick a dungeon and fight through three stages. Each stage uses a monster scaled to your level; clear all three for coins, XP and a bonus attribute point. Costs 1 stamina per stage. The loop: `!dungeon` → `!battle` → `!train`.',
+    cooldown: 600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dungeon', async () => {
+      await react('🏰');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const level = userDoc.level || 1;
+      const depth = clamp(level >= 20 ? 5 : level >= 10 ? 3 : 2);
+      const stages = [];
+      for (let i = 0; i < depth; i += 1) {
+        const pool = MONSTERS.filter((m) => m.level >= level - 4 && m.level <= level + 4);
+        stages.push(pick(pool.length ? pool : MONSTERS));
+      }
+
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      data.dungeonRuns = clamp(data.dungeonRuns) + 1;
+
+      const log = [];
+      let won = true;
+      let coins = 0;
+      let xp = 0;
+
+      for (let i = 0; i < stages.length; i += 1) {
+        const monster = stages[i];
+        const chance = winChance(userDoc) - (monster.level - level) * 0.04;
+        if (Math.random() > chance) {
+          won = false;
+          const fine = lossPenalty(userDoc, 250 + monster.level * 40);
+          userDoc.coins = clamp((userDoc.coins || 0) - fine);
+          log.push(`❌ Stage ${i + 1}: ${monster.name} (L${monster.level}) defeated you. -${kc(fine)}`);
+          break;
+        }
+        const stageCoins = coinReward(userDoc, 300 + monster.level * 60);
+        const stageXp = xpReward(userDoc, 120 + monster.level * 20);
+        coins += stageCoins;
+        xp += stageXp;
+        log.push(`✅ Stage ${i + 1}: ${monster.name} (L${monster.level}) — +${kc(stageCoins)}, +${num(stageXp)} XP`);
+      }
+
+      if (won) {
+        data.dungeonWins = clamp(data.dungeonWins) + 1;
+        const attrs = getAttributes(userDoc);
+        const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+          const v = Number(attrs[k] || 5);
+          return !best || v < best.v ? { k, v } : best;
+        }, null);
+        if (lowest) attrs[lowest.k] = Number(attrs[lowest.k]) + 1;
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await credit(userDoc, coins, 'game:dungeon_reward');
+        await save(userDoc);
+        await reply(
+          `🏰 DUNGEON CLEAR — ${depth} STAGES\n`
+          + '· · · · · · ·\n'
+          + `${log.join('\n')}\n`
+          + `💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + `💪 +1 attribute point → ${ATTRIBUTES[lowest.k].label}\n👑 Dungeon wins: ${data.dungeonWins}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await credit(userDoc, 0, 'game:dungeon_fail');
+      await save(userDoc);
+      await reply(
+        `🏰 DUNGEON FAILED\n`
+        + '· · · · · · ·\n'
+        + `${log.join('\n')}\n`
+        + `You retreated with ${kc(coins)} earned before the fall.\n⚡ Stamina: ${data.stamina}/10\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 10 · RAID — group boss fight with a shared health pool
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'raid',
+    aliases: ['bossraid'],
+    category: 'rpg',
+    description: '🛡️ Join the thread raid boss — shared health pool, damage is shared until it falls',
+    usage: '!raid',
+    hint: 'Fight the raid boss in this chat. Everyone who attacks adds damage to one shared health pool; when it falls the raid is won and the next raid resets. Each attack costs 1 stamina. The loop: `!raid` → `!battle` → `!raid` again. Requires the Group model for the shared pool.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'raid', async () => {
+      await react('🛡️');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const tid = String(event.threadID || userDoc.uid);
+      let group = await Group.findOne({ tid });
+      if (!group) group = await Group.create({ tid, gymBoss: { name: 'Raid Boss', emoji: '👑', maxHp: 60000, hp: 60000, active: true, lastReset: new Date() } });
+      if (!group.gymBoss) group.gymBoss = { name: 'Raid Boss', emoji: '👑', maxHp: 60000, hp: 60000, active: true, lastReset: new Date() };
+      if (group.gymBoss.hp <= 0 || !group.gymBoss.active) {
+        group.gymBoss.hp = group.gymBoss.maxHp;
+        group.gymBoss.active = true;
+        group.gymBoss.lastReset = new Date();
+        await group.save();
+      }
+
+      const level = userDoc.level || 1;
+      const attrs = getAttributes(userDoc);
+      const dmg = 40 + level * 30 + Number(attrs.strength || 5) * 12 + clamp(data.stats.wins) * 3;
+      const before = group.gymBoss.hp;
+      const after = Math.max(0, before - dmg);
+      group.gymBoss.hp = after;
+      if (after === 0) group.gymBoss.active = false;
+      await group.save();
+
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      data.stats.battles = clamp(data.stats.battles) + 1;
+
+      if (after === 0) {
+        const coins = coinReward(userDoc, 5000 + level * 1000);
+        const xp = xpReward(userDoc, 2500 + level * 500);
+        const attrs2 = getAttributes(userDoc);
+        const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+          const v = Number(attrs2[k] || 5);
+          return !best || v < best.v ? { k, v } : best;
+        }, null);
+        if (lowest) attrs2[lowest.k] = Number(attrs2[lowest.k]) + 1;
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await credit(userDoc, coins, 'game:raid_reward');
+        await save(userDoc);
+        await reply(
+          `👑 RAID WON!\n`
+          + '· · · · · · ·\n'
+          + `The Raid Boss fell in this thread.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + `💪 +1 attribute point → ${ATTRIBUTES[lowest.k].label}\n⚡ Next raid resets when the boss is revived.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await save(userDoc);
+      await reply(
+        `🛡️ RAID HIT\n`
+        + '· · · · · · ·\n'
+        + `You struck the Raid Boss for ${num(dmg)} damage.\n`
+        + `❤️ Boss HP: ${progressBar(Math.round((after / group.gymBoss.maxHp) * 100))} ${num(after)}/${num(group.gymBoss.maxHp)}\n`
+        + `⚡ Stamina: ${data.stamina}/10\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 11 · WORLD BOSS — shared global boss with a daily reset
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'worldboss',
+    aliases: ['globalboss'],
+    category: 'rpg',
+    description: '🌌 Strike the global world boss — one shared health pool for every hunter, resets daily',
+    usage: '!worldboss',
+    hint: 'The whole server fights one world boss. Every attack adds to its health pool; when it falls the boss resets tomorrow and the hunter who landed the killing blow is rewarded. Costs 1 stamina per hit. The loop: `!worldboss` → `!battle` → `!worldboss`.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'worldboss', async () => {
+      await react('🌌');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const tid = '__worldboss__';
+      let group = await Group.findOne({ tid });
+      if (!group) group = await Group.create({ tid, gymBoss: { name: 'The World Boss', emoji: '🌌', maxHp: 2000000, hp: 2000000, active: true, lastReset: new Date() } });
+      if (!group.gymBoss) group.gymBoss = { name: 'The World Boss', emoji: '🌌', maxHp: 2000000, hp: 2000000, active: true, lastReset: new Date() };
+      const last = group.gymBoss.lastReset ? new Date(group.gymBoss.lastReset).getTime() : 0;
+      if (Date.now() - last > 24 * 3600 * 1000 || group.gymBoss.hp <= 0) {
+        group.gymBoss.hp = group.gymBoss.maxHp;
+        group.gymBoss.lastReset = new Date();
+        await group.save();
+      }
+
+      const level = userDoc.level || 1;
+      const dmg = 1000 + level * 500 + clamp(data.stats.wins) * 100;
+      const before = group.gymBoss.hp;
+      const after = Math.max(0, before - dmg);
+      group.gymBoss.hp = after;
+      if (after === 0) group.gymBoss.active = false;
+      await group.save();
+
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      data.worldBossDamage = clamp(data.worldBossDamage) + dmg;
+      data.worldBossLastHit = new Date();
+
+      if (after === 0) {
+        const coins = coinReward(userDoc, 25000 + level * 5000);
+        const xp = xpReward(userDoc, 10000 + level * 2000);
+        const attrs = getAttributes(userDoc);
+        const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+          const v = Number(attrs[k] || 5);
+          return !best || v < best.v ? { k, v } : best;
+        }, null);
+        if (lowest) attrs[lowest.k] = Number(attrs[lowest.k]) + 2;
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await credit(userDoc, coins, 'game:worldboss_reward');
+        await save(userDoc);
+        await reply(
+          `🌌 WORLD BOSS FALLEN!\n`
+          + '· · · · · · ·\n'
+          + `You landed the killing blow.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + `💪 +2 attribute points → ${ATTRIBUTES[lowest.k].label}\n⚡ The boss resets tomorrow.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await save(userDoc);
+      await reply(
+        `🌌 WORLD BOSS HIT\n`
+        + '· · · · · · ·\n'
+        + `You dealt ${num(dmg)} damage.\n`
+        + `❤️ Boss HP: ${progressBar(Math.round((after / group.gymBoss.maxHp) * 100))} ${num(after)}/${num(group.gymBoss.maxHp)}\n`
+        + `🎯 Your total damage this event: ${num(data.worldBossDamage)}\n`
+        + `⚡ Stamina: ${data.stamina}/10\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 12 · TREASURE HUNT — hidden treasures and rare finds
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'treasurehunt',
+    aliases: ['treasure'],
+    category: 'rpg',
+    description: '💎 Search for hidden treasures — common loot, rare materials, or a piece of equipped gear',
+    usage: '!treasurehunt',
+    hint: 'Spend 1 stamina to search a hidden spot. Most finds are coins and XP; rare finds are materials, and very rare finds are a sword or shield added straight to your inventory. The loop: `!treasurehunt` → `!craft` → `!equip`.',
+    cooldown: 600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'treasurehunt', async () => {
+      await react('💎');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      data.treasureRuns = clamp(data.treasureRuns) + 1;
+
+      const roll = Math.random();
+      const level = userDoc.level || 1;
+      let lines = [];
+      let coins = 0;
+      let xp = 0;
+      let inv = null;
+
+      if (roll < 0.55) {
+        coins = coinReward(userDoc, rand(100, 800));
+        xp = xpReward(userDoc, rand(20, 80));
+        lines.push(`🪣 You found a small pouch: +${kc(coins)} and ${num(xp)} XP.`);
+      } else if (roll < 0.8) {
+        const mat = pick([{ id: 'potion', qty: rand(2, 6) }, { id: 'diamond', qty: rand(1, 3) }, { id: 'scale', qty: rand(2, 5) }]);
+        inv = await getInv(userDoc.uid);
+        await addItem(inv, mat.id, mat.qty);
+        xp = xpReward(userDoc, rand(60, 150));
+        lines.push(`🔥 You uncovered ${mat.qty}x ${mat.id}. +${num(xp)} XP.`);
+      } else if (roll < 0.95) {
+        const loot = pick([{ id: 'sword', emoji: '⚔️', name: 'iKON Sword' }, { id: 'shield', emoji: '🛡️', name: 'Vault Shield' }]);
+        inv = await getInv(userDoc.uid);
+        await addItem(inv, loot.id, 1);
+        coins = coinReward(userDoc, 500);
+        xp = xpReward(userDoc, 200);
+        lines.push(`✨ A legendary chest held a ${loot.emoji} ${loot.name}! +${kc(coins)} and ${num(xp)} XP.`);
+      } else {
+        const loot = pick([{ id: 'sword', emoji: '⚔️', name: 'iKON Sword' }, { id: 'shield', emoji: '🛡️', name: 'Vault Shield' }, { id: 'potion', emoji: '🧪', name: 'iKON Potion' }]);
+        inv = await getInv(userDoc.uid);
+        await addItem(inv, loot.id, 1);
+        coins = coinReward(userDoc, 2500);
+        xp = xpReward(userDoc, 800);
+        lines.push(`💎 MYSTERY TREASURE: a ${loot.emoji} ${loot.name} plus ${kc(coins)} and ${num(xp)} XP!`);
+      }
+
+      const { levels, newTitles } = await grantXp(userDoc, xp);
+      await save(userDoc);
+      await reply(
+        `💎 TREASURE HUNT\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n📖 Runs: ${data.treasureRuns}\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 13 · EXPEDITION — timed exploration mission with a payoff
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'expedition',
+    aliases: ['expeditions'],
+    category: 'rpg',
+    description: '🧭 Start a timed expedition — return after the timer to claim the expedition reward',
+    usage: '!expedition [destination]',
+    hint: 'Pick a destination (market, ruins, deep woods, sky bridge). The mission runs for 10 minutes; while it is active further expeditions are refused. When it finishes, return with `!expedition` to collect coins, XP and a material. The loop: `!expedition` → wait → `!expedition` → `!battle`.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'expedition', async () => {
+      await react('🧭');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const active = data.expedition;
+      if (active && new Date(active.endsAt).getTime() > Date.now()) {
+        const left = fmt.dur(Math.ceil((new Date(active.endsAt).getTime() - Date.now()) / 1000));
+        await reply(
+          `🧭 EXPEDITION IN PROGRESS\n`
+          + '· · · · · · ·\n'
+          + `You are still heading toward ${active.destination}.\n⏳ Returns in ${left}.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (active) {
+        // Mission elapsed — pay out.
+        const coins = coinReward(userDoc, 800 + (userDoc.level || 1) * 200);
+        const xp = xpReward(userDoc, 300 + (userDoc.level || 1) * 80);
+        const inv = await getInv(userDoc.uid);
+        await addItem(inv, pick(['potion', 'diamond', 'scale']), rand(1, 3));
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await credit(userDoc, coins, 'game:expedition_reward');
+        await save(userDoc);
+        await reply(
+          `🧭 EXPEDITION COMPLETE\n`
+          + '· · · · · · ·\n'
+          + `You returned from ${active.destination}.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + `📦 Recovered a material for your pack.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const destination = String(args[0] || '').toLowerCase() || pick(['the market', 'the ruins', 'the deep woods', 'the sky bridge']);
+      data.expedition = { destination, startedAt: new Date(), endsAt: new Date(Date.now() + 10 * 60 * 1000) };
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      await save(userDoc);
+      await reply(
+        `🧭 EXPEDITION STARTED\n`
+        + '· · · · · · ·\n'
+        + `Destination: ${destination}\n⏳ Returns in 10 minutes.\n`
+        + `Come back with \`!expedition\` to claim the reward.\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1209,25 +2082,99 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   {
     name: 'train',
-    aliases: [],
+    aliases: ['training', 'trainingground'],
     category: 'rpg',
-    description: '💪 Hourly academy drill — +50 XP and +500 coins, never fails, never injures',
-    usage: '!train',
-    hint: 'The honest grind: burn 1 hour on the clock for guaranteed +50 XP and +500 coins. No random roll, no injury, just steady progress. Spend the XP on `!skill` via `!learn`, then test it in `!battle` or `!duel`. The loop: `!train` → `!skill` → `!battle` → `!duel` → rank on `!top`.',
-    cooldown: 3600,
+    description: '💪 Academy training drill — XP, coins, attribute points, or combat ability development',
+    usage: '!train [xp | attr | combat]',
+    hint: 'Three training modes: `!train xp` (guaranteed XP + coins), `!train attr` (1 attribute point, no coins), `!train combat` (combat skill practice, no XP but refills stamina). Costs 1 stamina per session. The loop: `!train` → `!attributes` → `!battle` → `!duel`.',
+    cooldown: 1800,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'train', async () => {
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'train', async () => {
       await react('💪');
-      const coins = coinReward(userDoc, 500);
-      const xp = xpReward(userDoc, 50);
-      await credit(userDoc, coins, 'game:train_reward');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const mode = String(args[0] || 'xp').toLowerCase();
+      if (!['xp', 'attr', 'combat'].includes(mode)) {
+        await reply(
+          `❌ INVALID MODE\n`
+          + '· · · · · · ·\n'
+          + `Modes: \`!train xp\` (XP + coins), \`!train attr\` (1 attribute point), \`!train combat\` (combat practice, +1 stamina)\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+
+      if (mode === 'xp') {
+        const coins = coinReward(userDoc, 500);
+        const xp = xpReward(userDoc, 50);
+        await credit(userDoc, coins, 'game:train_reward');
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await save(userDoc);
+
+        await reply(
+          `💪 TRAINING COMPLETE (XP)\n`
+          + '· · · · · · ·\n'
+          + `Three hours of drills, two of stairs, one very sore arm.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (mode === 'attr') {
+        const attrs = getAttributes(userDoc);
+        const level = userDoc.level || 1;
+        const awake = getAwakening(userDoc);
+        const totalPoints = level + (awake.awakeningLevel * 3);
+        const spent = ATTRIBUTE_ORDER.reduce((s, k) => s + Math.max(0, Number(attrs[k] || 5) - 5), 0);
+        if (totalPoints - spent < 1) {
+          await reply(
+            `💪 TRAINING COMPLETE (ATTR)\n`
+            + '· · · · · · ·\n'
+            + `No unspent attribute points available right now. Level up or awaken to earn more.\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        // Auto-allocate to the lowest attribute
+        const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+          const v = Number(attrs[k] || 5);
+          return !best || v < best.v ? { k, v } : best;
+        }, null);
+        attrs[lowest.k] = Number(attrs[lowest.k]) + 1;
+        await save(userDoc);
+
+        await reply(
+          `💪 TRAINING COMPLETE (ATTR)\n`
+          + '· · · · · · ·\n'
+          + `Conditioning session: ${ATTRIBUTES[lowest.k].emoji} ${ATTRIBUTES[lowest.k].label} +1 (${attrs[lowest.k]})\n`
+          + `⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // combat mode
+      const xp = xpReward(userDoc, 25);
       const { levels, newTitles } = await grantXp(userDoc, xp);
+      data.stamina = Math.min(hasSkill(userDoc, 'swiftfoot') ? 11 : 10, data.stamina + 1);
       await save(userDoc);
 
       await reply(
-        `💪 TRAINING COMPLETE\n`
+        `💪 TRAINING COMPLETE (COMBAT)\n`
         + '· · · · · · ·\n'
-        + `Three hours of drills, two of stairs, one very sore arm.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+        + `Sparring drills sharpen your reflexes.\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n⚡ Stamina: ${data.stamina}/${hasSkill(userDoc, 'swiftfoot') ? 11 : 10}\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1481,22 +2428,24 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     name: 'class',
     aliases: ['classes'],
     category: 'rpg',
-    description: '🎭 Hunter classes — Warrior, Mage, Archer, Assassin and their passive bonuses',
+    description: '🎭 Hunter classes — Warrior, Mage, Archer, Assassin with passive bonuses and weaknesses',
     usage: '!class',
-    hint: 'Warrior (+10% battle win chance), Mage (+25% XP), Archer (+15% coins), Assassin (+20% duel and rob winnings). It only lists them — `!selectclass <id>` is the one that locks your choice. Only `!prestige` can change it later.',
+    hint: 'Warrior (+10% battle win chance, weak vs Mage), Mage (+25% XP, weak vs Assassin), Archer (+15% coins, weak vs Warrior), Assassin (+20% duel/rob winnings, weak vs Archer). Pick one with `!selectclass <id>`. Only `!prestige` can change it later.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'class', async () => {
       await react('🎭');
       const current = CLASSES[rpg(userDoc).className];
-      const lines = Object.entries(CLASSES).map(([id, c]) => (
-        `${c.emoji} **${c.name}** — ${c.bonus}\n   \`!selectclass ${id}\``
-      ));
+      const weakness = current ? CLASS_WEAKNESSES[rpg(userDoc).className] : null;
+      const lines = Object.entries(CLASSES).map(([id, c]) => {
+        const w = CLASS_WEAKNESSES[id];
+        return `${c.emoji} **${c.name}** — ${c.bonus}\n   ⚠️ Weak vs ${w.weakness}: ${w.vs}\n   \`!selectclass ${id}\``;
+      });
 
       await reply(
         `🎭 HUNTER CLASSES\n`
         + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n${current ? `✅ Yours: ${current.emoji} ${current.name} (${current.bonus})` : '📋 You have not chosen. The registrar is waiting.'}\n📖 ${story()}`,
+        + `${lines.join('\n')}\n${current ? `✅ Yours: ${current.emoji} ${current.name} (${current.bonus}) · ⚠️ Weak vs ${weakness.weakness}: ${weakness.vs}` : '📋 You have not chosen. The registrar is waiting.'}\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -1507,11 +2456,11 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   {
     name: 'selectclass',
-    aliases: ['setclass', 'cls'],
+    aliases: ['setclass', 'cls', 'changeclass'],
     category: 'rpg',
-    description: '✅ Lock your hunter class — Warrior, Mage, Archer or Assassin, and the registrar does not give it back',
+    description: '✅ Choose or change your hunter class — Warrior, Mage, Archer or Assassin (free after `!prestige` rebirth)',
     usage: '!selectclass <warrior | mage | archer | assassin>',
-    hint: 'Pick one class and it is locked forever — only `!prestige` rebirth can change it. Warrior hits first, Mage burns XP, Archer shoots for coins, Assassin profits from duels. Review the full breakdown with `!class`.',
+    hint: 'Pick one class. Warrior (+10% battle win chance), Mage (+25% XP), Archer (+15% coins), Assassin (+20% duel/rob winnings). After `!prestige` rebirth your class is cleared and you can pick again for free. Review the full breakdown with `!class`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'selectclass', async () => {
@@ -1537,7 +2486,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         );
         return;
       }
-      if (data.className) {
+      if (data.className && data.className !== '') {
         await reply(
           `🚪 REGISTRAR REFUSES\n`
           + '· · · · · · ·\n'
@@ -1550,41 +2499,290 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       data.className = choice;
       await save(userDoc);
 
+      const weakness = CLASS_WEAKNESSES[choice];
       await reply(
         `✅ CLASS LOCKED: ${cls.emoji} ${cls.name}\n`
         + '· · · · · · ·\n'
-        + `🎁 Bonus: ${cls.bonus}\n📖 "${cls.blurb}" — Instructor Klerk\n📖 ${story()}`,
+        + `🎁 Bonus: ${cls.bonus}\n⚠️ Weak vs ${weakness.weakness}: ${weakness.vs}\n📖 "${cls.blurb}" — Instructor Klerk\n📖 ${story()}`,
         event.messageID,
       );
     }),
   },
 
   // ─────────────────────────────────────────────────────────
-  // 18
+  // 18 · AWAKENING — unlock hidden potential
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'awakening',
+    aliases: ['awaken'],
+    category: 'rpg',
+    description: '✨ Awaken your hidden potential — level, XP and quest-gated tiers with permanent stat bonuses',
+    usage: '!awakening',
+    hint: 'Four tiers (First Spark → Wakened Eye → Iron Will → Apex), each gated by level, lifetime XP and quests completed. Awakening gives permanent stat bonuses that survive rebirth. The loop: `!quest` → `!battle` → `!awakening`.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'awakening', async () => {
+      await react('✨');
+      const data = rpg(userDoc);
+      const awake = getAwakening(userDoc);
+      const level = userDoc.level || 1;
+      const lifetime = lifetimeXp(userDoc);
+      const quests = clamp(data.stats.quests || 0);
+
+      const next = AWAKENING_TIERS.find((t) => t.tier > awake.awakeningLevel);
+      if (!next) {
+        await reply(
+          `✨ **AWAKENING — MAXIMUM**\n`
+          + '· · · · · · ·\n'
+          + `You are already at the Apex tier.\n👑 ${AWAKENING_TIERS[AWAKENING_TIERS.length - 1].name}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const missing = [];
+      if (level < next.level) missing.push(`Level ${next.level} (you are ${level})`);
+      if (lifetime < next.xp) missing.push(`${num(next.xp)} lifetime XP (you have ${num(lifetime)})`);
+      if (quests < next.quests) missing.push(`${next.quests} quests (you have ${num(quests)})`);
+
+      if (!awake.awakened && missing.length > 0) {
+        await reply(
+          `✨ AWAKENING BLOCKED — ${next.name}\n`
+          + '· · · · · · ·\n'
+          + `Still needed:\n${missing.map((m) => `• ${m}`).join('\n')}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // Awaken: spend no coins, just gate on requirements. Permanent bonus applied via attribute points.
+      awake.awakened = true;
+      awake.awakeningLevel = next.tier;
+      data.attributePoints = clamp(data.attributePoints || 0) + 3;
+      await save(userDoc);
+
+      await reply(
+        `✨ **AWAKENING — ${next.name.toUpperCase()}**\n`
+        + '· · · · · · ·\n'
+        + `📊 Tier ${next.tier}: Level ${next.level} · ${num(next.xp)} lifetime XP · ${next.quests} quests\n`
+        + `📈 Bonus: ${next.bonus}\n💡 +3 attribute points to spend with \`!attributes\`\n📖 "${next.blurb}"\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 19 · TALENTS — permanent talent tree
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'talents',
+    aliases: ['talenttree'],
+    category: 'rpg',
+    description: '🔮 View and unlock permanent talents — combat improvements and special attributes',
+    usage: '!talents [id]',
+    hint: 'Spend talent points (earned per level) on permanent upgrades: Hardened, Keen Eye, Lethal, Apex Predator and more. Talents survive rebirth. The loop: `!level` → `!talents` → `!battle`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'talents', async () => {
+      await react('🔮');
+      const data = rpg(userDoc);
+      const talents = getTalents(userDoc);
+      const level = userDoc.level || 1;
+      const talentPoints = level * 2; // 2 points per level
+      const spent = talents.talents.reduce((sum, id) => {
+        const t = TALENTS.find((x) => x.id === id);
+        return sum + (t ? t.cost : 0);
+      }, 0);
+      const available = talentPoints - spent;
+
+      const want = String(args[0] || '').toLowerCase().trim();
+      if (want) {
+        const talent = TALENTS.find((t) => t.id === want || t.name.toLowerCase() === want);
+        if (!talent) {
+          await reply(
+            `❌ UNKNOWN TALENT\n`
+            + '· · · · · · ·\n'
+            + `Try: ${TALENTS.map((t) => `\`${t.id}\``).join(', ')}\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (talents.talents.includes(want)) {
+          await reply(`🔮 You already know **${talent.name}**.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        // Tier gate: need enough points spent in previous tiers
+        const tierTalents = TALENTS.filter((t) => t.tier < talent.tier);
+        const ownedLower = talents.talents.filter((id) => tierTalents.some((t) => t.id === id));
+        const tierCost = TALENT_COSTS[talent.tier - 1] || 0;
+        if (ownedLower.length < tierCost) {
+          await reply(
+            `🔮 TALENT LOCKED — ${talent.name}\n`
+            + `Need ${tierCost} talent(s) from lower tiers first. You have ${ownedLower.length}.\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (available < talent.cost) {
+          await reply(
+            `🔮 NOT ENOUGH POINTS\n`
+            + `${talent.name} costs ${talent.cost} point${talent.cost > 1 ? 's' : ''}. You have ${available} available.\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        talents.talents.push(want);
+        await save(userDoc);
+        await reply(
+          `🔮 TALENT UNLOCKED — ${talent.emoji} **${talent.name}**\n`
+          + '· · · · · · ·\n'
+          + `🎁 ${talent.effect}\n📖 "${talent.desc}"\n⚡ Points remaining: ${available - talent.cost}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // List view
+      const lines = TALENTS.map((t) => {
+        const owned = talents.talents.includes(t.id);
+        const tierTalents = TALENTS.filter((x) => x.tier < t.tier);
+        const ownedLower = talents.talents.filter((id) => tierTalents.some((x) => x.id === id));
+        const tierCost = TALENT_COSTS[t.tier - 1] || 0;
+        const locked = !owned && ownedLower.length < tierCost;
+        const canAfford = !owned && available >= t.cost && !locked;
+        const mark = owned ? '✅' : locked ? '🔒' : canAfford ? '🟢' : '⚪';
+        return `${mark} ${t.emoji} **${t.name}** (Tier ${t.tier}, ${t.cost}pt) — ${t.effect}`;
+      });
+
+      await reply(
+        `🔮 **TALENT TREE** — Level ${level}\n`
+        + '· · · · · · ·\n'
+        + `⚡ Talent points: ${talentPoints} total · ${spent} spent · ${available} available\n`
+        + `${lines.join('\n')}\n`
+        + `💡 Unlock one: \`!talents <id>\` (e.g. \`!talents hardened\`)\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 20 · ATTRIBUTES — six core stats with allocatable points
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'attributes',
+    aliases: ['myattributes'],
+    category: 'rpg',
+    description: '💪 View and allocate attribute points — Strength, Agility, Intelligence, Vitality, Defense, Luck',
+    usage: '!attributes [stat <amount>]',
+    hint: 'Six core attributes that shape your combat effectiveness. Gain 1 attribute point per level plus 3 per awakening tier. Allocate them to customize your build. Points are permanent and survive rebirth. The loop: `!level` → `!attributes` → `!battle`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'attributes', async () => {
+      await react('💪');
+      const data = rpg(userDoc);
+      const attrs = getAttributes(userDoc);
+      const level = userDoc.level || 1;
+      const awake = getAwakening(userDoc);
+      const totalPoints = level + (awake.awakeningLevel * 3);
+      const spent = ATTRIBUTE_ORDER.reduce((sum, k) => sum + Math.max(0, Number(attrs[k] || 5) - 5), 0);
+      const available = totalPoints - spent;
+
+      const sub = String(args[0] || '').toLowerCase().trim();
+      if (sub === 'stat' || sub === 'set') {
+        const key = String(args[1] || '').toLowerCase().trim();
+        const amt = Number(args[2] || 0);
+        if (!ATTRIBUTE_ORDER.includes(key)) {
+          await reply(
+            `❌ INVALID STAT\n`
+            + '· · · · · · ·\n'
+            + `Valid: ${ATTRIBUTE_ORDER.join(', ')}\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (amt <= 0) {
+          await reply(`❌ Amount must be positive.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        if (available < amt) {
+          await reply(
+            `❌ NOT ENOUGH POINTS\n`
+            + `You have ${available} attribute point${available > 1 ? 's' : ''} available.\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        const cur = Number(attrs[key] || 5);
+        const curSpent = Math.max(0, cur - 5);
+        if (spent - curSpent + amt > totalPoints) {
+          await reply(`❌ That would exceed your total attribute points.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        attrs[key] = cur + amt;
+        await save(userDoc);
+        await reply(
+          `💪 ATTRIBUTE ALLOCATED\n`
+          + '· · · · · · ·\n'
+          + `${ATTRIBUTES[key].emoji} ${ATTRIBUTES[key].label}: ${cur} → ${cur + amt}\n`
+          + `⚡ Points remaining: ${available - amt}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      // List view
+      const lines = ATTRIBUTE_ORDER.map((k) => {
+        const a = ATTRIBUTES[k];
+        const val = Number(attrs[k] || 5);
+        const bonus = ((val - 5) * 2).toFixed(0);
+        return `${a.emoji} **${a.label}**: ${val} (${bonus > 0 ? '+' : ''}${bonus}%) — ${a.desc}`;
+      });
+
+      await reply(
+        `💪 **ATTRIBUTES** — Level ${level}\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `⚡ Attribute points: ${totalPoints} total · ${spent} spent · ${available} available\n`
+        + `📈 Awakening bonus: +${awake.awakeningLevel * 3} points\n`
+        + `💡 Allocate: \`!attributes stat <name> <amount>\` (e.g. \`!attributes stat strength 2\`)\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 21
   // ─────────────────────────────────────────────────────────
   {
     name: 'skill',
     aliases: ['skills'],
     category: 'rpg',
-    description: '🔮 Your skills — owned powers and your class bonus, all on one card',
+    description: '🔮 Skill book — every academy skill, owned or locked, with your class power and skill ranks',
     usage: '!skill',
-    hint: 'Shows the skills you have bought with `!learn`, plus your class power from `!selectclass`. Skills are what a level does not do — Power Strike, Lucky Charm, Iron Will and more. The loop: `!skill` → `!learn` → `!battle` → `!duel`.',
+    hint: 'The full skill book: owned powers show their rank, locked ones show the cost. Buy with `!learn`, upgrade with `!skillupgrade`, and test them in `!battle` or `!duel`. The loop: `!skill` → `!learn` → `!skillupgrade` → `!battle`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'skill', async () => {
       await react('🔮');
       const data = rpg(userDoc);
-      const owned = data.skills.filter((id) => SKILLS[id]);
       const cls = CLASSES[data.className];
+      const store = data.skillLevels;
+      const rankOf = (id) => (store && typeof store.get === 'function' ? (store.get(id) || 0) : Number(store && store[id]) || 0);
 
-      const learned = owned.length
-        ? owned.map((id) => `${SKILLS[id].emoji} **${SKILLS[id].name}** — ${SKILLS[id].effect}`).join('\n')
-        : 'None yet. The academy library is patient.';
+      const lines = Object.entries(SKILLS).map(([id, s]) => {
+        const owned = data.skills.includes(id);
+        const rank = owned ? rankOf(id) : 0;
+        const mark = owned ? '✅' : '🔒';
+        return `${mark} ${s.emoji} **${s.name}** — ${s.effect}${owned && rank ? ` · rank ${rank}` : owned ? '' : ` · ${kc(s.cost)}`}`;
+      });
 
       await reply(
-        `🔮 ${userDoc.name || 'Hunter'}'S SKILLS\n`
+        `📖 SKILL BOOK — ${userDoc.name || 'Hunter'}\n`
         + '· · · · · · ·\n'
-        + `${learned}\n${cls ? `🎭 Class power (${cls.name}): ${cls.bonus}` : '🎭 No class chosen yet — \`!class\`'}\n📚 Learn more with \`!learn\`\n📖 ${story()}`,
+        + `${lines.join('\n')}\n`
+        + `${cls ? `🎭 Class power (${cls.name}): ${cls.bonus}` : '🎭 No class chosen yet — \`!class\`'}\n`
+        + `Owned: ${data.skills.filter((id) => SKILLS[id]).length}/${Object.keys(SKILLS).length}\n`
+        + `Buy \`!learn <id>\` · Upgrade \`!skillupgrade <id>\`\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -2295,9 +3493,9 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     name: 'title',
     aliases: ['titles'],
     category: 'rpg',
-    description: "🏷️ Titles — earned at level milestones, from 'Slayer' to 'God', shown above your name",
+    description: "🏷️ Titles — earned at level milestones, with your equipped display title and the next unlock",
     usage: '!title',
-    hint: "Titles unlock automatically as you level: New Face, Busker, Slayer, Veteran, Champion, Warlord, Leviathan, Legend, God. `!profile title <name>` equips one you own. They sit above your name on every card. Earned, not bought.",
+    hint: "Titles unlock automatically as you level: New Face, Busker, Slayer, Veteran, Champion, Warlord, Leviathan, Legend, God. `!profile title <name>` equips one you own; it sits above your name on every card. This card shows what you have, what is equipped, and what comes next. Earned, not bought.",
     cooldown: 10,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'title', async () => {
@@ -2305,14 +3503,21 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const data = rpg(userDoc);
       const level = userDoc.level || 1;
       const owned = data.titles;
+      const equipped = userDoc.title || 'none set';
+      const next = TITLES.find((t) => !owned.includes(t.title) && level >= t.level)
+        || TITLES.find((t) => !owned.includes(t.title));
       const lines = TITLES.map((t) => (
-        `${owned.includes(t.title) ? '✅' : level >= t.level ? '🟡' : '🔒'} **${t.title}** — Level ${t.level}`
+        `${owned.includes(t.title) ? '✅' : level >= t.level ? '🟡' : '🔒'} **${t.title}** — Level ${t.level}${t.title === equipped ? ' · equipped' : ''}`
       ));
 
       await reply(
         `🏷️ TITLES (Level ${level})\n`
         + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n🎖️ Earned: ${owned.length ? owned.join(', ') : 'none yet'}\n📖 Titles unlock automatically when you level up.\n📖 ${story()}`,
+        + `🏷️ Equipped: ${equipped}\n`
+        + `${lines.join('\n')}\n`
+        + `🎖️ Earned: ${owned.length ? owned.join(', ') : 'none yet'}\n`
+        + (next ? `⬆️ Next: ${next.title} at Level ${next.level}\n` : '🏆 Maximum title reached.\n')
+        + '📖 Equip one with `!profile title <name>`.\n📖 Titles unlock automatically when you level up.\n📖 ${story()}',
         event.messageID,
       );
     }),
@@ -2771,9 +3976,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'rpg',
     aliases: ['academy', 'hunter'],
     category: 'rpg',
-    description: '🎯 RPG quick reference — stamina, class, equipped gear, and your next step at a glance',
+    description: '🎯 Academy dashboard — level, rank, awakening, talents, attributes, weekly quest and next step',
     usage: '!rpg',
-    hint: 'Your academy status in one glance: level, XP bar, stamina, class, equipped gear, skills, wallet, and the next thing worth doing. `!help rpg` lists every academy command. The loop: `!rpg` → `!stamina` → `!quest` → `!battle`.',
+    hint: 'Your whole academy status in one glance: level/XP, hunter rank, awakening tier, talents and attributes, equipped gear, skills, weekly quest, battle pass and wallet. `!help rpg` lists every academy command. The loop: `!rpg` → `!exam` → `!rankup` → `!battle`.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rpg', async () => {
@@ -2788,19 +3993,38 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const pct = Math.min(100, Math.floor((xp / needed) * 100));
       const equipped = Object.entries(data.equipped || {}).map(([id, item]) => `${item.emoji || '⚙️'} ${item.name}`).join(', ') || 'Nothing';
       const skills = data.skills.length ? data.skills.join(', ') : 'None';
+      const rank = clamp(data.examRank || 0);
+      const rankName = rank ? ['E Rank','D Rank','C Rank','B Rank','A Rank','S Rank'][rank - 1] || `Rank ${rank}` : 'Unranked';
+      const awake = getAwakening(userDoc);
+      const talents = getTalents(userDoc);
+      const attrs = getAttributes(userDoc);
+      const attrSummary = ATTRIBUTE_ORDER.map((k) => `${ATTRIBUTES[k].emoji}${Number(attrs[k] || 5)}`).join(' ');
+      const weekly = data.weeklyQuest || {};
+      const statKey = { battle: 'battles', win: 'wins', boss: 'bosses', duel: 'duelsWon' }[weekly.type];
+      const weeklyCur = statKey ? clamp(data.stats[statKey] || 0) - Number(weekly.baseline || 0) : 0;
+      const weeklyLine = weekly.type && weekly.resetAt
+        ? `${weekly.type} ${weeklyCur}/${weekly.target}`
+        : 'none posted';
+      const pass = data.battlePass || { tier: 0, xp: 0 };
       const nextSteps = [];
       if (!data.className) nextSteps.push(`🎭 Pick a class with \`!selectclass\``);
       if (data.stamina < 10) nextSteps.push(`⚡ Stamina is ${data.stamina}/10 — it refills every 10 minutes`);
+      if (!rank) nextSteps.push(`🎖️ Take \`!exam\` to earn your first hunter rank`);
+      else if (rank < 5 && level >= [10,20,35,50,70][rank - 1]) nextSteps.push(`🎖️ Try \`!rankup\` to reach rank ${rank + 1}`);
       if (!hasEquipped(userDoc, 'sword')) nextSteps.push(`⚔️ Buy a sword with \`!buy potion\` then \`!equip\` it`);
       if (nextSteps.length === 0) nextSteps.push(`⚔️ Try \`!battle\` or \`!attack\` to start fighting`);
       await reply(
-        `🎯 **ACADEMY STATUS** — ${userDoc.name || 'Hunter'}\n`
+        `🎯 **ACADEMY DASHBOARD** — ${userDoc.name || 'Hunter'}\n`
         + '· · · · · · ·\n'
         + `📊 Level ${level} · ${pct}% to next (${remaining}/${needed} XP)\n`
-        + `⚡ Stamina: ${data.stamina}/10\n`
+        + `🎖️ Rank: ${rankName} · ✨ Awakening: ${awake.awakeningLevel || 0}/4\n`
         + `🎭 Class: ${cls ? `${cls.emoji} ${cls.name}` : 'Unchosen'}\n`
+        + `💪 Attributes: ${attrSummary}\n`
+        + `🔮 Talents: ${(talents.talents || []).length} (${level * 2 - (talents.talents || []).reduce((s, id) => s + (TALENTS.find((t) => t.id === id)?.cost || 0), 0)} available)\n`
         + `⚙️ Equipped: ${equipped}\n`
         + `📜 Skills: ${skills}\n`
+        + `📅 Weekly: ${weeklyLine}\n`
+        + `🎫 Battle pass: tier ${pass.tier} (${num(pass.xp)} XP)\n`
         + `💰 Wallet: ${kc(userDoc.coins)}\n`
         + '· · · · · · ·\n'
         + `Next: ${nextSteps[0]}\n`
@@ -2878,15 +4102,515 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
   },
 
   // ─────────────────────────────────────────────────────────
+  // Combat upgrades — skill ranks, combat style, battle pass, bounties
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'skillupgrade',
+    aliases: ['upgradeskill'],
+    category: 'rpg',
+    description: '⬆️ Upgrade an owned skill — raise its rank with coins and XP for a stronger effect',
+    usage: '!skillupgrade <skillid>',
+    hint: 'Skills bought with `!learn` can be ranked up to level 10. Each rank adds +5% to that skill\'s effect and costs 2,000 K-Cash plus 100 XP per rank, scaling with the current rank. Check `!skill` first. The loop: `!skill` → `!skillupgrade` → `!battle`.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'skillupgrade', async () => {
+      await react('⬆️');
+      const data = rpg(userDoc);
+      const id = String(args[0] || '').toLowerCase().trim();
+      if (!data.skills.includes(id)) {
+        await reply(
+          `❌ NOT OWNED\n`
+          + '· · · · · · ·\n'
+          + `You do not have \`${id}\`. Buy it with \`!learn ${id}\` first.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const store = data.skillLevels;
+      const current = store && typeof store.get === 'function' ? (store.get(id) || 0) : Number(store && store[id]) || 0;
+      if (current >= 10) {
+        await reply(`⬆️ ${SKILLS[id].name} is already rank ${current} (max).`, event.messageID);
+        return;
+      }
+      const cost = 2000 * (current + 1);
+      if ((userDoc.coins || 0) < cost) {
+        await reply(
+          `❌ NOT ENOUGH COINS\n`
+          + '· · · · · · ·\n'
+          + `${SKILLS[id].name} rank ${current + 1} costs ${kc(cost)}. You have ${kc(userDoc.coins)}.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const xp = xpReward(userDoc, 100 * (current + 1));
+      userDoc.coins = clamp((userDoc.coins || 0) - cost);
+      const { levels, newTitles } = await grantXp(userDoc, xp);
+      if (store && typeof store.set === 'function') store.set(id, current + 1);
+      else data.skillLevels = { ...(data.skillLevels || {}), [id]: current + 1 };
+      await save(userDoc);
+      await reply(
+        `⬆️ SKILL RANKED UP — ${SKILLS[id].name}\n`
+        + '· · · · · · ·\n'
+        + `📈 Rank ${current} → ${current + 1} (max 10)\n💰 -${kc(cost)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+        + `✨ Effect bonus: +${(current + 1) * 5}%\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'combatstyle',
+    aliases: ['fightingstyle'],
+    category: 'rpg',
+    description: '🔥 Choose a combat style that changes your battle odds and damage taken',
+    usage: '!combatstyle [aggressive | defensive | balanced | precision]',
+    hint: 'Aggressive: +10% win chance, +10% damage taken. Defensive: -15% damage taken, -5% win chance. Precision: +10% win chance, -5% damage. Balanced: no bonuses. The style applies to every battle and duel until you change it. The loop: `!combatstyle` → `!battle` → `!duel`.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'combatstyle', async () => {
+      await react('🔥');
+      const data = rpg(userDoc);
+      const styles = Object.entries(COMBAT_STYLES);
+      const want = String(args[0] || '').toLowerCase().trim();
+      if (want && COMBAT_STYLES[want]) {
+        data.combatStyle = want;
+        await save(userDoc);
+        const s = COMBAT_STYLES[want];
+        await reply(
+          `🔥 COMBAT STYLE SET — ${s.emoji} ${s.name}\n`
+          + '· · · · · · ·\n'
+          + `${s.desc}\n📈 This applies to every battle and duel.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const lines = styles.map(([id, s]) => `${id === data.combatStyle ? '✅' : '⚪'} **${s.name}** (${id}) — ${s.desc}`).join('\n');
+      await reply(
+        `🔥 COMBAT STYLES\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n`
+        + `Current: ${data.combatStyle ? COMBAT_STYLES[data.combatStyle].name : 'Balanced (default)'}\n`
+        + `Set one with \`!combatstyle <id>\`.\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'battlepass',
+    aliases: ['rpggamepass'],
+    category: 'rpg',
+    description: '🎫 Seasonal RPG battle pass — earn pass XP and claim tier rewards',
+    usage: '!battlepass [claim]',
+    hint: 'A seasonal track with five tiers. Earn pass XP from quests, training and battles, then claim each tier reward when you reach its threshold. The loop: `!battlepass` → train/battle → `!battlepass claim`.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'battlepass', async () => {
+      await react('🎫');
+      const data = rpg(userDoc);
+      const pass = data.battlePass || { tier: 0, xp: 0, claimed: [] };
+      data.battlePass = pass;
+      const tiers = [
+        { tier: 0, threshold: 0, coins: 1000, xp: 250, attr: 0, name: 'Recruit' },
+        { tier: 1, threshold: 5000, coins: 5000, xp: 1000, attr: 1, name: 'Soldier' },
+        { tier: 2, threshold: 15000, coins: 15000, xp: 3000, attr: 1, name: 'Veteran' },
+        { tier: 3, threshold: 40000, coins: 40000, xp: 8000, attr: 2, name: 'Elite' },
+        { tier: 4, threshold: 100000, coins: 100000, xp: 20000, attr: 3, name: 'Legend' },
+      ];
+      const current = tiers.find((t) => t.tier === pass.tier) || tiers[0];
+      const next = tiers.find((t) => t.tier > pass.tier);
+      const claimed = pass.claimed || [];
+      const sub = String(args[0] || '').toLowerCase();
+
+      if (sub === 'claim') {
+        if (!next) {
+          await reply(`🎫 BATTLE PASS — MAX TIER\n· · · · · · ·\nYou are at the final tier. Nothing left to claim.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        if (pass.xp < next.threshold) {
+          await reply(
+            `🎫 TOO EARLY TO CLAIM\n`
+            + '· · · · · · ·\n'
+            + `${next.name} needs ${num(next.threshold)} pass XP (have ${num(pass.xp)}).\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (claimed.includes(String(next.tier))) {
+          await reply(`🎫 You already claimed the ${next.name} reward.`, event.messageID);
+          return;
+        }
+        const coins = coinReward(userDoc, next.coins);
+        const xp = xpReward(userDoc, next.xp);
+        const attrs = getAttributes(userDoc);
+        const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+          const v = Number(attrs[k] || 5);
+          return !best || v < best.v ? { k, v } : best;
+        }, null);
+        if (lowest && next.attr) attrs[lowest.k] = Number(attrs[lowest.k]) + next.attr;
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await credit(userDoc, coins, 'game:battlepass_reward');
+        pass.tier = next.tier;
+        pass.claimed = [...claimed, String(next.tier)];
+        await save(userDoc);
+        await reply(
+          `🎫 TIER CLAIMED — ${next.name}\n`
+          + '· · · · · · ·\n'
+          + `💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + (next.attr ? `💪 +${next.attr} attribute point → ${ATTRIBUTES[lowest.k].label}\n` : '')
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const lines = tiers.map((t) => {
+        const done = pass.tier >= t.tier;
+        const claimedHere = claimed.includes(String(t.tier));
+        return `${done ? '✅' : '🔒'} **${t.name}** (Tier ${t.tier}) — ${num(t.threshold)} XP · ${kc(t.coins)} · ${num(t.xp)} XP${t.attr ? ` · +${t.attr} attr` : ''}${claimedHere ? ' · claimed' : ''}`;
+      });
+      await reply(
+        `🎫 BATTLE PASS — Tier ${pass.tier} (${current.name})\n`
+        + '· · · · · · ·\n'
+        + `Pass XP: ${num(pass.xp)}${next ? ` / ${num(next.threshold)} to Tier ${next.tier}` : ' · final tier'}\n`
+        + `${lines.join('\n')}\n`
+        + `Claim a tier with \`!battlepass claim\`.\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'bounties',
+    aliases: ['hunterbounty'],
+    category: 'rpg',
+    description: '🎯 Take NPC monster bounty contracts and collect rewards when you complete them',
+    usage: '!bounties [accept <id> | claim <id>]',
+    hint: 'Bounties are contracts against named monsters. Accept up to three at a time, then claim a completed one for coins, XP and attribute points. Harder bounties pay more. The loop: `!bounties` → `!bounties accept <id>` → `!battle` → `!bounties claim <id>`.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'bounties', async () => {
+      await react('🎯');
+      const data = rpg(userDoc);
+      if (!data.bounties) data.bounties = { active: [], completed: [] };
+      const b = data.bounties;
+      const pool = [
+        { id: 'rat', name: 'City Rat', level: 2, coins: 300, xp: 80 },
+        { id: 'bobby', name: 'Street Thug', level: 8, coins: 1200, xp: 400 },
+        { id: 'goblin', name: 'Swamp Goblin', level: 15, coins: 3000, xp: 1000 },
+        { id: 'wraith', name: 'Cave Wraith', level: 25, coins: 7000, xp: 2500 },
+        { id: 'dragon', name: 'Young Dragon', level: 40, coins: 20000, xp: 7000 },
+        { id: 'titanshot', name: 'Titan Shot', level: 55, coins: 50000, xp: 20000 },
+      ];
+      const sub = String(args[0] || '').toLowerCase();
+
+      if (sub === 'accept') {
+        const id = String(args[1] || '').toLowerCase();
+        const bounty = pool.find((x) => x.id === id);
+        if (!bounty) {
+          await reply(`❌ UNKNOWN BOUNTY\n· · · · · · ·\nTry \`!bounties\` for the list.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        if (b.active.some((x) => x.id === id)) {
+          await reply(`🎯 You already have the ${bounty.name} contract.`, event.messageID);
+          return;
+        }
+        if (b.active.length >= 3) {
+          await reply(`🎯 LIMIT REACHED\n· · · · · · ·\nYou already have three active contracts. Claim one first.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        b.active.push({ ...bounty, acceptedAt: new Date() });
+        await save(userDoc);
+        await reply(
+          `🎯 BOUNTY ACCEPTED — ${bounty.name}\n`
+          + '· · · · · · ·\n'
+          + `Level ${bounty.level} · ${kc(bounty.coins)} · ${num(bounty.xp)} XP\n`
+          + `Defeat it, then \`!bounties claim ${id}\`.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'claim') {
+        const id = String(args[1] || '').toLowerCase();
+        const idx = b.active.findIndex((x) => x.id === id);
+        if (idx < 0) {
+          await reply(`❌ NO SUCH ACTIVE BOUNTY\n· · · · · · ·\nTry \`!bounties\` for your contracts.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        const bounty = b.active[idx];
+        const chance = Math.min(0.9, winChance(userDoc) - (bounty.level - (userDoc.level || 1)) * 0.05);
+        if (Math.random() > chance) {
+          b.active.splice(idx, 1);
+          await save(userDoc);
+          await reply(
+            `💀 BOUNTY FAILED — ${bounty.name}\n`
+            + '· · · · · · ·\n'
+            + `You fell before the contract was settled.\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        b.active.splice(idx, 1);
+        b.completed.push({ ...bounty, completedAt: new Date() });
+        const coins = coinReward(userDoc, bounty.coins);
+        const xp = xpReward(userDoc, bounty.xp);
+        const attrs = getAttributes(userDoc);
+        const lowest = ATTRIBUTE_ORDER.reduce((best, k) => {
+          const v = Number(attrs[k] || 5);
+          return !best || v < best.v ? { k, v } : best;
+        }, null);
+        if (lowest) attrs[lowest.k] = Number(attrs[lowest.k]) + 1;
+        const { levels, newTitles } = await grantXp(userDoc, xp);
+        await credit(userDoc, coins, 'game:bounty_reward');
+        await save(userDoc);
+        await reply(
+          `🎯 BOUNTY COMPLETE — ${bounty.name}\n`
+          + '· · · · · · ·\n'
+          + `💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + `💪 +1 attribute point → ${ATTRIBUTES[lowest.k].label}\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const lines = pool.map((x) => {
+        const active = b.active.some((y) => y.id === x.id);
+        const done = b.completed.some((y) => y.id === x.id);
+        return `${active ? '🟢' : done ? '✅' : '⚪'} **${x.name}** (L${x.level}) — ${kc(x.coins)} · ${num(x.xp)} XP${active ? ' · active' : done ? ' · completed' : ''}`;
+      });
+      await reply(
+        `🎯 HUNTER BOUNTIES\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `Active: ${b.active.length}/3 · Completed: ${b.completed.length}\n`
+        + `Accept: \`!bounties accept <id>\` · Claim: \`!bounties claim <id>\`\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Survival, gathering and reputation
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'gather',
+    aliases: ['resources'],
+    category: 'rpg',
+    description: '⛏️ Gather raw resources — wood, stone, ore, herbs or scales, scaled to your level',
+    usage: '!gather',
+    hint: 'Spend stamina and a short cooldown to harvest a resource matched to your level. Materials feed `!craft` and upgrades. The loop: `!gather` → `!craft` → `!equip`.',
+    cooldown: 600,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gather', async () => {
+      await react('⛏️');
+      const data = rpg(userDoc);
+      refreshStamina(userDoc);
+      if (data.stamina < 1) {
+        await reply(
+          `⚡ TOO TIRED\n`
+          + '· · · · · · ·\n'
+          + `Stamina refills 1 per 10 minutes.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const last = userDoc.timers && userDoc.timers.gather ? new Date(userDoc.timers.gather).getTime() : 0;
+      if (last && Date.now() - last < 600 * 1000) {
+        await reply(
+          `⛏️ STILL AT THE MINE\n`
+          + '· · · · · · ·\n'
+          + `Come back in ${fmt.dur(Math.ceil((600 * 1000 - (Date.now() - last)) / 1000))}.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      const level = userDoc.level || 1;
+      const nodes = [
+        { id: 'wood', name: 'wood', min: 1 },
+        { id: 'stone', name: 'stone', min: 5 },
+        { id: 'ore', name: 'ore', min: 12 },
+        { id: 'herb', name: 'herb', min: 20 },
+        { id: 'scale', name: 'dragon scale', min: 35 },
+      ].filter((n) => level >= n.min);
+      const node = pick(nodes.length ? nodes : [{ id: 'wood', name: 'wood' }]);
+      const qty = 1 + Math.floor(level / 10);
+      const inv = await getInv(userDoc.uid);
+      await addItem(inv, node.id, qty);
+      if (userDoc.timers) userDoc.timers.gather = new Date();
+      data.gatherRuns = clamp(data.gatherRuns) + 1;
+      data.stamina -= 1;
+      data.lastStamina = new Date();
+      await save(userDoc);
+
+      await reply(
+        `⛏️ GATHERED ${qty}x ${node.name}\n`
+        + '· · · · · · ·\n'
+        + `You worked the ${node.name} patch and filled your pack.\n`
+        + `📦 Inventory: ${qty}x ${node.id}\n`
+        + `⚡ Stamina: ${data.stamina}/10 · Gathers: ${data.gatherRuns}\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'survival',
+    aliases: ['survivalstatus'],
+    category: 'rpg',
+    description: '❤️ Check or fix your survival state — hunger, thirst, energy and health',
+    usage: '!survival [eat | drink | rest]',
+    hint: 'Survival drains slowly over real time. `!survival eat` / `!survival drink` consume food or water from your inventory; `!survival rest` restores energy and health. The loop: `!survival eat` → `!battle` → `!survival rest`.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'survival', async () => {
+      await react('❤️');
+      const data = rpg(userDoc);
+      const s = getSurvival(userDoc);
+
+      // Passive drain: 1 point per hour per need, never below zero.
+      const last = s.lastTick ? new Date(s.lastTick).getTime() : Date.now();
+      const hours = Math.max(0, Math.floor((Date.now() - last) / (60 * 60 * 1000)));
+      if (hours > 0) {
+        s.hunger = clamp(s.hunger - hours);
+        s.thirst = clamp(s.thirst - hours);
+        s.energy = clamp(s.energy - hours);
+        s.health = clamp(s.health - Math.floor(hours / 2));
+        s.lastTick = new Date();
+      }
+
+      const sub = String(args[0] || '').toLowerCase();
+      if (sub === 'eat' || sub === 'food') {
+        const inv = await getInv(userDoc.uid);
+        const taken = await removeItem(inv, 'food', 1);
+        if (!taken) {
+          await reply(`🍽️ NO FOOD IN YOUR PACK\n· · · · · · ·\nGather or buy food first.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        s.hunger = clamp(s.hunger + 35);
+        s.health = clamp(s.health + 5);
+        await save(userDoc);
+        await reply(`🍽️ YOU ATE\n· · · · · · ·\nHunger ${s.hunger}/100 · Health ${s.health}/100\n📖 ${story()}`, event.messageID);
+        return;
+      }
+      if (sub === 'drink' || sub === 'water') {
+        const inv = await getInv(userDoc.uid);
+        const taken = await removeItem(inv, 'water', 1);
+        if (!taken) {
+          await reply(`💧 NO WATER IN YOUR PACK\n· · · · · · ·\nGather or buy water first.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        s.thirst = clamp(s.thirst + 35);
+        await save(userDoc);
+        await reply(`💧 YOU DRANK\n· · · · · · ·\nThirst ${s.thirst}/100\n📖 ${story()}`, event.messageID);
+        return;
+      }
+      if (sub === 'rest') {
+        s.energy = clamp(s.energy + 45);
+        s.health = clamp(s.health + 12);
+        await save(userDoc);
+        await reply(`😴 YOU RESTED\n· · · · · · ·\nEnergy ${s.energy}/100 · Health ${s.health}/100\n📖 ${story()}`, event.messageID);
+        return;
+      }
+
+      await reply(
+        `❤️ SURVIVAL STATUS\n`
+        + '· · · · · · ·\n'
+        + `🍖 Hunger: ${s.hunger}/100\n💧 Thirst: ${s.thirst}/100\n⚡ Energy: ${s.energy}/100\n❤️ Health: ${s.health}/100\n`
+        + `Eat: \`!survival eat\` · Drink: \`!survival drink\` · Rest: \`!survival rest\`\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'reputation',
+    aliases: ['factionrep'],
+    category: 'rpg',
+    description: '🤝 Track and improve faction reputation with the Klerk, the Market, the Underworld and the Academy',
+    usage: '!reputation [improve <faction>]',
+    hint: 'Reputation is persistent and gates better prices and contracts. `!reputation improve <faction>` costs 500 K-Cash and usually raises it, but can backfire. The loop: `!reputation` → `!reputation improve market` → `!battle`.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'reputation', async () => {
+      await react('🤝');
+      const data = rpg(userDoc);
+      const rep = getReputation(userDoc);
+      const factions = [
+        { id: 'klerk', name: 'The Klerk Family', desc: 'Authority and safe passage.' },
+        { id: 'market', name: 'The Market', desc: 'Better prices and trade deals.' },
+        { id: 'underworld', name: 'The Underworld', desc: 'Risky work and big payouts.' },
+        { id: 'academy', name: 'The Academy', desc: 'Favored training and exams.' },
+      ];
+
+      const sub = String(args[0] || '').toLowerCase();
+      if (sub === 'improve' || sub === 'do') {
+        const faction = factions.find((f) => f.id === String(args[1] || '').toLowerCase());
+        if (!faction) {
+          await reply(
+            `❌ UNKNOWN FACTION\n`
+            + '· · · · · · ·\n'
+            + `Factions: ${factions.map((f) => f.id).join(', ')}\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if ((userDoc.coins || 0) < 500) {
+          await reply(`💸 YOU NEED 500 K-Cash to attempt this.\n📖 ${story()}`, event.messageID);
+          return;
+        }
+        userDoc.coins = clamp((userDoc.coins || 0) - 500);
+        const current = getRep(rep, faction.id);
+        const chance = Math.min(0.9, 0.55 + current / 400);
+        if (Math.random() < chance) {
+          setRep(rep, faction.id, current + 25);
+          await save(userDoc);
+          await reply(
+            `🤝 REPUTATION UP — ${faction.name}\n`
+            + '· · · · · · ·\n'
+            + `💸 -500 K-Cash\n📈 ${faction.name}: ${current} → ${current + 25}\n📖 ${story()}`,
+            event.messageID,
+          );
+        } else {
+          setRep(rep, faction.id, current - 10);
+          await save(userDoc);
+          await reply(
+            `💥 REPUTATION SETBACK — ${faction.name}\n`
+            + '· · · · · · ·\n'
+            + `💸 -500 K-Cash\n📉 ${faction.name}: ${current} → ${current - 10}\n📖 ${story()}`,
+            event.messageID,
+          );
+        }
+        return;
+      }
+
+      const lines = factions.map((f) => {
+        const value = getRep(rep, f.id);
+        const mark = value >= 200 ? '🏆' : value >= 75 ? '✅' : value > 0 ? '🟡' : '⚪';
+        return `${mark} **${f.name}** — ${value} · ${f.desc}`;
+      });
+      await reply(
+        `🤝 FACTION REPUTATION\n`
+        + '· · · · · · ·\n'
+        + `${lines.join('\n')}\n`
+        + `Improve one with \`!reputation improve <faction>\` (500 K-Cash).\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
   // Craft items from inventory resources
   // ─────────────────────────────────────────────────────────
   {
     name: 'craft',
     aliases: ['forge', 'build'],
     category: 'rpg',
-    description: '🔨 Craft gear from materials — iKON Sword (2 potions), Vault Shield (3 potions), Healing Potion (1 diamond)',
+    description: '🔨 Craft gear from materials — sword, shield, crowbar, titan plate, null suit, vigil stone and potions',
     usage: '!craft <item>',
-    hint: 'Turn monster-drop materials into gear: `!craft sword` (2 potions), `!craft shield` (3 potions), `!craft potion` (1 K-Crystal Diamond). Materials drop from monsters in `!battle`. Then `!equip` the result.',
+    hint: 'Turn monster-drop materials into gear: `!craft sword` (2 potions), `!craft shield` (3 potions), `!craft crowbar` (2 wood + 1 stone), `!craft titanplate` (5 ore + 2 potions), `!craft nullsuit` (3 scales), `!craft vigilstone` (3 stones), `!craft potion` (1 diamond). Materials drop from monsters in `!battle` or `!gather`. Then `!equip` the result.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'craft', async () => {
@@ -2897,6 +4621,10 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const recipes = {
         sword: { cost: { potion: 2 }, result: { id: 'sword', emoji: '⚔️', name: 'iKON Sword' } },
         shield: { cost: { potion: 3 }, result: { id: 'shield', emoji: '🛡️', name: 'Vault Shield' } },
+        crowbar: { cost: { wood: 2, stone: 1 }, result: { id: 'crowbar', emoji: '🪓', name: 'Crowbar' } },
+        titanplate: { cost: { ore: 5, potion: 2 }, result: { id: 'titanplate', emoji: '🛡️', name: 'Titan Plate' } },
+        nullsuit: { cost: { scale: 3 }, result: { id: 'nullsuit', emoji: '🥷', name: 'Null Suit' } },
+        vigilstone: { cost: { stone: 3 }, result: { id: 'vigilstone', emoji: '💠', name: 'Vigil Stone' } },
         potion: { cost: { diamond: 1 }, result: { id: 'potion', emoji: '🧪', name: 'iKON Potion' } },
       };
 
@@ -2905,8 +4633,8 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         await reply(
           `🔨 CRAFTING\n`
           + '· · · · · · ·\n'
-          + `Available: \`!craft sword\` (2 potions), \`!craft shield\` (3 potions), \`!craft potion\` (1 diamond)\n`
-          + `📖 Materials drop from monsters in \`!battle\`.`,
+          + `Available: \`!craft sword\` (2 potions), \`!craft shield\` (3 potions), \`!craft crowbar\` (2 wood + 1 stone), \`!craft titanplate\` (5 ore + 2 potions), \`!craft nullsuit\` (3 scales), \`!craft vigilstone\` (3 stones), \`!craft potion\` (1 diamond)\n`
+          + `📖 Materials drop from monsters in \`!battle\` or \`!gather\`.`,
           event.messageID,
         );
         return;
@@ -2971,30 +4699,34 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const returns = {
         sword: { potion: 1 },
         shield: { potion: 2 },
-        potion: { diamond: 0 },
+        crowbar: { wood: 2 },
+        titanplate: { ore: 5 },
+        nullsuit: { scale: 3 },
+        vigilstone: { stone: 2 },
+        potion: {},
       };
 
       const ret = returns[item];
-      if (!ret || !equipped[item]) {
+      const inv = await getInv(userDoc.uid);
+      const inInventory = (inv.items || []).some((i) => i.itemId === item);
+      if (!ret || (!equipped[item] && !inInventory)) {
         await reply(
           `🗑️ SALVAGE\n`
           + '· · · · · · ·\n'
-          + `Salvage: \`!salvage sword\`, \`!salvage shield\`, \`!salvage potion\`\n`
-          + `Equipped: ${Object.keys(equipped).join(', ') || 'nothing'}\n`,
+          + `Salvage: \`!salvage sword\`, \`!salvage shield\`, \`!salvage crowbar\`, \`!salvage titanplate\`, \`!salvage nullsuit\`, \`!salvage vigilstone\`\n`
+          + `Equipped: ${Object.keys(equipped).join(', ') || 'nothing'} · Pack: ${inv.items.map((i) => i.itemId).join(', ') || 'empty'}\n`,
           event.messageID,
         );
         return;
       }
 
-      delete equipped[item];
+      if (equipped[item]) delete equipped[item];
+      if (inInventory) await removeItem(inv, item, 1);
       await save(userDoc);
 
-      const inv = await getInv(userDoc.uid);
       for (const [matId, qty] of Object.entries(ret)) {
         if (qty <= 0) continue;
-        const stack = inv.items.find((i) => i.itemId === matId);
-        if (stack) stack.qty = clamp((stack.qty || 0) + qty);
-        else inv.items.push({ itemId: matId, qty });
+        await addItem(inv, matId, qty);
       }
       await inv.save();
 

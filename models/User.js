@@ -55,6 +55,10 @@ const UserSchema = new mongoose.Schema(
     reputation: { type: Number, default: 0 },
     prestige: { type: Number, default: 0, min: 0 },
 
+    // Equipped display title from `!profile title <name>`. Lives top-level so
+    // the profile command can persist it and `!title` can show it.
+    title: { type: String, default: '' },
+
     // module 11 — user-saved items
     saved: {
       type: Map,
@@ -234,6 +238,61 @@ const UserSchema = new mongoose.Schema(
         title: { type: String, default: '' },
         claimedAt: { type: Date, default: null },
         reward: { type: Number, default: 0 },
+      },
+      // ── Character development (awakening, talents, attributes) ──
+      awakened: { type: Boolean, default: false },
+      awakeningLevel: { type: Number, default: 0, min: 0 },
+      attributes: {
+        strength: { type: Number, default: 5 },
+        agility: { type: Number, default: 5 },
+        intelligence: { type: Number, default: 5 },
+        vitality: { type: Number, default: 5 },
+        defense: { type: Number, default: 5 },
+        luck: { type: Number, default: 5 },
+      },
+      attributePoints: { type: Number, default: 0 },
+      talents: { type: [String], default: [] },
+      talentPoints: { type: Number, default: 0 },
+      skillLevels: { type: Map, of: Number, default: {} },
+      combatStyle: { type: String, default: '' },
+      survival: {
+        hunger: { type: Number, default: 100 },
+        thirst: { type: Number, default: 100 },
+        energy: { type: Number, default: 100 },
+        health: { type: Number, default: 100 },
+        lastTick: { type: Date, default: null },
+      },
+      reputation: { type: Map, of: Number, default: {} },
+      // ── Hunter academy / ranks / weekly quests ──
+      examRank: { type: Number, default: 0, min: 0 },
+      weeklyQuest: {
+        type: { type: String, default: '' },
+        target: { type: Number, default: 0 },
+        baseline: { type: Number, default: 0 },
+        resetAt: { type: Date, default: null },
+      },
+      weeklyQuestProgress: { type: Map, of: Number, default: {} },
+      // ── Adventure / exploration counters and timed state ──
+      dungeonRuns: { type: Number, default: 0 },
+      dungeonWins: { type: Number, default: 0 },
+      treasureRuns: { type: Number, default: 0 },
+      adventureRuns: { type: Number, default: 0 },
+      worldBossDamage: { type: Number, default: 0 },
+      worldBossLastHit: { type: Date, default: null },
+      expedition: {
+        destination: { type: String, default: '' },
+        startedAt: { type: Date, default: null },
+        endsAt: { type: Date, default: null },
+      },
+      // ── Combat / progression tracks ──
+      battlePass: {
+        tier: { type: Number, default: 0 },
+        xp: { type: Number, default: 0 },
+        claimed: { type: [String], default: [] },
+      },
+      bounties: {
+        active: { type: [Object], default: [] },
+        completed: { type: [Object], default: [] },
       },
     },
 
