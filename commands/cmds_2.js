@@ -939,7 +939,7 @@ ${lines.join('\n')}`, event.messageID);
     category: 'economy',
     description: '🎰 iKON Casino wheel — 48% win chance, double or nothing.',
     usage: '!gamble <amount>',
-    hint: 'You lose more often than you win — the house edge is real. Bet what you can spare after your !daily and !work shifts, never your last coin.',
+    hint: 'You lose more often than you win — the house edge is real. Bet what you can spare after your !claim daily and !work shifts, never your last coin.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gamble', async () => {
@@ -1620,7 +1620,7 @@ ${lines.join('\n')}`, event.messageID);
     category: 'economy',
     description: '🎣 Cast at iKON Lake — peaceful catches, steady small coins.',
     usage: '!fish',
-    hint: 'No energy cost, no risk: 300,000–1,500,000 per catch. The calm alternative to !hunt and !mine between !daily claims.',
+    hint: 'No energy cost, no risk: 300,000–1,500,000 per catch. The calm alternative to !hunt and !mine between !claim daily claims.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'fish', async () => {

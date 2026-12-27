@@ -1892,9 +1892,9 @@ const commands = [];
     name: 'dare',
     aliases: ['dare2'],
     category: 'fun',
-    description: '🎯 Dare somebody. They reply `!darego` to do it, `!gostop` to weasel and pay 500',
+    description: '🎯 Dare somebody. They reply `!dare done` to do it, `!dare no` to weasel and pay 500',
     usage: '!dare @user',
-    hint: 'They answer with `!darego` to do it, or `!gostop` to weasel out and pay 500.',
+    hint: 'They answer with `!dare done` to do it, or `!dare no` to weasel out and pay 500.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, api, event, userDoc, reply, react }) => guard(reply, event.messageID, 'dare', async () => {

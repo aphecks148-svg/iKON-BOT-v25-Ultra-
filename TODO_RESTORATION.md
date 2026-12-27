@@ -657,6 +657,33 @@ non-kingdom merge in this batch (bizupgrade, cryptopnl, stockprices, skill,
 addmoney, cartel roster/rank, groupinfo settings, heal free mode) survived
 the rebase, and the full suite was rerun afterward.
 
+## Global wiring audit (all 509 commands)
+
+Method: `WIRE=1 node /tmp/test_all_commands.js` scans every command's
+description/usage/hint for `!command` references and resolves them against the
+live registry and alias map; `CATEGORY=rpg` narrows the same check to one
+deck. Execution is the existing plausible/empty/invalid pass.
+
+### Result
+
+- Dangling references: **0** (was 4 before this audit).
+- Outward wiring: 190/509 commands reference at least one other command;
+  148/509 are referenced by at least one other command. The remainder are
+  standalone roots or utility/admin commands (or wired in code without a
+  `!command` mention) — not missing output: 509/509 still answer in all
+  three argument passes.
+- RPG: 53/53 outward, 28/53 inbound, 25 entry points, 0 dangling.
+
+### Fixes found and applied
+
+- `!dare` told users to reply `!darego` / `!gostop`, which are not commands;
+  the implementation accepts `!dare done` / `!dare no`. Both the description
+  and hint now say that.
+- `!fish` and `!gamble` hints cited `!daily`; the claim command is
+  `!claim daily`. Both now cite that.
+- `!ping2` hint cited a non-existent `!ping`; it now compares against "a bare
+  process ping" instead.
+
 ## RPG category audit (53 commands)
 
 Method: loaded the live registry, filtered `category === 'rpg'`, and ran every

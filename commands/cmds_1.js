@@ -1239,7 +1239,7 @@ module.exports = [
     category: 'system',
     description: '⏱ Advanced ping: engine, database and network latency',
     usage: '!ping2',
-    hint: 'Slower than `!ping` and far more useful: it times the database and the network, not just the process.',
+    hint: 'Slower than a bare process ping, and far more useful: it times the database and the network, not just the process.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ reply, react, event }) => guard(reply, event.messageID, 'ping2', async () => {
