@@ -316,3 +316,89 @@ Collection and activities (8):
 - Live Mongo/Mongoose/bot runtime was not available in the sandbox; validation
   is syntax plus the stub-loaded registry/behavior harness. A real deployment
   should still run a smoke test against Mongo and the shared battle engine.
+
+---
+
+# iKON-BOT — ECONOMY CATEGORY AUDIT (BUSINESS / CRYPTO / STOCK / INVESTMENT / LOAN)
+
+## Current state
+
+`commands/cmds_2.js` held 55 commands in the `economy` deck and 16 in
+`business`. `commands/cmds_11.js` already held 36 `business` commands (jobs,
+business creation/sale/employees/inventory/production/expenses/reputation/
+taxes/expansion/partnership/rankings/history, six stock commands, eight crypto
+commands, and two property-rent commands), and `cmds_7.js` holds the GTA
+`!business` command. The audit's job was to find every economy command that is
+really a business, crypto, stock, investment or loan command, move it to
+`business`, and do so without duplicating a name/alias or changing behavior.
+
+## Result
+
+Moved from `economy` to `business` (4):
+
+| Command | Aliases | Why it belongs in business |
+|---|---|---|
+| `payday` | `collect`, `income` | Claims business/property income and matured city investments; it is the empire's lump-sum collector and the command that locks `!bizcollect`/`!propcollect` for the day. |
+| `loan` | `borrow`, `credit` | City loan origination; the credit system. |
+| `debt` | `owed`, `loans` | Outstanding loan/interest view. |
+| `repay` | `payloan`, `settle` | Loan repayment. |
+
+Already in `business` and confirmed (no move needed): `invest`,
+`investclaim`, `stock`, `bizcollect`, `propcollect` in cmds_2; the cmds_11
+stock (`stocklist`, `stockinfo`, `stockprices`, `stockpnl`, `stockhistory`,
+`stockrankings`), crypto (`cryptoinfo`, `cryptobuy`, `cryptosell`,
+`cryptowallet`, `cryptoholdings`, `cryptopnl`, `cryptorankings`,
+`cryptohistory`), job and business commands; and the cmds_7 GTA `!business`
+command.
+
+After the move: `economy` 51, `business` 57 (20 in cmds_2, 36 in cmds_11, 1
+in cmds_7). The global registry is 537 commands / 790 aliases; the four
+pre-existing conflicts are unchanged (`dailyquests`, `equip`, `scrap`,
+`promote`) and no new conflict was introduced.
+
+## Reviewed and kept in economy (borderline)
+
+The remaining 51 economy commands were keyword-audited. These mention the
+domains only as part of a generic wealth/bank/currency feature, so they stay:
+
+- `balance`, `networth` — net-worth/tier reports. `networth` also reports
+  business/property income; it is a wealth overview, not a business command.
+  It remains an opportunistic collector on ready timers; the payday lock
+  implemented earlier covers `!bizcollect`/`!propcollect` as accepted.
+- `buy` — black-market gear purchase; the "stock" hit is shop inventory prose,
+  not the stock market.
+- `interest` — vault interest (3%/day), not an investment product.
+- `coin`, `coinbuy`, `coinsell`, `coinleaderboard` — the premium-coin faucet.
+  The crypto trading commands themselves (`cryptobuy`/`cryptosell`/…) are in
+  business; these convert K-Cash to/from the premium coin that crypto uses.
+- `bank`, `deposit`, `withdraw` — bank vault operations, not business assets.
+- `pension` — retirement savings with its own `pension` schema field and
+  compound interest; it is not connected to the `investment`/business/loan
+  systems and stays a treasury/savings command.
+- `insurance`, `rob`, `auction`, `charity`, casino/gambling, gathering,
+  transfers, and the owner commands are unrelated to the five domains.
+
+## Documentation fixes
+
+- `bot/categories.js` business hint now names `!payday`, `!loan`/`!repay` and
+  uses the real `!cryptoinfo` command (the old `!crypto` word did not exist).
+- The `invest` hint and reply now point at `!investclaim`; the old
+  `!invest claim` text named a subcommand that does not exist. The same pass
+  corrected stale limits in the moved commands: `!loan` now states the real
+  250,000–5,000,000 range, and `!invest` states its real 1,000,000 minimum.
+
+## Verification run
+
+- `node --check commands/cmds_2.js` and `node --check bot/categories.js` — OK.
+- `/tmp/test_economy_audit.js` — 35/35: category placement, aliases, no
+  duplicate names/aliases in cmds_2, invest/loan hint accuracy, loan
+  minimum/maximum and refusal while outstanding, partial/full repay, debt
+  views, and payday still claiming business/property/investment and locking
+  the collectors.
+- `/tmp/test_payday.js` — 20/20 payday/collector regression still passes.
+- `/tmp/global_registry.js` — 537 commands / 790 aliases; categories
+  `economy: 51`, `business: 57`; the only conflicts are the four pre-existing
+  ones, with no new aliases or names.
+- Live Mongo/Mongoose/bot runtime still unavailable in the sandbox; validation
+  is syntax plus stub-loaded registry/behavior harnesses. A real deployment
+  should smoke-test `!payday`, `!loan`, `!debt`, `!repay` and the deck filters.

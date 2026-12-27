@@ -3654,7 +3654,9 @@ Ends in: ${left}s`, event.messageID);
   },
 
   // ─────────────────────────────────────────────────────────
-  // General economy — bank, pay, payday, loans
+  // General economy — bank, pay, and the casino block. Payday and the city
+  // loan are business-deck commands: they pay out of, or against, business
+  // income, so they live with the empire rather than the treasury.
   // ─────────────────────────────────────────────────────────
   {
     name: 'bank',
@@ -3832,7 +3834,7 @@ Ends in: ${left}s`, event.messageID);
   {
     name: 'payday',
     aliases: ['collect', 'income'],
-    category: 'economy',
+    category: 'business',
     description: '📅 Claim passive income from businesses, properties and matured investments',
     usage: '!payday',
     hint: 'Collect income from every business and property you own plus any matured city investment. Cooldown: 1 hour. After payday, !bizcollect/!propcollect report that today was already claimed until the next payday.',
@@ -3901,10 +3903,10 @@ Ends in: ${left}s`, event.messageID);
   {
     name: 'loan',
     aliases: ['borrow', 'credit'],
-    category: 'economy',
+    category: 'business',
     description: '💳 Borrow money from the city — with interest',
     usage: '!loan <amount>',
-    hint: 'Borrow money now, pay it back later. Interest accrues daily. Max loan: 50,000.',
+    hint: 'Borrow money now, pay it back later. Interest accrues daily. Min loan: 250,000; max 5,000,000.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'loan', async () => {
@@ -3953,7 +3955,7 @@ Ends in: ${left}s`, event.messageID);
   {
     name: 'debt',
     aliases: ['owed', 'loans'],
-    category: 'economy',
+    category: 'business',
     description: '💳 View your outstanding loans and interest',
     usage: '!debt',
     hint: 'See how much you owe the city, the interest rate, and when repayment is due.',
@@ -3989,7 +3991,7 @@ Ends in: ${left}s`, event.messageID);
   {
     name: 'repay',
     aliases: ['payloan', 'settle'],
-    category: 'economy',
+    category: 'business',
     description: '💳 Repay part or all of your city loan',
     usage: '!repay <amount>',
     hint: 'Repay your loan. Pay the full amount to clear the debt, or part to reduce the principal.',
@@ -4534,7 +4536,7 @@ Withdraw early = 20% penalty`, event.messageID);
     category: 'business',
     description: '📊 Invest in city projects — passive returns with risk',
     usage: '!invest <amount>',
-    hint: 'Invest K-Cash in city projects. Returns after 24 hours with 0-15% profit (or loss). Minimum 10,000.',
+    hint: 'Invest K-Cash in city projects. Returns after 24 hours with 0-15% profit (or loss). Minimum 1,000,000. Claim a matured investment with `!investclaim`.',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
@@ -4583,7 +4585,7 @@ Withdraw early = 20% penalty`, event.messageID);
         + '· · · · · · ·\n'
         + `💰 Invested: ${kc(amount)}\n`
         + `⏳ Matures: 24 hours\n`
-        + `📖 Check back with \`!invest claim\` to collect.`,
+        + `📖 Check back with \`!investclaim\` to collect.`,
         event.messageID,
       );
     }),
