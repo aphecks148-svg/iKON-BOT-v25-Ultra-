@@ -2070,14 +2070,14 @@ function query(doc) {
     assert.strictEqual(decks.resolve('football'), 'football', 'football is not folded into games');
     assert.strictEqual(decks.find('football'), null, '!help football is no longer a deck');
 
-    // `kingdom` was removed and has been restored with its commands, so it is a
-    // real deck again — and it must hold them.
-    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is its own deck');
-    assert.ok(decks.find('kingdom'), '!help kingdom opens the deck');
+    // The `kingdom` deck was removed along with its commands, so it must not
+    // resolve to a deck anymore.
+    assert.strictEqual(decks.resolve('kingdom'), 'kingdom', 'kingdom is not folded elsewhere');
+    assert.strictEqual(decks.find('kingdom'), null, '!help kingdom is no longer a deck');
     const byCat = decks.group([...loaded.registry.values()]);
-    assert.ok((byCat.get('kingdom') || []).length > 0, 'the kingdom deck holds commands');
-    assert.strictEqual(decks.CATEGORIES.length, 12, 'exactly twelve categories');
-    return 'no folds; market/marketadmin retired; kingdom restored; twelve categories';
+    assert.ok(!(byCat.get('kingdom') || []).length, 'the kingdom deck holds no commands');
+    assert.strictEqual(decks.CATEGORIES.length, 11, 'exactly eleven categories (kingdom removed)');
+    return 'no folds; market/marketadmin retired; kingdom removed; eleven categories';
   });
 
   await step('every category in use has display metadata', () => {

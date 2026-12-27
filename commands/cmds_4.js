@@ -2877,7 +2877,8 @@ module.exports = [
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
+        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+        skipCooldown();
         return;
       }
       ensurePetState(pet);
@@ -2892,6 +2893,7 @@ module.exports = [
           + `🍖 \`!petfeed\` refills stamina faster.`,
           event.messageID,
         );
+        skipCooldown();
         return;
       }
 
@@ -2909,18 +2911,9 @@ module.exports = [
         form: 0,
       };
 
-      await reply(
-        `🔍 **${pet.name} ${pet.emoji || '🐉'} encountered ${wild.emoji} ${wild.name}**\n`
-        + '· · · · · · ·\n'
-        + `⚡ Your power: ${num(powerOf(pet))} (${pb.ELEMENT_EMOJI[pet.element] || '❓'})\n`
-        + `🦹 Wild power: ${num(pb.battlePower(wildPet))} (${pb.ELEMENT_EMOJI[wild.element] || '❓'})\n`
-        + `🔥 Engaging...`,
-        event.messageID,
-      );
-      await wait(800);
-
       // Run the battle — wild pet may flee. Stamina is only spent when the
-      // fight actually happens, not when the wild pet runs.
+      // fight actually happens, not when the wild pet runs. The battle logs
+      // round by round, which is the point of a hunt.
       const result = await runBattle(reply, {
         attacker: { user: userDoc, pet },
         defender: { user: { uid: '', name: 'Wild', coins: 0 }, pet: wildPet },
@@ -3019,17 +3012,19 @@ module.exports = [
     hint: 'A three-hunter job: tag two allies and the vault splits 50/25/25. It only works if all three turn up.',
     cooldown: 3600,
     permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petheist', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petheist', async () => {
       await react('🕵️');
       const [refA, refB] = args;
       if (!refA || !refB) {
         await reply('❌ Usage: `!petheist <user1> <user2>` — a heist needs a crew of three.', event.messageID);
+        skipCooldown();
         return;
       }
 
       const pet = await mainPet(userDoc.uid);
       if (!pet) {
         await reply('🐾 You need a pet for a crew job. Adopt one with `!adopt`.', event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -3037,11 +3032,13 @@ module.exports = [
       const b = await resolveTarget(refB, event, api);
       if (!a || !b) {
         await reply('❌ Both crew members must be taggable hunters. Try again.', event.messageID);
+        skipCooldown();
         return;
       }
       if ([String(a.uid), String(b.uid)].includes(String(event.senderID))
         || String(a.uid) === String(b.uid)) {
         await reply('❌ The crew must be three different hunters.', event.messageID);
+        skipCooldown();
         return;
       }
 
@@ -3049,6 +3046,7 @@ module.exports = [
       const crewPets = await Promise.all([mainPet(a.uid), mainPet(b.uid)]);
       if (!crewPets[0] || !crewPets[1]) {
         await reply('❌ Both crew members need a living pet. Recruiting failed.', event.messageID);
+        skipCooldown();
         return;
       }
 

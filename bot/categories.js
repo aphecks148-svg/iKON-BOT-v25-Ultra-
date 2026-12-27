@@ -124,15 +124,6 @@ const CATEGORIES = [
     lookfor: ['gta', 'street', 'street life', 'cars', 'crime', 'crew', 'empire', 'empire & street', 'guild', 'war', 'monarch'],
   },
   {
-    key: 'kingdom',
-    label: 'Kingdoms',
-    emoji: '🏰',
-    symbol: '❖',
-    blurb: 'Found, join and run a kingdom — treasury, membership and wars between them.',
-    hint: 'Found a kingdom with `!kingdom <name>`, recruit with `!kingdomjoin <name>`, and take another treasury with `!kingdomwar`. `!kingdoms` lists the board.',
-    lookfor: ['kingdom', 'kingdoms', 'kingdom war', 'king'],
-  },
-  {
     key: 'downloader',
     label: 'Media & AI',
     emoji: '📥',
