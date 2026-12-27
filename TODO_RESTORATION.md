@@ -839,14 +839,16 @@ covering the remaining pet commands. `!coinflipcall` is also gone, so the
   matured payout (1,000,000 at 1.5x became 0 when the user reinvested).
 - Fix: before placing a new investment, `!invest` pays out a matured but
   unclaimed investment (coins + payout, `economy:invest_claim` ledger entry
-  with `auto: 'on reinvest'`) and says so in the reply. A still-pending
-  investment still blocks reinvestment with the time remaining, and an
-  incomplete record with no maturity time is refused instead of overwritten.
-  `!investclaim` still refuses early, pays exactly once, and a second claim
-  refuses.
-- `/tmp/test_pending_invest.js` (26 checks) covers: payday leaving a pending
+  with `auto: 'on reinvest'`) and says so in the reply. This happens before
+  the wallet check so a matured payout can cover the new investment. A
+  still-pending investment still blocks reinvestment with the time remaining,
+  and an incomplete record with no maturity time is refused instead of
+  overwritten. `!investclaim` still refuses early, pays exactly once, and a
+  second claim refuses.
+- `/tmp/test_pending_invest.js` (28 checks) covers: payday leaving a pending
   investment alone with no collector lock, expired investment auto-claimed
-  on reinvest with the payout preserved, pending blocking reinvest, early
+  on reinvest with the payout preserved, a matured payout covering an
+  otherwise unaffordable new investment, pending blocking reinvest, early
   claim refusal, single payout, and no double pay.
 - Full suite still green: 484/484 commands, payday 20/20, business 120/120,
   economy 35/35, registry 484/754/14/0.

@@ -4273,15 +4273,11 @@ Withdraw early = 20% penalty`, event.messageID);
         await reply('❌ Minimum investment is 1,000,000 K-Cash.', event.messageID);
         return;
       }
-      if (clamp(userDoc.coins || 0) < amount) {
-        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
-        return;
-      }
-
       // An investment that matured while the user was away must not be lost by
       // overwriting the record with the new one. Pay it out first, then place
       // the new investment; a still-pending one stays pending and still blocks
-      // a new investment until it matures.
+      // a new investment until it matures. This runs before the wallet check so
+      // a matured payout can cover the new investment.
       const previous = userDoc.investment;
       let autoClaimed = null;
       if (previous && previous.active) {
@@ -4304,6 +4300,11 @@ Withdraw early = 20% penalty`, event.messageID);
           await reply('❌ Your investment record is incomplete (no maturity time). Contact bot support before investing again.', event.messageID);
           return;
         }
+      }
+
+      if (clamp(userDoc.coins || 0) < amount) {
+        await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
+        return;
       }
 
       userDoc.coins = clamp(userDoc.coins - amount);
