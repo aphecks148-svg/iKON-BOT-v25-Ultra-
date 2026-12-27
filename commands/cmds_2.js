@@ -175,6 +175,12 @@ const SHOP_ITEMS = {
   aphecks_wrath: { emoji: '⚔️', name: "Apheck's Wrath", rarity: 'divine', level: 100, price: sk(1000000), desc: 'Owner Aphecks\'s personal blade. +35% battle win chance when equipped.', use: { rpg: { battleBonus: 0.35 } }, equippable: true },
   godforge_armor: { emoji: '🛡️', name: 'Godforge Armor', rarity: 'divine', level: 100, price: sk(1500000), desc: 'Forged in the fires of the city itself. -50% damage taken when equipped.', use: { rpg: { lossReduction: 0.50 } }, equippable: true },
   ambrosia: { emoji: '🍇', name: 'Ambrosia', rarity: 'divine', level: 100, price: sk(500000), desc: 'Food of the gods. Full restore and permanent +5 max HP.', use: { rpg: { heal: 9999, maxHpBonus: 5 } } },
+
+  // ── LIFE ── daily refresh items: buy new ones every day ──
+  extra_life: { emoji: '❤️', name: 'Extra Life', rarity: 'common', level: 1, price: sk(1000), desc: 'One more chance. Revives you instantly in battle.', use: { rpg: { reviveHunter: true } } },
+  life_crystal: { emoji: '💎', name: 'Life Crystal', rarity: 'uncommon', level: 10, price: sk(5000), desc: 'A crystal that holds a spark of life. Grants +1 battle revive.', use: { rpg: { reviveHunter: true, maxHpBonus: 2 } } },
+  phoenix_feather: { emoji: '🪶', name: 'Phoenix Feather', rarity: 'rare', level: 30, price: sk(25000), desc: 'Burns bright and restores a fallen hunter. Grants +1 revive + 10% XP.', use: { rpg: { reviveHunter: true, xpBonus: 0.10 } } },
+  elixir_of_life: { emoji: '🫧', name: 'Elixir of Life', rarity: 'epic', level: 60, price: sk(100000), desc: 'The ultimate life potion. Full restore, revive, +5 max HP.', use: { rpg: { heal: 9999, reviveHunter: true, maxHpBonus: 5 } } },
 };
 
 // ───────────────────────────────────────────────────────────
