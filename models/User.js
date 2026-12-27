@@ -55,6 +55,8 @@ const UserSchema = new mongoose.Schema(
 
     reputation: { type: Number, default: 0 },
     prestige: { type: Number, default: 0, min: 0 },
+    // Pet slots: every hunter starts with 3 free slots and can buy up to 10 total.
+    petSlots: { type: Number, default: 3, min: 1, max: 10 },
 
     // Equipped display title from `!profile title <name>`. Lives top-level so
     // the profile command can persist it and `!title` can show it.

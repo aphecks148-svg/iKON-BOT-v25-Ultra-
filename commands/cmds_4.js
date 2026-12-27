@@ -114,6 +114,35 @@ const DANGEROUS_PETS = [
 
 const PET_BY_ID = new Map(DANGEROUS_PETS.map((p) => [p.id, p]));
 
+// ── Pet slot pricing ──
+// Slots 1-3 are free. Slots 4-10 cost coins, escalating with each purchase.
+// Index 0 = slot 4, index 6 = slot 10. Max 10 slots total.
+const PET_SLOT_PRICES = [50000, 100000, 175000, 275000, 400000, 600000, 850000];
+const MAX_PET_SLOTS = 10;
+const FREE_PET_SLOTS = 3;
+
+/** Total pet slots a hunter owns (3 free by default). */
+function petSlotLimit(userDoc) {
+  return Math.min(Math.max(Number(userDoc.petSlots || FREE_PET_SLOTS), FREE_PET_SLOTS), MAX_PET_SLOTS);
+}
+
+/** Coins required to buy the next slot, or null when at the max. */
+function nextPetSlotCost(userDoc) {
+  const current = petSlotLimit(userDoc);
+  if (current >= MAX_PET_SLOTS) return null;
+  const index = current - FREE_PET_SLOTS; // slot 4 -> index 0
+  return PET_SLOT_PRICES[index] || null;
+}
+
+/** Error message if the hunter is at their pet slot limit, else null. */
+function petSlotFull(userDoc, owned) {
+  const limit = petSlotLimit(userDoc);
+  if (owned >= limit) {
+    return `🚫 Pet slot limit reached (${owned} / ${limit}). Buy more slots with \`!petslot buy\` or release a pet with \`!petrelease <name>\`.`;
+  }
+  return null;
+}
+
 /** Pets grouped by rarity, bottom to top, for listings and weighted draws. */
 const PETS_BY_RARITY = rarity.LADDER.map((r) => ({
   ...r,
@@ -1449,10 +1478,11 @@ module.exports = [
       }
 
       const owned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
-      if (owned >= 5) {
+      const limit = Number(userDoc.petSlots || 3);
+      if (owned >= limit) {
         await reply(
-          `🚫 You already house ${owned} pets. iKON City has a zoning limit of five.\n`
-          + `💀 Release one with \`!petrelease <name>\`.`,
+          `🚫 You already house ${owned} pets. Pet slot limit is ${limit}.\n`
+          + `💡 Buy more slots with \`!petslot buy\`, or release one with \`!petrelease <name>\`.`,
           event.messageID,
         );
         return;
@@ -2736,6 +2766,13 @@ module.exports = [
         return;
       }
 
+      const breedOwned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
+      const breedFull = petSlotFull(userDoc, breedOwned);
+      if (breedFull) {
+        await reply(breedFull, event.messageID);
+        return;
+      }
+
       await spend(userDoc, cost, 'pet:breed', { parents: [parentA.name, parentB.name] });
 
       // Child inherits the stronger bloodline, minus a small mutation.
@@ -2834,6 +2871,14 @@ module.exports = [
         await reply(`💸 A mystery egg costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
+
+      const eggOwned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
+      const eggFull = petSlotFull(userDoc, eggOwned);
+      if (eggFull) {
+        await reply(eggFull, event.messageID);
+        return;
+      }
+
       await spend(userDoc, cost, 'pet:egg', {});
 
       const egg = await Pet.create({
@@ -2960,6 +3005,12 @@ module.exports = [
         msg += `⚡ Stamina: ${pb.staminaOf(pet)}/${pb.STAMINA_MAX}\n`;
 
         if (didCatch) {
+          const huntOwned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
+          const huntFull = petSlotFull(userDoc, huntOwned);
+          if (huntFull) {
+            await reply(huntFull, event.messageID);
+            return;
+          }
           const rareTier = mode === 'rare' && Math.random() < 0.4;
           const caught = await Pet.create({
             ownerUid: String(userDoc.uid),
@@ -3158,11 +3209,12 @@ module.exports = [
         return;
       }
 
-      // Receiver cannot have more than 5 living pets.
+      // Receiver cannot have more living pets than their pet slot limit.
       const owned = await Pet.countDocuments({ ownerUid: String(target.uid), isDead: false });
-      if (owned >= 5) {
+      const targetLimit = Number(target.petSlots || 3);
+      if (owned >= targetLimit) {
         await reply(
-          `🚫 ${target.name} already houses ${owned} pets — iKON City's zoning limit is five.\n`
+          `🚫 ${target.name} already houses ${owned} pets — pet slot limit is ${targetLimit}.\n`
           + `💡 They need to release one with \`!petrelease <name>\` first.`,
           event.messageID,
         );
@@ -3331,10 +3383,11 @@ module.exports = [
         return;
       }
 
-      // Receiver cannot have more than 5 living pets.
+      // Receiver cannot have more living pets than their pet slot limit.
       const owned = await Pet.countDocuments({ ownerUid: String(target.uid), isDead: false });
-      if (owned >= 5) {
-        await reply(`🚫 ${target.name} already has 5 pets — zoning limit reached.`, event.messageID);
+      const targetLimit = Number(target.petSlots || 3);
+      if (owned >= targetLimit) {
+        await reply(`🚫 ${target.name} already has ${targetLimit} pets — pet slot limit reached.`, event.messageID);
         return;
       }
 
@@ -5094,8 +5147,9 @@ module.exports = [
     }
 
     const owned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
-    if (owned >= 5) {
-      await reply('🚫 You already have 5 pets — zoning limit reached.', event.messageID);
+    const limit = Number(userDoc.petSlots || 3);
+    if (owned >= limit) {
+      await reply(`🚫 You already have ${limit} pets — pet slot limit reached.\n💡 Buy more slots with \`!petslot buy\`.`, event.messageID);
       return;
     }
 
@@ -6105,6 +6159,13 @@ module.exports = [
       return;
     }
 
+    const rescueOwned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
+    const rescueFull = petSlotFull(userDoc, rescueOwned);
+    if (rescueFull) {
+      await reply(rescueFull, event.messageID);
+      return;
+    }
+
     const pet = await Pet.create({
       ownerUid: String(userDoc.uid),
       ownerName: ownerNameOf(userDoc),
@@ -6508,6 +6569,78 @@ module.exports = [
       + `📖 ${story()}`,
       event.messageID,
     );
+  }),
+},
+
+{
+  name: 'petslot',
+  aliases: ['petslot', 'petslots'],
+  category: 'pets',
+  description: '🏷️ View your pet slots and buy more (3 free, up to 10 total)',
+  usage: '!petslot | !petslot buy',
+  hint: 'Every hunter starts with 3 free pet slots. Buy slots 4 through 10 with `!petslot buy`. Prices escalate with each slot.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petslot', async () => {
+    await react('🏷️');
+    const action = String(args[0] || '').toLowerCase();
+    const limit = petSlotLimit(userDoc);
+    const owned = await Pet.countDocuments({ ownerUid: String(userDoc.uid), isDead: false });
+
+    if (action === 'buy') {
+      if (limit >= MAX_PET_SLOTS) {
+        await reply(
+          `🚫 You already have the maximum ${MAX_PET_SLOTS} pet slots.\n`
+          + `💡 Release a pet with \`!petrelease <name>\` to make room.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const cost = nextPetSlotCost(userDoc);
+      if (cost == null) {
+        await reply(`🚫 No more pet slots can be bought. Limit is ${MAX_PET_SLOTS}.`, event.messageID);
+        return;
+      }
+      if ((userDoc.coins || 0) < cost) {
+        await reply(
+          `💸 Pet slot ${limit + 1} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}.\n`
+          + `📖 Short ${kc(cost - (userDoc.coins || 0))}. Come back with it.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      await spend(userDoc, cost, 'pet:slot_buy', { from: limit, to: limit + 1 });
+      userDoc.petSlots = limit + 1;
+      await save(userDoc);
+      await reply(
+        `🏷️ **PET SLOT BOUGHT**\n`
+        + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(cost)}\n`
+        + `📦 Slots: ${limit} → ${limit + 1} / ${MAX_PET_SLOTS}\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // ── view slots ──
+    const nextCost = nextPetSlotCost(userDoc);
+    const lines = [
+      `🏷️ **PET SLOTS** · ${owned} / ${limit} used`,
+      `🆓 Free slots: ${FREE_PET_SLOTS}`,
+      `💰 Purchased: ${Math.max(0, limit - FREE_PET_SLOTS)} / ${MAX_PET_SLOTS - FREE_PET_SLOTS}`,
+    ];
+    if (nextCost == null) {
+      lines.push('🔒 Maximum slots reached — no more can be bought.');
+    } else {
+      lines.push(`💸 Next slot (${limit + 1}): ${kc(nextCost)}`);
+      lines.push(`💡 Buy with \`!petslot buy\``);
+    }
+    lines.push(`📖 ${story()}`);
+    await reply(lines.join('\n'), event.messageID);
   }),
 },
 
