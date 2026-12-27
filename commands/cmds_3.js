@@ -1272,7 +1272,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '📅 Weekly objectives — harder than daily, rare rewards, persistent progress, resets every 7 days',
     usage: '!weeklyquest',
-    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → train → battle → complete → next week.',
+    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → `!train` → `!battle` (or `!duel`) → complete → next week.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'weeklyquest', async () => {
@@ -2297,7 +2297,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '💚 Patch up after a fight — use a potion from your pack, pay the healer 500 coins, or take the free clinic once an hour',
     usage: '!heal [free]',
-    hint: 'Drinks a potion from `!inventoryrpg` if you have one, otherwise pays the healer 500 coins. `!heal free` (or `!healme`) uses the academy medic instead: once per hour, free, no potion needed. Restores HP, clears your defend stance, and gives +1 stamina. The loop: `!battle` → `!heal` → `!train` → `!duel`.',
+    hint: 'Drinks a potion from `!inventory` if you have one, otherwise pays the healer 500 coins. `!heal free` (or `!healme`) uses the academy medic instead: once per hour, free, no potion needed. Restores HP, clears your defend stance, and gives +1 stamina. The loop: `!battle` → `!heal` → `!train` → `!duel`.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api, entered, args }) => guard(reply, event.messageID, 'heal', async () => {
@@ -2834,8 +2834,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   // 20
   // ─────────────────────────────────────────────────────────
-  // NOTE: the old `!inventoryrpg` (rpg) was removed — the single general
-  // inventory command was removed with cmds_11. `!equip` / `!unequip` / `!heal`
+  // NOTE: the old `!inventoryrpg` (rpg) was merged into the single general
+  // inventory command. `!equip` / `!unequip` / `!heal`
   // still read and write the same Inventory
   // document, so nothing lost data.
   //
@@ -2848,7 +2848,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '⚔️ Equip a sword, shield, plate or suit — gear that raises your battle win chance',
     usage: '!equip <item>',
-    hint: 'Equip an item from `!inventoryrpg` to apply its bonus: sword +8% win chance, shield +4%, crowbar +3%, titan plate +6% win/+50% loss reduction, null suit +5%, vigil stone -25% loss. Unequipped gear does nothing. The loop: `!shop` → `!equip` → `!battle` → `!duel`.',
+    hint: 'Equip an item from `!inventory` to apply its bonus: sword +8% win chance, shield +4%, crowbar +3%, titan plate +6% win/+50% loss reduction, null suit +5%, vigil stone -25% loss. Unequipped gear does nothing. The loop: `!shop` → `!equip` → `!battle` → `!duel`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'equip', async () => {
@@ -2908,7 +2908,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '📦 Stow equipped gear — takes it off and returns it to your pack, stats drop but item stays',
     usage: '!unequip <item>',
-    hint: 'Takes an equipped item off and puts it back in `!inventoryrpg`. The stat bonus drops immediately but the item is not lost. Re-equip it anytime with `!equip <item>`.',
+    hint: 'Takes an equipped item off and puts it back in `!inventory`. The stat bonus drops immediately but the item is not lost. Re-equip it anytime with `!equip <item>`.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'unequip', async () => {
@@ -3830,7 +3830,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     category: 'rpg',
     description: '🧙 Academy mentor — names the one free thing you are leaving on the table right now',
     usage: '!mentor',
-    hint: 'Reads your profile and prioritizes the next free action: claim `!daily` or `!hourly`, pick a class with `!selectclass`, buy a skill with `!learn`, equip a sword, or spend stamina on `!battle`. Never spends your money for you.',
+    hint: 'Reads your profile and prioritizes the next free action: claim `!claim daily` or `!claim hourly`, pick a class with `!selectclass`, buy a skill with `!learn`, equip a sword, or spend stamina on `!battle`. Never spends your money for you.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'mentor', async () => {
@@ -4113,7 +4113,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     category: 'rpg',
     description: '🎫 Seasonal RPG battle pass — earn pass XP and claim tier rewards',
     usage: '!battlepass [claim]',
-    hint: 'A seasonal track with five tiers. Earn pass XP from quests, training and battles, then claim each tier reward when you reach its threshold. The loop: `!battlepass` → train/battle → `!battlepass claim`.',
+    hint: 'A seasonal track with five tiers. Earn pass XP from `!quest`, `!train` and `!battle`, then claim each tier reward when you reach its threshold with `!battlepass claim`. The loop: `!battlepass` → `!train` / `!battle` → `!battlepass claim`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'battlepass', async () => {
@@ -4600,7 +4600,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     category: 'rpg',
     description: '🗑️ Salvage equipped gear — break it down to recover crafting materials',
     usage: '!salvage <item>',
-    hint: 'Break down an equipped item from `!inventoryrpg` to recover materials: sword returns 1 potion, shield returns 2 potions, potion returns nothing. The item is gone, the materials go back to your pack for `!craft`.',
+    hint: 'Break down an equipped item from `!inventory` to recover materials: sword returns 1 potion, shield returns 2 potions, potion returns nothing. The item is gone, the materials go back to your pack for `!craft`.',
     cooldown: 30,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'salvage', async () => {

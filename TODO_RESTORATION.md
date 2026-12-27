@@ -657,6 +657,46 @@ non-kingdom merge in this batch (bizupgrade, cryptopnl, stockprices, skill,
 addmoney, cartel roster/rank, groupinfo settings, heal free mode) survived
 the rebase, and the full suite was rerun afterward.
 
+## RPG category audit (53 commands)
+
+Method: loaded the live registry, filtered `category === 'rpg'`, and ran every
+command three ways (plausible args, no args, invalid `test`) with the DB/API
+stubbed; then scanned each command's description/usage/hint for `!command`
+references and resolved them against the live registry + alias map.
+
+### Result
+
+- Output: **53/53** answered with plausible args, 53/53 with no args,
+  53/53 with invalid args — 0 silent, 0 throws, 0 metadata gaps.
+- Wiring: **53/53** commands reference at least one other command;
+  **0 dangling references**. 28/53 are referenced by at least one other RPG
+  command; the remaining 25 are entry points (`!rpg`, `!battle`, `!duel`,
+  `!quest`, `!stats`, `!mentor`, `!battlepass`, `!weeklyquest`, ...), which
+  is expected for root commands.
+- The category is coherent: battle/duel/exam/rankup/train, quests/bounties/
+  weekly/daily, pets/fighters, shop/equip/unequip/heal, and the pass/stats
+  views all share the `rpg(userDoc)` state and the same helpers
+  (`xpReward`, `coinReward`, `grantXp`, `claimLeft`, `getAttributes`).
+
+### Fixes found and applied
+
+- Four RPG hints still pointed at the removed `!inventoryrpg`
+  (`!heal`, `!equip`, `!unequip`, `!salvage`); they now point at the general
+  `!inventory` that replaced it.
+- `!mentor` said "claim `!daily` or `!hourly`"; it now says
+  "`!claim daily` / `!claim hourly`", matching its own advice and the claim
+  command.
+- `!weeklyquest` and `!battlepass` hints described their loops without command
+  names; they now name `!train`, `!battle`, `!duel`, `!quest` and
+  `!battlepass claim`, so the wiring is visible in-help.
+
+### Harness
+
+`/tmp/test_all_commands.js` now supports `CATEGORY=rpg` and prints a wiring
+report (outward references, dangling refs, inbound/entry points). The full
+suite still passes: 509/509 commands, business 120/120, payday 20/20,
+economy 35/35, pets 36/36, registry 509/771/14/0 conflicts.
+
 ### Still a product decision (not merged)
 
 `!rpg` vs `!profile`, `!petskillinfo` vs `!petskill`,
