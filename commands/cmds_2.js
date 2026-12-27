@@ -115,6 +115,21 @@ function bizIncomeOf(owned, baseIncome) {
   return Math.floor(baseIncome * levelMult * upgradeMult * INCOME_BOOST);
 }
 
+/** Calendar-day comparison in the server's local timezone. */
+function sameDay(a, b) {
+  const da = new Date(a);
+  const db = new Date(b);
+  return da.getFullYear() === db.getFullYear()
+    && da.getMonth() === db.getMonth()
+    && da.getDate() === db.getDate();
+}
+
+/** True when !payday claimed income today, locking the collectors. */
+function paydayClaimedToday(userDoc) {
+  const at = userDoc && userDoc.paydayAt ? new Date(userDoc.paydayAt).getTime() : 0;
+  return at > 0 && sameDay(at, Date.now());
+}
+
 /** Vault interest: 3% a day, capped at 3,750,000 K-Cash (was 37,500). */
 const INTEREST_RATE = 0.03;
 // 100x the old 37,500 cap. A plain number, not k(): it is compared against
@@ -2912,7 +2927,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     category: 'business',
     description: '💰 Collect income from your businesses',
     usage: '!bizcollect [name]',
-    hint: 'Pick up ready business income. Without a name, collects from all businesses. With a name, collects from that business only.',
+    hint: 'Pick up ready business income. Without a name, collects from all businesses. With a name, collects from that business only. If !payday was already used today, it reports that today was claimed instead of paying again.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizcollect', async () => {
@@ -2920,6 +2935,14 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const b = initBiz(userDoc);
       if (!b.owned.length) {
         await reply('🏢 You own no businesses yet. \`!bizlist\` to buy one.', event.messageID);
+        return;
+      }
+      if (paydayClaimedToday(userDoc)) {
+        await reply(
+          `💰 Business income was already claimed today with \`!payday\`.\n`
+          + `🕒 This payday reset every business timer; try again after the next payday.`,
+          event.messageID,
+        );
         return;
       }
       const now = Date.now();
@@ -3115,7 +3138,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     category: 'business',
     description: '💰 Collect income from your properties',
     usage: '!propcollect [name]',
-    hint: 'Pick up ready property income. Without a name, collects from all properties. With a name, collects from that property only.',
+    hint: 'Pick up ready property income. Without a name, collects from all properties. With a name, collects from that property only. If !payday was already used today, it reports that today was claimed instead of paying again.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propcollect', async () => {
@@ -3123,6 +3146,14 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const p = initProp(userDoc);
       if (!p.owned.length) {
         await reply('🏠 You own no properties yet. \`!proplist\` to buy one.', event.messageID);
+        return;
+      }
+      if (paydayClaimedToday(userDoc)) {
+        await reply(
+          `🏠 Property income was already claimed today with \`!payday\`.\n`
+          + `🕒 This payday reset every property timer; try again after the next payday.`,
+          event.messageID,
+        );
         return;
       }
       const now = Date.now();
@@ -3802,43 +3833,65 @@ Ends in: ${left}s`, event.messageID);
     name: 'payday',
     aliases: ['collect', 'income'],
     category: 'economy',
-    description: '📅 Claim passive income from businesses and properties',
+    description: '📅 Claim passive income from businesses, properties and matured investments',
     usage: '!payday',
-    hint: 'Collect income from every business and property you own. Cooldown: 1 hour.',
+    hint: 'Collect income from every business and property you own plus any matured city investment. Cooldown: 1 hour. After payday, !bizcollect/!propcollect report that today was already claimed until the next payday.',
     cooldown: 3600,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'payday', async () => {
       await react('📅');
 
+      const now = Date.now();
       let total = 0;
+      let maturedInvestments = 0;
       const bizs = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
       const props = userDoc.property && userDoc.property.owned ? userDoc.property.owned : [];
 
-      // Upgrades must be counted here too: payday is the lump-sum claim, and
-      // an owner who upgraded but never typed !bizcollect should not lose that
-      // income just because this command happened to be the one to pay them.
+      // Payday is the lump-sum claim: every eligible business/property pays now
+      // and its timer moves to now, so a later collector cannot pay the same
+      // cycle. GTA businesses are a separate economy and stay with !business.
       for (const b of bizs) {
         if (!b || b.src === 'gta') continue; // GTA businesses are paid by !business, not here
         if (!BUSINESSES[b.id]) continue;
         const data = BUSINESSES[b.id];
         total += bizIncomeOf(b, data.income);
+        b.lastCollect = new Date(now);
       }
       for (const p of props) {
         if (!p || !p.income) continue;
         total += bizIncomeOf(p, p.income);
+        p.lastCollect = new Date(now);
       }
 
+      // A matured city investment is part of the same claim; an active,
+      // not-yet-matured investment stays pending for !investclaim/payday.
+      const investment = userDoc.investment;
+      if (investment && investment.active && now >= Number(investment.expiresAt || 0)) {
+        total += Number(investment.payout) || 0;
+        maturedInvestments += 1;
+        investment.active = false;
+      }
+
+      // Lock collectors only when there was income to claim. If everything was
+      // still on cooldown, a collector should see the normal "nothing ready".
+      if (total > 0) userDoc.paydayAt = new Date(now);
       userDoc.coins = clamp((userDoc.coins || 0) + total);
       await save(userDoc);
-      await ledger(userDoc.uid, 'economy:payday', total, clamp(userDoc.coins), { businesses: bizs.length, properties: props.length });
+      await ledger(userDoc.uid, 'economy:payday', total, clamp(userDoc.coins), {
+        businesses: bizs.length,
+        properties: props.length,
+        investments: maturedInvestments,
+      });
 
       await reply(
         `📅 **PAYDAY CLAIMED**\n`
         + '· · · · · · ·\n'
         + `🏢 Businesses: ${num(bizs.length)}\n`
         + `🏠 Properties: ${num(props.length)}\n`
+        + (maturedInvestments ? `📊 Investments: ${num(maturedInvestments)}\n` : '')
         + `💰 Income: ${kc(total)}\n`
         + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+        + (total > 0 ? '💡 Business/property timers were reset by this claim.\n' : '')
         + `📖 ${story()}`,
         event.messageID,
       );

@@ -440,6 +440,19 @@ const UserSchema = new mongoose.Schema(
     // module 2 — stock portfolio. { ticker, qty, avgPrice, boughtAt }.
     stocks: { type: [Object], default: [] },
 
+    // Last payday lump-sum claim. Collectors refuse to pay out again until the
+    // next calendar day, and payday resets every business/property timer then.
+    paydayAt: { type: Date, default: null },
+    // City project investment from !invest. A matured payout is claimed by
+    // !payday so this income source has one claim path.
+    investment: {
+      active: { type: Boolean, default: false },
+      amount: { type: Number, default: 0 },
+      payout: { type: Number, default: 0 },
+      expiresAt: { type: Number, default: 0 },
+      result: { type: String, default: '' },
+    },
+
     lastSeen: { type: Date, default: Date.now },
   },
   { timestamps: true },
