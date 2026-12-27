@@ -2320,7 +2320,7 @@ const commands = [];
   // The names are short because the lock message has to fit next to them, and
   // the aliases exist because the person typing them is, by definition, someone
   // who has not used this bot before.
-  const pendingAge = (ms) => fmt.dur(Math.max(0, Math.round((Date.now() - ms) / 1000)));
+  const pendingAge = (ms) => fmt.dur(Math.max(0, Math.round(ms / 1000)));
 
   /**
    * The label `!pending` prints for a row, with every gap filled in.
