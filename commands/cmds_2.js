@@ -4358,65 +4358,6 @@ Withdraw early = 20% penalty`, event.messageID);
   //   !coinflip <amount>              (double-or-nothing)
   //   !coinflipcall <amount> heads|tails
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'coinflipcall',
-    aliases: ['cf'],
-    category: 'economy',
-    description: '🪙 Solo coin flip — heads you win ~1.95×, tails you lose',
-    usage: '!coinflipcall <amount> <heads|tails>',
-    hint: 'Pick heads or tails. 50/50 against the house. Wins pay 1.95× (house edge). Minimum 500.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflipcall', async () => {
-      await react('🪙');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const call = String(args[1] || '').toLowerCase();
-      if (call !== 'heads' && call !== 'tails') {
-        await reply('❌ Usage: `!coinflip <amount> <heads|tails>`', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      const roll = Math.random() < 0.5 ? 'heads' : 'tails';
-      const won = call === roll;
-      const winAmount = won ? Math.floor(amount * 1.95) : 0;
-
-      if (won) {
-        await payout(userDoc, winAmount, 'casino:coinflip_win');
-        await reply(
-          `🪙 **COINFLIP — ${roll.toUpperCase()}**\n`
-          + '· · · · · · ·\n'
-          + `📞 You called: ${call}\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `🎉 You won! Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:coinflip_loss', amount);
-        await reply(
-          `🪙 **COINFLIP — ${roll.toUpperCase()}**\n`
-          + '· · · · · · ·\n'
-          + `📞 You called: ${call}\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 The coin does not care about your hopes.`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
   // ─────────────────────────────────────────────────────────
   // Casino — crash
   // ─────────────────────────────────────────────────────────
