@@ -62,8 +62,8 @@ const PAYOUT = {
   mine: [k(300), k(1650)],        // 300,000–1,650,000      (was 300–1,650)
   crime: [k(750), k(6750)],       // 750,000–6,750,000      (was 750–6,750)
   crimeFine: k(1500),             // 1,500,000              (was 1,500)
-  heist: [k(7500), k(22500)],     // 7,500,000–22,500,000   (was 7,500–22,500)
-  heistLoss: k(4500),             // 4,500,000              (was 4,500)
+  heist: [k(75000), k(225000)],     // 75,000,000–225,000,000   (24h crew heist)
+  heistLoss: k(45000),             // 45,000,000              (24h crew heist)
   rob: [k(750), k(8250)],         // 750,000–8,250,000      (was 750–8,250; legacy mirror)
   robFine: k(750),                // 750,000                (was 750; legacy mirror)
 };
@@ -79,6 +79,14 @@ const HARD_MISSION = {
   bank: [k(30000), k(120000)],      // 30,000,000–120,000,000
   convoy: [k(40000), k(150000)],    // 40,000,000–150,000,000
   dragon: [k(50000), k(200000)],    // 50,000,000–200,000,000
+};
+
+/** Investment types — different risk/reward tiers for `!invest`.
+ * min/max are raw coin amounts (current economy units), not k()-scaled. */
+const INVESTMENT_TYPES = {
+  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.02, gainMax: 0.08, desc: 'Low-risk government bonds. Small but steady return.' },
+  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.05, gainMax: 0.18, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
+  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.10, gainMax: 0.35, desc: 'High-risk venture plays. Big wins, big losses.' },
 };
 
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
@@ -539,6 +547,7 @@ const {
   bizIncomeOf, currentIncome, initBiz, findBiz, initProp, findProp,
   paydayClaimedToday, planUpgrade, applyUpgrade, collectOwned,
   findCatalogBiz, findCatalogProp,
+  meetsRequirements,
 } = require('./bizcommon');
 
 /** Collect income from all ready businesses. Returns total collected. */
@@ -1493,8 +1502,8 @@ ${lines.join('\n')}`, event.messageID);
     category: 'economy',
     description: '💣 Crew bank heist — start one, tag allies with !heist join, split the haul.',
     usage: '!heist [user...]',
-    hint: '40% shot at 7,500,000–22,500,000 split among the crew; 60% costs the leader 4,500,000. Tag hunters you trust, and bring money you can afford to lose.',
-    cooldown: 3600,
+    hint: '40% shot at 75,000,000–225,000,000 split among the crew; 60% costs the leader 45,000,000. Tag hunters you trust, and bring money you can afford to lose. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
       await react('💣');
@@ -2661,6 +2670,12 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`❌ You need ${kc(price)} to buy the ${biz.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
+      const owned = initBiz(userDoc).owned.map((b) => b.id);
+      const req = meetsRequirements(userDoc, key, owned);
+      if (!req.ok) {
+        await reply(`❌ ${req.reason}`, event.messageID);
+        return;
+      }
       await debit(userDoc, price, 'biz_buy', { biz: key, name: biz.name });
       initBiz(userDoc).owned.push({
         id: key, level: 1, income: biz.income, lastCollect: new Date(), upgrades: [], employees: 0,
@@ -2855,6 +2870,13 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const price = clamp(prop.price);
       if ((userDoc.coins || 0) < price) {
         await reply(`❌ You need ${kc(price)} to buy the ${prop.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      const bizOwned = initBiz(userDoc).owned.map((b) => b.id);
+      const propOwned = initProp(userDoc).owned.map((p) => p.id);
+      const req = meetsRequirements(userDoc, key, [...bizOwned, ...propOwned]);
+      if (!req.ok) {
+        await reply(`❌ ${req.reason}`, event.messageID);
         return;
       }
       await debit(userDoc, price, 'prop_buy', { prop: key, name: prop.name });
@@ -4261,15 +4283,25 @@ Withdraw early = 20% penalty`, event.messageID);
     name: 'invest',    aliases: ['investment', 'cityinvest'],
     category: 'business',
     description: '📊 Invest in city projects — passive returns with risk',
-    usage: '!invest <amount>',
-    hint: 'Invest K-Cash in city projects. Returns after 24 hours with 0-15% profit (or loss). Minimum 1,000,000. Claim a matured investment with `!investclaim`.',
+    usage: '!invest <amount> [safe|balanced|aggressive]',
+    hint: 'Invest K-Cash in city projects. `!investlist` shows the tiers. Default is balanced (min 1,000,000). Claim a matured investment with `!investclaim`. Cancel early with `!investcancel` (25% fee).',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
       await react('📊');
       const amount = parseAmount(args[0]);
-      if (!amount || amount < 1000000) {
-        await reply('❌ Minimum investment is 1,000,000 K-Cash.', event.messageID);
+      const typeKey = String((args && args[1]) || 'balanced').toLowerCase();
+      const type = INVESTMENT_TYPES[typeKey];
+      if (!type) {
+        await reply(`❌ Unknown investment type \`${typeKey}\`. \`!investlist\` shows safe, balanced, aggressive.`, event.messageID);
+        return;
+      }
+      if (!amount || amount < type.min) {
+        await reply(`❌ Minimum ${type.name} investment is ${kc(type.min)}.`, event.messageID);
+        return;
+      }
+      if (amount > type.max) {
+        await reply(`❌ Maximum ${type.name} investment is ${kc(type.max)}.`, event.messageID);
         return;
       }
       // An investment that matured while the user was away must not be lost by
@@ -4310,22 +4342,24 @@ Withdraw early = 20% penalty`, event.messageID);
       const roll = Math.random();
       let mult = 1;
       let outcome = 'broke even';
-      if (roll < 0.20) mult = 0.5; // 20% loss
+      if (roll < type.loss) mult = 1 - type.loss; // loss tier
       else if (roll < 0.50) mult = 0.8; // 30% partial loss
-      else if (roll < 0.80) mult = 1.10; // 30% small gain
-      else if (roll < 0.95) mult = 1.25; // 15% good gain
-      else mult = 1.50; // 5% great gain
+      else if (roll < 0.80) mult = 1 + type.gainMin; // small gain
+      else if (roll < 0.95) mult = 1 + ((type.gainMin + type.gainMax) / 2); // good gain
+      else mult = 1 + type.gainMax; // great gain
 
       const payout = Math.floor(amount * mult);
       if (mult < 1) outcome = `lost ${kc(Math.floor(amount - payout))}`;
       else if (mult === 1) outcome = 'broke even';
       else outcome = `gained ${kc(payout - amount)}`;
 
+      const hours = type.hours;
       userDoc.investment = {
         active: true,
         amount,
         payout,
-        expiresAt: Date.now() + 86400000,
+        type: typeKey,
+        expiresAt: Date.now() + hours * 3600000,
         result: outcome,
       };
       await save(userDoc);
@@ -4372,6 +4406,63 @@ Withdraw early = 20% penalty`, event.messageID);
         + `📈 Result: ${inv.result}\n`
         + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
         + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'investlist',    aliases: ['investtypes', 'investments'],
+    category: 'business',
+    description: '📊 List available investment types — safe, balanced, aggressive',
+    usage: '!investlist',
+    hint: 'See the investment tiers, minimums, lock periods and expected returns before placing money with !invest.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'investlist', async () => {
+      await react('📊');
+      const lines = Object.entries(INVESTMENT_TYPES).map(([key, t]) =>
+        `• ${t.name} — ${kc(t.min)}–${kc(t.max)} · ${t.hours}h lock · ${Math.round((t.gainMin + t.gainMax) / 2 * 100)}% avg return · ${t.desc}`
+      ).join('\n');
+      const inv = userDoc.investment;
+      const status = inv && inv.active
+        ? `⏳ Active: ${inv.amount} invested, matures in ${Math.ceil((inv.expiresAt - Date.now()) / 3600000)}h`
+        : '✅ No active investment';
+      await reply(
+        `📊 **INVESTMENT TYPES**\n· · · · · · ·\n${lines}\n\n${status}\n📖 Use \`!invest <amount> <type>\` (default: balanced). Claim with \`!investclaim\`. Cancel with \`!investcancel\` (25% fee).`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'investcancel',    aliases: ['cancelinvest', 'withdrawinvest'],
+    category: 'business',
+    description: '📊 Cancel a pending investment — 25% early-withdrawal fee',
+    usage: '!investcancel',
+    hint: 'Pull your money out before maturity. You keep 75% of the principal; the rest is lost to the early-exit fee.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'investcancel', async () => {
+      await react('📊');
+      const inv = userDoc.investment;
+      if (!inv || !inv.active) {
+        await reply('❌ No active investment to cancel.', event.messageID);
+        return;
+      }
+      if (Date.now() >= inv.expiresAt) {
+        await reply('✅ Your investment has already matured. Claim it with \`!investclaim\` instead.', event.messageID);
+        return;
+      }
+      const fee = Math.floor(inv.amount * 0.25);
+      const refund = inv.amount - fee;
+      userDoc.coins = clamp((userDoc.coins || 0) + refund);
+      userDoc.investment.active = false;
+      userDoc.investment = null;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:invest_cancel', -fee, clamp(userDoc.coins), { originalAmount: inv.amount, refund });
+      await reply(
+        `📊 **INVESTMENT CANCELLED**\n· · · · · · ·\n💰 Principal: ${kc(inv.amount)}\n💸 Early-exit fee (25%): ${kc(fee)}\n💵 Refunded: ${kc(refund)}\n👛 Wallet: ${kc(clamp(userDoc.coins))}\n📖 The remaining 75% is back in your wallet.`,
         event.messageID,
       );
     }),

@@ -15,8 +15,7 @@
  * document, so an old record with an inflated `income` field cannot compound.
  */
 
-const { BUSINESSES, BIZ_UPGRADES, PROPERTIES } = require('./bizdata');
-
+const { BUSINESSES, BIZ_UPGRADES, PROPERTIES, meetsRequirements } = require('./bizdata');
 const CASH = 'K-Cash';
 const INCOME_BOOST = 1.5;
 const UPGRADE_INCOME_MULT = 1.10;
@@ -260,4 +259,5 @@ module.exports = {
   sameDay,
   paydayClaimedToday,
   planUpgrade,
+  meetsRequirements,
 };

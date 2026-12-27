@@ -231,7 +231,7 @@ function findWeapon(ref) {
 // THE SOLO MISSIONS — the central gtamission system
 // ───────────────────────────────────────────────────────────
 const HARD_MISSION = {
-  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(18000), k(24000)], wanted: 5,
+  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(45000), k(60000)], wanted: 5, cooldownHours: 24,
   steps: ['Cutting the power...', 'Inside the vault...', 'The alarm. All of it...', 'Running.'],
 };
 
@@ -239,52 +239,52 @@ const HARD_MISSION = {
 // THE SOLO MISSIONS — the central gtamission system
 // ───────────────────────────────────────────────────────────
 const MISSIONS_15 = [
-  { id: 'bankheist', name: 'Bank Heist', difficulty: 'Extreme', level: 1, cost: 0, risk: 0.60, reward: [k(1000000), k(2500000)], wanted: 3, xp: 500,
+  { id: 'bankheist', name: 'Bank Heist', difficulty: 'Extreme', level: 1, cost: 0, risk: 0.60, reward: [k(1500000), k(3500000)], wanted: 3, xp: 750, cooldownHours: 24,
     steps: ['Case the branch...', 'Cut the alarm...', 'Inside the vault...', 'Out before the sweep.'],
     events: ['A guard rounds the corner early.', 'A security camera catches you on tape.', 'The vault door is stuck.'] },
-  { id: 'drugrun', name: 'Drug Run', difficulty: 'Medium', level: 2, cost: 0, risk: 0.35, reward: [k(200000), k(600000)], wanted: 1, xp: 150,
+  { id: 'drugrun', name: 'Drug Run', difficulty: 'Medium', level: 2, cost: 0, risk: 0.35, reward: [k(400000), k(1200000)], wanted: 1, xp: 250, cooldownHours: 12,
     steps: ['Picking up the load...', 'Driving the long route...', 'Handing it over.'],
     events: ['A checkpoint appears.', 'The load gets hot. Someone follows.', 'The route closes behind you.'] },
-  { id: 'streetrace', name: 'Street Race', difficulty: 'Medium', level: 2, cost: 0, risk: 0.40, reward: [k(250000), k(800000)], wanted: 1, xp: 180,
+  { id: 'streetrace', name: 'Street Race', difficulty: 'Medium', level: 2, cost: 0, risk: 0.40, reward: [k(500000), k(1400000)], wanted: 1, xp: 300, cooldownHours: 12,
     steps: ['Gearing up...', 'The start...', 'Third corner...', 'Crossing the line.'],
     events: ['A rival brakes late.', 'A car cuts you off.', 'The race gets messy.'] },
-  { id: 'taxi', name: 'Taxi Driver', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(50000), k(150000)], wanted: 0, xp: 80,
+  { id: 'taxi', name: 'Taxi Driver', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(150000), k(400000)], wanted: 0, xp: 150, cooldownHours: 4,
     steps: ['Picking up the passenger...', 'Driving the route...', 'Dropping them off.'],
     events: ['The passenger changes the destination.', 'A bike bumps you.', 'A fare doubles the tip.'] },
-  { id: 'vehicleast', name: 'Vehicle Theft', difficulty: 'Hard', level: 3, cost: 0, risk: 0.45, reward: [k(400000), k(1200000)], wanted: 2, xp: 300,
+  { id: 'vehicleast', name: 'Vehicle Theft', difficulty: 'Hard', level: 3, cost: 0, risk: 0.45, reward: [k(700000), k(1800000)], wanted: 2, xp: 450, cooldownHours: 24,
     steps: ['Finding the target...', 'Getting in...', 'Driving out clean.', 'Cutting the trail.'],
     events: ['A parking guard notices you.', 'The car alarm sounds.', 'You get spotted by a plate reader.'] },
-  { id: 'cargodelivery', name: 'Cargo Delivery', difficulty: 'Medium', level: 1, cost: 0, risk: 0.25, reward: [k(150000), k(450000)], wanted: 0, xp: 120,
+  { id: 'cargodelivery', name: 'Cargo Delivery', difficulty: 'Medium', level: 1, cost: 0, risk: 0.25, reward: [k(350000), k(900000)], wanted: 0, xp: 220, cooldownHours: 12,
     steps: ['Loading the cargo...', 'The timed route...', 'Unloading on time.'],
     events: ['Roadwork closes the route.', 'A crate shifts and leaks.', 'You are late and the boss is not happy.'] },
-  { id: 'assassination', name: 'Assassination Contract', difficulty: 'Hard', level: 4, cost: 0, risk: 0.55, reward: [k(600000), k(1500000)], wanted: 3, xp: 400,
+  { id: 'assassination', name: 'Assassination Contract', difficulty: 'Hard', level: 4, cost: 0, risk: 0.55, reward: [k(900000), k(2100000)], wanted: 3, xp: 600, cooldownHours: 24,
     steps: ['Surveilling the target...', 'Closing in...', 'The shot.', 'Getting off the street.'],
     events: ['The target is not alone.', 'A witness spots you.', 'The contract is fake.'] },
-  { id: 'policeescape', name: 'Police Escape', difficulty: 'Extreme', level: 5, cost: 0, risk: 0.50, reward: [k(500000), k(1400000)], wanted: 4, xp: 450,
+  { id: 'policeescape', name: 'Police Escape', difficulty: 'Extreme', level: 5, cost: 0, risk: 0.50, reward: [k(800000), k(2000000)], wanted: 4, xp: 650, cooldownHours: 24,
     steps: ['Shaking the tail...', 'The first chase...', 'The bottleneck...', 'Getting clear.'],
     events: ['A patrol car pulls alongside you.', 'The road closes.', 'Your car breaks down.'] },
-  { id: 'smuggling', name: 'Smuggling Run', difficulty: 'Medium', level: 3, cost: 0, risk: 0.38, reward: [k(350000), k(1000000)], wanted: 2, xp: 220,
+  { id: 'smuggling', name: 'Smuggling Run', difficulty: 'Medium', level: 3, cost: 0, risk: 0.38, reward: [k(600000), k(1500000)], wanted: 2, xp: 350, cooldownHours: 12,
     steps: ['Loading the secret cargo...', 'Crossing the checkpoint...', 'Dropping it off.'],
     events: ['The scanner beeps.', 'A bag is heavier than it looks.', 'You get pulled aside.'] },
-  { id: 'getaway', name: 'High-Risk Getaway', difficulty: 'Extreme', level: 6, cost: 0, risk: 0.65, reward: [k(1200000), k(3000000)], wanted: 5, xp: 600,
+  { id: 'getaway', name: 'High-Risk Getaway', difficulty: 'Extreme', level: 6, cost: 0, risk: 0.65, reward: [k(1800000), k(4000000)], wanted: 5, xp: 900, cooldownHours: 24,
     steps: ['The last job of the night...', 'The escape route...', 'The final dash.', 'Gone before the dawn.'],
     events: ['The whole city is looking.', 'Your car is blocked.', 'Something follows you.'] },
-  { id: 'newscart', name: 'News Cart Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(40000), k(120000)], wanted: 0, xp: 60,
+  { id: 'newscart', name: 'News Cart Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(120000), k(300000)], wanted: 0, xp: 120, cooldownHours: 4,
     steps: ['Pushing the cart...', 'Half the papers are still wet...', 'Home before the block turns.'],
     events: ['A paper bomb.', 'The cart breaks down.'] },
-  { id: 'dougrun', name: 'Courier Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.15, reward: [k(80000), k(200000)], wanted: 0, xp: 100,
+  { id: 'dougrun', name: 'Courier Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.15, reward: [k(200000), k(500000)], wanted: 0, xp: 180, cooldownHours: 4,
     steps: ['Package in the satchel...', 'Taking the long way...', 'Delivered, unsealed, unbothered.'],
     events: ['The customer is late.', 'You take a wrong turn.'] },
-  { id: 'carsteal', name: 'Car Steal', difficulty: 'Medium', level: 4, cost: 0, risk: 0.35, reward: [k(200000), k(550000)], wanted: 1, xp: 200,
+  { id: 'carsteal', name: 'Car Steal', difficulty: 'Medium', level: 4, cost: 0, risk: 0.35, reward: [k(400000), k(1000000)], wanted: 1, xp: 300, cooldownHours: 12,
     steps: ['Breaking into the lock...', 'Ignition. Go...', 'Losing the tail.'],
     events: ['A security guard.', 'The alarm.'] },
-  { id: 'forgery', name: 'Forgery Job', difficulty: 'Medium', level: 5, cost: 0, risk: 0.33, reward: [k(500000), k(1100000)], wanted: 2, xp: 240,
+  { id: 'forgery', name: 'Forgery Job', difficulty: 'Medium', level: 5, cost: 0, risk: 0.33, reward: [k(700000), k(1600000)], wanted: 2, xp: 380, cooldownHours: 12,
     steps: ['The stamp is wrong...', 'Nobody has noticed the stamp is wrong...', 'Filed under plausible.'],
     events: ['Someone asks to see it again.', 'The paper is wrong.'] },
-  { id: 'hostage', name: 'Hostage Negotiation', difficulty: 'Hard', level: 6, cost: 0, risk: 0.50, reward: [k(800000), k(1800000)], wanted: 3, xp: 350,
+  { id: 'hostage', name: 'Hostage Negotiation', difficulty: 'Hard', level: 6, cost: 0, risk: 0.50, reward: [k(1200000), k(2400000)], wanted: 3, xp: 550, cooldownHours: 24,
     steps: ['Talking them down...', 'They want something...', 'Nobody was supposed to pay that.'],
     events: ['The hostage moves.', 'Someone brings a gun.'] },
-  { id: 'heistprep', name: 'Vault Prep', difficulty: 'Hard', level: 8, cost: 0, risk: 0.42, reward: [k(1400000), k(3000000)], wanted: 4, xp: 480,
+  { id: 'heistprep', name: 'Vault Prep', difficulty: 'Hard', level: 8, cost: 0, risk: 0.42, reward: [k(2000000), k(4000000)], wanted: 4, xp: 700, cooldownHours: 24,
     steps: ['Reading the plans...', 'The plans are wrong...', 'Redrawing them in the car.'],
     events: ['A second team is on the site.', 'The plans change overnight.'] },
 ];
@@ -360,6 +360,7 @@ function g(userDoc) {
   // Solo mission state (the gtamission system).
   if (!t.activeMission || typeof t.activeMission !== 'object') t.activeMission = null;
   if (!Array.isArray(t.missionHistory)) t.missionHistory = [];
+  if (!t.missionCooldowns || typeof t.missionCooldowns !== 'object') t.missionCooldowns = {};
   // Cars and weapons have 5 lives each (5 hits before they are crushed).
   for (const c of (t.cars || [])) normalizeGear(c);
   for (const w of (t.weapons || [])) normalizeGear(w);
@@ -1063,6 +1064,16 @@ const commands = [];
           skipCooldown();
           return;
         }
+        // Per-mission cooldown — each mission has its own timer based on difficulty.
+        const cdHours = m.cooldownHours || 24;
+        const lastRun = Number(t.missionCooldowns[m.id] || 0);
+        const cdMs = cdHours * 3600000;
+        if (Date.now() - lastRun < cdMs) {
+          const left = Math.ceil((cdMs - (Date.now() - lastRun)) / 3600000);
+          await reply(`⏳ **${m.name}** is on cooldown. Available again in ~${left} hour(s).`, event.messageID);
+          skipCooldown();
+          return;
+        }
         // Entry cost
         if (m.cost > 0) {
           const paid = await spend(userDoc, m.cost, 'gta:mission_entry', { mission: m.id });
@@ -1116,6 +1127,7 @@ const commands = [];
         const failed = Math.random() < risk;
 
         t.missions = clamp(t.missions) + 1;
+        t.missionCooldowns[m.id] = Date.now();
         if (failed) {
           t.busts = clamp(t.busts) + 1;
           // Failure adds five stars and ten minutes in the cell.
@@ -3182,14 +3194,23 @@ commands.push({
     category: 'gta',
     description: '💀 The vault coup — 400 power car and a real gun required, 60% bust rate',
     usage: '!gtamissionhard',
-    hint: 'The vault coup. It wants a 400-power car and a real gun, and it busts 60% of the time.',
-    cooldown: 600,
+    hint: 'The vault coup. It wants a 400-power car and a real gun, and it busts 60% of the time. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtamissionhard', async () => {
       await react('💀');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      // Per-mission cooldown — 24 hours for the vault coup.
+      const cdHours = HARD_MISSION.cooldownHours || 24;
+      const lastRun = Number(t.missionCooldowns['coup'] || 0);
+      const cdMs = cdHours * 3600000;
+      if (Date.now() - lastRun < cdMs) {
+        const left = Math.ceil((cdMs - (Date.now() - lastRun)) / 3600000);
+        await reply(`⏳ **The Vault Coup** is on cooldown. Available again in ~${left} hour(s).`, event.messageID);
         return;
       }
       if (await jailBlocksGta(userDoc, 'gtacartel', reply, event.threadID)) return;
@@ -3225,6 +3246,7 @@ commands.push({
       }
 
       t.missions = clamp(t.missions) + 1;
+      t.missionCooldowns['coup'] = Date.now();
       await save(userDoc);
 
       if (Math.random() < HARD_MISSION.risk) {

@@ -1820,8 +1820,8 @@ module.exports = [
     category: 'pets',
     description: '🗺️ Send your pet into 5 deadly zones — coins, XP, stones, or injuries',
     usage: '!petexplore [name]',
-    hint: 'Five zones, and the deeper ones pay better and hurt worse. A pet can come back carrying nothing but a story.',
-    cooldown: 3600,
+    hint: 'Five zones, and the deeper ones pay better and hurt worse. A pet can come back carrying nothing but a story. 2-hour cooldown.',
+    cooldown: 7200000,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petexplore', async () => {
       await react('🗺️');
@@ -1843,8 +1843,8 @@ module.exports = [
       }
 
       const last = pet.lastExplore ? new Date(pet.lastExplore).getTime() : 0;
-      if (last && Date.now() - last < 3600 * 1000) {
-        const left = 3600 * 1000 - (Date.now() - last);
+      if (last && Date.now() - last < 7200000) {
+        const left = 7200000 - (Date.now() - last);
         await reply(
           `😴 ${pet.name} is still out there. It comes back in ${fmt.dur(Math.ceil(left / 1000))}.\n`
           + `📖 ${story()}`,
@@ -1871,8 +1871,8 @@ module.exports = [
       pet.hunger = clamp(pet.hunger) - 20;
 
       // ── the run itself ──
-      const coins = rand(500, 5000);
-      const xp = rand(50, 500);
+      const coins = rand(3000, 12000);
+      const xp = rand(200, 1500);
 
       // 10-ish% stone find, weighted by how deep the zone is.
       const foundStone = Math.random() < Math.max(0.10, zone.stones);
@@ -1917,7 +1917,7 @@ module.exports = [
     description: '⚔️ Challenge a hunter — turn-by-turn 5-turn fight, pet skills decide, winner takes 20% + 100 XP',
     usage: '!petbattle <user>',
     hint: '5-turn battle, each pet uses its element skills. Winner takes 20% of loser coins + 100 XP. Feed your pet first — it needs stamina. The target answers with `!petaccept` to take it, or `!petdeny` to refuse.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petbattle', async () => {
       await react('⚔️');
@@ -2277,7 +2277,7 @@ module.exports = [
     description: '💀 Revive a dead pet — 20k + Revive Crystal, or 50k alone. Dead pets vanish after 3 days',
     usage: '!petrevive [name]',
     hint: '20,000 and a Revive Crystal, or 50,000 without one. A dead pet is gone for good after 3 days.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petrevive', async () => {
       await react('💀');
@@ -2482,7 +2482,7 @@ module.exports = [
     description: '💪 Train your pet — XP, power growth, and the occasional accident',
     usage: '!trainpet [name]',
     hint: 'XP and power growth for the pet, with the occasional accident. The accident is the point of the command.',
-    cooldown: 600,
+    cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'trainpet', async () => {
       await react('💪');
@@ -2662,7 +2662,7 @@ module.exports = [
     description: '🧬 Breed two Level 30+ pets for 50k — offspring inherits the stronger bloodline',
     usage: '!petbreed <name1> <name2>',
     hint: 'Two level 30+ pets, 50,000, and the offspring takes the stronger bloodline. One of them does not survive it.',
-    cooldown: 3600,
+    cooldown: 1800,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbreed', async () => {
       await react('🧬');
@@ -2750,7 +2750,7 @@ module.exports = [
     description: '🥚 Hatch a mystery egg in 24h — the roll decides your bloodline',
     usage: '!petegg',
     hint: 'Twenty-four hours, and the roll decides what is inside. An egg is the cheapest way to a good bloodline.',
-    cooldown: 3600,
+    cooldown: 1800,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'petegg', async () => {
       await react('🥚');
@@ -2841,8 +2841,8 @@ module.exports = [
     category: 'pets',
     description: '🗡️ Send your pet hunting — expedition types bring back loot, coins, rare catches and occasionally trouble',
     usage: '!pethunt [pet] [hunt|expedition|rare]',
-    hint: 'Default hunt is safe coin/loot. Expedition raises risk and reward. Rare has a better catch chance and can produce a rare-tier pet. One stamina per hunt.',
-    cooldown: 1800,
+    hint: 'Default hunt is safe coin/loot. Expedition raises risk and reward. Rare has a better catch chance and can produce a rare-tier pet. One stamina per hunt. 6-hour cooldown.',
+    cooldown: 21600000,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'pethunt', async () => {
       await react('🗡️');
@@ -2943,9 +2943,9 @@ module.exports = [
           });
           if (rareTier) grantMilestone(caught, 'rare_catch', userDoc, 0);
           msg += `🐾 **${caught.emoji || wild.emoji} ${caught.name}** joined your menagerie!${rareTier ? ' ✨ Rare-tier catch!' : ''}\n`;
-          await earn(userDoc, 300 + (rareTier ? 1500 : 0), 'pet:hunt', { pet: wild.name, caught: true, rare: rareTier });
+          await earn(userDoc, 2000 + (rareTier ? 8000 : 0), 'pet:hunt', { pet: wild.name, caught: true, rare: rareTier });
         } else {
-          const loot = Math.floor((rand(200, 800) + Math.floor(powerOf(pet) * 0.4)) * (mode === 'rare' ? 1.4 : mode === 'expedition' ? 1.15 : 1));
+          const loot = Math.floor((rand(1000, 4000) + Math.floor(powerOf(pet) * 0.6)) * (mode === 'rare' ? 1.4 : mode === 'expedition' ? 1.15 : 1));
           await earn(userDoc, loot, 'pet:hunt', { pet: pet.name, wild: wild.name, mode });
           msg += `💰 Loot: ${kc(loot)}\n`;
         }
@@ -2984,8 +2984,8 @@ module.exports = [
     category: 'pets',
     description: '🕵️ Three-hunter crew job — tag 2 allies, share the vault split 50/25/25',
     usage: '!petheist <user1> <user2>',
-    hint: 'A three-hunter job: tag two allies and the vault splits 50/25/25. It only works if all three turn up.',
-    cooldown: 3600,
+    hint: 'A three-hunter job: tag two allies and the vault splits 50/25/25. It only works if all three turn up. 6-hour cooldown.',
+    cooldown: 21600000,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petheist', async () => {
       await react('🕵️');
@@ -3046,7 +3046,7 @@ module.exports = [
         return;
       }
 
-      const haul = rand(6000, 24000) + Math.floor(crewPower * 3);
+      const haul = rand(60000, 240000) + Math.floor(crewPower * 5);
       const mine = Math.floor(haul * 0.5);
       const shareA = Math.floor(haul * 0.25);
       const shareB = haul - mine - shareA;
@@ -3087,7 +3087,7 @@ module.exports = [
     description: '🎁 Give one of your pets to another hunter — transfers ownership',
     usage: '!petgive <pet name> <user>',
     hint: 'Hand your pet over to a friend. The pet leaves your menagerie and joins theirs. Cannot gift dead or equipped pets.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'petgive', async () => {
       await react('🎁');
@@ -3237,7 +3237,7 @@ module.exports = [
     description: '🤝 Trade a pet with another hunter — optional coins/money side-payment',
     usage: '!pettrade <pet name> <user> [coins]',
     hint: 'Both pets must be alive, unsafe, and unequipped. Optional coin amount travels with the trade.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pettrade', async () => {
       await react('🤝');
@@ -3348,7 +3348,7 @@ module.exports = [
     description: '⚡ Temporary power boost — 5,000 coins for +25% power for 1 hour',
     usage: '!petboost [name]',
     hint: 'Consumes 5,000 K-Cash. Boost lasts 1 hour. Cannot stack.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petboost', async () => {
       await react('⚡');
@@ -3409,7 +3409,7 @@ module.exports = [
     description: '🎾 Play with your pet — free XP, small hunger cost, bonding, cleanliness and mastery progress',
     usage: '!petplay [name]',
     hint: 'Free XP for a little hunger, plus cleanliness, stress relief, occasional bonding and small mastery gains. A bonding miracle can also add a bond point.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petplay', async () => {
       await react('🎾');
@@ -3473,7 +3473,7 @@ module.exports = [
     description: '😴 Put your pet to sleep — recovers hunger over 8h, free to use',
     usage: '!petsleep [name]',
     hint: 'Eight hours off the clock, and hunger comes back on its own. It is free, which is why everybody does it.',
-    cooldown: 1800,
+    cooldown: 900,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petsleep', async () => {
       await react('😴');
@@ -3523,7 +3523,7 @@ module.exports = [
     description: '♻️ Reset a pet to Level 1 for +50 permanent power per rebirth',
     usage: '!petprestige [name]',
     hint: 'Back to level 1, and +50 permanent power for the trouble. The power is permanent; the level is not.',
-    cooldown: 86400,
+    cooldown: 43200,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petprestige', async () => {
       await react('♻️');
@@ -3577,7 +3577,7 @@ module.exports = [
     description: '🧿 Curse a rival pet — -10% power for 2h, costs 3000 and hurts your own luck',
     usage: '!petcurse <user>',
     hint: 'Ten percent off a rival\'s pet for two hours, for 3,000 — and it costs your own luck as well.',
-    cooldown: 1800,
+    cooldown: 900,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petcurse', async () => {
       await react('🧿');
@@ -3638,7 +3638,7 @@ module.exports = [
     description: '🙏 Bless your own pet — +10% power for 1h, costs 2000',
     usage: '!petbless [name]',
     hint: 'Ten percent onto your own pet for an hour, for 2,000. A short, expensive good mood.',
-    cooldown: 1800,
+    cooldown: 900,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petbless', async () => {
       await react('🙏');
@@ -3686,7 +3686,7 @@ module.exports = [
     description: '💘 Raise a pet bond — permanent power that survives rebirths and evolution',
     usage: '!petlove [name]',
     hint: 'Permanent power that survives both a rebirth and an evolution. The only bond the game keeps for you.',
-    cooldown: 3600,
+    cooldown: 1800,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petlove', async () => {
       await react('💘');
@@ -3745,7 +3745,7 @@ module.exports = [
     description: '👑 Summon the iKON Titan Prime — only ONE exists per bot, and only at max evolution',
     usage: '!ikontitan',
     hint: 'One exists in the whole bot, and only a pet at max evolution can become it. There is no second try.',
-    cooldown: 86400,
+    cooldown: 43200,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'ikontitan', async () => {
       await react('👑');
@@ -3820,7 +3820,7 @@ module.exports = [
     description: '🕊️ Release a pet into the wild (50% back) or permanently delete (no refund)',
     usage: '!petrelease <name> [free]',
     hint: 'Default: release into the wild, city pays 50% of adoption price. Add `free` to permanently delete with no refund.',
-    cooldown: 300,
+    cooldown: 180,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrelease', async () => {
       await react('🕊️');
@@ -6039,7 +6039,7 @@ module.exports = [
   description: '🚑 Participate in rescue missions to discover abandoned or injured NPC pets',
   usage: '!petrescue [pet]',
   hint: 'Costs 500 K-Cash. A rescue can create a new owned pet with a clear origin record, or fail and leave you with nothing but the story.',
-  cooldown: 600,
+  cooldown: 300,
   permission: 'all',
   execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrescue', async () => {
     await react('🚑');

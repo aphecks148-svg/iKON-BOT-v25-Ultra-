@@ -955,3 +955,85 @@ Harness `/tmp/test_adopt_petsafe.js`: 15/15 passed. Full suite unchanged: 484/48
   payday 20/20, business 120/120, economy 35/35, pets 27/27, adopt/petsafe
   15/15, pending-invest 28/28, registry 484 commands / 754 aliases / 11
   categories / 0 conflicts.
+
+## Business/property requirements enforcement + investment commands + cooldown rebalance
+
+### Business/property level gates (level + requires)
+- `commands/bizcommon.js` now imports and re-exports `meetsRequirements` from
+  `bizdata.js` so buy commands can enforce requirements.
+- `commands/cmds_2.js`:
+  - `!bizbuy` calls `meetsRequirements(userDoc, key, ownedBizIds)` before the
+    purchase and refuses with the requirement reason if unmet.
+  - `!propbuy` calls `meetsRequirements(userDoc, key, [...ownedBizIds, ...ownedPropIds])`
+    before the purchase and refuses with the requirement reason if unmet.
+  - `bizdata.js` already defines `level` and `requires` on every BUSINESS and
+    PROPERTY catalog entry (diner L1 → luxury hotel chain L100 with chain
+    requires; apartment L1 → private island chain L100), with incomes increased
+    proportionally, and exports `meetsRequirements()`.
+
+### New investment commands (`commands/cmds_2.js`)
+- `INVESTMENT_TYPES` table added at module scope: `safe` (bonds, 24h, 2–8%),
+  `balanced` (fund, 24h, 5–18%), `aggressive` (growth, 48h, 10–35%). min/max
+  are raw coin amounts; `loss` is the total-loss probability tier.
+- `!investlist` (aliases: `investtypes`, `investments`): lists tiers with
+  min/max, lock hours, avg return and description; shows active investment
+  status if one exists. Cooldown 10s.
+- `!invest <amount> [safe|balanced|aggressive]` (default: balanced): places an
+  investment with type-specific min/max, auto-claims a matured previous
+  investment before placing a new one, rolls outcome by type probabilities,
+  sets `expiresAt` by type hours. Cooldown 86400s (24h).
+- `!investcancel`: cancels an active investment with a 25% early-exit fee,
+  refunding 75% of principal. Cooldown 300s.
+- `!investclaim` reply updated to show investment type.
+
+### GTA mission cooldown rebalance (`commands/cmds_7.js`)
+- Every `MISSIONS_15` entry now has a `cooldownHours` field:
+  - Easy missions (taxi, newscart, dougrun): 4h cooldown, increased payouts.
+  - Medium missions (drugrun, streetrace, cargodelivery, smuggling, carsteal,
+    forgery): 12h cooldown, increased payouts.
+  - Hard/Extreme missions (bankheist, vehicleast, assassination, policeescape,
+    getaway, hostage, heistprep): 24h cooldown, increased payouts.
+- `g()` initializes `t.missionCooldowns = {}` for per-mission tracking.
+- `!gtamission start` checks `t.missionCooldowns[m.id]` before starting and
+  sets `t.missionCooldowns[m.id] = Date.now()` on completion/failure.
+- `HARD_MISSION` (The Vault Coup): `cooldownHours: 24`, command cooldown
+  `86400s`, increased reward `[k(45000), k(60000)]`, and sets
+  `t.missionCooldowns['coup']` on completion/failure.
+
+### Hard missions elsewhere (`commands/cmds_2.js`, `commands/cmds_3.js`)
+- `!heist`: cooldown `86400s` (24h), payout `k(75000)–k(225000)`,
+  loss `k(45000)`, hint updated.
+- `!weeklyquest`: cooldown `86400s` (24h).
+- `!exam`: cooldown `86400s` (24h).
+- `!rankup`: cooldown `86400s` (24h).
+
+### Pet command cooldown rebalance (`commands/cmds_4.js`)
+- `!pethunt`: cooldown `21600000ms` (6h), base catch payout `2000` (+`8000`
+  rare), loot `rand(1000,4000)` scaled.
+- `!petheist`: cooldown `21600000ms` (6h), haul `rand(60000,240000)`.
+- `!petexplore`: cooldown `7200000ms` (2h), internal `lastExplore` gate
+  `7200000ms`, coins `rand(3000,12000)`, xp `rand(200,1500)`.
+- Other pet commands reduced: `petbattle`/`petrevive`/`trainpet` to 180s,
+  `petrescue` to 300s, various 300s→180s and 1800s→900s and 86400s→43200s
+  reductions across the pet category.
+
+### Money increases
+- All GTA mission reward ranges increased proportionally to cooldown and
+  difficulty; GTA maximum remains `k(3,000,000)` = 3B K-Cash, still the
+  highest-paying category (business max income = `k(2000000)` = 2B/cycle).
+- Investment tiers scaled by lock time and risk tier.
+
+### Verification
+- `node --check` passes on all six modified modules:
+  `commands/bizdata.js`, `commands/bizcommon.js`, `commands/cmds_2.js`,
+  `commands/cmds_3.js`, `commands/cmds_4.js`, `commands/cmds_7.js`.
+- All regression suites green:
+  - `test_all_commands.js`: 486 commands, 0 silent, 0 threw
+  - `test_gtamission.js`: 11/11
+  - `test_payday.js`: 20/20
+  - `test_economy_audit.js`: 35/35
+  - `test_business_cohesion.js`: 122/122
+  - `test_pets.js`: 27/27
+  - `test_adopt_petsafe.js`: 15/15
+  - `test_pending_invest.js`: 28/28
+  - `global_registry.js`: 0 conflicts

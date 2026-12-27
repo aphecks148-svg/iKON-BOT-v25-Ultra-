@@ -1257,8 +1257,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '📅 Weekly objectives — harder than daily, rare rewards, persistent progress, resets every 7 days',
     usage: '!weeklyquest',
-    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → `!train` → `!battle` (or `!duel`) → complete → next week.',
-    cooldown: 3600,
+    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → `!train` → `!battle` (or `!duel`) → complete → next week. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'weeklyquest', async () => {
       await react('📅');
@@ -1372,8 +1372,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '📝 Hunter examination — test your level, battles and stats to qualify for rank advancement',
     usage: '!exam',
-    hint: 'The academy exam gates rank promotion. Requirements scale by rank: battles won, XP earned, duels won and bosses downed. Pass it to unlock `!rankup`. The loop: `!exam` → `!rankup` → `!battle`.',
-    cooldown: 3600,
+    hint: 'The academy exam gates rank promotion. Requirements scale by rank: battles won, XP earned, duels won and bosses downed. Pass it to unlock `!rankup`. The loop: `!exam` → `!rankup` → `!battle`. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'exam', async () => {
       await react('📝');
@@ -1446,8 +1446,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '🎖️ Advance your Hunter rank — requires a passed exam and the level/XP to match',
     usage: '!rankup',
-    hint: 'Promote E → D → C → B → A → S after passing `!exam`. Each rank grants attribute points and a permanent stat bonus. The loop: `!exam` → `!rankup` → `!battle`.',
-    cooldown: 3600,
+    hint: 'Promote E → D → C → B → A → S after passing `!exam`. Each rank grants attribute points and a permanent stat bonus. The loop: `!exam` → `!rankup` → `!battle`. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'rankup', async () => {
       await react('🎖️');
