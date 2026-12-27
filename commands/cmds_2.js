@@ -144,15 +144,15 @@ const SHOP_ITEMS = {
   leather_hide: { emoji: '🦯', name: 'Leather Hide', rarity: 'common', level: 5, price: sk(200), desc: 'Tanned hide for crafting light armor.', use: { rpg: { craftMaterial: true } } },
 
   // ── UNCOMMON ── Lv 15-30: solid mid-tier gear and stronger consumables ──
-  steel_sword: { emoji: '⚔️', name: 'Steel Sword', rarity: 'uncommon', level: 15, price: sk(5000), desc: 'Forged in the factory back room. +8% battle win chance when equipped.', use: { rpg: { battleBonus: 0.08 } }, equippable: true },
-  chainmail: { emoji: '🛡️', name: 'Chainmail', rarity: 'uncommon', level: 18, price: sk(7500), desc: 'Interlocked steel links. -15% damage taken when equipped.', use: { rpg: { lossReduction: 0.15 } }, equippable: true },
+  steel_sword: { emoji: '⚔️', name: 'Steel Sword', rarity: 'uncommon', level: 15, price: sk(5000), desc: 'Forged in the factory back room. +8% battle win chance when equipped.', use: { rpg: { battleBonus: 0.08 } }, equippable: true, requires: ['iron_sword'] },
+  chainmail: { emoji: '🛡️', name: 'Chainmail', rarity: 'uncommon', level: 18, price: sk(7500), desc: 'Interlocked steel links. -15% damage taken when equipped.', use: { rpg: { lossReduction: 0.15 } }, equippable: true, requires: ['leather_armor'] },
   battle_elixir: { emoji: '⚡', name: 'Battle Elixir', rarity: 'uncommon', level: 20, price: sk(4000), desc: 'Sharpens your edge for one fight. +15% damage on your next battle.', use: { rpg: { battleDamage: 0.15 } } },
   greater_healing_potion: { emoji: '🧪', name: 'Greater Healing Potion', rarity: 'uncommon', level: 25, price: sk(6000), desc: 'Restores 100 HP. For hunters who take too many hits.', use: { rpg: { heal: 100 }, pets: { heal: 50 } } },
   steel_ingot: { emoji: '🔩', name: 'Steel Ingot', rarity: 'uncommon', level: 20, price: sk(1000), desc: 'Refined iron for crafting stronger weapons.', use: { rpg: { craftMaterial: true } } },
   reinforced_leather: { emoji: '🦯', name: 'Reinforced Leather', rarity: 'uncommon', level: 22, price: sk(1200), desc: 'Hardened hide for crafting mid-tier armor.', use: { rpg: { craftMaterial: true } } },
 
   // ── RARE ── Lv 35-50: powerful gear and revival tools ──
-  titan_blade: { emoji: '⚔️', name: 'Titan Blade', rarity: 'rare', level: 35, price: sk(25000), desc: 'Heavy and unwieldy, but devastating. +12% battle win chance when equipped.', use: { rpg: { battleBonus: 0.12 } }, equippable: true },
+  titan_blade: { emoji: '⚔️', name: 'Titan Blade', rarity: 'rare', level: 35, price: sk(25000), desc: 'Heavy and unwieldy, but devastating. +12% battle win chance when equipped.', use: { rpg: { battleBonus: 0.12 } }, equippable: true, requires: ['steel_sword'] },
   dragon_scale_mail: { emoji: '🛡️', name: 'Dragon Scale Mail', rarity: 'rare', level: 40, price: sk(35000), desc: 'Scales from a fallen dragon. -20% damage taken when equipped.', use: { rpg: { lossReduction: 0.20 } }, equippable: true },
   phoenix_down: { emoji: '🐦', name: 'Phoenix Down', rarity: 'rare', level: 45, price: sk(15000), desc: 'Brings a fallen pet back from the brink.', use: { rpg: { revivePet: true }, pets: { revive: true } } },
   dragon_scale: { emoji: '🐉', name: 'Dragon Scale', rarity: 'rare', level: 35, price: sk(3000), desc: 'Imbued with draconic fire. For crafting epic gear.', use: { rpg: { craftMaterial: true } } },

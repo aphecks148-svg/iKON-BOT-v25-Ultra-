@@ -2825,12 +2825,18 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
       const EQUIPPABLE = {
-        sword: { emoji: '⚔️', name: 'iKON Sword', bonus: '+8% win chance' },
-        shield: { emoji: '🛡️', name: 'Vault Shield', bonus: '+4% win chance' },
-        crowbar: { emoji: '🪓', name: 'Crowbar', bonus: '+3% win chance' },
-        titanplate: { emoji: '🛡️', name: 'Titan Plate', bonus: '+6% win chance, -50% loss' },
-        nullsuit: { emoji: '🥷', name: 'Null Suit', bonus: '+5% win chance' },
-        vigilstone: { emoji: '💠', name: 'Vigil Stone', bonus: '-25% loss penalty' },
+        iron_sword: '⚔️ Iron Sword',
+        steel_sword: '⚔️ Steel Sword',
+        titan_blade: '⚔️ Titan Blade',
+        dragon_slayer: '⚔️ Dragon Slayer',
+        excalibur: '⚔️ Excalibur',
+        aphecks_wrath: '⚔️ Apheck\'s Wrath',
+        leather_armor: '🛡️ Leather Armor',
+        chainmail: '🛡️ Chainmail',
+        dragon_scale_mail: '🛡️ Dragon Scale Mail',
+        ancient_dragon_armor: '🛡️ Ancient Dragon Armor',
+        armor_of_kings: '🛡️ Armor of Kings',
+        godforge_armor: '🛡️ Godforge Armor',
       };
       if (!EQUIPPABLE[itemId]) {
         await reply(
@@ -4459,13 +4465,18 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const equipped = rpg(userDoc).equipped || {};
 
       const returns = {
-        sword: { potion: 1 },
-        shield: { potion: 2 },
-        crowbar: { wood: 2 },
-        titanplate: { ore: 5 },
-        nullsuit: { scale: 3 },
-        vigilstone: { stone: 2 },
-        potion: {},
+        iron_sword: { iron_ore: 1 },
+        steel_sword: { steel_ingot: 1 },
+        titan_blade: { dragon_scale: 1 },
+        dragon_slayer: { ancient_ore: 1 },
+        excalibur: { star_forged_ingot: 1 },
+        aphecks_wrath: { star_forged_ingot: 2 },
+        leather_armor: { leather_hide: 1 },
+        chainmail: { steel_ingot: 1 },
+        dragon_scale_mail: { dragon_scale: 1 },
+        ancient_dragon_armor: { ancient_ore: 1 },
+        armor_of_kings: { star_forged_ingot: 1 },
+        godforge_armor: { star_forged_ingot: 2 },
       };
 
       const ret = returns[item];
