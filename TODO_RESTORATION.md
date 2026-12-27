@@ -927,3 +927,31 @@ Harness `/tmp/test_adopt_petsafe.js`: 15/15 passed. Full suite unchanged: 484/48
   0 metadata gaps; payday 20/20, business 120/120, economy 35/35, pets 27/27,
   adopt/petsafe 15/15, pending-invest 28/28, gtamission 11/11.
 - Registry: 484 commands / 754 aliases / 11 categories / 0 conflicts.
+
+## GTA mission payout rebalance (×100) — GTA stays the highest-paying category
+
+- Goal: GTA missions must remain the highest-paying category across all commands.
+- Change: added two zeros (×100) to every GTA mission payout in `MISSIONS_15`
+  (`commands/cmds_7.js`, 16 missions). Each `reward: [k(min), k(max)]` authored
+  minimum and maximum was multiplied by 100, e.g. Getaway `k(12000)–k(30000)`
+  → `k(1200000)–k(3000000)` and Vault Prep `k(14000)–k(30000)` →
+  `k(1400000)–k(3000000)`.
+- Scale note: the economy reads `k()` at `ECONOMY_SCALE = 1000`
+  (`bot/content.js`), so the new GTA maximum is `k(3,000,000)` =
+  **3,000,000,000 K-Cash** (Getaway and Vault Prep both cap at 3B).
+- Scan: every other category's authored payout was checked against the new
+  3B GTA maximum. None exceeds it:
+  - `claim monthly` = `k(400000)` = 400M
+  - business income (max, Luxury Hotel Chain) = `k(2000000)` = 2B/cycle
+  - property income (max) = `k(1000000)` = 1B/day
+  - `coinReward`-based RPG payouts (max authored base 100,000) = 10M × mult
+  - HARD_MISSION max = `k(200000)` = 200M
+  - All `k()` args above 3,000,000 are item/shop prices (money spent), not payouts.
+- Result: **no other-category payout exceeds the GTA maximum, so no reduction
+  was required.** GTA missions (3B max) are now the highest-paying category,
+  ahead of business income (2B/cycle) and claim monthly (400M).
+- Verification: `node --check commands/cmds_7.js` OK; all regression suites
+  green — 484/484 commands answered (0 silent, 0 throws), gtamission 11/11,
+  payday 20/20, business 120/120, economy 35/35, pets 27/27, adopt/petsafe
+  15/15, pending-invest 28/28, registry 484 commands / 754 aliases / 11
+  categories / 0 conflicts.
