@@ -2462,7 +2462,16 @@ const commands = [];
           return { tid, name: live.name, ok, why };
         };
 
-        const wanted = String(args[0] || '').trim().toLowerCase();
+        let wanted = String(args[0] || '').trim().toLowerCase();
+
+        // Allow approving/denying by the number shown in !pending.
+        if (/^\d+$/.test(wanted) && wanted !== '0') {
+          const rows = [...pending.snapshot()];
+          const extra = Object.keys(pending.readFile()).filter((t) => !rows.some((r) => r.tid === t));
+          extra.forEach((t) => rows.push({ tid: t }));
+          const idx = Number(wanted) - 1;
+          if (idx >= 0 && idx < rows.length) wanted = String(rows[idx].tid).toLowerCase();
+        }
 
         // `!approve all` never asks whether each chat is pending. The whole
         // point of the word is that the owner is answering for every row at

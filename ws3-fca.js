@@ -1565,6 +1565,13 @@ async function handleBotArrival(api, event, threadID, data, selfId, isGroup) {
     addedByName = (await profile.fetchRealName(addedByID, api).catch(() => null)) || '';
   }
 
+  // Owner-added groups are approved immediately — never lock the owner out.
+  if (addedByID && permissions.isOwner(addedByID)) {
+    try { await toggles.getGroup(threadID); } catch (e) { error(`[GROUP] owner-arrival init failed: ${e.message}`); }
+    log(`[PENDING] ${threadID} added by owner ${addedByID} — auto-approved`);
+    return false;
+  }
+
   await pending.lock(threadID, { name: threadName, addedBy: addedByID, addedByName });
   log(`[PENDING] ${threadID} is waiting for approval (${threadName}${addedByName ? `, added by ${addedByName}` : ''})`);
 
