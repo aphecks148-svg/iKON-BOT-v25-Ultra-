@@ -517,6 +517,10 @@ async function settleLottery(group) {
   const winUid = String(winner.uid || '');
   const winName = winner.name || 'someone';
   group.lottery.lastWinner = { uid: winUid, name: winName, amount: pot };
+  if (!group.lottery.history) group.lottery.history = [];
+  group.lottery.history.push({ uid: winUid, name: winName, amount: pot, at: new Date() });
+  if (group.lottery.history.length > 5) group.lottery.history = group.lottery.history.slice(-5);
+  group.lottery.jackpot = 0;
   await save(group);
 
   if (pot > 0 && winUid) {
@@ -2264,9 +2268,9 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     name: 'lottery',
     aliases: ['lotto'],
     category: 'economy',
-    description: '🎫 iKON Lottery — instant draw, winner takes the whole pot',
-    usage: '!lottery [buy <count> | check]',
-    hint: 'Tickets are 500 each and every ticket is one chance. Buy tickets and the draw happens instantly — no waiting. `!lottery check` shows your tickets and recent rewards.',
+    description: '🎫 iKON Lottery — instant or 2-hour scheduled draw',
+    usage: '!lottery [buy <count> | check | history | jackpot | mode <instant|scheduled> | draw]',
+    hint: 'Tickets are 500 each. Instant mode draws on every buy; scheduled mode draws every 2 hours. `!lottery check/history/jackpot/mode/draw` for more.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'lottery', async () => {
@@ -2379,6 +2383,94 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
           `📖 ${story()}`,
         );
         await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+
+      // ── history ──────────────────────────────────────
+      if (sub === 'history') {
+        const lot = group.lottery;
+        const hist = (lot.history || []).slice(-5).reverse();
+        const lines = ['🎫 **LOTTERY HISTORY**', '· · · · · · ·'];
+        if (!hist.length) lines.push('No draws yet.');
+        for (const h of hist) lines.push('🏆 ' + (h.name || '?') + ' won ' + kc(h.amount) + ' K-Cash');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+      // ── jackpot ──────────────────────────────────────
+      if (sub === 'jackpot') {
+        const lot = group.lottery;
+        const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
+        await reply('🎫 **JACKPOT**\n· · · · · · ·\n💰 Pot: ' + kc(lot.pot || 0) + '\n🎫 Tickets: ' + total + '\nMode: ' + (lot.mode || 'instant'), event.messageID);
+        return;
+      }
+
+      // ── mode toggle ──────────────────────────────────
+      if (sub === 'mode') {
+        const m = (args[1] || '').toLowerCase();
+        if (m !== 'instant' && m !== 'scheduled') {
+          await reply('❌ Usage: !lottery mode <instant|scheduled>', event.messageID);
+          return;
+        }
+        group.lottery.mode = m;
+        await save(group);
+        await reply('🎫 Lottery mode set to ' + m + '.', event.messageID);
+        return;
+      }
+
+      // ── force draw ───────────────────────────────────
+      if (sub === 'draw') {
+        const result = await settleLottery(group);
+        if (!result) {
+          await reply('🎫 No tickets sold — nothing to draw.', event.messageID);
+          return;
+        }
+        await reply('🎫 **DRAW**\n· · · · · · ·\n🏆 ' + result.winName + ' won ' + kc(result.pot) + ' K-Cash!', event.messageID);
+        return;
+      }
+
+
+      // ── history ──────────────────────────────────────
+      if (sub === 'history') {
+        const lot = group.lottery;
+        const hist = (lot.history || []).slice(-5).reverse();
+        const lines = ['🎫 **LOTTERY HISTORY**', '· · · · · · ·'];
+        if (!hist.length) lines.push('No draws yet.');
+        for (const h of hist) lines.push('🏆 ' + (h.name || '?') + ' won ' + kc(h.amount) + ' K-Cash');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+      // ── jackpot ──────────────────────────────────────
+      if (sub === 'jackpot') {
+        const lot = group.lottery;
+        const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
+        await reply('🎫 **JACKPOT**\n· · · · · · ·\n💰 Pot: ' + kc(lot.pot || 0) + '\n🎫 Tickets: ' + total + '\nMode: ' + (lot.mode || 'instant'), event.messageID);
+        return;
+      }
+
+      // ── mode toggle ──────────────────────────────────
+      if (sub === 'mode') {
+        const m = (args[1] || '').toLowerCase();
+        if (m !== 'instant' && m !== 'scheduled') {
+          await reply('❌ Usage: !lottery mode <instant|scheduled>', event.messageID);
+          return;
+        }
+        group.lottery.mode = m;
+        await save(group);
+        await reply('🎫 Lottery mode set to ' + m + '.', event.messageID);
+        return;
+      }
+
+      // ── force draw ───────────────────────────────────
+      if (sub === 'draw') {
+        const result = await settleLottery(group);
+        if (!result) {
+          await reply('🎫 No tickets sold — nothing to draw.', event.messageID);
+          return;
+        }
+        await reply('🎫 **DRAW**\n· · · · · · ·\n🏆 ' + result.winName + ' won ' + kc(result.pot) + ' K-Cash!', event.messageID);
         return;
       }
 

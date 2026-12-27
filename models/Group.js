@@ -275,17 +275,29 @@ const GroupSchema = new mongoose.Schema(
     // still be running.
     lottery: {
       pot: { type: Number, default: 0, min: 0 },
+      jackpot: { type: Number, default: 0, min: 0 },
+      mode: { type: String, default: 'instant', enum: ['instant', 'scheduled'] },
       tickets: {
         type: [{
           uid: { type: String, default: '' },
           name: { type: String, default: '' },
           count: { type: Number, default: 0, min: 0 },
+          numbers: { type: [Number], default: [] },
         }],
         default: [],
       },
       endsAt: { type: Date, default: null },
       lastDrawAt: { type: Date, default: null },
       lastWinner: { uid: { type: String, default: '' }, name: { type: String, default: '' }, amount: { type: Number, default: 0 } },
+      history: {
+        type: [{
+          uid: { type: String, default: '' },
+          name: { type: String, default: '' },
+          amount: { type: Number, default: 0 },
+          at: { type: Date, default: null },
+        }],
+        default: [],
+      },
     },
   },
   { timestamps: true },
