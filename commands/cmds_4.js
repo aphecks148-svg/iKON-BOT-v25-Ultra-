@@ -362,6 +362,13 @@ function powerOf(pet, owner) {
   const prestige = Number(pet.prestige) || 0;
   let power = base + level * 10 + prestige * 50;
 
+  // Overhaul permanents: personality, awakening, mastery and habitat.
+  // Old pets default to loyal/unawakened/zero, so this is additive for them.
+  const personality = PERSONALITIES[pet.personality] || PERSONALITIES.loyal;
+  power *= personality.power;
+  if (pet.awakened) power *= 1.25;
+  power += Math.floor((Number(pet.mastery) || 0) * 2) + (Number(pet.habitatBonus) || 0);
+
   const now = Date.now();
   if (pet.blessedUntil && now < new Date(pet.blessedUntil).getTime()) power *= 1.1;
   if (pet.boostUntil && now < new Date(pet.boostUntil).getTime()) power *= 1.25;
@@ -586,6 +593,24 @@ async function getPet(uid, name) {
   return living; // ambiguous: caller must disambiguate
 }
 
+/** Resolve a pet plus an optional trailing action token.
+ *
+ * Commands that take `!cmd <pet name> <action>` must not pass the action
+ * token to getPet, or multi-word pet names like "Mastery Pet" fail to resolve.
+ * The full argument list is tried first so a pet literally named "train" still
+ * works; only when it does not resolve is the last token treated as an action.
+ */
+async function resolvePetArgs(uid, args, actions) {
+  const full = await getPet(uid, args);
+  const last = String(args[args.length - 1] || '').toLowerCase();
+  if (args.length > 1 && actions.has(last)) {
+    const short = await getPet(uid, args.slice(0, -1));
+    if (short && !Array.isArray(short)) return { pet: short, action: last, hadAction: true };
+    if (Array.isArray(full)) return { pet: full, action: last, hadAction: true };
+  }
+  return { pet: full, action: args.length > 1 && actions.has(last) ? last : undefined, hadAction: false };
+}
+
 /** A name that is unique among one owner's pets.
  *
  * The first pet keeps the plain name; a duplicate gets a trailing number with
@@ -753,6 +778,7 @@ function bleedLine(pet) {
 async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) {
   const atkPet = attacker.pet;
   const defPet = defender.pet;
+  const isSpar = mode === 'spar';
 
   // ── stamina gate ──
   if (!pb.canBattle(atkPet)) {
@@ -797,6 +823,26 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
   const winnerPet = finalWinner.pet;
   const loserPet = finalLoser.pet;
 
+  // Record the fight and feed progression. Combo/counter/ultimate windows are
+  // single-battle buffs, so they are cleared after this battle resolves.
+  const battleLines = result.log.map((line) => String(line).replace(/^\*+/, '').replace(/\*+$/, ''));
+  recordBattleLog(atkPet, battleLines);
+  if (defPet) recordBattleLog(defPet, battleLines);
+  if (result.aFinal && result.aFinal.status) Object.assign(atkPet.statuses || {}, result.aFinal.status);
+  if (defPet && result.bFinal && result.bFinal.status) Object.assign(defPet.statuses || {}, result.bFinal.status);
+  if (winnerPet) {
+    winnerPet.mastery = Math.min(100, (Number(winnerPet.mastery) || 0) + 1);
+    grantMilestone(winnerPet, 'battle_win', null, 0);
+  }
+  atkPet.comboUntil = null;
+  atkPet.counterUntil = null;
+  atkPet.ultimateUntil = null;
+  if (defPet) {
+    defPet.comboUntil = null;
+    defPet.counterUntil = null;
+    defPet.ultimateUntil = null;
+  }
+
   atkPet.stats = atkPet.stats || {};
   atkPet.stats.battles = clamp(atkPet.stats.battles) + 1;
   if (loserPet && loserPet.stats) {
@@ -812,7 +858,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
       opponent: String(finalLoser.user.uid), mode,
     });
     payoutText = `💸 House pays: ${kc(house)}\n👛 ${finalWinner.user.name || 'Winner'} wallet: ${kc(finalWinner.user.coins)}\n`;
-  } else if (mode === 'pvp') {
+  } else if (mode === 'pvp' && !isSpar) {
     const loot = Math.floor(clamp(finalLoser.user.coins) * 0.2);
     finalLoser.user.coins = clamp((finalLoser.user.coins || 0) - loot);
     await earn(finalWinner.user, loot, 'pet:battle', {
@@ -837,6 +883,10 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
     }
   }
 
+  if (isSpar) {
+    payoutText = '🤝 Friendly spar — no stake, no ranking reward and no hunger penalty.\n';
+  }
+
   // ── winner XP + evolution ──
   const xpGained = 100;
   const levelsGained = pb.grantXp(winnerPet, xpGained);
@@ -845,9 +895,11 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
     await save(winnerPet);
   }
 
-  // ── record wins ──
-  winnerPet.stats.wins = clamp(winnerPet.stats.wins) + 1;
-  winnerPet.stats.kills = clamp(winnerPet.stats.kills) + 1;
+  // ── record wins (spar is practice, not a ranked result) ──
+  if (!isSpar) {
+    winnerPet.stats.wins = clamp(winnerPet.stats.wins) + 1;
+    winnerPet.stats.kills = clamp(winnerPet.stats.kills) + 1;
+  }
 
   await save(atkPet);
   await save(defPet);
@@ -917,6 +969,340 @@ function hpBarLine(hp, maxHp, pet) {
   const emoji = pet ? (pet.emoji || '🐉') : '🦍';
   const name = pet ? (pet.name || 'Wild') : 'Wild';
   return `${emoji} ${name} ${pb.hpBar(hp, maxHp)} ${Math.max(0, hp)}/${maxHp} HP`;
+}
+
+// ───────────────────────────────────────────────────────────
+// Pet overhaul — personalities, transformation and care
+// ───────────────────────────────────────────────────────────
+
+const PERSONALITIES = {
+  brave: { name: 'Brave', emoji: '🦁', power: 1.05, note: 'Hits harder when it is the first attacker.' },
+  loyal: { name: 'Loyal', emoji: '💛', power: 1, note: 'Steady. No gimmicks, just a reliable partner.' },
+  aggressive: { name: 'Aggressive', emoji: '🔥', power: 1.08, note: 'More damage, slightly less defence.' },
+  intelligent: { name: 'Intelligent', emoji: '🧠', power: 1.03, note: 'Better critical chances and skill focus.' },
+  defensive: { name: 'Defensive', emoji: '🛡️', power: 1.04, note: 'Takes hits better and holds formation.' },
+};
+
+const PERSONALITY_IDS = Object.keys(PERSONALITIES);
+
+const AWAKEN_ABILITIES = {
+  fire: 'Ember Nova — burns the target for the rest of the fight.',
+  water: 'Tidal Lock — slows the opponent\'s next attack.',
+  earth: 'Quake Anchor — reduces incoming damage.',
+  wind: 'Gale Step — dodges the next hit.',
+  light: 'Dawn Verdict — critical strikes land harder.',
+  dark: 'Umbral Edge — ignores one status effect.',
+};
+
+const COMBOS = [
+  { id: 'steam', name: 'Steam Burst', emoji: '💨', a: 'ember', b: 'squirt', mult: 1.35, desc: 'Fire meets water. A scalding blast that ignores guard.' },
+  { id: 'static', name: 'Static Surge', emoji: '⚡', a: 'flamethrower', b: 'judgment', mult: 1.4, desc: 'Fire and judgment in one arc. Chain crit.' },
+  { id: 'tidal', name: 'Tidal Crush', emoji: '🌊', a: 'tidalwave', b: 'inferno', mult: 1.45, desc: 'A wave that carries a firestorm inland.' },
+  { id: 'sand', name: 'Sandstorm', emoji: '🏜️', a: 'quake', b: 'gust', mult: 1.3, desc: 'A gritty siege that blinds and wears down.' },
+  { id: 'frost', name: 'Frostfire', emoji: '🥶', a: 'hurricane', b: 'inferno', mult: 1.4, desc: 'Freeze, then ignite. The target cannot act twice.' },
+  { id: 'void', name: 'Void Collapse', emoji: '🕳️', a: 'void', b: 'judgment', mult: 1.5, desc: 'Rare and expensive: remove a slice of existence.' },
+];
+
+const ULTIMATES = {
+  fire: { name: 'Solar Flare', emoji: '🌞', cost: 70, power: 1.5, desc: 'A sunrise aimed at one opponent.' },
+  water: { name: 'Tidal Collapse', emoji: '🌊', cost: 70, power: 1.45, desc: 'The ocean drops onto the target in one wave.' },
+  earth: { name: 'Continental Drift', emoji: '🌍', cost: 70, power: 1.5, desc: 'The ground itself moves against the target.' },
+  wind: { name: 'Supercell', emoji: '🌪️', cost: 70, power: 1.45, desc: 'A storm that wraps the target and strips its guard.' },
+  light: { name: 'Final Judgment', emoji: '✨', cost: 80, power: 1.55, desc: 'A verdict with no appeal and no weakness.' },
+  dark: { name: 'Event Horizon', emoji: '🕳️', cost: 80, power: 1.55, desc: 'Everything near the target falls inward.' },
+  default: { name: 'Awakened Surge', emoji: '✨', cost: 70, power: 1.4, desc: 'A generic surge of everything the pet has learned.' },
+};
+
+const SEASONS = [
+  { id: 'autumn', name: 'Autumn Molt', emoji: '🍂', start: '09-01', end: '11-30', challenge: 'Win 3 battles with a pet that has a mutation.' },
+  { id: 'winter', name: 'Winter Molt', emoji: '❄️', start: '12-01', end: '02-28', challenge: 'Complete 2 daycare collections in one season.' },
+  { id: 'spring', name: 'Spring Molt', emoji: '🌸', start: '03-01', end: '05-31', challenge: 'Reach mastery 50 on any pet.' },
+  { id: 'summer', name: 'Summer Molt', emoji: '☀️', start: '06-01', end: '08-31', challenge: 'Catch or rescue one rare pet.' },
+];
+
+const BOUNTY_TARGETS = DANGEROUS_PETS.filter((p) => ['rare', 'epic', 'legendary', 'mythic', 'divine'].includes(p.rarity));
+
+/** Initialise additive fields on an old pet so strict saves and new checks never see undefined. */
+function ensurePetState(pet) {
+  if (!pet) return pet;
+  const defaults = {
+    personality: 'loyal',
+    awakened: false,
+    awakenForm: '',
+    fusionOf: '',
+    fusionName: '',
+    mutation: '',
+    mastery: 0,
+    milestones: [],
+    milestoneClaims: [],
+    cleanliness: 100,
+    stress: 0,
+    statuses: {},
+    comboUntil: null,
+    counterUntil: null,
+    ultimateUntil: null,
+    ultimateEnergy: 0,
+    ultimateCharges: 0,
+    battleLog: [],
+    daycareActive: false,
+    daycareSince: null,
+    daycareSpot: '',
+    habitatLevel: 0,
+    habitatBonus: 0,
+    bondSkills: [],
+    equipment: {},
+    seasonId: '',
+    seasonClaimed: false,
+    bountyId: '',
+    bountyTarget: '',
+    bountyReward: 0,
+    bountyClaimed: false,
+    discovered: [],
+    origin: '',
+    seasonProgress: 0,
+  };
+  for (const [key, value] of Object.entries(defaults)) {
+    if (pet[key] === undefined || pet[key] === null) pet[key] = value;
+  }
+  if (!Array.isArray(pet.milestones)) pet.milestones = [];
+  if (!Array.isArray(pet.battleLog)) pet.battleLog = [];
+  if (!Array.isArray(pet.bondSkills)) pet.bondSkills = [];
+  if (!Array.isArray(pet.discovered)) pet.discovered = [];
+  if (!Array.isArray(pet.milestoneClaims)) pet.milestoneClaims = [];
+  if (pet.statuses === null || typeof pet.statuses !== 'object') pet.statuses = {};
+  return pet;
+}
+
+function personalityOf(pet) {
+  return PERSONALITIES[pet && pet.personality] || PERSONALITIES.loyal;
+}
+
+/** Power including the overhaul's permanent multipliers. */
+function effectivePower(pet) {
+  if (!pet) return 0;
+  return powerOf(pet);
+}
+
+/** Combat power used by the shared battle engine, kept in sync with effectivePower. */
+function battlePowerWithOverhaul(pet) {
+  if (!pet) return 1;
+  const base = pb.battlePower(pet);
+  const personality = personalityOf(pet);
+  const awakened = pet.awakened ? 1.25 : 1;
+  const mastery = Math.floor((Number(pet.mastery) || 0) * 2);
+  const habitat = Number(pet.habitatBonus) || 0;
+  return Math.max(1, Math.floor(base * personality.power * awakened) + mastery + habitat);
+}
+
+/** Milestones are append-only; the same key never pays twice. */
+function grantMilestone(pet, key, userDoc, reward = 0) {
+  if (!pet) return false;
+  ensurePetState(pet);
+  const list = pet.milestones;
+  if (list.includes(key)) return false;
+  list.push(key);
+  if (reward > 0 && userDoc) {
+    userDoc.coins = clamp((userDoc.coins || 0) + reward);
+  }
+  return true;
+}
+
+/** Claim the one-time rewards for milestones the player has not claimed yet. */
+function claimMilestone(pet, userDoc) {
+  ensurePetState(pet);
+  const rewards = [
+    ['battle_win', 250],
+    ['evolved', 500],
+    ['trained_10', 500],
+    ['awakened', 1500],
+    ['fused', 1000],
+    ['mutated', 750],
+    ['mastery_25', 1000],
+    ['mastery_50', 2000],
+    ['mastery_75', 3000],
+    ['mastery_100', 5000],
+  ];
+  const claimed = pet.milestoneClaims || [];
+  const gained = [];
+  for (const [key, amount] of rewards) {
+    if ((pet.milestones || []).includes(key) && !claimed.includes(key)) {
+      claimed.push(key);
+      if (userDoc) userDoc.coins = clamp((userDoc.coins || 0) + amount);
+      gained.push(`${key} (+${kc(amount)})`);
+    }
+  }
+  pet.milestoneClaims = claimed;
+  return gained;
+}
+
+/** The next milestone a pet is close to, for progress lines. */
+function nextMilestone(pet) {
+  const list = pet.milestones || [];
+  const all = [
+    ['battle_win', 'First battle win'],
+    ['evolved', 'First evolution'],
+    ['trained_10', '10 training sessions'],
+    ['awakened', 'Awakened form'],
+    ['fused', 'Fused with another pet'],
+    ['mutated', 'A rare mutation'],
+    ['mastery_25', 'Mastery 25'],
+    ['mastery_50', 'Mastery 50'],
+    ['mastery_75', 'Mastery 75'],
+    ['mastery_100', 'Mastery 100'],
+  ];
+  for (const [key, label] of all) if (!list.includes(key)) return { key, label };
+  return null;
+}
+
+/** Care needs that are actually out of range, in display order. */
+function petNeeds(pet) {
+  ensurePetState(pet);
+  const needs = [];
+  const hunger = clamp(pet.hunger);
+  const thirst = clamp(pet.thirst);
+  const clean = clamp(pet.cleanliness);
+  const stress = clamp(pet.stress);
+  if (hunger < 70) needs.push(`🍖 Hunger ${hunger}/100 — \`!petfeed\` (+25)`);
+  if (thirst < 70) needs.push(`💧 Thirst ${thirst}/100 — \`!petwater\` (full)`);
+  if (clean < 70) needs.push(`🧼 Cleanliness ${clean}/100 — \`!petgroom\` (+30)`);
+  if (stress > 40) needs.push(`😣 Stress ${stress}/100 — \`!pettherapy\` (-30)`);
+  if (clamp(pet.stamina) < 5) needs.push(`⚡ Stamina ${clamp(pet.stamina)}/${pb.STAMINA_MAX} — rest, feed or \`!petdaycare\``);
+  if (pet.isDead) needs.push('💀 Dead — \`!petrevive\`');
+  return needs;
+}
+
+/** Persist the last few battle turns without growing without bound. */
+function recordBattleLog(pet, lines) {
+  if (!pet || !Array.isArray(lines) || !lines.length) return;
+  ensurePetState(pet);
+  pet.battleLog = [...lines, ...(pet.battleLog || [])].slice(0, 20);
+}
+
+/** Skill metadata the battle engine does not store: energy, cooldown, upgrade cost. */
+function skillInfo(skill, tier = 0) {
+  const mult = Number(skill.mult) || 1;
+  return {
+    id: skill.id,
+    name: skill.name,
+    emoji: skill.emoji,
+    element: skill.element,
+    mult,
+    status: skill.status || null,
+    statusChance: Number(skill.statusChance) || 0,
+    energy: mult >= 1.5 ? 2 : 1,
+    cooldown: mult >= 1.5 ? 2 : 1,
+    upgradeCost: 500 + Math.floor(mult * 500),
+    tier: clamp(tier),
+    tierMult: pb.skillTierMult(tier),
+  };
+}
+
+/** Combo eligibility: both skills must be known by the same pet. */
+function findCombo(pet, comboId) {
+  const combo = COMBOS.find((c) => c.id === String(comboId || '').toLowerCase());
+  if (!combo) return null;
+  if (!pb.knowsSkill(pet, combo.a) || !pb.knowsSkill(pet, combo.b)) return null;
+  return combo;
+}
+
+/** Activate a combo for the next battle only. */
+async function activateCombo(pet, comboId, userDoc) {
+  const combo = findCombo(pet, comboId);
+  if (!combo) return { ok: false, reason: 'skills' };
+  ensurePetState(pet);
+  pet.comboUntil = new Date(Date.now() + 10 * 60 * 1000);
+  await save(pet);
+  return { ok: true, combo };
+}
+
+/** Counter stance: a defensive posture for the next battle. */
+async function activateCounter(pet, userDoc) {
+  ensurePetState(pet);
+  pet.counterUntil = new Date(Date.now() + 30 * 60 * 1000);
+  await save(pet);
+  return { ok: true };
+}
+
+/** Ultimate energy gain from care/training actions. */
+function gainUltimateEnergy(pet, amount) {
+  ensurePetState(pet);
+  pet.ultimateEnergy = Math.max(0, Math.min(100, (Number(pet.ultimateEnergy) || 0) + amount));
+}
+
+/** Activate the ultimate if energy allows; returns the ultimate definition. */
+function activateUltimate(pet) {
+  ensurePetState(pet);
+  const energy = Number(pet.ultimateEnergy) || 0;
+  if (energy < 70) return null;
+  const def = ULTIMATES[pet.element] || ULTIMATES.default;
+  pet.ultimateEnergy = energy - 70;
+  pet.ultimateCharges = Math.min(3, (Number(pet.ultimateCharges) || 0) + 1);
+  pet.ultimateUntil = new Date(Date.now() + 60 * 60 * 1000);
+  return def;
+}
+
+/** A fusion needs two living pets of the same element and enough level. */
+function fusionEligible(a, b) {
+  if (!a || !b || a._id && b._id && String(a._id) === String(b._id)) return false;
+  if (a.isDead || b.isDead) return false;
+  if ((Number(a.level) || 1) < 20 || (Number(b.level) || 1) < 20) return false;
+  const ae = a.element || pb.elementFor(a.type);
+  const be = b.element || pb.elementFor(b.type);
+  return ae === be;
+}
+
+/** Roll a mutation; the pet keeps the record even when no roll hits. */
+function mutationRoll(pet) {
+  ensurePetState(pet);
+  const roll = Math.random();
+  if (roll < 0.08) {
+    const options = [
+      { id: 'golden', name: 'Golden Mutation', emoji: '✨', power: 1.15, note: 'Golden light. +15% power.' },
+      { id: 'shadow', name: 'Shadow Mutation', emoji: '🌑', power: 1.1, note: 'A shadow form. +10% power and better evasion.' },
+      { id: 'thorn', name: 'Thorn Mutation', emoji: '🌿', power: 1.05, note: 'Living armor. +5% power and status resistance.' },
+    ];
+    const mutation = pick(options);
+    pet.mutation = `${mutation.id}:${mutation.name}`;
+    return mutation;
+  }
+  return null;
+}
+
+/** Current season for a date, or null outside every season window. */
+function currentSeason(now = Date.now()) {
+  const d = new Date(now);
+  const cur = (d.getMonth() + 1) * 100 + d.getDate();
+  const parse = (s) => {
+    const [m, day] = String(s).split('-').map(Number);
+    return m * 100 + day;
+  };
+  for (const s of SEASONS) {
+    const start = parse(s.start);
+    const end = parse(s.end);
+    // Winter runs across New Year, so compare numerically and allow wrapping.
+    const active = start <= end ? cur >= start && cur <= end : cur >= start || cur <= end;
+    if (active) return s;
+  }
+  return null;
+}
+
+/** Bounty board entries derived from the existing bestiary; no separate table. */
+function bountyBoard() {
+  return BOUNTY_TARGETS.slice(0, 8).map((p, i) => ({
+    id: `bounty-${p.id}`,
+    target: p.id,
+    label: p.name,
+    emoji: p.emoji,
+    rarity: p.rarity,
+    reward: 5000 * (i + 1),
+    detail: `Defeat or capture a ${p.name}-class threat in a duel or hunt.`,
+  }));
+}
+
+/** Replay entries newest first, capped for a readable message. */
+function petReplay(pet) {
+  ensurePetState(pet);
+  return (pet.battleLog || []).slice(0, 10);
 }
 
 module.exports = [
@@ -1196,6 +1582,13 @@ module.exports = [
       const level = Number(pet.level) || 1;
       const prestige = Number(pet.prestige) || 0;
       const stats = pet.stats || {};
+      ensurePetState(pet);
+      const personality = personalityOf(pet);
+      const next = nextMilestone(pet);
+      const equipment = pet.equipment && typeof pet.equipment === 'object' ? pet.equipment : {};
+      const equipmentLine = Object.entries(equipment).length
+        ? Object.entries(equipment).map(([slot, item]) => `${slot}:${item}`).join(' · ')
+        : 'none';
 
       await reply(
         `🔢 **POWER BREAKDOWN — ${pet.name}** · CHAPTER 3: TITAN AWAKENS\n`
@@ -1203,12 +1596,18 @@ module.exports = [
         + `🧬 Base power: ${num(base)}\n`
         + `📊 Level: ${level} → +${num(level * 10)}\n`
         + `👑 Prestige: ${prestige} → +${num(prestige * 50)}\n`
-        + `⚡ TOTAL POWER: **${num(powerOf(pet))}**\n`
+        + `💙 Personality: ${personality.emoji} ${personality.name} (×${personality.power.toFixed(2)})\n`
+        + (pet.awakened ? `✨ Awakened: ${pet.awakenForm || 'yes'}\n` : '🌙 Awakened: no\n')
+        + `🧠 Mastery: ${Number(pet.mastery) || 0}/100 · 🏡 Habitat: ${Number(pet.habitatLevel) || 0} (+${num(pet.habitatBonus) || 0})\n`
+        + `⚡ TOTAL POWER: **${num(effectivePower(pet))}** (includes personality, awakening, mastery and habitat)\n`
         + '· · · · · · ·\n'
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 🧼 Cleanliness: ${clamp(pet.cleanliness)}/100 · 😣 Stress: ${clamp(pet.stress)}/100\n`
         + `🛡️ Safe: ${pet.isSafe ? 'ON' : 'OFF ⚠️'}\n`
         + `⚔️ Battles: ${num(stats.battles)} · W ${num(stats.wins)} · L ${num(stats.losses)}\n`
         + `👾 Kills: ${num(stats.kills)} · Explores: ${num(stats.explores)}\n`
+        + `🧬 Fusion: ${pet.fusionOf || 'none'} · 🧪 Mutation: ${pet.mutation || 'none'}\n`
+        + `🎒 Equipment: ${equipmentLine}\n`
+        + `🏅 Next milestone: ${next ? next.label : 'all reached'}\n`
         + (bleedLine(pet) ? `${bleedLine(pet)}\n` : '')
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
@@ -1318,13 +1717,25 @@ module.exports = [
     name: 'petevolve',
     aliases: [],
     category: 'pets',
-    description: '🔥 Evolve your pet — lvl 15 Fire, 30 Inferno, 50 Titan, 75 Void, 100 iKON Titan',
-    usage: '!petevolve [name]',
-    hint: 'Level 15 Fire, 30 Inferno, 50 Titan, 75 Void, 100 iKON Titan. Each one costs stones, and the stones cost money.',
+    description: '🔥 Evolve your pet — lvl 15 Fire, 30 Inferno, 50 Titan, 75 Void, 100 iKON Titan; `tree` shows the full path',
+    usage: '!petevolve [name|tree]',
+    hint: 'Level 15 Fire, 30 Inferno, 50 Titan, 75 Void, 100 iKON Titan. Each one costs stones, and the stones cost money. `!petevolve tree` prints every tier and requirement; `!petevolution` is the full read-only tree with awakening/fusion/mutation paths.',
     cooldown: 120,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petevolve', async () => {
       await react('🔥');
+      if (String(args[0] || '').toLowerCase() === 'tree') {
+        const lines = EVOLUTIONS.map((e) => `${(e.level % 25 === 0 ? '✅' : '▫️')} Lv ${e.level} — ${e.title}${e.stone ? ` · ${STONES[e.stone].emoji} ${STONES[e.stone].name}` : ' · no stone'} — ${e.blurb}`);
+        await reply(
+          `🌳 **EVOLUTION TREE**\n· · · · · · ·\n${lines.join('\n')}\n\n`
+          + `✨ Awakening: Lv 50 + evolution, then \`!petawakening\`.\n`
+          + `🧬 Fusion: two Lv 20+ same-element pets, \`!petfusion\`.\n`
+          + `🧪 Mutation: \`!petmutation\`.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
       const pet = await getPet(userDoc.uid, args);
       if (!pet) {
         await reply('🐾 No living pet to evolve. Adopt one with `!adopt`.', event.messageID);
@@ -2450,11 +2861,11 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'pethunt',
-    aliases: [],
+    aliases: ['petexpedition'],
     category: 'pets',
-    description: '🗡️ Send your pet hunting — it brings back loot, coins, and occasionally trouble',
-    usage: '!pethunt [name]',
-    hint: 'The pet goes out and comes back with loot, coins, and the occasional trouble. It is their job now.',
+    description: '🗡️ Send your pet hunting — expedition types bring back loot, coins, rare catches and occasionally trouble',
+    usage: '!pethunt [pet] [hunt|expedition|rare]',
+    hint: 'Default hunt is safe coin/loot. Expedition raises risk and reward. Rare has a better catch chance and can produce a rare-tier pet. One stamina per hunt.',
     cooldown: 1800,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'pethunt', async () => {
@@ -2469,6 +2880,10 @@ module.exports = [
         await reply(ambiguousPetList(pet, args.join(' ')));
         return;
       }
+      ensurePetState(pet);
+
+      const type = String(args[1] || 'hunt').toLowerCase();
+      const mode = ['hunt', 'expedition', 'rare'].includes(type) ? type : 'hunt';
 
       // Stamina gate — one charge per hunt.
       if (!pb.canBattle(pet)) {
@@ -2523,41 +2938,50 @@ module.exports = [
 
       if (result.winner === 'a') {
         // Victory — try to catch the wild pet.
-        const chance = pb.catchChance(pet, wild);
+        const baseChance = pb.catchChance(pet, wild);
+        const chance = Math.min(0.95, baseChance + (mode === 'rare' ? 0.2 : mode === 'expedition' ? 0.05 : 0));
         const didCatch = Math.random() < chance;
 
         pet.stats = pet.stats || {};
         pet.stats.kills = clamp(pet.stats.kills) + 1;
+        pet.stats.explores = clamp(pet.stats.explores) + 1;
+        pet.mastery = Math.min(100, (Number(pet.mastery) || 0) + 1);
         const xpGained = 100;
         const levels = pb.grantXp(pet, xpGained);
         const evolved = pb.evolveIfReady(pet);
+        grantMilestone(pet, 'explored', userDoc, 0);
+        const gained = claimMilestone(pet, userDoc);
 
-        let msg = `🗡️ **Hunt complete!** CHAPTER 2: GRIND ${didCatch ? 'CAUGHT ' + wild.emoji + ' ' + wild.name + '!' : wild.emoji + ' ' + wild.name + ' escaped.'}\n`;
+        let msg = `🗡️ **Hunt complete — ${mode.toUpperCase()}!** CHAPTER 2: GRIND ${didCatch ? 'CAUGHT ' + wild.emoji + ' ' + wild.name + '!' : wild.emoji + ' ' + wild.name + ' escaped.'}\n`;
         msg += '· · · · · · ·\n';
         msg += `✨ +${num(xpGained)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`;
         if (evolved) msg += `🔮 **${pet.name} evolved!**\n`;
         msg += `⚡ Stamina: ${pb.staminaOf(pet)}/${pb.STAMINA_MAX}\n`;
 
         if (didCatch) {
+          const rareTier = mode === 'rare' && Math.random() < 0.4;
           const caught = await Pet.create({
             ownerUid: String(userDoc.uid),
             ownerName: ownerNameOf(userDoc),
-            name: await uniquePetName(userDoc.uid, wild.name),
+            name: await uniquePetName(userDoc.uid, rareTier ? `Rare ${wild.name}` : wild.name),
             type: wild.type,
             element: wild.element,
-            basePower: wild.basePower,
-            level: wild.level,
+            basePower: rareTier ? Math.floor(wild.basePower * 1.5) : wild.basePower,
+            level: wild.level + (rareTier ? 1 : 0),
             hunger: 80,
             isSafe: true,
             isDead: false,
           });
-          msg += `🐾 **${caught.emoji || wild.emoji} ${caught.name}** joined your menagerie!\n`;
-          await earn(userDoc, 300, 'pet:hunt', { pet: wild.name, caught: true });
+          if (rareTier) grantMilestone(caught, 'rare_catch', userDoc, 0);
+          msg += `🐾 **${caught.emoji || wild.emoji} ${caught.name}** joined your menagerie!${rareTier ? ' ✨ Rare-tier catch!' : ''}\n`;
+          await earn(userDoc, 300 + (rareTier ? 1500 : 0), 'pet:hunt', { pet: wild.name, caught: true, rare: rareTier });
         } else {
-          const loot = rand(200, 800) + Math.floor(powerOf(pet) * 0.4);
-          await earn(userDoc, loot, 'pet:hunt', { pet: pet.name, wild: wild.name });
+          const loot = Math.floor((rand(200, 800) + Math.floor(powerOf(pet) * 0.4)) * (mode === 'rare' ? 1.4 : mode === 'expedition' ? 1.15 : 1));
+          await earn(userDoc, loot, 'pet:hunt', { pet: pet.name, wild: wild.name, mode });
           msg += `💰 Loot: ${kc(loot)}\n`;
         }
+        if (gained.length) msg += `🏆 Milestone rewards: ${gained.join(' · ')}\n`;
+        msg += `🧠 Mastery: ${pet.mastery}/100 · 🧬 Explorations: ${pet.stats.explores}\n`;
         msg += `👛 Wallet: ${kc(userDoc.coins)}\n`;
         msg += `📖 ${story()}`;
 
@@ -3061,11 +3485,11 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   {
     name: 'petplay',
-    aliases: [],
+    aliases: ['playpet'],
     category: 'pets',
-    description: '🎾 Play with your pet — free XP, small hunger cost, occasional bonding miracle',
+    description: '🎾 Play with your pet — free XP, small hunger cost, bonding, cleanliness and mastery progress',
     usage: '!petplay [name]',
-    hint: 'Free XP for a little hunger, and now and then something that bonds the two of you for good.',
+    hint: 'Free XP for a little hunger, plus cleanliness, stress relief, occasional bonding and small mastery gains. A bonding miracle can also add a bond point.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petplay', async () => {
@@ -3080,15 +3504,23 @@ module.exports = [
         await reply(ambiguousPetList(pet, args.join(' ')));
         return;
       }
+      ensurePetState(pet);
       if (clamp(pet.hunger) < 15) {
         await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!market buy pet_food\``, event.messageID);
         return;
       }
 
       const miracle = Math.random() < 0.1;
+      const bondMiracle = Math.random() < 0.15;
       const xp = miracle ? rand(200, 400) : rand(20, 90);
       pet.hunger = clamp(pet.hunger) - 10;
-      const before = powerOf(pet);
+      pet.cleanliness = Math.min(100, clamp(pet.cleanliness) + 10);
+      pet.stress = Math.max(0, clamp(pet.stress) - 10);
+      const bondBefore = clamp(pet.bond);
+      if (bondMiracle) pet.bond = Math.min(10, bondBefore + 1);
+      const masteryGain = Math.random() < 0.3 ? 1 : 0;
+      if (masteryGain) pet.mastery = Math.min(100, (Number(pet.mastery) || 0) + masteryGain);
+      const before = effectivePower(pet);
       const levels = await petXp(pet, xp);
       await save(pet);
 
@@ -3102,8 +3534,10 @@ module.exports = [
           'Somebody in the academy was visibly moved.',
         ])}\n`
         + `✨ +${num(xp)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`
-        + `⚡ Power: ${num(before)} → ${num(powerOf(pet))}\n`
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        + `⚡ Power: ${num(before)} → ${num(effectivePower(pet))}\n`
+        + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 🧼 Cleanliness: ${clamp(pet.cleanliness)}/100 · 😣 Stress: ${clamp(pet.stress)}/100\n`
+        + (bondMiracle ? `💘 Bond: ${bondBefore} → **${clamp(pet.bond)}** (play bonded)\n` : '')
+        + (masteryGain ? `🧠 Mastery: ${Math.max(0, (Number(pet.mastery) || 0) - masteryGain)} → **${pet.mastery}/100**\n` : '')
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
@@ -3951,9 +4385,9 @@ module.exports = [
     name: 'petoutfit',
     aliases: ['petcostume', 'petwardrobe'],
     category: 'pets',
-    description: '👗 List or equip a costume item (hat/bowtie/hoodie/crown) on one of your pets',
-    usage: '!petoutfit [list|equip <item> <pet>|off <pet>]',
-    hint: 'Costumes are cosmetic. Buy one with `!petbuy <item>` (they also show in the Market), then equip it here with `!petoutfit equip hat <pet>`.',
+    description: '👗 List or equip costumes and General Inventory equipment (weapon/armor/shield/accessory/skill book) on one of your pets',
+    usage: '!petoutfit [list|equip <item|costume> <pet>|equip <slot> <item> <pet>|off <pet> [slot|costume]]',
+    hint: 'Costumes are cosmetic. Weapons, armor, shields, accessories and skill books stay in General Inventory and are referenced here, so unequipping returns them without duplicating ownership. Buy with `!petbuy` or the Market.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petoutfit', async () => {
@@ -3961,81 +4395,138 @@ module.exports = [
       const sub = String(args[0] || 'list').toLowerCase();
       const COSTUMES = ['hat', 'bowtie', 'hoodie', 'crown'];
       const COSTUME_LABEL = { hat: 'Tiny Hat', bowtie: 'Bowtie', hoodie: 'Hoodie', crown: 'Royal Crown' };
+      const SLOTS = {
+        weapon: { label: 'Weapon', emoji: '⚔️' },
+        armor: { label: 'Armor', emoji: '🛡️' },
+        shield: { label: 'Shield', emoji: '🪖' },
+        accessory: { label: 'Accessory', emoji: '📿' },
+        skillbook: { label: 'Skill Book', emoji: '📘' },
+      };
 
       const inv = await getInv(userDoc.uid);
-      const owned = (inv.items || []).filter((i) => COSTUMES.includes(i.itemId) && (i.qty || 0) > 0);
-
-      if (sub === 'list' || sub === 'off') {
-        // off with no pet just lists; otherwise handled below
-        if (sub === 'off' && args[1]) {
-          // fall through to equip/off handling
-        } else {
-          const lines = COSTUMES.map((c) => {
-            const qty = (inv.items || []).find((i) => i.itemId === c);
-            const have = qty && qty.qty > 0 ? ` (x${qty.qty})` : '';
-            return `  👗 ${COSTUME_LABEL[c]} — \`${c}\`${have}`;
-          }).join('\n');
-          await reply(
-            `👗 **COSTUMES**\n· · · · · · ·\n${lines}\n\n`
-            + `💡 Buy one with \`!petbuy <item>\` or the Market, then equip: \`!petoutfit equip <item> <pet>\`.\n`
-            + `📖 ${story()}`,
-            event.messageID,
-          );
-          return;
-        }
-      }
-
-      if (sub === 'off') {
-        const petName = args.slice(1).join(' ');
+      const items = inv.items || [];
+      const owned = (id) => Boolean(items.find((i) => i.itemId === id && (i.qty || 0) > 0));
+      const petEquipment = async (petName) => {
         const pet = await getPet(userDoc.uid, petName);
-        if (!pet) { await reply(`🐾 No pet named \`${petName}\`.`, event.messageID); return; }
-        if (Array.isArray(pet)) { await reply(ambiguousPetList(pet, petName)); return; }
-        if (pet.isDead) { await reply(`💀 ${pet.name} is dead.`, event.messageID); return; }
-        pet.costume = null;
-        await save(pet);
-        await reply(`👗 **${pet.name} is out of its costume.**`, event.messageID);
-        return;
-      }
-
-      if (sub === 'equip') {
-        const item = String(args[1] || '').toLowerCase();
-        const petName = args.slice(2).join(' ');
-        if (!COSTUMES.includes(item)) {
-          await reply(`❌ Unknown costume. Try: ${COSTUMES.join(', ')}`, event.messageID);
-          return;
+        if (!pet) return null;
+        if (Array.isArray(pet)) {
+          await reply(ambiguousPetList(pet, petName), event.messageID);
+          return undefined;
         }
-        if (!petName) { await reply('❌ Usage: `!petoutfit equip <item> <pet>`', event.messageID); return; }
-        // Require ownership.
-        const stack = (inv.items || []).find((i) => i.itemId === item);
-        if (!stack || (stack.qty || 0) < 1) {
-          await reply(`🎒 You don't own a \`${item}\`. Buy one with \`!petbuy ${item}\` or the Market.`, event.messageID);
-          return;
+        if (pet.isDead) {
+          await reply(`💀 ${pet.name} is dead.`, event.messageID);
+          return undefined;
         }
-        const pet = await getPet(userDoc.uid, petName);
-        if (!pet) { await reply(`🐾 No pet named \`${petName}\`.`, event.messageID); return; }
-        if (Array.isArray(pet)) { await reply(ambiguousPetList(pet, petName)); return; }
-        if (pet.isDead) { await reply(`💀 ${pet.name} is dead.`, event.messageID); return; }
+        return pet;
+      };
 
-        // Consume one item.
-        stack.qty -= 1;
-        if (stack.qty <= 0) inv.items = (inv.items || []).filter((i) => i.itemId !== item);
-        await inv.save();
-
-        pet.costume = item;
-        pet.hunger = clamp(pet.hunger); // touch for save consistency
-        await save(pet);
-
+      if (sub === 'list') {
+        const costumeLines = COSTUMES.map((c) => `  👗 ${COSTUME_LABEL[c]} — \`${c}\`${owned(c) ? ' ✅' : ''}`).join('\n');
+        const slotLines = Object.entries(SLOTS).map(([slot, s]) => `  ${s.emoji} ${s.label} — \`${slot}\``).join('\n');
         await reply(
-          `👗 **${pet.emoji || '🐉'} ${pet.name} wears the ${COSTUME_LABEL[item]}!**\n`
+          `👗 **PET OUTFIT / EQUIPMENT**\n`
           + '· · · · · · ·\n'
-          + `💨 Costume equipped (cosmetic). Off with \`!petoutfit off <pet>\`.\n`
+          + `COSTUMES\n${costumeLines}\n\n`
+          + `EQUIPMENT SLOTS (items stay in General Inventory)\n${slotLines}\n\n`
+          + `💡 Costume: \`!petoutfit equip hat <pet>\`\n`
+          + `💡 Equipment: \`!petoutfit equip weapon <item> <pet>\`\n`
+          + `💡 Unequip: \`!petoutfit off <pet> <slot>\` (or \`off <pet> costume\`)\n`
           + `📖 ${story()}`,
           event.messageID,
         );
         return;
       }
 
-      await reply('❌ Usage: `!petoutfit [list|equip <item> <pet>|off <pet>]`', event.messageID);
+      if (sub === 'off') {
+        const petName = args.slice(1, -1).join(' ');
+        const target = String(args[args.length - 1] || '').toLowerCase();
+        const pet = await petEquipment(petName);
+        if (pet === undefined) return;
+        if (!pet) {
+          await reply(`🐾 No pet named \`${petName}\`.`, event.messageID);
+          return;
+        }
+        pet.equipment = pet.equipment && typeof pet.equipment === 'object' ? pet.equipment : {};
+        if (SLOTS[target]) {
+          delete pet.equipment[target];
+          await save(pet);
+          await reply(`🔓 ${pet.name} unequipped the ${SLOTS[target].label.toLowerCase()}. The item remains in General Inventory.`, event.messageID);
+        } else {
+          pet.costume = null;
+          await save(pet);
+          await reply(`👗 ${pet.name} is out of its costume. The item remains in General Inventory.`, event.messageID);
+        }
+        return;
+      }
+
+      if (sub === 'equip') {
+        // Old costume syntax: `equip <costume> <pet>`.
+        if (COSTUMES.includes(String(args[1] || '').toLowerCase())) {
+          const item = String(args[1]).toLowerCase();
+          const petName = args.slice(2).join(' ');
+          if (!petName) {
+            await reply('❌ Usage: `!petoutfit equip <costume> <pet>`', event.messageID);
+            return;
+          }
+          if (!owned(item)) {
+            await reply(`🎒 You don't own \`${item}\`. Buy one with \`!petbuy ${item}\` or the Market.`, event.messageID);
+            return;
+          }
+          const pet = await petEquipment(petName);
+          if (pet === undefined) return;
+          if (!pet) {
+            await reply(`🐾 No pet named \`${petName}\`.`, event.messageID);
+            return;
+          }
+          pet.costume = item;
+          await save(pet);
+          await reply(
+            `👗 **${pet.emoji || '🐉'} ${pet.name} wears the ${COSTUME_LABEL[item]}!**\n`
+            + '· · · · · · ·\n'
+            + `💨 Costume equipped (cosmetic, item still in Inventory). Off with \`!petoutfit off ${pet.name} costume\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+
+        const slot = String(args[1] || '').toLowerCase();
+        const item = String(args[2] || '').toLowerCase();
+        const petName = args.slice(3).join(' ');
+        if (!SLOTS[slot] || !item || !petName) {
+          await reply(
+            '❌ Usage: `!petoutfit equip <slot> <item> <pet>`\n'
+            + `Slots: ${Object.keys(SLOTS).join(', ')}\n`
+            + 'Costumes use: `!petoutfit equip <costume> <pet>`',
+            event.messageID,
+          );
+          return;
+        }
+        if (!owned(item)) {
+          await reply(`🎒 You don't own \`${item}\`. Buy it with \`!petbuy ${item}\` or the Market.`, event.messageID);
+          return;
+        }
+        const pet = await petEquipment(petName);
+        if (pet === undefined) return;
+        if (!pet) {
+          await reply(`🐾 No pet named \`${petName}\`.`, event.messageID);
+          return;
+        }
+        pet.equipment = pet.equipment && typeof pet.equipment === 'object' ? pet.equipment : {};
+        pet.equipment[slot] = item;
+        await save(pet);
+        await reply(
+          `🎒 **${pet.emoji || '🐉'} ${pet.name} equipped ${SLOTS[slot].label}: ${item}**\n`
+          + '· · · · · · ·\n'
+          + `📦 The item stays in General Inventory — equipping does not duplicate or consume it.\n`
+          + `🔓 Unequip with \`!petoutfit off ${pet.name} ${slot}\`.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await reply('❌ Usage: `!petoutfit [list|equip <item|costume> <pet>|equip <slot> <item> <pet>|off <pet> [slot|costume]]`', event.messageID);
     }),
   },
 
@@ -5059,6 +5550,1925 @@ module.exports = [
       + (reaped.length ? `🪦 Deleted past 72h: ${reaped.join(', ')}\n` : '')
       + `💎 Stones held: ${num(pets.reduce((s, p) => s + Object.keys(STONES).reduce((n, id) => n + clamp(p.stones[id]), 0), 0))}\n`
       + `⚠️ = unsafe pet · 🛡️ = safe · 🎯 = equipped · 💀 = dead\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+// ───────────────────────────────────────────────────────────
+// Group 1 — development, evolution and identity
+// ───────────────────────────────────────────────────────────
+
+{
+  name: 'petpotential',
+  aliases: ['potential', 'petgrowth'],
+  category: 'pets',
+  description: '✨ Reveal a pet\'s hidden potential, maximum attributes, evolution possibilities and growth potential',
+  usage: '!petpotential [name]',
+  hint: 'Shows what the pet could become, not just what it is now: current power, permanent ceilings, the next evolution/awakening and mastery growth.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petpotential', async () => {
+    await react('✨');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to measure. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+
+    ensurePetState(pet);
+    const current = effectivePower(pet);
+    const base = Number(pet.basePower) || 0;
+    const level = Number(pet.level) || 1;
+    const prestige = Number(pet.prestige) || 0;
+    const personality = personalityOf(pet);
+    const mastery = Number(pet.mastery) || 0;
+    const habitat = Number(pet.habitatLevel) || 0;
+    const awakened = pet.awakened === true;
+    // Ceilings: one more evolution, full mastery, max habitat, awakening.
+    const ceilingBase = base + 250 + prestige * 50;
+    const ceiling = Math.floor(ceilingBase * personality.power * (awakened ? 1.25 : 1.25)) + 200 + 150;
+    const growth = Math.max(0, ceiling - current);
+    const nextEvo = EVOLUTIONS.find((e) => level < e.level);
+    const xpNeed = Math.max(1, level * 120);
+    const xpPct = Math.max(0, Math.min(100, Math.round(((Number(pet.xp) || 0) / xpNeed) * 100)));
+
+    await reply(
+      `✨ **HIDDEN POTENTIAL — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 3: TITAN AWAKENS\n`
+      + '· · · · · · ·\n'
+      + `📊 Now: Lv ${level} · ⚡ ${num(current)} power · 💎 Bond ${clamp(pet.bond)} · 🧠 Mastery ${mastery}/100\n`
+      + `🧬 Base ${num(base)} + level ${num(level * 10)} + prestige ${num(prestige * 50)} + personality ${personality.power.toFixed(2)}×\n`
+      + `🔮 Next evolution: ${nextEvo ? `${nextEvo.title} at Lv ${nextEvo.level}` : 'none — iKON Titan is the ceiling'}\n`
+      + (nextEvo && nextEvo.stone
+        ? `   Needs 1x ${STONES[nextEvo.stone].emoji} ${STONES[nextEvo.stone].name} (${kc(STONES[nextEvo.stone].price)})\n`
+        : '   No stone required.\n')
+      + (awakened ? '✨ Awakened form: active. 🏡 Habitat level ' + habitat + '.\n' : '🌙 Awakening: Lv 50 + evolution, then `!petawakening`.\n')
+      + `📈 Growth potential: **+${num(growth)} power** to the ceiling (${num(ceiling)})\n`
+      + `🎯 XP to next level: ${num(xpNeed - (Number(pet.xp) || 0))} (${xpPct}% filled)\n`
+      + `🧠 Mastery path: ${mastery}/100 · ${num(Math.max(0, 100 - mastery))} points to mastery 100\n`
+      + `🏡 Habitat: level ${habitat} · 🧼 Cleanliness ${clamp(pet.cleanliness)}/100 · 😣 Stress ${clamp(pet.stress)}/100\n`
+      + `📖 ${nextMilestone(pet) ? `Next milestone: ${nextMilestone(pet).label}.` : 'All known milestones claimed.'} 📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petevolution',
+  aliases: ['evolutiontree', 'petforms'],
+  category: 'pets',
+  description: '🌳 Show every evolution path, requirement and possible evolved form for a pet',
+  usage: '!petevolution [name]',
+  hint: 'The full tree, not just the next step: every tier, its level, its stone, what it does and what comes after. `!petevolve` still performs the next evolution.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petevolution', async () => {
+    await react('🌳');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to chart. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+
+    ensurePetState(pet);
+    const level = Number(pet.level) || 1;
+    const lines = EVOLUTIONS.map((e) => {
+      const done = level >= e.level;
+      const hasStone = !e.stone || clamp(pet.stones[e.stone]) > 0;
+      const mark = done ? '✅' : (level >= e.level - 1 ? '⬜' : '▫️');
+      return `${mark} Lv ${e.level} — ${e.title}${e.stone ? ` · ${STONES[e.stone].emoji} ${STONES[e.stone].name}` : ' · no stone'}${done ? ' (reached)' : ''}${!hasStone && level >= e.level ? ' · MISSING STONE' : ''}`;
+    });
+
+    await reply(
+      `🌳 **EVOLUTION TREE — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 3: TITAN AWAKENS\n`
+      + '· · · · · · ·\n'
+      + `Current form: ${pet.form >= 1 ? 'Evolved (form 1)' : 'Base (form 0)'} · Lv ${level} · ${num(powerOf(pet))} power\n`
+      + `👑 Final: ${EVOLUTIONS[EVOLUTIONS.length - 1].title} at Lv ${EVOLUTIONS[EVOLUTIONS.length - 1].level}\n`
+      + `· · · · · · ·\n`
+      + lines.join('\n')
+      + '\n· · · · · · ·\n'
+      + `✨ Awakening: ${pet.awakened ? `active — ${pet.awakenForm}` : 'requires Lv 50 and an evolution, then `!petawakening`'}\n`
+      + `🧬 Fusion: two Lv 20+ pets of the same element via \`!petfusion\`.\n`
+      + `🧪 Mutation: a rare roll from \`!petmutation\` (1000 K-Cash).\n`
+      + `🔼 Perform the next step with \`!petevolve${pet.isTitanPrime ? ' (already Titan)' : ''}.\`\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petawakening',
+  aliases: ['petawaken'],
+  category: 'pets',
+  description: '🌟 Unlock a special awakened form with enhanced attributes and an exclusive ability',
+  usage: '!petawakening [name]',
+  hint: 'Requires Level 50 and an evolved form. Costs 25,000 K-Cash, grants +250 base power, mastery and a named awakened form with an elemental ability.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petawakening', async () => {
+    await react('🌟');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No living pet to awaken. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it before awakening.`, event.messageID);
+      return;
+    }
+    if (pet.awakened) {
+      await reply(
+        `✨ ${pet.name} is already awakened as **${pet.awakenForm || 'an awakened form'}**.\n`
+        + `⚡ Power: ${num(effectivePower(pet))} · 🧠 Mastery ${Number(pet.mastery) || 0}/100\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+    if ((Number(pet.level) || 1) < 50) {
+      await reply(
+        `🌙 Awakening needs **Level 50**. ${pet.name} is Level ${pet.level}.\n`
+        + `💪 Train with \`!trainpet\` or \`!petplay\`, then return.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const cost = 25000;
+    if (clamp(userDoc.coins || 0) < cost) {
+      await reply(`💸 Awakening costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+
+    const before = effectivePower(pet);
+    await spend(userDoc, cost, 'pet:awaken', { pet: pet.name });
+    pet.awakened = true;
+    pet.awakenForm = `${ULTIMATES[pet.element || pb.elementFor(pet.type)]?.name || 'Awakened'} ${pet.name}`;
+    pet.basePower = Math.max(1, (Number(pet.basePower) || 0) + 250);
+    pet.mastery = Math.min(100, (Number(pet.mastery) || 0) + 10);
+    pet.cleanliness = Math.min(100, clamp(pet.cleanliness) + 40);
+    pet.hunger = Math.min(100, clamp(pet.hunger) + 40);
+    grantMilestone(pet, 'awakened', userDoc, 0);
+    const gained = claimMilestone(pet, userDoc);
+    await save(pet);
+    await save(userDoc);
+
+    await reply(
+      `🌟 **${pet.name} AWAKENED — ${pet.awakenForm}** · CHAPTER 6: DEATH & LEGENDS\n`
+      + '· · · · · · ·\n'
+      + `✨ ${AWAKEN_ABILITIES[pet.element || pb.elementFor(pet.type)] || 'A new awakened ability.'}\n`
+      + `⚡ Power: ${num(before)} → **${num(effectivePower(pet))}**\n`
+      + `🧠 Mastery: ${Number(pet.mastery) || 0}/100 · 🧼 Cleanliness ${clamp(pet.cleanliness)}/100\n`
+      + `💸 Cost: ${kc(cost)}\n`
+      + (gained.length ? `🏆 Milestone rewards: ${gained.join(' · ')}\n` : '')
+      + `👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petfusion',
+  aliases: ['fusionpet'],
+  category: 'pets',
+  description: '🧬 Combine two eligible pets using strict requirements to produce a new fused pet',
+  usage: '!petfusion <petA> <petB>',
+  hint: 'Both pets must be alive, Level 20+, same element, and not the same pet. The source pets are consumed and the child records exactly what it inherited. Costs 5,000 K-Cash.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petfusion', async () => {
+    await react('🧬');
+    if (args.length < 2) {
+      await reply(
+        '🧬 Usage: `!petfusion <petA> <petB>` — two of your living Lv 20+ pets of the same element.\n'
+        + '📖 `!pet` lists your roster. The source pets are consumed; the child is a new pet.\n'
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const a = await getPet(userDoc.uid, [args[0]]);
+    const b = await getPet(userDoc.uid, args.slice(1));
+    if (!a || !b) {
+      await reply('🐾 One or both pets were not found. Check `!pet`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+      await reply(ambiguousPetList(Array.isArray(a) ? a : b, args.join(' ')), event.messageID);
+      return;
+    }
+    if (String(a._id) === String(b._id)) {
+      await reply('🧬 A pet cannot fuse with itself. Choose two different pets.', event.messageID);
+      return;
+    }
+    if (a.isDead || b.isDead) {
+      await reply('🧬 Both pets must be alive. Revive the dead one first.', event.messageID);
+      return;
+    }
+
+    const reason = !fusionEligible(a, b)
+      ? ((Number(a.level) || 1) < 20 || (Number(b.level) || 1) < 20
+        ? 'Both pets must be Level 20+.'
+        : 'Both pets must share an element.')
+      : '';
+    if (reason) {
+      await reply(
+        `🧬 **FUSION REFUSED** — ${reason}\n`
+        + `• ${a.name}: Lv ${a.level} · ${pb.elementLabel(a.element || pb.elementFor(a.type))}\n`
+        + `• ${b.name}: Lv ${b.level} · ${pb.elementLabel(b.element || pb.elementFor(b.type))}\n`
+        + `💡 The result inherits the stronger level/prestige, the union of learned skills and both milestone records.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const cost = 5000;
+    if (clamp(userDoc.coins || 0) < cost) {
+      await reply(`💸 Fusion costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+
+    const inheritedMilestones = [...new Set([...(a.milestones || []), ...(b.milestones || [])])];
+    const inheritedSkills = [...new Set([...(a.learnedSkills || []), ...(b.learnedSkills || [])])].slice(0, 3);
+    const child = new Pet({
+      ownerUid: String(userDoc.uid),
+      ownerName: ownerNameOf(userDoc),
+      name: `${a.name} + ${b.name}`.slice(0, 60),
+      type: a.type,
+      emoji: a.emoji || b.emoji,
+      basePower: Math.floor(((Number(a.basePower) || 0) + (Number(b.basePower) || 0)) / 2) + 200,
+      level: Math.max(Number(a.level) || 1, Number(b.level) || 1),
+      prestige: Math.max(Number(a.prestige) || 0, Number(b.prestige) || 0),
+      element: a.element || pb.elementFor(a.type),
+      form: Math.max(Number(a.form) || 0, Number(b.form) || 0),
+      skillTier: Math.max(Number(a.skillTier) || 0, Number(b.skillTier) || 0),
+      learnedSkills: inheritedSkills,
+      activeSkill: a.activeSkill || '',
+      hunger: 100,
+      thirst: 100,
+      cleanliness: 100,
+      stress: 0,
+      bond: Math.max(Number(a.bond) || 0, Number(b.bond) || 0),
+      personality: a.personality || 'loyal',
+      mastery: Math.max(Number(a.mastery) || 0, Number(b.mastery) || 0),
+      milestones: inheritedMilestones,
+      milestoneClaims: [...new Set([...(a.milestoneClaims || []), ...(b.milestoneClaims || [])])],
+      awakened: Boolean(a.awakened || b.awakened),
+      awakenForm: a.awakened || b.awakened ? 'Fused Awakening' : '',
+      fusionOf: `${a.name} + ${b.name}`,
+      fusionName: 'Fused',
+      mutation: '',
+      isSafe: true,
+      equipped: false,
+    });
+    await child.save();
+
+    // The sources are consumed; record the deletion in the audit ledger.
+    await Pet.deleteMany({ _id: { $in: [a._id, b._id] } });
+    await spend(userDoc, cost, 'pet:fusion', { child: child.name, a: a.name, b: b.name });
+    await ledger(userDoc.uid, 'pet:fusion_consumed', 0, userDoc.coins, {
+      child: child.name, sources: [a.name, b.name],
+    });
+    await save(userDoc);
+
+    await reply(
+      `🧬 **FUSION COMPLETE — ${child.emoji || '🐉'} ${child.name}**\n`
+      + '· · · · · · ·\n'
+      + `👼 Sources consumed: ${a.name} (Lv ${a.level}) and ${b.name} (Lv ${b.level}).\n`
+      + `🧬 Inherited: base ${num(child.basePower)} · Lv ${child.level} · prestige ${child.prestige} · form ${child.form} · mastery ${child.mastery}/100.\n`
+      + `📚 Skills: ${inheritedSkills.length}/3 · 💘 Bond ${child.bond} · ✨ Awakened: ${child.awakened ? 'yes' : 'no'}\n`
+      + `💸 Cost: ${kc(cost)}\n`
+      + `👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petmutation',
+  aliases: ['mutatepet'],
+  category: 'pets',
+  description: '🧪 Allow eligible pets to develop rare mutations that change their appearance, attributes or abilities',
+  usage: '!petmutation [name]',
+  hint: 'Costs 1,000 K-Cash and rolls a rare mutation. About 8% of attempts change the pet: +100 base power and a permanent mutation record. A failed roll still costs the experiment fee.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petmutation', async () => {
+    await react('🧪');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to mutate. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it before mutation.`, event.messageID);
+      return;
+    }
+    if ((Number(pet.level) || 1) < 15) {
+      await reply(`🧪 Mutation needs **Level 15**. ${pet.name} is Level ${pet.level}.`, event.messageID);
+      return;
+    }
+
+    const cost = 1000;
+    if (clamp(userDoc.coins || 0) < cost) {
+      await reply(`💸 Mutation experiment costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+
+    await spend(userDoc, cost, 'pet:mutate', { pet: pet.name });
+    const before = effectivePower(pet);
+    const mutation = mutationRoll(pet);
+    if (mutation) {
+      pet.basePower = Math.max(1, (Number(pet.basePower) || 0) + 100);
+      pet.mutation = `${mutation.id}:${mutation.name}`;
+      pet.cleanliness = Math.min(100, clamp(pet.cleanliness) + 20);
+      grantMilestone(pet, 'mutated', userDoc, 0);
+      const gained = claimMilestone(pet, userDoc);
+      await save(pet);
+      await save(userDoc);
+      await reply(
+        `🧪 **${pet.emoji || '🐉'} ${pet.name} MUTATED — ${mutation.name}**\n`
+        + '· · · · · · ·\n'
+        + `${mutation.emoji} ${mutation.note}\n`
+        + `⚡ Power: ${num(before)} → **${num(effectivePower(pet))}** (+100 base)\n`
+        + `🧬 Record: ${pet.mutation}\n`
+        + (gained.length ? `🏆 Milestone rewards: ${gained.join(' · ')}\n` : '')
+        + `💸 Cost: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    await save(pet);
+    await reply(
+      `🧪 **NO MUTATION THIS TIME** — ${pet.name}\n`
+      + '· · · · · · ·\n'
+      + `The experiment came back stable. The pet is unchanged (⚡ ${num(effectivePower(pet))}).\n`
+      + `💸 Experiment fee: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `🔁 Try again after the cooldown, or use \`!petpotential\` to plan a build.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petmastery',
+  aliases: ['masterypet'],
+  category: 'pets',
+  description: '🏆 Track a pet\'s mastery through battles, training and skill usage, unlocking permanent mastery bonuses',
+  usage: '!petmastery [name] [train]',
+  hint: 'Mastery is permanent and adds +2 power per point. `train` spends 500 K-Cash to gain 1-5 points after a real training session; battles and evolution also feed it.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petmastery', async () => {
+    await react('🏆');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['train']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet to master. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = resolved.action || '';
+    if (action === 'train') {
+      if ((Number(pet.level) || 1) < 10) {
+        await reply(`🏆 Mastery training needs **Level 10**. ${pet.name} is Level ${pet.level}.`, event.messageID);
+        return;
+      }
+      const cost = 500;
+      if (clamp(userDoc.coins || 0) < cost) {
+        await reply(`💸 Mastery training costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      await spend(userDoc, cost, 'pet:mastery_train', { pet: pet.name });
+      const gain = rand(1, 5);
+      pet.mastery = Math.min(100, (Number(pet.mastery) || 0) + gain);
+      const beforePower = effectivePower(pet);
+      const xp = await petXp(pet, 80);
+      const thresholds = [25, 50, 75, 100].filter((t) => (Number(pet.mastery) || 0) >= t && !(pet.milestones || []).includes(`mastery_${t}`));
+      for (const t of thresholds) grantMilestone(pet, `mastery_${t}`, userDoc, 0);
+      const gained = claimMilestone(pet, userDoc);
+      await save(pet);
+      await save(userDoc);
+      await reply(
+        `🏆 **${pet.name} mastered a new skill!** · CHAPTER 3: TITAN AWAKENS\n`
+        + '· · · · · · ·\n'
+        + `🧠 Mastery: ${Math.max(0, (Number(pet.mastery) || 0) - gain)} → **${pet.mastery}/100** (+${gain})\n`
+        + `⚡ Power: ${num(beforePower)} → **${num(effectivePower(pet))}**\n`
+        + `✨ +80 XP${xp ? ` (level ${pet.level})` : ''}\n`
+        + (thresholds.length ? `🏅 Milestones unlocked: ${thresholds.map((t) => `mastery_${t}`).join(', ')}\n` : '')
+        + (gained.length ? `🎁 Rewards: ${gained.join(' · ')}\n` : '')
+        + `💸 Cost: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const next = nextMilestone(pet);
+    await reply(
+      `🏆 **MASTERY — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 3: TITAN AWAKENS\n`
+      + '· · · · · · ·\n'
+      + `🧠 Mastery: **${Number(pet.mastery) || 0}/100** · +${num((Number(pet.mastery) || 0) * 2)} permanent power\n`
+      + `⚡ Power: ${num(effectivePower(pet))} (includes mastery)\n`
+      + `📚 Milestones: ${(pet.milestones || []).length} known · next: ${next ? next.label : 'none'}\n`
+      + `✅ Claimed rewards: ${(pet.milestoneClaims || []).length}\n`
+      + `🏅 Progress: ${progressBar((Number(pet.mastery) || 0) / 100 * 100)}\n`
+      + `🎓 \`!petmastery ${pet.name} train\` — 500 K-Cash for +1-5 mastery.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petpersonality',
+  aliases: ['petnature'],
+  category: 'pets',
+  description: '💙 Display and develop pet personalities such as Brave, Loyal, Aggressive, Intelligent and Defensive, with balanced gameplay effects',
+  usage: '!petpersonality [name] [personality]',
+  hint: 'Shows the current personality and all five options. Changing one costs 1,000 K-Cash and requires Level 10. Personalities are permanent power multipliers, not rarity.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petpersonality', async () => {
+    await react('💙');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(Object.keys(PERSONALITIES)));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet to characterise. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const wanted = resolved.hadAction ? resolved.action : '';
+    if (wanted) {
+      if (!PERSONALITIES[wanted]) {
+        await reply(
+          `❌ Unknown personality \`${wanted}\`.\n`
+          + `Options: ${PERSONALITY_IDS.join(', ')}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      if (wanted === pet.personality) {
+        await reply(`💙 ${pet.name} is already ${PERSONALITIES[wanted].name}.`, event.messageID);
+        return;
+      }
+      if ((Number(pet.level) || 1) < 10) {
+        await reply(`💙 Personality change needs **Level 10**. ${pet.name} is Level ${pet.level}.`, event.messageID);
+        return;
+      }
+      const cost = 1000;
+      if (clamp(userDoc.coins || 0) < cost) {
+        await reply(`💸 Personality change costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      const before = personalityOf(pet);
+      await spend(userDoc, cost, 'pet:personality', { pet: pet.name, from: before.name, to: PERSONALITIES[wanted].name });
+      pet.personality = wanted;
+      await save(pet);
+      await save(userDoc);
+      await reply(
+        `💙 **${pet.name} changed personality: ${before.name} → ${PERSONALITIES[wanted].name}**\n`
+        + '· · · · · · ·\n'
+        + `${PERSONALITIES[wanted].emoji} ${PERSONALITIES[wanted].note}\n`
+        + `⚡ Power: ${num(effectivePower(pet))}\n`
+        + `💸 Cost: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const current = personalityOf(pet);
+    const lines = PERSONALITY_IDS.map((id) => {
+      const p = PERSONALITIES[id];
+      const mark = id === pet.personality ? '✅' : '▫️';
+      return `${mark} ${p.emoji} **${p.name}** — ×${p.power.toFixed(2)} power · ${p.note}`;
+    });
+
+    await reply(
+      `💙 **PERSONALITY — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 5: LOVE & BABY TITANS\n`
+      + '· · · · · · ·\n'
+      + `Current: ${current.emoji} **${current.name}** (×${current.power.toFixed(2)} power)\n`
+      + `⚡ Power: ${num(effectivePower(pet))} · Lv ${pet.level}\n`
+      + `· · · · · · ·\n`
+      + lines.join('\n')
+      + '\n· · · · · · ·\n'
+      + `💡 Change with \`!petpersonality ${pet.name} <id>\` — 1,000 K-Cash, Level 10+.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petmilestone',
+  aliases: ['petachievements'],
+  category: 'pets',
+  description: '🏅 Track individual pet milestones, including battles won, evolution, training and fusion, with one-time rewards',
+  usage: '!petmilestone [name] [claim]',
+  hint: 'Shows the milestones this pet has earned and the next one. `claim` pays the one-time reward for every unclaimed milestone.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petmilestone', async () => {
+    await react('🏅');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['claim']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet with milestones. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = resolved.action || '';
+    if (action === 'claim') {
+      const before = clamp(userDoc.coins);
+      const gained = claimMilestone(pet, userDoc);
+      await save(pet);
+      await save(userDoc);
+      if (!gained.length) {
+        await reply(`🏅 ${pet.name} has no unclaimed milestone rewards.`, event.messageID);
+        return;
+      }
+      await reply(
+        `🏆 **MILESTONE REWARDS — ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `${gained.join('\n')}\n`
+        + `💰 Total: ${kc(clamp(userDoc.coins) - before)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📚 Known milestones: ${(pet.milestones || []).length}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const next = nextMilestone(pet);
+    const known = (pet.milestones || []).length;
+    await reply(
+      `🏅 **MILESTONES — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 6: DEATH & LEGENDS\n`
+      + '· · · · · · ·\n'
+      + `Known: **${known}** · Claimed rewards: ${(pet.milestoneClaims || []).length}\n`
+      + `Next: ${next ? next.label : 'all milestones reached'}\n`
+      + `🧠 Mastery: ${Number(pet.mastery) || 0}/100 · ✨ Awakened: ${pet.awakened ? 'yes' : 'no'} · 🧬 Fusion: ${pet.fusionOf || 'none'}\n`
+      + `🧪 Mutation: ${pet.mutation || 'none'}\n`
+      + `💡 \`!petmilestone ${pet.name} claim\` pays unclaimed milestone rewards.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+// ───────────────────────────────────────────────────────────
+// Group 2 — skills, combat options and rankings
+// ───────────────────────────────────────────────────────────
+
+{
+  name: 'petskillinfo',
+  aliases: ['skillinfo'],
+  category: 'pets',
+  description: '📖 Inspect individual skills, damage, effects, energy costs, cooldowns and upgrade requirements',
+  usage: '!petskillinfo [<skill> | <pet> <skill>]',
+  hint: 'No argument lists all 18 skills. With a skill id/name it shows that skill; with a pet and a skill it shows the pet\'s tier multiplier and upgrade cost.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petskillinfo', async () => {
+    await react('📖');
+    const raw = args.join(' ').trim();
+
+    if (!raw) {
+      const lines = pb.ALL_SKILLS.map((s) => {
+        const info = skillInfo(s);
+        return `${s.emoji} **${s.name}** \`${s.id}\` — ${s.mult}× · ${info.energy} energy · ${info.cooldown} cd · ${info.status ? `${s.status} ${Math.round((s.statusChance || 0) * 100)}%` : 'no status'}`;
+      });
+      await reply(
+        `📖 **SKILL DATABASE** — 18 skills across six elements\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + '\n· · · · · · ·\n'
+        + `🔼 Upgrade a pet\'s whole tier with \`!petskillup <pet> <skill>\` (500 × next tier).\n`
+        + `🎓 Learn a cross-element skill with \`!petlearn <pet> <skill>\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    let pet = null;
+    let skillArg = raw;
+    if (args.length >= 2) {
+      pet = await getPet(userDoc.uid, [args[0]]);
+      skillArg = args.slice(1).join(' ');
+    } else {
+      const global = pb.ALL_SKILLS.find((s) => s.id === skillArg.toLowerCase() || s.name.toLowerCase() === skillArg.toLowerCase());
+      if (!global) pet = await getPet(userDoc.uid, args);
+    }
+
+    const skill = pb.ALL_SKILLS.find((s) => s.id === String(skillArg).toLowerCase() || s.name.toLowerCase() === String(skillArg).toLowerCase());
+    if (!skill) {
+      await reply(
+        `❌ Unknown skill \`${skillArg}\`.\n`
+        + '📖 Use `!petskillinfo` for the full database, or `!petskill <pet>` for one pet\'s skills.\n'
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const info = skillInfo(skill);
+    const petKnows = pet ? pb.knowsSkill(pet, skill.id) : false;
+    const tier = pet ? Number(pet.skillTier) || 0 : 0;
+
+    await reply(
+      `📖 **${skill.emoji} ${skill.name}** \`${skill.id}\` · ${pb.elementLabel(skill.element)}\n`
+      + '· · · · · · ·\n'
+      + `⚔️ Damage: ${skill.mult}× base attack · tier multiplier ×${pb.skillTierMult(tier).toFixed(1)}` + (pet ? '' : ' (pet tier 0)\n')
+      + `🌀 Effect: ${skill.desc}\n`
+      + `⚡ Energy: ${info.energy} · ⏱ Cooldown: ${info.cooldown} turn(s)\n`
+      + `⬆️ Upgrade cost at this tier: ${kc(info.upgradeCost)}\n`
+      + (pet
+        ? `🎯 ${pet.name}: ${petKnows ? 'knows it' : 'does not know it'} · tier ${tier}/5 · active ${pet.activeSkill || 'random'}\n`
+        : '💡 Supply a pet to see whether it knows this skill.\n')
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petcombos',
+  aliases: ['skillcombo'],
+  category: 'pets',
+  description: '✨ Display and perform compatible combinations of pet abilities for strategic combat advantages',
+  usage: '!petcombos [pet] [combo]',
+  hint: 'Lists five skill pairs. With a pet and a valid combo, activates it for the next battle (10 minutes, +25% power). Both skills must be known.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petcombos', async () => {
+    await react('✨');
+    const pet = args[0] ? await getPet(userDoc.uid, [args[0]]) : null;
+    if (args[0] && !pet) {
+      await reply('🐾 Pet not found. Check `!pet`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args[0]), event.messageID);
+      return;
+    }
+
+    const comboId = args[1] ? String(args[1]).toLowerCase() : '';
+    if (!pet) {
+      const lines = COMBOS.map((c) => {
+        const a = pb.skillById(c.a);
+        const b = pb.skillById(c.b);
+        return `${c.emoji} **${c.name}** — ${a ? a.emoji + ' ' + a.name : c.a} + ${b ? b.emoji + ' ' + b.name : c.b} · ×${c.mult} · ${c.desc}`;
+      });
+      await reply(
+        `✨ **PET COMBOS** · CHAPTER 3: TITAN AWAKENS\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + '\n· · · · · · ·\n'
+        + '💡 Usage: `!petcombos <pet> <combo>` — e.g. `!petcombos "Tiny Dragon" steam`.\n'
+        + 'Both skills must be known. A combo is a single-battle buff and expires in 10 minutes.\n'
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (!comboId) {
+      const lines = COMBOS.map((c) => {
+        const ok = findCombo(pet, c.id);
+        return `${ok ? '✅' : '▫️'} ${c.emoji} **${c.name}** — ${ok ? 'READY' : 'missing a skill'} · ×${c.mult}`;
+      });
+      await reply(
+        `✨ **COMBOS FOR ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + lines.join('\n')
+        + `\n🧠 Known skills: ${pb.skillList(pet).map((s) => s.name).join(', ') || 'none'}\n`
+        + `💡 Activate one with \`!petcombos ${pet.name} <combo>\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const combo = findCombo(pet, comboId);
+    if (!combo) {
+      const need = COMBOS.find((c) => c.id === comboId);
+      const missing = need
+        ? [need.a, need.b].filter((id) => !pb.knowsSkill(pet, id)).map((id) => pb.skillById(id)?.name || id).join(', ')
+        : 'unknown combo id';
+      await reply(
+        `✨ Cannot activate \`${comboId}\` for ${pet.name}: missing ${missing || 'a valid combo'}.\n`
+        + `📚 Known: ${pb.skillList(pet).map((s) => s.name).join(', ') || 'none'}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const result = await activateCombo(pet, combo.id, userDoc);
+    if (!result.ok) {
+      await reply('✨ That combo is not available for this pet.', event.messageID);
+      return;
+    }
+    await save(userDoc);
+    await reply(
+      `✨ **COMBO ACTIVE — ${combo.name}**\n`
+      + '· · · · · · ·\n'
+      + `${combo.emoji} ${combo.a} + ${combo.b}: ${combo.desc}\n`
+      + `⚡ +25% power for the next battle (expires in 10 minutes).\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petultimate',
+  aliases: ['ultimatepet'],
+  category: 'pets',
+  description: '🌟 Activate a powerful ultimate ability when its energy and battle conditions are satisfied',
+  usage: '!petultimate [pet] [status|charge|activate]',
+  hint: 'Charge gains 25 ultimate energy (hunger 50+). Activate costs 70 energy, grants a charge and a one-hour +30% power window. Status shows the current state.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petultimate', async () => {
+    await react('🌟');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['status', 'charge', 'activate']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet to empower. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+    const action = resolved.action || 'status';
+    const def = ULTIMATES[pet.element || pb.elementFor(pet.type)] || ULTIMATES.default;
+
+    if (action === 'charge') {
+      if (clamp(pet.hunger) < 50) {
+        await reply(`⚡ ${pet.name} needs hunger 50+ to channel ultimate energy (now ${clamp(pet.hunger)}/100).`, event.messageID);
+        return;
+      }
+      gainUltimateEnergy(pet, 25);
+      await save(pet);
+      await reply(
+        `⚡ **ULTIMATE CHARGE — ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `🔋 Energy: ${pet.ultimateEnergy}/100 · Charges: ${pet.ultimateCharges}/3\n`
+        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        + `💡 \`!petultimate ${pet.name} activate\` when energy is 70+.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (action === 'activate') {
+      if ((Number(pet.ultimateEnergy) || 0) < 70) {
+        await reply(
+          `🌟 ${pet.name} needs 70 ultimate energy to activate (now ${pet.ultimateEnergy}/100).\n`
+          + `⚡ \`!petultimate ${pet.name} charge\` to gain 25.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const before = effectivePower(pet);
+      const active = activateUltimate(pet);
+      await save(pet);
+      await reply(
+        `🌟 **ULTIMATE ACTIVATED — ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `✨ ${active.emoji} ${active.name}: ${active.desc}\n`
+        + `⚡ Power: ${num(before)} → **${num(effectivePower(pet))}** for one hour\n`
+        + `🔋 Energy: ${pet.ultimateEnergy}/100 · Charges: ${pet.ultimateCharges}/3\n`
+        + `👛 Wallet unchanged: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      `🌟 **ULTIMATE STATUS — ${pet.name}**\n`
+      + '· · · · · · ·\n'
+      + `🔋 Energy: ${pet.ultimateEnergy}/100 · Charges: ${pet.ultimateCharges}/3\n`
+      + `⏳ Window: ${pet.ultimateUntil && new Date(pet.ultimateUntil) > new Date() ? 'active' : 'none'}\n`
+      + `✨ Next ultimate: ${def.emoji} ${def.name} — ${def.desc} (cost ${def.cost})\n`
+      + `💡 Charge: \`!petultimate ${pet.name} charge\` · Activate: \`!petultimate ${pet.name} activate\`\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petcounter',
+  aliases: ['counterattack'],
+  category: 'pets',
+  description: '🛡️ Use a defensive counterattack against eligible enemy attacks during turn-based combat',
+  usage: '!petcounter [pet] [on|off]',
+  hint: 'Sets a 30-minute counter stance (+15% power) for the next battle. Default is on. It is consumed by the next battle and cannot be stacked.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petcounter', async () => {
+    await react('🛡️');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['on', 'off']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet to stance. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = resolved.action || 'on';
+    if (action === 'off') {
+      pet.counterUntil = null;
+      await save(pet);
+      await reply(`🛡️ ${pet.name}'s counter stance is off.`, event.messageID);
+      return;
+    }
+
+    pet.counterUntil = new Date(Date.now() + 30 * 60 * 1000);
+    await save(pet);
+    await reply(
+      `🛡️ **COUNTER STANCE — ${pet.name}**\n`
+      + '· · · · · · ·\n'
+      + `⚡ +15% power for the next battle · expires in 30 minutes.\n`
+      + `🎯 It is consumed by the first battle and cannot be stacked.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petstatus',
+  aliases: ['battleeffects'],
+  category: 'pets',
+  description: '🏷️ Inspect active battle effects such as burn, poison, freeze, stun, shield and regeneration',
+  usage: '!petstatus [name]',
+  hint: 'Shows every persisted status on the pet with its remaining rounds, plus the raw effect names the engine can apply.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petstatus', async () => {
+    await react('🏷️');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to inspect. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const entries = Object.entries(pet.statuses || {}).filter(([, rounds]) => Number(rounds) > 0);
+    const lines = entries.length
+      ? entries.map(([key, rounds]) => `• ${pb.statusText(pet.statuses, key)} — ${num(rounds)} round(s)`)
+      : ['• _No active battle effects._'];
+
+    await reply(
+      `🏷️ **BATTLE EFFECTS — ${pet.emoji || '🐉'} ${pet.name}**\n`
+      + '· · · · · · ·\n'
+      + lines.join('\n')
+      + `\n⚡ Stamina: ${pb.staminaOf(pet)}/${pb.STAMINA_MAX} · 🧼 Cleanliness ${clamp(pet.cleanliness)}/100 · 😣 Stress ${clamp(pet.stress)}/100\n`
+      + `🧪 Engine effects: ${Object.keys(pb.STATUS_TEXT).join(', ')}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petweakness',
+  aliases: ['elementweakness'],
+  category: 'pets',
+  description: '⚖️ Inspect elemental strengths, weaknesses and resistances of owned pets and opponents',
+  usage: '!petweakness [pet|opponent]',
+  hint: 'Shows the six-element matrix and, when a pet/opponent is named, that entity\'s element plus its best and worst matchups.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petweakness', async () => {
+    await react('⚖️');
+    let pet = null;
+    if (args[0]) pet = await getPet(userDoc.uid, args);
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+
+    const cycle = pb.CYCLE;
+    const beats = { fire: 'wind', water: 'fire', earth: 'water', wind: 'earth' };
+    const lines = pb.ELEMENTS.map((e) => {
+      const strong = e === 'light' ? 'dark (2×)' : e === 'dark' ? 'light (2×)' : beats[e] ? `${e} → ${beats[e]}` : '—';
+      const weak = e === 'light' ? 'dark (2×)' : e === 'dark' ? 'light (2×)' : cycle.find((c) => beats[c] === e) ? `${cycle.find((c) => beats[c] === e)} → ${e}` : '—';
+      return `${pb.ELEMENT_EMOJI[e]} **${pb.ELEMENT_FOR[e]}** — strong vs ${strong} · weak vs ${weak}`;
+    });
+
+    let targetLine = '📖 No target named; this is the full matrix.';
+    if (pet) {
+      const elem = pet.element || pb.elementFor(pet.type);
+      const supers = pb.ELEMENTS.filter((e) => pb.resolveElement(elem, e).relation === 'super');
+      const fins = pb.ELEMENTS.filter((e) => pb.resolveElement(elem, e).relation === 'not');
+      targetLine = `🎯 ${pet.name}: ${pb.elementLabel(elem)} · strong vs ${supers.map(pb.elementLabel).join(', ') || 'nothing'} · weak vs ${fins.map(pb.elementLabel).join(', ') || 'nothing'}`;
+    }
+
+    await reply(
+      `⚖️ **ELEMENT WEAKNESSES** · CHAPTER 4: SAVAGE WAR\n`
+      + '· · · · · · ·\n'
+      + lines.join('\n')
+      + '\n· · · · · · ·\n'
+      + targetLine
+      + '\n💡 Light and Dark deal 2× to each other; cycle elements use 1.5×/0.75×.\n'
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petduelrank',
+  aliases: ['duelranking'],
+  category: 'pets',
+  description: '🏆 Display competitive pet duel rankings, victories, defeats and rating',
+  usage: '!petduelrank [name]',
+  hint: 'Ranks living pets by wins, losses and power using existing Pet stats. No separate database or rating table.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petduelrank', async () => {
+    await react('🏆');
+    if (!mongo.isReady()) {
+      await reply('💾 The pet registry is offline.', event.messageID);
+      return;
+    }
+    const pets = await Pet.find({ isDead: false }).sort({ 'stats.wins': -1, basePower: -1 }).limit(50);
+    if (!pets.length) {
+      await reply('🏆 No living pets on the duel board yet.', event.messageID);
+      return;
+    }
+
+    const rows = pets.map((p) => ({
+      pet: p,
+      wins: clamp(p.stats && p.stats.wins),
+      losses: clamp(p.stats && p.stats.losses),
+      power: effectivePower(p),
+      rating: clamp(p.stats && p.stats.wins) * 100 - clamp(p.stats && p.stats.losses) * 50 + Math.floor(effectivePower(p) / 10),
+    })).sort((a, b) => b.rating - a.rating);
+
+    const top = rows.slice(0, 10).map((r, i) =>
+      `${i + 1}. ${r.pet.emoji || '🐉'} **${r.pet.name}** — ⚡${num(r.power)} · ${r.wins}W/${r.losses}L · ★${num(r.rating)}`
+      + ` (${r.pet.ownerName || 'unknown'})`
+    );
+
+    const myPet = await mainPet(userDoc.uid);
+    const myRow = myPet ? rows.find((r) => String(r.pet._id) === String(myPet._id)) : null;
+    const myRank = myRow ? rows.indexOf(myRow) + 1 : null;
+
+    await reply(
+      `🏆 **PET DUEL RANKING** · TOP 10\n`
+      + '· · · · · · ·\n'
+      + top.join('\n')
+      + '\n· · · · · · ·\n'
+      + (myRow
+        ? `👤 You: **#${myRank}** — ${myPet.emoji || '🐉'} ${myPet.name} · ⚡${num(myRow.power)} · ${myRow.wins}W/${myRow.losses}L · ★${num(myRow.rating)}\n`
+        : '👤 You have no living pet on the board.\n')
+      + `📊 Rating = wins×100 − losses×50 + power÷10.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petspar',
+  aliases: ['sparring'],
+  category: 'pets',
+  description: '🤝 Practice friendly battles against another player\'s pet without normal competitive ranking rewards',
+  usage: '!petspar <user>',
+  hint: 'A friendly duel with no stake, no hunger penalty and no ranked win/loss. Both pets spend stamina; the winner gets practice XP.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'petspar', async () => {
+    await react('🤝');
+    if (!mongo.isReady()) {
+      await reply('💾 The arena is closed — The city grid is down right now.', event.messageID);
+      return;
+    }
+    const myPet = await mainPet(userDoc.uid);
+    if (!myPet) {
+      await reply('🐾 You need a pet to spar with. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    const target = await targetOr(reply, event.messageID, args[0], event, 'petspar', api);
+    if (!target) return;
+    if (String(target.uid) === String(event.senderID)) {
+      await reply('❌ You cannot spar with yourself. Find a training partner.', event.messageID);
+      return;
+    }
+    const theirPet = await mainPet(target.uid);
+    if (!theirPet) {
+      await reply(`🐾 ${target.name} has no pet to spar with.`, event.messageID);
+      return;
+    }
+    if (!pb.canBattle(myPet) || !pb.canBattle(theirPet)) {
+      await reply('⚡ One of the pets has no stamina. Feed it and try again.', event.messageID);
+      return;
+    }
+
+    await runBattle(reply, {
+      attacker: { user: userDoc, pet: myPet },
+      defender: { user: target, pet: theirPet },
+      mode: 'spar',
+      event,
+    }, { maxRounds: 8 });
+  }),
+},
+
+// ───────────────────────────────────────────────────────────
+// Group 3 — care, relationships and daycare
+// ───────────────────────────────────────────────────────────
+
+{
+  name: 'petgroom',
+  aliases: ['groompet'],
+  category: 'pets',
+  description: '🧼 Groom an owned pet to improve cleanliness, happiness and condition',
+  usage: '!petgroom [name]',
+  hint: 'Free grooming raises cleanliness by 30, lowers stress by 10 and can add a small bond point. A clean, calm pet is a better fighter.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petgroom', async () => {
+    await react('🧼');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to groom. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it before grooming.`, event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const cleanBefore = clamp(pet.cleanliness);
+    const stressBefore = clamp(pet.stress);
+    const bondBefore = clamp(pet.bond);
+    pet.cleanliness = Math.min(100, cleanBefore + 30);
+    pet.stress = Math.max(0, stressBefore - 10);
+    if (Math.random() < 0.25) pet.bond = Math.min(10, bondBefore + 1);
+    pet.lastGroom = new Date();
+    pet.lastCare = new Date();
+    await save(pet);
+
+    await reply(
+      `🧼 **${pet.emoji || '🐉'} ${pet.name} GROOMED** · CHAPTER 2: GRIND\n`
+      + '· · · · · · ·\n'
+      + `🧼 Cleanliness: ${cleanBefore}/100 → **${clamp(pet.cleanliness)}/100**\n`
+      + `😣 Stress: ${stressBefore}/100 → **${clamp(pet.stress)}/100**\n`
+      + `💘 Bond: ${bondBefore} → ${clamp(pet.bond)}${clamp(pet.bond) > bondBefore ? ' (+1 from the bath)' : ''}\n`
+      + `⚡ Power: ${num(effectivePower(pet))}\n`
+      + `💡 \`!petcare ${pet.name}\` shows any remaining needs.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'pettherapy',
+  aliases: ['calmpet'],
+  category: 'pets',
+  description: '🌿 Help stressed or exhausted pets recover their emotional condition',
+  usage: '!pettherapy [name]',
+  hint: 'Reduces stress by 30 and restores a little hunger/thirst/cleanliness. Refuses a pet that is not stressed, so it is not a spam heal.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pettherapy', async () => {
+    await react('🌿');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to therapy. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it before therapy.`, event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const stressBefore = clamp(pet.stress);
+    if (stressBefore <= 40) {
+      await reply(
+        `🌿 ${pet.name} is not stressed enough for therapy (${stressBefore}/100).\n`
+        + `🛌 Rest with \`!petsleep\` or play with \`!petplay\` instead.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    pet.stress = Math.max(0, stressBefore - 30);
+    pet.hunger = Math.min(100, clamp(pet.hunger) + 10);
+    pet.thirst = Math.min(100, clamp(pet.thirst) + 10);
+    pet.cleanliness = Math.min(100, clamp(pet.cleanliness) + 10);
+    pet.lastTherapy = new Date();
+    pet.lastCare = new Date();
+    await save(pet);
+
+    await reply(
+      `🌿 **${pet.emoji || '🐉'} ${pet.name} WAS THERAPIED** · CHAPTER 5: LOVE & BABY TITANS\n`
+      + '· · · · · · ·\n'
+      + `😣 Stress: ${stressBefore}/100 → **${clamp(pet.stress)}/100**\n`
+      + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 💧 Thirst: ${clamp(pet.thirst)}/100 · 🧼 Cleanliness: ${clamp(pet.cleanliness)}/100\n`
+      + `⚡ Power: ${num(effectivePower(pet))}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petcare',
+  aliases: ['petneeds'],
+  category: 'pets',
+  description: '💚 Display care requirements, including hunger, thirst, energy, cleanliness, happiness and health',
+  usage: '!petcare [name]',
+  hint: 'A live checklist built from the record: what is low, which command fixes it, and what the pet\'s mood and health are. It changes nothing.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petcare', async () => {
+    await react('💚');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to check. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const mood = moodOf(pet);
+    const needs = petNeeds(pet);
+    const health = pet.isDead ? 'DEAD' : (clamp(pet.hunger) <= 0 || clamp(pet.thirst) <= 0 ? 'critical' : 'stable');
+    const fixes = needs.length
+      ? needs.map((n) => `• ${n}`).join('\n')
+      : '• ✅ Every need is in a healthy range.';
+
+    await reply(
+      `💚 **PET CARE — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 2: GRIND\n`
+      + '· · · · · · ·\n'
+      + `🍖 Hunger: ${clamp(pet.hunger)}/100 ${progressBar(clamp(pet.hunger))}\n`
+      + `💧 Thirst: ${clamp(pet.thirst)}/100 ${progressBar(clamp(pet.thirst))}\n`
+      + `⚡ Energy/Stamina: ${pb.staminaOf(pet)}/${pb.STAMINA_MAX}\n`
+      + `🧼 Cleanliness: ${clamp(pet.cleanliness)}/100 ${progressBar(clamp(pet.cleanliness))}\n`
+      + `😣 Stress: ${clamp(pet.stress)}/100 ${progressBar(100 - clamp(pet.stress))}\n`
+      + `💘 Bond: ${clamp(pet.bond)}/10 · ❤️ Health: ${health}\n`
+      + `🐱 Mood: ${mood.emoji} ${mood.label} — ${mood.note}\n`
+      + '· · · · · · ·\n'
+      + `Needs:\n${fixes}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petdaycare',
+  aliases: ['daycare'],
+  category: 'pets',
+  description: '🏠 Place eligible pets in a persistent daycare system for care and limited progression',
+  usage: '!petdaycare [pet] [place|collect]',
+  hint: 'Place costs 500 K-Cash and starts a one-hour care window. Collect after 1h for hunger/thirst/cleanliness, less stress and practice XP. Placement is stored on the pet.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petdaycare', async () => {
+    await react('🏠');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['place', 'collect']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet for daycare. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it before daycare.`, event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = resolved.action || '';
+
+    if (action === 'collect') {
+      if (!pet.daycareActive) {
+        await reply(`🏠 ${pet.name} is not in daycare. Use \`!petdaycare ${pet.name} place\`.`, event.messageID);
+        return;
+      }
+      const since = pet.daycareSince ? new Date(pet.daycareSince).getTime() : 0;
+      const elapsed = Date.now() - since;
+      const ready = elapsed >= 60 * 60 * 1000;
+      if (!ready) {
+        const left = Math.ceil((60 * 60 * 1000 - elapsed) / 1000);
+        await reply(
+          `🏠 ${pet.name} is still in daycare — ${Math.ceil(left / 60)} minute(s) left.\n`
+          + `💡 Return with \`!petdaycare ${pet.name} collect\` after the window.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      pet.hunger = Math.min(100, clamp(pet.hunger) + 40);
+      pet.thirst = Math.min(100, clamp(pet.thirst) + 40);
+      pet.cleanliness = Math.min(100, clamp(pet.cleanliness) + 40);
+      pet.stress = Math.max(0, clamp(pet.stress) - 20);
+      pet.daycareActive = false;
+      pet.daycareSince = null;
+      pet.lastDaycare = new Date();
+      const season = currentSeason();
+      if (season && pet.seasonId === season.id) {
+        pet.seasonProgress = Math.min(2, (Number(pet.seasonProgress) || 0) + 1);
+      }
+      const xp = await petXp(pet, 60);
+      const masteryGain = Math.min(5, Math.max(0, 1 + Math.floor(clamp(pet.mastery) / 25)));
+      pet.mastery = Math.min(100, (Number(pet.mastery) || 0) + masteryGain);
+      const before = effectivePower(pet);
+      await save(pet);
+      await save(userDoc);
+      await reply(
+        `🏠 **DAYCARE COLLECTED — ${pet.emoji || '🐉'} ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 💧 Thirst: ${clamp(pet.thirst)}/100 · 🧼 Cleanliness: ${clamp(pet.cleanliness)}/100\n`
+        + `😣 Stress: ${clamp(pet.stress)}/100 · 🧠 Mastery: ${pet.mastery}/100\n`
+        + `✨ +60 XP${xp ? ` (level ${pet.level})` : ''} · 🧠 +${masteryGain} mastery\n`
+        + `⚡ Power: ${num(before)} → **${num(effectivePower(pet))}**\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (pet.daycareActive) {
+      await reply(
+        `🏠 ${pet.name} is already in daycare at ${pet.daycareSpot || 'the pen'} since ${pet.daycareSince ? new Date(pet.daycareSince).toLocaleString() : 'earlier'}.\n`
+        + `💡 Collect with \`!petdaycare ${pet.name} collect\` after one hour.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const cost = 500;
+    if (clamp(userDoc.coins || 0) < cost) {
+      await reply(`💸 Daycare costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+    await spend(userDoc, cost, 'pet:daycare', { pet: pet.name });
+    pet.daycareActive = true;
+    pet.daycareSince = new Date();
+    pet.daycareSpot = pick(['Sunrise Pen', 'Neon Kennel', 'Moonlight Run', 'Hatchling Nest']);
+    pet.lastDaycare = new Date();
+    await save(pet);
+    await save(userDoc);
+    await reply(
+      `🏠 **${pet.emoji || '🐉'} ${pet.name} IS IN DAYCARE**\n`
+      + '· · · · · · ·\n'
+      + `🏡 Spot: ${pet.daycareSpot} · Since ${pet.daycareSince.toLocaleString()}\n`
+      + `⏳ One hour of care, then \`!petdaycare ${pet.name} collect\`.\n`
+      + `💸 Cost: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petbondskill',
+  aliases: ['loyaltyskill'],
+  category: 'pets',
+  description: '🤝 Unlock special companion abilities when a pet reaches specific bonding milestones',
+  usage: '!petbondskill [pet] [view|unlock]',
+  hint: 'Bond 2 unlocks Follow, bond 5 unlocks Guardian, bond 8 unlocks Soul Bond. `unlock` claims the next available ability; bond is earned with `!petbond`, `!petlove` or `!petplay`.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbondskill', async () => {
+    await react('🤝');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['view', 'unlock']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet to bond with. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const BOND_TREE = [
+      { bond: 2, id: 'follow', name: 'Follow', emoji: '👣', desc: 'It finds its way back to you.' },
+      { bond: 5, id: 'guardian', name: 'Guardian', emoji: '🛡️', desc: 'It takes a hit for its owner.' },
+      { bond: 8, id: 'soulbond', name: 'Soul Bond', emoji: '💘', desc: 'Its power rises when it is with you.' },
+    ];
+    const owned = pet.bondSkills || [];
+    const action = resolved.action || 'view';
+
+    if (action === 'unlock') {
+      const next = BOND_TREE.find((t) => t.bond <= clamp(pet.bond) && !owned.includes(t.id));
+      if (!next) {
+        await reply(
+          `🤝 ${pet.name} has every bond skill (bond ${clamp(pet.bond)}/10).\n`
+          + `💘 Bond more with \`!petbond ${pet.name} buy\` or \`!petlove\`, then try \`!petbondskill ${pet.name} unlock\`.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      pet.bondSkills = [...owned, next.id];
+      await save(pet);
+      await reply(
+        `🤝 **BOND SKILL UNLOCKED — ${next.name}**\n`
+        + '· · · · · · ·\n'
+        + `${next.emoji} ${next.desc}\n`
+        + `💘 Bond: ${clamp(pet.bond)}/10 · Skills: ${(pet.bondSkills || []).join(', ')}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      `🤝 **BOND SKILLS — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 5: LOVE & BABY TITANS\n`
+      + '· · · · · · ·\n'
+      + `💘 Bond: **${clamp(pet.bond)}/10** · Unlocked: ${owned.length ? owned.join(', ') : 'none'}\n`
+      + '· · · · · · ·\n'
+      + BOND_TREE.map((t) => {
+        const got = owned.includes(t.id);
+        const ready = clamp(pet.bond) >= t.bond;
+        return `${got ? '✅' : ready ? '⬜' : '▫️'} ${t.emoji} **${t.name}** (bond ${t.bond}) — ${t.desc}`;
+      }).join('\n')
+      + '\n· · · · · · ·\n'
+      + `💡 Unlock with \`!petbondskill ${pet.name} unlock\` when the bond requirement is met.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+// ───────────────────────────────────────────────────────────
+// Group 4 — collection, activities, bounties and replays
+// ───────────────────────────────────────────────────────────
+
+{
+  name: 'petrescue',
+  aliases: ['rescuedpet'],
+  category: 'pets',
+  description: '🚑 Participate in rescue missions to discover abandoned or injured NPC pets',
+  usage: '!petrescue [pet]',
+  hint: 'Costs 500 K-Cash. A rescue can create a new owned pet with a clear origin record, or fail and leave you with nothing but the story.',
+  cooldown: 600,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrescue', async () => {
+    await react('🚑');
+    if (clamp(userDoc.coins || 0) < 500) {
+      await reply(`💸 A rescue mission costs 500 ${CASH}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+    await spend(userDoc, 500, 'pet:rescue', { mission: 'stray' });
+
+    const RESCUE_NAMES = ['Mortar', 'Pip', 'Ember', 'Loaf', 'Scrap', 'Nova', 'Bramble', 'Tallow'];
+    const name = pick(RESCUE_NAMES);
+    const pool = pb.WILD_POOL;
+    const base = pool[Math.floor(Math.random() * pool.length)];
+    const success = Math.random() < 0.68;
+
+    if (!success) {
+      await reply(
+        `🚑 **RESCUE FAILED** — no pet came back\n`
+        + '· · · · · · ·\n'
+        + `📍 The call went out, but the alley was empty by the time you arrived.\n`
+        + `💸 Cost: 500 ${CASH} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🔁 Try again later, or \`!petrare\` to see what is out there.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const pet = await Pet.create({
+      ownerUid: String(userDoc.uid),
+      ownerName: ownerNameOf(userDoc),
+      name: await uniquePetName(userDoc.uid, name),
+      type: base.type,
+      element: base.element,
+      basePower: rand(60, 180),
+      level: rand(1, 5),
+      hunger: 70,
+      thirst: 70,
+      cleanliness: 60,
+      stress: 35,
+      isSafe: true,
+      isDead: false,
+      title: 'Rescued',
+      origin: 'rescue',
+    });
+    await save(pet);
+    await ledger(userDoc.uid, 'pet:rescue', 0, userDoc.coins, { pet: pet.name, origin: 'rescue' });
+
+    await reply(
+      `🚑 **RESCUE COMPLETE — ${pet.emoji || '🐾'} ${pet.name}**\n`
+      + '· · · · · · ·\n'
+      + `🏠 Origin: ${pet.origin} · Title: ${pet.title || 'New'}\n`
+      + `⚡ Power: ${num(powerOf(pet))} · Lv ${pet.level} · ${pb.elementLabel(pet.element || pb.elementFor(pet.type))}\n`
+      + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 😣 Stress: ${clamp(pet.stress)}/100\n`
+      + `💸 Cost: 500 ${CASH} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `💡 Care it with \`!petfeed\`, \`!petwater\` and \`!pettherapy\`.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petrare',
+  aliases: ['rarepets'],
+  category: 'pets',
+  description: '💎 Discover and inspect rare pet species and their special acquisition requirements',
+  usage: '!petrare [pet]',
+  hint: 'Shows rare and higher species, their price/level gate, and whether you already own them. With a pet, shows its rarity and the rare species it is closest to.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrare', async () => {
+    await react('💎');
+    const rare = DANGEROUS_PETS.filter((p) => ['rare', 'epic', 'legendary', 'mythic', 'divine'].includes(p.rarity));
+    const owned = new Set((await Pet.find({ ownerUid: String(userDoc.uid) })).map((p) => p.name));
+    const lines = rare.map((p) => {
+      const have = owned.has(p.name) ? ' ✅ owned' : '';
+      return `${p.emoji} **${p.name}** · ${p.rarity} · ⚡${num(p.power)} · ${kc(p.price)} · 🔒Lv ${p.level}${have}`;
+    });
+
+    let targetLine = '';
+    if (args[0]) {
+      const pet = await getPet(userDoc.uid, args);
+      if (!pet) {
+        await reply('🐾 No pet found. Check `!pet`.', event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+        return;
+      }
+      const same = rare.filter((p) => p.rarity === pet.rarity || p.power >= (pet.basePower || 0) * 0.8).slice(0, 6);
+      targetLine = `🎯 ${pet.name}: ${pet.rarity || 'unknown'} · ⚡${num(powerOf(pet))}\n` + same.map((p) => `• ${p.emoji} ${p.name} (${p.rarity}, ${kc(p.price)})`).join('\n');
+    }
+
+    await reply(
+      `💎 **RARE SPECIES INDEX** — ${rare.length} rare+ entries\n`
+      + '· · · · · · ·\n'
+      + lines.join('\n')
+      + '\n· · · · · · ·\n'
+      + (targetLine || '📖 Name a pet to see its rarity and nearby rare species.\n')
+      + `💡 Acquisition: \`!adopt <id>\` for a buyable pet, or find it through hunting/rescue/evolution.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petseason',
+  aliases: ['petseasonal'],
+  category: 'pets',
+  description: '🍂 Participate in seasonal pet events with limited-time challenges and rewards',
+  usage: '!petseason [join|claim]',
+  hint: 'Shows the current season and challenge. `join` starts it on your main pet; `claim` pays the one-time reward after the required progress.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petseason', async () => {
+    await react('🍂');
+    const season = currentSeason();
+    if (!season) {
+      await reply(`🍂 No seasonal event is active right now. The calendar resets with the next molt.`, event.messageID);
+      return;
+    }
+
+    const pet = await mainPet(userDoc.uid);
+    if (!pet) {
+      await reply('🐾 Adopt a pet first; the season tracks progress on your main pet.', event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = String(args[0] || 'view').toLowerCase();
+    if (action === 'join') {
+      if (pet.seasonId === season.id) {
+        await reply(`🍂 ${pet.name} is already joined to ${season.name}.`, event.messageID);
+        return;
+      }
+      pet.seasonId = season.id;
+      pet.seasonProgress = 0;
+      pet.seasonClaimed = false;
+      pet.lastSeason = new Date();
+      await save(pet);
+      await reply(
+        `🍂 **SEASON JOINED — ${season.emoji} ${season.name}**\n`
+        + '· · · · · · ·\n'
+        + `🎯 Challenge: ${season.challenge}\n`
+        + `🐾 Tracking pet: ${pet.name}\n`
+        + `📈 Progress: ${pet.seasonProgress}/2\n`
+        + `💡 Complete the challenge, then \`!petseason claim\` for the reward.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (action === 'claim') {
+      if (pet.seasonId !== season.id) {
+        await reply(`🍂 ${pet.name} is not joined to ${season.name}. Use \`!petseason join\`.`, event.messageID);
+        return;
+      }
+      if (pet.seasonClaimed) {
+        await reply(`🍂 This season has already been claimed on ${pet.name}.`, event.messageID);
+        return;
+      }
+      if (Number(pet.seasonProgress) < 2) {
+        await reply(
+          `🍂 ${season.name} needs 2 season actions before the claim (now ${pet.seasonProgress}/2).\n`
+          + `🏠 \`!petdaycare ${pet.name} place\` + \`collect\` are the intended actions.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const reward = 2500;
+      await spend(userDoc, 0, 'pet:season_claim', { pet: pet.name, season: season.id });
+      userDoc.coins = clamp((userDoc.coins || 0) + reward);
+      pet.seasonClaimed = true;
+      pet.lastSeason = new Date();
+      await save(pet);
+      await save(userDoc);
+      await reply(
+        `🏆 **SEASON CLAIMED — ${season.emoji} ${season.name}**\n`
+        + '· · · · · · ·\n'
+        + `🎯 Challenge: ${season.challenge}\n`
+        + `💰 Reward: ${kc(reward)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🐾 ${pet.name} · progress ${pet.seasonProgress}/2\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      `🍂 **SEASONAL EVENT — ${season.emoji} ${season.name}**\n`
+      + '· · · · · · ·\n'
+      + `🎯 Challenge: ${season.challenge}\n`
+      + `🐾 Main pet: ${pet.name} · ${pet.seasonId === season.id ? 'joined' : 'not joined'}\n`
+      + `📈 Progress: ${pet.seasonProgress}/2 · Claimed: ${pet.seasonClaimed ? 'yes' : 'no'}\n`
+      + `💡 Join with \`!petseason join\`, then act, then \`!petseason claim\`.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'pethabitat',
+  aliases: ['pethome'],
+  category: 'pets',
+  description: '🏡 Build and upgrade habitats that provide suitable living conditions and bonuses for eligible pets',
+  usage: '!pethabitat [pet] [build|view]',
+  hint: 'Build costs 1,000 × (next level + 1) K-Cash and raises habitat level by 1 up to 10. Each level adds +15 permanent power and better care conditions.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pethabitat', async () => {
+    await react('🏡');
+    const resolved = await resolvePetArgs(userDoc.uid, args, new Set(['build', 'view']));
+    const pet = resolved.pet;
+    if (!pet) {
+      await reply('🐾 No pet to house. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = resolved.action || 'view';
+    const level = Number(pet.habitatLevel) || 0;
+    const bonus = level * 15;
+
+    if (action === 'build') {
+      if (level >= 10) {
+        await reply(`🏡 ${pet.name}'s habitat is already at max level (10).`, event.messageID);
+        return;
+      }
+      const cost = 1000 * (level + 1);
+      if (clamp(userDoc.coins || 0) < cost) {
+        await reply(`💸 Habitat level ${level + 1} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      await spend(userDoc, cost, 'pet:habitat', { pet: pet.name, level: level + 1 });
+      pet.habitatLevel = level + 1;
+      pet.habitatBonus = bonus + 15;
+      pet.lastHabitat = new Date();
+      await save(pet);
+      await reply(
+        `🏡 **HABITAT UPGRADED — ${pet.emoji || '🐉'} ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `🏠 Level: ${level} → **${pet.habitatLevel}** · Bonus: +${num(pet.habitatBonus)} power\n`
+        + `⚡ Power: ${num(effectivePower(pet))}\n`
+        + `💸 Cost: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      `🏡 **HABITAT — ${pet.emoji || '🐉'} ${pet.name}** · CHAPTER 5: LOVE & BABY TITANS\n`
+      + '· · · · · · ·\n'
+      + `🏠 Level: **${level}/10** · Power bonus: +${num(bonus)}\n`
+      + `⚡ Power: ${num(effectivePower(pet))}\n`
+      + `🧼 Cleanliness: ${clamp(pet.cleanliness)}/100 · 😣 Stress: ${clamp(pet.stress)}/100\n`
+      + `💡 Build with \`!pethabitat ${pet.name} build\` — next level costs ${kc(1000 * (level + 1))}.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petcollectionrank',
+  aliases: ['collectionrank'],
+  category: 'pets',
+  description: '🏅 Rank players according to discovered species, rarity, evolution and collection achievements',
+  usage: '!petcollectionrank',
+  hint: 'Ranks owners by distinct species, highest rarity, evolved pets and total power using existing Pet rows. No separate collection database.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petcollectionrank', async () => {
+    await react('🏅');
+    if (!mongo.isReady()) {
+      await reply('💾 The pet registry is offline.', event.messageID);
+      return;
+    }
+    const pets = await Pet.find({ isDead: false });
+    if (!pets.length) {
+      await reply('🏅 No living pets in the city yet.', event.messageID);
+      return;
+    }
+
+    const rarityRank = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5, divine: 6 };
+    const byOwner = new Map();
+    for (const p of pets) {
+      const uid = String(p.ownerUid);
+      const entry = byOwner.get(uid) || { uid, pets: [], species: new Set(), bestRarity: 0, evolved: 0, power: 0, wins: 0 };
+      entry.pets.push(p);
+      entry.species.add(p.type || p.name);
+      entry.bestRarity = Math.max(entry.bestRarity, rarityRank[p.rarity] || 0);
+      if (p.form >= 1) entry.evolved += 1;
+      entry.power += effectivePower(p);
+      entry.wins += clamp(p.stats && p.stats.wins);
+      byOwner.set(uid, entry);
+    }
+
+    const rows = [...byOwner.values()].map((e) => ({
+      ...e,
+      score: e.species.size * 100 + e.bestRarity * 500 + e.evolved * 250 + Math.floor(e.power / 10) + e.wins * 20,
+    })).sort((a, b) => b.score - a.score);
+
+    const top = rows.slice(0, 10).map((e, i) =>
+      `${i + 1}. **${e.pets[0].ownerName || 'unknown'}** — ${e.pets.length} pets · ${e.species.size} species · best rarity ${'✦'.repeat(e.bestRarity)} · ${e.evolved} evolved · ★${num(e.score)}`
+    );
+
+    const myEntry = rows.find((e) => e.uid === String(userDoc.uid));
+    const myRank = myEntry ? rows.indexOf(myEntry) + 1 : null;
+
+    await reply(
+      `🏅 **PET COLLECTION RANKING** — TOP 10\n`
+      + '· · · · · · ·\n'
+      + top.join('\n')
+      + '\n· · · · · · ·\n'
+      + (myEntry
+        ? `👤 You: **#${myRank}** — ${myEntry.pets.length} pets · ${myEntry.species.size} species · best rarity ${'✦'.repeat(myEntry.bestRarity)} · ${myEntry.evolved} evolved · ★${num(myEntry.score)}\n`
+        : '👤 You have no living pets in the collection.\n')
+      + `📊 Score = species×100 + rarity×500 + evolved×250 + power÷10 + wins×20.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petbounty',
+  aliases: ['petcontract'],
+  category: 'pets',
+  description: '🎯 Accept special NPC pet contracts involving specific monsters, challenges or boss encounters',
+  usage: '!petbounty [board|accept <id>|claim]',
+  hint: 'The board lists bounties on rare+ species. Accept one on a living pet, then fight or hunt so the pet has kills/recent battle, and claim for the reward. Each bounty is claimed once.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbounty', async () => {
+    await react('🎯');
+    const pet = await mainPet(userDoc.uid);
+    if (!pet) {
+      await reply('🐾 You need a pet for a bounty. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const action = String(args[0] || 'board').toLowerCase();
+
+    if (action === 'accept') {
+      const id = String(args[1] || '').toLowerCase();
+      const entry = bountyBoard().find((b) => b.id === id || b.target === id);
+      if (!entry) {
+        await reply(`🎯 Unknown bounty. Use \`!petbounty\` for the board.`, event.messageID);
+        return;
+      }
+      if (pet.bountyId && !pet.bountyClaimed) {
+        await reply(`🎯 ${pet.name} already has an open bounty (${pet.bountyTarget}). Claim or abandon it first.`, event.messageID);
+        return;
+      }
+      pet.bountyId = entry.id;
+      pet.bountyTarget = entry.label;
+      pet.bountyReward = entry.reward;
+      pet.bountyClaimed = false;
+      pet.lastBounty = new Date();
+      await save(pet);
+      await reply(
+        `🎯 **BOUNTY ACCEPTED — ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `🎯 Target: ${entry.emoji} ${entry.label} (${entry.rarity})\n`
+        + `📋 ${entry.detail}\n`
+        + `💰 Reward: ${kc(entry.reward)}\n`
+        + `⚔️ Fight or hunt with ${pet.name} so it has kills/a recent battle, then \`!petbounty claim\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (action === 'claim') {
+      if (!pet.bountyId || pet.bountyClaimed) {
+        await reply(`🎯 ${pet.name} has no open bounty. Use \`!petbounty accept <id>\`.`, event.messageID);
+        return;
+      }
+      const kills = clamp(pet.stats && pet.stats.kills);
+      const last = pet.lastBattleAt ? new Date(pet.lastBattleAt).getTime() : 0;
+      if (kills < 1 || (Date.now() - last) > 7 * 24 * 3600 * 1000) {
+        await reply(
+          `🎯 ${pet.name} needs at least one kill and a battle within 7 days to claim (${kills} kills, last battle ${last ? new Date(last).toLocaleDateString() : 'never'}).\n`
+          + `⚔️ \`!petbattle <user>\` or \`!pethunt ${pet.name} rare\` first.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const reward = Number(pet.bountyReward) || 2500;
+      await spend(userDoc, 0, 'pet:bounty_claim', { pet: pet.name, bounty: pet.bountyId });
+      userDoc.coins = clamp((userDoc.coins || 0) + reward);
+      pet.bountyClaimed = true;
+      pet.lastBounty = new Date();
+      await save(pet);
+      await save(userDoc);
+      await reply(
+        `🏆 **BOUNTY CLAIMED — ${pet.name}**\n`
+        + '· · · · · · ·\n'
+        + `🎯 Target: ${pet.bountyTarget}\n`
+        + `💰 Reward: ${kc(reward)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🩹 One bounty per pet until a new one is accepted.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const board = bountyBoard();
+    await reply(
+      `🎯 **PET BOUNTY BOARD**\n`
+      + '· · · · · · ·\n'
+      + board.map((b) => `${b.id} — ${b.emoji} ${b.label} (${b.rarity}) · ${kc(b.reward)}\n  ${b.detail}`).join('\n\n')
+      + '\n· · · · · · ·\n'
+      + `🐾 ${pet.name}: ${pet.bountyId && !pet.bountyClaimed ? `open bounty on ${pet.bountyTarget} (${kc(pet.bountyReward)})` : 'no open bounty'}\n`
+      + `💡 Accept: \`!petbounty accept <id>\` · Claim: \`!petbounty claim\`\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
+  name: 'petreplay',
+  aliases: ['battle replay'],
+  category: 'pets',
+  description: '📜 Review recorded pet battles, including turn-by-turn actions, skill usage and battle outcomes',
+  usage: '!petreplay [name]',
+  hint: 'Shows the last 10 recorded battle logs for a pet, newest first. Battles are recorded automatically by `!petbattle`, `!petduel`, `!pethunt` and sparring.',
+  cooldown: 15,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petreplay', async () => {
+    await react('📜');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet with a replay. Fight or hunt one first.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
+      return;
+    }
+    ensurePetState(pet);
+
+    const log = petReplay(pet);
+    if (!log.length) {
+      await reply(
+        `📜 No recorded battles for ${pet.name} yet.\n`
+        + `⚔️ Fight with \`!petbattle <user>\` or hunt with \`!pethunt ${pet.name}\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const lines = log.map((entry, i) => {
+      const text = String(entry).trim();
+      return `**${i + 1}.** ${text.split('\n').slice(0, 6).join('\n')}${text.split('\n').length > 6 ? '\n…' : ''}`;
+    });
+
+    await reply(
+      `📜 **BATTLE REPLAY — ${pet.emoji || '🐉'} ${pet.name}**\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n\n')}\n`
+      + '\n· · · · · · ·\n'
+      + `🧠 Mastery: ${pet.mastery}/100 · 🏅 Milestones: ${(pet.milestones || []).length} · 🧬 Fusion: ${pet.fusionOf || 'none'}\n`
+      + `💡 Newest first. Fights are capped at the last 20 entries.\n`
       + `📖 ${story()}`,
       event.messageID,
     );

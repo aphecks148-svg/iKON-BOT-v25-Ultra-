@@ -113,6 +113,59 @@ const PetSchema = new mongoose.Schema(
     // Mission ids already claimed. A mission can only be paid once, and the
     // list — not a boolean — is what makes a completed mission stay completed.
     missions: { type: [String], default: [] },
+
+    // ── pet overhaul: identity, transformation and care ─────────
+    // Personality changes combat flavour and small bonuses, never rarity.
+    personality: { type: String, default: 'loyal' },
+    // Awakening, fusion and mutation records. These are additive: an old pet
+    // simply has an empty form and no mutation.
+    awakened: { type: Boolean, default: false },
+    awakenForm: { type: String, default: '' },
+    fusionOf: { type: String, default: '' },
+    fusionName: { type: String, default: '' },
+    mutation: { type: String, default: '' },
+    mastery: { type: Number, default: 0, min: 0, max: 100 },
+    milestones: { type: [String], default: [] },
+    milestoneClaims: { type: [String], default: [] },
+    // Care state. Cleanliness and stress are separate from hunger/thirst.
+    cleanliness: { type: Number, default: 100, min: 0, max: 100 },
+    stress: { type: Number, default: 0, min: 0, max: 100 },
+    statuses: { type: Object, default: {} },
+    comboUntil: { type: Date, default: null },
+    counterUntil: { type: Date, default: null },
+    ultimateUntil: { type: Date, default: null },
+    ultimateEnergy: { type: Number, default: 0, min: 0, max: 100 },
+    ultimateCharges: { type: Number, default: 0, min: 0, max: 3 },
+    // Battle log: the last few resolved fights, newest first, so `!petreplay`
+    // can show turns without a second database.
+    battleLog: { type: [String], default: [] },
+    // Daycare, habitat, season and bounty state live on the pet so there is
+    // still only one pet ownership record.
+    daycareActive: { type: Boolean, default: false },
+    daycareSince: { type: Date, default: null },
+    daycareSpot: { type: String, default: '' },
+    habitatLevel: { type: Number, default: 0, min: 0, max: 10 },
+    habitatBonus: { type: Number, default: 0, min: 0 },
+    bondSkills: { type: [String], default: [] },
+    // Equipped General Inventory items. The line stays in the inventory;
+    // this is only the reference and the slot it is worn in.
+    equipment: { type: Object, default: {} },
+    seasonId: { type: String, default: '' },
+    seasonClaimed: { type: Boolean, default: false },
+    bountyId: { type: String, default: '' },
+    bountyTarget: { type: String, default: '' },
+    bountyReward: { type: Number, default: 0, min: 0 },
+    bountyClaimed: { type: Boolean, default: false },
+    discovered: { type: [String], default: [] },
+    origin: { type: String, default: '' },
+    seasonProgress: { type: Number, default: 0, min: 0 },
+    lastCare: { type: Date, default: null },
+    lastGroom: { type: Date, default: null },
+    lastTherapy: { type: Date, default: null },
+    lastDaycare: { type: Date, default: null },
+    lastHabitat: { type: Date, default: null },
+    lastSeason: { type: Date, default: null },
+    lastBounty: { type: Date, default: null },
   },
   { timestamps: true },
 );

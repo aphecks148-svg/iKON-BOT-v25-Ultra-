@@ -317,6 +317,20 @@ function battlePower(pet) {
   const prestige = Number(pet.prestige) || 0;
   let power = base + level * 10 + prestige * 50;
   if ((Number(pet.form) || 0) >= 1) power = Math.floor(power * 1.4);
+
+  // Pet-overhaul permanents. Defaults keep old pets exactly as they were.
+  const personality = ({
+    brave: 1.05, loyal: 1, aggressive: 1.08, intelligent: 1.03, defensive: 1.04,
+  })[pet.personality] || 1;
+  power *= personality;
+  if (pet.awakened) power *= 1.25;
+  power += Math.floor((Number(pet.mastery) || 0) * 2) + (Number(pet.habitatBonus) || 0);
+
+  // Overtime abilities from the overhaul: one battle each, then they expire.
+  const now = Date.now();
+  if (pet.comboUntil && now < new Date(pet.comboUntil).getTime()) power *= 1.25;
+  if (pet.counterUntil && now < new Date(pet.counterUntil).getTime()) power *= 1.15;
+  if (pet.ultimateUntil && now < new Date(pet.ultimateUntil).getTime()) power *= 1.3;
   return Math.max(1, power);
 }
 

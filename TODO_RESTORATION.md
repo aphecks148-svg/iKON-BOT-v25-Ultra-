@@ -147,3 +147,172 @@ collide on one name.
   does not already contain them; all purchases still go through the existing
   Market/wallet paths.
 - Final commit/push to `origin/main` and the final report.
+
+---
+
+# iKON-BOT — ULTIMATE PET CATEGORY OVERHAUL (30 IDEAS)
+
+## Current state (cmds_4.js)
+
+79 commands in the `pets` category, all inspected before this task. The module
+owns the Pet model directly; `bot/petbattler.js` is the shared battle engine
+(18 skills across six elements, status effects, stamina, evolution, gym boss,
+wild encounters). Existing commands include `pet`, `adopt`, `petinfo`,
+`petsafe`, `petevolve`, `petexplore`, `petbattle`, `petaccept`, `petdeny`,
+`petfight`, `petrevive`, `petfeed`, `petwater`, `trainpet`, `petlist`,
+`petbreed`, `petegg`, `pethunt`, `petheist`, `petgift`, `petgive`, `petrename`,
+`pettrade`, `petboost`, `petplay`, `petsleep`, `petstats`, `petprestige`,
+`petcurse`, `petbless`, `petlove`, `ikontitan`, `petarena`, `petrelease`,
+`petduel`, `petequip`, `petoutfit`, `petunequip`, `petskill`, `petskillup`,
+`petlearn`, `petskillset`, `petgym`, `petmood`, `petbond`, `pettournament`,
+`petlb`, `petshop`, `petsell`, `petbuy` and `petinventory`.
+
+`huntboss` is not duplicated here: it lives in cmds_3.js. The pet boss path is
+`!petgym` / `!petduel`.
+
+### The 30 proposals and where they land
+
+Development and evolution (8):
+- `petpotential` / `petgrowth` — NEW: hidden potential, maximum attributes,
+  evolution possibilities and growth potential for one pet.
+- `petevolution` / `evolutiontree`, `petforms` — UPGRADES `!petevolve` into a
+  full tree; NEW read-only command showing every path, requirement and form.
+- `petawakening` / `petawaken` — NEW: awakened form with enhanced attributes
+  and an exclusive ability, gated by level/form/cost.
+- `petfusion` / `fusionpet` — NEW: strict fusion of two eligible pets; both
+  source pets are consumed and the child records exactly what it inherited.
+- `petmutation` / `mutatepet` — NEW: rare mutation with a visible chance roll,
+  changing appearance, attributes or abilities; immutable record on the pet.
+- `petmastery` / `masterypet` — NEW: mastery track from battles, training and
+  skill use, with permanent bonuses; `!trainpet` and battles feed it.
+- `petpersonality` / `petnature` — NEW: five balanced personalities, display
+  and development; `!pet`/details include the personality.
+- `petmilestone` / `petachievements` — NEW: per-pet milestones (battles won,
+  evolution, training, fusion, awakening) with rewards and no duplicate claims.
+
+Skills and combat (8):
+- `petskillinfo` / `skillinfo` — NEW: per-skill damage, effect, energy cost,
+  cooldown and upgrade requirement from `bot/petbattler.js`.
+- `petcombos` / `skillcombo` — NEW: compatible ability pairs and a real combo
+  bonus for the next battle; activates only when both skills are known.
+- `petultimate` / `ultimatepet` — NEW: energy-gated ultimate with charges and
+  a battle effect; charging and activation are separate, non-duplicating steps.
+- `petcounter` / `counterattack` — NEW: defensive counter stance for the next
+  battle, consumed once, with a clear refusal if no battle is pending/eligible.
+- `petstatus` / `battleeffects` — NEW: inspect active battle effects (burn,
+  poison, freeze, stun, shield, regen) and their remaining rounds.
+- `petweakness` / `elementweakness` — NEW: elemental strengths, weaknesses and
+  resistances for owned pets and opponents from the shared element table.
+- `petduelrank` / `duelranking` — NEW: competitive duel rankings, wins, losses
+  and derived rating, read from the existing Pet stats (no separate DB).
+- `petspar` / `sparring` — NEW: friendly duel against another player's pet
+  with no stake and no normal ranking reward.
+
+Care and relationships (6):
+- `petgroom` / `groompet` — NEW: grooming raises cleanliness/happiness and
+  condition; persists on the pet.
+- `petplay` / `playpet` — UPGRADED: now also tracks grooming needs, bonding
+  and milestones instead of a bare XP roll.
+- `pettherapy` / `calmpet` — NEW: reduces stress/exhaustion and restores
+  condition; refuses a pet that is not stressed.
+- `petcare` / `petneeds` — NEW: care checklist (hunger, thirst, energy,
+  cleanliness, happiness, health) with the exact command that fixes each.
+- `petdaycare` / `daycare` — NEW: persistent daycare placement with a spot,
+  placement cost, a timed care window and a collection that pays out care and
+  limited progression; no separate pet database.
+- `petbondskill` / `loyaltyskill` — NEW: bond milestones unlock companion
+  abilities; `!petbond`/`!petlove` feed the same counter.
+
+Collection and activities (8):
+- `pethunt` / `petexpedition` — UPGRADED: expedition types, resource rewards,
+  rare encounters and injury risk; existing hunting flow preserved.
+- `petrescue` / `rescuedpet` — NEW: rescue mission that can create/heal an
+  NPC pet as a new owned pet with a clear provenance record.
+- `petrare` / `rarepets` — NEW: rare species index, acquisition requirements
+  and which rare species the owner does not yet have.
+- `petseason` / `petseasonal` — NEW: limited seasonal challenge with a season
+  id, claimed flag and one-time reward.
+- `pethabitat` / `pethome` — NEW: habitat level/build cost and a living bonus
+  applied to care and progression.
+- `petcollectionrank` / `collectionrank` — NEW: player collection ranking by
+  species diversity, rarity and evolution, using existing Pet rows.
+- `petbounty` / `petcontract` — NEW: NPC pet bounty with target species,
+  reward and a one-time claimed flag, stored on the pet/player record.
+- `petreplay` / `battle replay` — NEW: replay of recorded battle logs with
+  turn-by-turn actions, skills and outcomes.
+
+### Equipment integration
+
+- `petoutfit` is upgraded: costumes and General Inventory equipment
+  (weapon/armor/shield/accessory/skill book) are referenced on the pet, while
+  the item line stays in the owner's General Inventory. Equipping never consumes
+  or duplicates the item; `!petoutfit off <pet> <slot|costume>` removes only the
+  reference.
+- `petequip` is the active-battle-pet selector only and does not touch
+  inventories, so it cannot duplicate ownership. It still unequips the previous
+  active pet through `Pet.updateMany`.
+- `petfeed`/`petwater` remain the original hunger/thirst feeds; the new
+  `petcare`/`petgroom`/`pettherapy`/`petdaycare` commands cover cleanliness,
+  stress and progression. `petplay` now also raises cleanliness and lowers
+  stress.
+
+### Shared rules preserved
+
+- One Pet model, one General Inventory, one Shared Market. No new ownership,
+  inventory or market databases.
+- Existing pet ownership, XP, levels, evolution, prestige, bond and stones are
+  preserved; new fields are additive and initialised in `s()`/defaults.
+- Every command uses the existing object contract and `{ reply, react, userDoc,
+  event, args }` context, plain array exports, no factories or legacy loaders.
+- No duplicate command names or aliases; `huntboss` stays in cmds_3.js.
+
+### Implementation status — complete
+
+- [x] Add additive Pet schema fields and initialise them safely for old pets
+  (`models/Pet.js`: personality, awakened/awakenForm, fusionOf/fusionName,
+  mutation, mastery, milestones/milestoneClaims, cleanliness, stress, statuses,
+  combo/counter/ultimate state, battleLog, daycare, habitat, bondSkills, season,
+  bounty, discovered, origin, equipment reference, lastCare/lastGroom/…).
+- [x] Add shared helpers: `PERSONALITIES`, `AWAKEN_ABILITIES`, `COMBOS`,
+  `ULTIMATES`, `SEASONS`, `BOUNTY_TARGETS`, `ensurePetState`, `personalityOf`,
+  `effectivePower`, `battlePowerWithOverhaul`, `grantMilestone`,
+  `claimMilestone`, `nextMilestone`, `petNeeds`, `recordBattleLog`, `skillInfo`,
+  `findCombo`, `activateCombo`, `activateCounter`, `gainUltimateEnergy`,
+  `activateUltimate`, `fusionEligible`, `mutationRoll`, `currentSeason`,
+  `bountyBoard`, `petReplay`, and `resolvePetArgs` for names plus trailing actions.
+- [x] Group 1 (8): petpotential, petevolution (petevolve upgrade),
+  petawakening, petfusion, petmutation, petmastery, petpersonality,
+  petmilestone.
+- [x] Group 2 (8): petskillinfo, petcombos, petultimate, petcounter, petstatus,
+  petweakness, petduelrank, petspar; wired ultimate/combo/counter into
+  `runBattle`, battle logs, mastery/`battle_win` milestones and spar mode.
+- [x] Group 3 (6): petgroom, petplay upgrade, pettherapy, petcare,
+  petdaycare, petbondskill; `petplay` also adjusts cleanliness/stress/mastery.
+- [x] Group 4 (8): pethunt upgrade, petrescue, petrare, petseason, pethabitat,
+  petcollectionrank, petbounty, petreplay.
+- [x] Equipment integration: `petoutfit` references General Inventory items
+  without consuming or duplicating them; `petequip` only selects the active pet.
+- [x] Per-group syntax, alias, duplicate and behavior checks; integration tests;
+  every failure fixed; this file updated.
+
+### Verification run
+
+- `node --check commands/cmds_4.js` — OK after every group and after the final
+  action/argument fixes.
+- `node --check models/Pet.js` — OK.
+- Registry check: 79 commands, all in the `pets` category, no missing required
+  fields, no duplicate command names, no duplicate aliases, and all 30 proposal
+  names/aliases present (`playpet` added as the `petplay` alias).
+- Stub behavioral harness `/tmp/test_pets.js` — 36/36 checks passing. It covers
+  the registry, every proposal's happy path, key gates/refusals, fusion source
+  consumption, mutation, mastery/personality spending, milestone claims, combo/
+  ultimate/counter/status effects, daycare collection, season join/claim,
+  habitat build, bounty accept/claim, replays, outfit equipment staying in the
+  inventory, and `petinfo` showing the new fields.
+- Integration fixes found by the harness: `resolvePetArgs` so multi-word pet
+  names do not swallow a trailing action (`!petmastery "Mastery Pet" train`,
+  `!petdaycare "Daycare Pet" collect`, etc.); `currentSeason` now handles
+  winter across New Year; `petoutfit` no longer consumes costume items.
+- Live Mongo/Mongoose/bot runtime was not available in the sandbox; validation
+  is syntax plus the stub-loaded registry/behavior harness. A real deployment
+  should still run a smoke test against Mongo and the shared battle engine.
