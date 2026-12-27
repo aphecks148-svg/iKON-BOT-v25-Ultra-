@@ -1997,10 +1997,89 @@ function pokecard(p) {
   };
 }
 
+// ── Pokemon-as-pet helpers ─────────────────────────────────────────────
+
+/** Map a Pokemon type to a pet combat element. */
+const POKEMON_TYPE_TO_ELEMENT = {
+  fire: 'fire',
+  water: 'water',
+  grass: 'earth',
+  electric: 'wind',
+  poison: 'dark',
+  flying: 'wind',
+  psychic: 'light',
+  bug: 'earth',
+  rock: 'earth',
+  ghost: 'dark',
+  dragon: 'dark',
+  dark: 'dark',
+  steel: 'earth',
+  fairy: 'light',
+  normal: 'light',
+  ground: 'earth',
+  ice: 'water',
+  fighting: 'fire',
+};
+
+/** Base power by rarity for Pokemon pets. */
+const POKEMON_POWER_BY_RARITY = {
+  common: 50,
+  uncommon: 80,
+  rare: 120,
+  epic: 180,
+  legendary: 300,
+  mythic: 500,
+};
+
+/** Starting level by rarity for Pokemon pets. */
+const POKEMON_LEVEL_BY_RARITY = {
+  common: 5,
+  uncommon: 10,
+  rare: 20,
+  epic: 35,
+  legendary: 50,
+  mythic: 70,
+};
+
+/** Deploy cooldown (ms) by rarity — legendary/mythic need 24h. */
+const POKEMON_DEPLOY_COOLDOWN_MS = {
+  common: 0,
+  uncommon: 0,
+  rare: 0,
+  epic: 0,
+  legendary: 24 * 3600 * 1000,
+  mythic: 24 * 3600 * 1000,
+};
+
+function pokemonTypeToElement(type) {
+  const t = String(type || '').toLowerCase();
+  return POKEMON_TYPE_TO_ELEMENT[t] || 'fire';
+}
+
+function pokemonPowerByRarity(rarity) {
+  return POKEMON_POWER_BY_RARITY[String(rarity || 'common').toLowerCase()] || 50;
+}
+
+function pokemonLevelByRarity(rarity) {
+  return POKEMON_LEVEL_BY_RARITY[String(rarity || 'common').toLowerCase()] || 5;
+}
+
+function pokemonDeployCooldownMs(rarity) {
+  return POKEMON_DEPLOY_COOLDOWN_MS[String(rarity || 'common').toLowerCase()] || 0;
+}
+
 module.exports = {
   POKEMON, TIERS, TIER_BY_KEY, WEIGHTS, BOUNTY,
   DEFAULT_INTERVAL_MS, DEFAULT_TTL_MS, SPRITES,
   normalise, find, byId, sprite, tier, types, typeLabel, random, bounty,
   nextDue,
   pokecard,
+  POKEMON_TYPE_TO_ELEMENT,
+  POKEMON_POWER_BY_RARITY,
+  POKEMON_LEVEL_BY_RARITY,
+  POKEMON_DEPLOY_COOLDOWN_MS,
+  pokemonTypeToElement,
+  pokemonPowerByRarity,
+  pokemonLevelByRarity,
+  pokemonDeployCooldownMs,
 };

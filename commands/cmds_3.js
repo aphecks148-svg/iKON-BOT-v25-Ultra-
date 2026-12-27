@@ -22,6 +22,7 @@
 
 const User = require('../models/User');
 const Inventory = require('../models/Inventory');
+const Pet = require('../models/Pet');
 const mongo = require('../bot/mongo');
 const canvasKit = require('../bot/canvas');
 const { fmt, guard } = require('../bot/helpers');
@@ -3583,11 +3584,38 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       await credit(userDoc, reward.coins, 'game:catch_reward', { pokemon: p.id, name: p.name });
       await grantXp(userDoc, reward.xp);
       await save(userDoc);
+      // Create a Pet document so the caught Pokemon can be equipped and used
+      // in petbattle, petexplore, pethunt and GTA missions.
+      try {
+        const pokeElement = (dex.pokemonTypeToElement && p.types && p.types[0])
+          ? dex.pokemonTypeToElement(p.types[0]) : 'fire';
+        const pokePower = (dex.pokemonPowerByRarity) ? dex.pokemonPowerByRarity(p.rarity) : 50;
+        const pokeLevel = (dex.pokemonLevelByRarity) ? dex.pokemonLevelByRarity(p.rarity) : 5;
+        await Pet.create({
+          ownerUid: String(userDoc.uid || event.senderID),
+          ownerName: userDoc.name || 'Hunter',
+          name: p.name,
+          type: (p.types && p.types[0]) || 'normal',
+          element: pokeElement,
+          basePower: pokePower,
+          level: pokeLevel,
+          xp: 0,
+          hunger: 100,
+          thirst: 100,
+          isSafe: true,
+          isDead: false,
+          isPokemon: true,
+          pokemonId: p.id,
+          pokemonRarity: p.rarity || 'common',
+          origin: `caught in the wild (${p.rarity || 'common'})`,
+        });
+      } catch (err) { /* Pet creation failure shouldn't block the catch reply */ }
       await reply(
         `🎉 **${userDoc.name || 'Hunter'} caught ${p.name}!**\n`
         + '· · · · · · ·\n'
         + `${dex.tier(p).symbol} ${dex.tier(p).label} · ${dex.typeLabel(p)}\n`
         + `💰 ${reward.coins.toLocaleString('en-US')} K-Cash · ✨ ${reward.xp.toLocaleString('en-US')} XP\n`
+        + `🐾 **${p.name}** added to your pets! Use \`!petequip ${p.name}\` to deploy it.\n`
         + `📖 **${isNew ? 'New to your dex!' : 'Another one for the collection.'}**`,
         event.messageID,
       );
@@ -3641,6 +3669,58 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         `${header}\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n· · · · · · ·\n🎯 ${num(userDoc.pokemonCaught || 0)} caught in total${owned.length < total ? ` · ${total - owned.length} still out there` : ' · **COMPLETE**'}\n📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+  {
+    name: 'pokemonpet',
+    aliases: ['pokepet', 'pokemonequip', 'deploypokemon'],
+    category: 'rpg',
+    description: '🐾 Deploy a caught Pokemon as your active pet — it fights with its type as an element',
+    usage: '!pokemonpet <name>',
+    hint: 'Deploys a caught Pokemon as your active battle pet. The Pokemon must be in your dex (caught via `!catch`). It fights with its type as an element and has fixed stats by rarity. Use `!petequip` to switch back to a regular pet.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pokemonpet', async () => {
+      await react('🐾');
+      const name = args.join(' ').trim();
+      if (!name) {
+        await reply('❌ Usage: `!pokemonpet <name>` — name a caught Pokemon to deploy as your pet.', event.messageID);
+        return;
+      }
+      // Find the Pokemon in the dex.
+      const p = dex.find(name);
+      if (!p) {
+        await reply(`❌ No Pokemon called \`${name}\`. Catch one first with \`!catch\`.`, event.messageID);
+        return;
+      }
+      const owned = Array.isArray(userDoc.dex) ? userDoc.dex : [];
+      if (!owned.includes(p.id)) {
+        await reply(`❌ You haven't caught ${p.name} yet. Catch it first with \`!catch ${p.name}\`.`, event.messageID);
+        return;
+      }
+      // Find the Pokemon pet in the Pet collection.
+      const Pet = require('../models/Pet');
+      const pet = await Pet.findOne({ ownerUid: String(userDoc.uid), isPokemon: true, pokemonId: p.id }).sort({ createdAt: -1 });
+      if (!pet) {
+        await reply(`❌ ${p.name} is in your dex but has no pet record. Try catching it again.`, event.messageID);
+        return;
+      }
+      // Unequip everything first.
+      await Pet.updateMany(
+        { ownerUid: String(userDoc.uid), equipped: true },
+        { $set: { equipped: false } },
+      );
+      pet.equipped = true;
+      await pet.save();
+      await reply(
+        `🐾 **${p.name}** deployed as your active pet!\n`
+        + '· · · · · · ·\n'
+        + `${dex.tier(p).symbol} ${dex.tier(p).label} · ${dex.typeLabel(p)}\n`
+        + `⚔️ Element: ${pet.element} · 💪 Power: ${pet.basePower} · 📊 Level: ${pet.level}\n`
+        + `📖 Use \`!petbattle\`, \`!petexplore\`, \`!pethunt\` or \`!gtamission\` to fight with it.\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
     }),

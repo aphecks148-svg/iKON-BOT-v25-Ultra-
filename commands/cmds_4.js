@@ -1735,6 +1735,11 @@ module.exports = [
       if (Array.isArray(pet)) {
         await reply(ambiguousPetList(pet, args.join(' ')));
         return;
+      if (pet.isPokemon) {
+        await reply(`🐾 **${pet.name}** is a Pokemon — it cannot evolve through the pet system! Pokemon evolve through battle.`, event.messageID);
+        skipCooldown();
+        return;
+      }
       }
       if (pet.isDead) {
         await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\` before evolution.`, event.messageID);
@@ -2380,6 +2385,11 @@ module.exports = [
          skipCooldown();
          return;
        }
+        if (pet.isPokemon) {
+          await reply(`🐾 **${pet.name}** is a Pokemon — it does not need feeding! Pokemon are self-sufficient.`, event.messageID);
+          skipCooldown();
+          return;
+        }
       if (clamp(pet.hunger) >= 100) {
          await reply(`🍖 ${pet.name} is stuffed. Full bar, no appetite.`, event.messageID);
          skipCooldown();
@@ -2442,6 +2452,11 @@ module.exports = [
         await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
         skipCooldown();
         return;
+      if (pet.isPokemon) {
+        await reply(`🐾 **${pet.name}** is a Pokemon — it does not need watering! Pokemon are self-sufficient.`, event.messageID);
+        skipCooldown();
+        return;
+      }
       }
       if (pet.isDead) {
         await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\`.`, event.messageID);
@@ -2856,6 +2871,11 @@ module.exports = [
         await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
         skipCooldown();
         return;
+      if (pet.isPokemon) {
+        await reply(`🐾 **${pet.name}** is a Pokemon — it cannot breed! Pokemon do not breed in the pet system.`, event.messageID);
+        skipCooldown();
+        return;
+      }
       }
       ensurePetState(pet);
 
@@ -3421,6 +3441,11 @@ module.exports = [
       }
       if (Array.isArray(pet)) {
         await reply(ambiguousPetList(pet, args.join(' ')));
+        return;
+      }
+      if (pet.isPokemon) {
+        await reply(`🐾 **${pet.name}** is a Pokemon — it does not need playing! Pokemon train through battle.`, event.messageID);
+        skipCooldown();
         return;
       }
       ensurePetState(pet);

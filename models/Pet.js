@@ -24,6 +24,10 @@ const PetSchema = new mongoose.Schema(
     // Base power from the species table. Total power is
     // basePower + (level * 10) + (prestige * 50).
     basePower: { type: Number, default: 100, min: 0 },
+    // ── Pokemon-as-pet fields ────────────────────────────────
+    isPokemon: { type: Boolean, default: false },
+    pokemonId: { type: Number, default: 0, min: 0 },
+    pokemonRarity: { type: String, default: '' },
     isTitanPrime: { type: Boolean, default: false },
     // Cosmetic + evolution metadata.
     emoji: { type: String, default: '' },
