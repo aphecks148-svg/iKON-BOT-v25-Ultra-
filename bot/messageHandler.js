@@ -477,10 +477,8 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
     return;
   }
 
-  // Not a command -> silent in groups, unknown-command in DMs.
+  // Not a command -> silently ignore (no reply, no cooldown, no reaction).
   if (!cmd) {
-    if (event.isGroup) return;
-    await say(`❌ Unknown command. Type \`${prefix}help\` for commands.`);
     return;
   }
 
@@ -488,18 +486,10 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
   // TODO: copy bot/toggles.js gate here. Admins bypass per-command gates;
   // maintenance mode holds everyone including the owner.
 
-  // ── PER-USER COOLDOWN (fast path) ───────────────────────────
-  let isOperator = false;
-  try { isOperator = isOwner(senderID) || await canModerate(api, event); } catch { isOperator = false; }
-  if (!isOperator) {
-    const lastCmd = commandCooldowns.get(senderID) || 0;
-    if (now - lastCmd < USER_COOLDOWN_MS) {
-      const wait = Math.ceil((USER_COOLDOWN_MS - (now - lastCmd)) / 1000);
-      await say(`⏳ Slow down, turbo. Wait ${wait}s.`);
-      return;
-    }
-    commandCooldowns.set(senderID, now);
-  }
+  // ── PER-USER COOLDOWN REMOVED ───────────────────────────────
+  // Removed: this was a duplicate hidden cooldown that applied to ALL commands
+  // regardless of their individual cooldown values. Each command now has exactly
+  // ONE cooldown, managed by the centralized cooldown system below.
 
   // ── ADMINS-ONLY ─────────────────────────────────────────────
   // TODO: copy the `!onlyadminon` gate if you use it.
@@ -512,8 +502,13 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
     return;
   }
 
-  // ── ONE COMMAND AT A TIME (per-user lock) ───────────────────
-  const release = lockAcquire(senderID);
+  // ── ONE COMMAND AT A TIME (per-user per-command lock) ────────
+  // Key includes user ID, thread ID, and command name so that:
+  // - Same user + same command + same thread = blocked (duplicate)
+  // - Different users = not blocked
+  // - Different commands from same user = not blocked
+  const lockKey = `${senderID}::${threadID || 'dm'}::${cmd ? cmd.name : 'unknown'}`;
+  const release = lockAcquire(lockKey);
   if (!release) {
     await say(`⏳ Still finishing your last command. Give it a second, then try again.`);
     return;
@@ -572,16 +567,24 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
     // penalize me" (e.g. no pet, not started, bad args) and have the
     // cooldown cancelled instead of started.
     let skipCooldown = false;
+    let replySucceeded = false;
+    // Wrap say to track if any reply succeeded
+    const trackedSay = async (text, replyTo, label) => {
+      const res = await say(text, replyTo, label);
+      if (res) replySucceeded = true;
+      return res;
+    };
     try {
       await cmd.execute({
         api, event, args: parsed.args, config, registry: reg || registry, aliases: al || aliases, ai,
-        reply: say, react: (emoji) => react(api, messageID, emoji), userDoc,
+        reply: trackedSay, react: (emoji) => react(api, messageID, emoji), userDoc,
         entered: parsed ? parsed.name : cmd.name,
         skipCooldown: () => { skipCooldown = true; },
       });
       STATE.commandsRun += 1;
       await recordActivity(senderID, true, threadID);
-      if (!skipCooldown) cooldownSet(senderID, cdKey, cd);
+      // Only apply cooldown after successful execution AND successful reply
+      if (!skipCooldown && replySucceeded) cooldownSet(senderID, cdKey, cd);
     } catch (err) {
       cooldownClear(senderID, cdKey);
       STATE.errors += 1;

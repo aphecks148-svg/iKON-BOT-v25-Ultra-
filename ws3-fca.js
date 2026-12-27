@@ -857,21 +857,7 @@ async function handleMessage(api, event) {
   const cmd = loader.findCommand(parsed.name, registry, aliases);
   commandName = (cmd && cmd.name) || parsed.commandName || parsed.name;
   if (!cmd) {
-    // Unknown command. In a private chat, say so — there is exactly one reader
-    // there, they typed at the bot on purpose, and "I do not know that one" is a
-    // useful answer.
-    //
-    // In a group, stay silent. The likeliest reason a group contains a word the
-    // bot does not know is that somebody is tagging a person, or using a prefix
-    // the bot does not share. Answering it puts a message in a chat that
-    // nobody asked for, in every chat the bot is in, for as long as the chat is
-    // busy — which is the pattern that gets a helper bot reported and the
-    // account behind it disabled. The original note here said "a quiet bot is a
-    // surviving bot", and it was right for the group case; the reply is kept
-    // where it costs nothing.
-    if (compliance.shouldAnswerUnknown(event.isGroup !== false)) {
-      await say(`❌ Unknown command \`${parsed.name}\`. ${helpers.savage()} Try \`${config.PREFIX}help\`.`);
-    }
+    // Unknown command — silently ignore. No reply, no cooldown, no reaction.
     await recordActivity(senderID, false, isGroupThread(threadID, event.isGroup) ? threadID : null);
     return;
   }
