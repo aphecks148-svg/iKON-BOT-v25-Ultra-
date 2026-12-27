@@ -1493,6 +1493,252 @@ ${lines.join('\n')}`, event.messageID);
     }),
   },
 
+  // moderation & afk & welcome
+  {
+    name: 'mute',
+    aliases: [],
+    category: 'moderation',
+    description: 'Mute a user (group admin).',
+    usage: '!mute @user [minutes]',
+    hint: 'Group admin only. Mutes a user for N minutes (default 10).',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mute', async () => {
+      await react('🔇');
+      const target = args[0];
+      if (!target) { await reply('Usage: !mute @user [minutes]', event.messageID); return; }
+      const mins = Number(args[1]) || 10;
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      if (!group.muted.includes(target)) group.muted.push(target);
+      await group.save();
+      await reply('🔇 Muted ' + target + ' for ' + mins + ' minutes.', event.messageID);
+    }),
+  },
+  {
+    name: 'unmute',
+    aliases: [],
+    category: 'moderation',
+    description: 'Unmute a user (group admin).',
+    usage: '!unmute @user',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unmute', async () => {
+      await react('🔊');
+      const target = args[0];
+      if (!target) { await reply('Usage: !unmute @user', event.messageID); return; }
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) { await reply('No group record.', event.messageID); return; }
+      group.muted = (group.muted || []).filter((u) => u !== target);
+      await group.save();
+      await reply('🔊 Unmuted ' + target + '.', event.messageID);
+    }),
+  },
+  {
+    name: 'afk',
+    aliases: [],
+    category: 'social',
+    description: 'Mark yourself AFK.',
+    usage: '!afk [reason]',
+    hint: 'Sets your AFK status. Use !back to clear.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
+      await react('💤');
+      userDoc.afk = args.join(' ') || 'AFK';
+      await userDoc.save();
+      await reply('💤 You are now AFK: ' + userDoc.afk, event.messageID);
+    }),
+  },
+  {
+    name: 'back',
+    aliases: ['unafk'],
+    category: 'social',
+    description: 'Clear your AFK status.',
+    usage: '!back',
+    hint: 'Clears AFK.',
+    cooldown: 3,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'back', async () => {
+      await react('👋');
+      userDoc.afk = '';
+      await userDoc.save();
+      await reply('👋 Welcome back!', event.messageID);
+    }),
+  },
+  {
+    name: 'welcome',
+    aliases: [],
+    category: 'moderation',
+    description: 'Set welcome message (group admin).',
+    usage: '!welcome set <msg> | !welcome off',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'welcome', async () => {
+      await react('👋');
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'off') { group.welcome = ''; await group.save(); await reply('Welcome message disabled.', event.messageID); return; }
+      if (sub === 'set') {
+        group.welcome = args.slice(1).join(' ');
+        await group.save();
+        await reply('Welcome message set.', event.messageID);
+        return;
+      }
+      await reply('Usage: !welcome set <msg> | !welcome off', event.messageID);
+    }),
+  },
+  {
+    name: 'goodbye',
+    aliases: ['farewell'],
+    category: 'moderation',
+    description: 'Set goodbye message (group admin).',
+    usage: '!goodbye set <msg> | !goodbye off',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'goodbye', async () => {
+      await react('👋');
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'off') { group.goodbye = ''; await group.save(); await reply('Goodbye message disabled.', event.messageID); return; }
+      if (sub === 'set') {
+        group.goodbye = args.slice(1).join(' ');
+        await group.save();
+        await reply('Goodbye message set.', event.messageID);
+        return;
+      }
+      await reply('Usage: !goodbye set <msg> | !goodbye off', event.messageID);
+    }),
+  },
+
+  // moderation & afk & welcome
+  {
+    name: 'mute',
+    aliases: [],
+    category: 'moderation',
+    description: 'Mute a user (group admin).',
+    usage: '!mute @user [minutes]',
+    hint: 'Group admin only. Mutes a user for N minutes (default 10).',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mute', async () => {
+      await react('🔇');
+      const target = args[0];
+      if (!target) { await reply('Usage: !mute @user [minutes]', event.messageID); return; }
+      const mins = Number(args[1]) || 10;
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      if (!group.muted.includes(target)) group.muted.push(target);
+      await group.save();
+      await reply('🔇 Muted ' + target + ' for ' + mins + ' minutes.', event.messageID);
+    }),
+  },
+  {
+    name: 'unmute',
+    aliases: [],
+    category: 'moderation',
+    description: 'Unmute a user (group admin).',
+    usage: '!unmute @user',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unmute', async () => {
+      await react('🔊');
+      const target = args[0];
+      if (!target) { await reply('Usage: !unmute @user', event.messageID); return; }
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) { await reply('No group record.', event.messageID); return; }
+      group.muted = (group.muted || []).filter((u) => u !== target);
+      await group.save();
+      await reply('🔊 Unmuted ' + target + '.', event.messageID);
+    }),
+  },
+  {
+    name: 'afk',
+    aliases: [],
+    category: 'social',
+    description: 'Mark yourself AFK.',
+    usage: '!afk [reason]',
+    hint: 'Sets your AFK status. Use !back to clear.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
+      await react('💤');
+      userDoc.afk = args.join(' ') || 'AFK';
+      await userDoc.save();
+      await reply('💤 You are now AFK: ' + userDoc.afk, event.messageID);
+    }),
+  },
+  {
+    name: 'back',
+    aliases: ['unafk'],
+    category: 'social',
+    description: 'Clear your AFK status.',
+    usage: '!back',
+    hint: 'Clears AFK.',
+    cooldown: 3,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'back', async () => {
+      await react('👋');
+      userDoc.afk = '';
+      await userDoc.save();
+      await reply('👋 Welcome back!', event.messageID);
+    }),
+  },
+  {
+    name: 'welcome',
+    aliases: [],
+    category: 'moderation',
+    description: 'Set welcome message (group admin).',
+    usage: '!welcome set <msg> | !welcome off',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'welcome', async () => {
+      await react('👋');
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'off') { group.welcome = ''; await group.save(); await reply('Welcome message disabled.', event.messageID); return; }
+      if (sub === 'set') {
+        group.welcome = args.slice(1).join(' ');
+        await group.save();
+        await reply('Welcome message set.', event.messageID);
+        return;
+      }
+      await reply('Usage: !welcome set <msg> | !welcome off', event.messageID);
+    }),
+  },
+  {
+    name: 'goodbye',
+    aliases: ['farewell'],
+    category: 'moderation',
+    description: 'Set goodbye message (group admin).',
+    usage: '!goodbye set <msg> | !goodbye off',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'goodbye', async () => {
+      await react('👋');
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'off') { group.goodbye = ''; await group.save(); await reply('Goodbye message disabled.', event.messageID); return; }
+      if (sub === 'set') {
+        group.goodbye = args.slice(1).join(' ');
+        await group.save();
+        await reply('Goodbye message set.', event.messageID);
+        return;
+      }
+      await reply('Usage: !goodbye set <msg> | !goodbye off', event.messageID);
+    }),
+  },
+
   // ─────────────────────────────────────────────────────────
   // 17
   // ─────────────────────────────────────────────────────────

@@ -299,6 +299,9 @@ const GroupSchema = new mongoose.Schema(
         default: [],
       },
     },
+    muted: { type: [String], default: [] },
+    welcome: { type: String, default: '' },
+    goodbye: { type: String, default: '' },
   },
   { timestamps: true },
 );
