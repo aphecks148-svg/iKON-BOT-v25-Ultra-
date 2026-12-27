@@ -574,7 +574,15 @@ async function getPet(uid, name) {
       const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       // Full name with an optional trailing number, with or without a space:
       // `necrotitan3`, `necrotitan #3`, and the bare base name all resolve.
-      filter.name = new RegExp(`^(?:${esc})(?:\\s*#?\\d+)?$`, 'i');
+      const nameRx = new RegExp(`^(?:${esc})(?:\\s*#?\\d+)?$`, 'i');
+      // A pet's stored `name` is its display name (e.g. "iKON Titan Prime"),
+      // while its `type` is the species id (e.g. "titanprime"). Let players
+      // equip/inspect by either so `!petequip titanprime` finds their
+      // titanprime pet instead of saying "no living pet called titanprime".
+      filter.$or = [
+        { name: nameRx },
+        { type: new RegExp(`^${esc}$`, 'i') },
+      ];
     }
   }
   const pets = await Pet.find(filter).sort({ basePower: -1, level: -1 });
