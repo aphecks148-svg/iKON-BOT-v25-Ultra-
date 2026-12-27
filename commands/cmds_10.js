@@ -332,18 +332,75 @@ function s(userDoc) {
   if (!Number.isFinite(fm.stolen)) fm.stolen = 0;
   if (typeof fm.taxAt !== 'string') fm.taxAt = '';
   if (typeof fm.dailyAt !== 'string') fm.dailyAt = '';
+  // Farming overhaul: weather, livestock, machines, contracts and the live
+  // tournament. Old accounts predate all of them, so create the shapes here
+  // rather than trusting the schema.
+  if (!Number.isFinite(fm.upgrade)) fm.upgrade = 0;
+  fm.upgrade = Math.max(0, Math.min(5, Math.round(fm.upgrade)));
+  if (typeof fm.weather !== 'string') fm.weather = 'clear';
+  if (typeof fm.weatherDay !== 'string') fm.weatherDay = '';
+  if (!fm.weatherAt) fm.weatherAt = null;
+  if (!fm.livestock || typeof fm.livestock !== 'object') fm.livestock = {};
+  for (const [id, row] of Object.entries(fm.livestock)) {
+    if (!row || typeof row !== 'object') fm.livestock[id] = { qty: 0, lastCollect: 0, lastBreed: 0, level: 1 };
+    else {
+      if (!Number.isFinite(row.qty)) row.qty = 0;
+      if (!Number.isFinite(row.lastCollect)) row.lastCollect = 0;
+      if (!Number.isFinite(row.lastBreed)) row.lastBreed = 0;
+      if (!Number.isFinite(row.level)) row.level = 1;
+    }
+  }
+  if (!fm.machine || typeof fm.machine !== 'object') fm.machine = { id: '', dur: 0, expiresAt: null };
+  if (!Number.isFinite(fm.machine.dur)) fm.machine.dur = 0;
+  if (fm.machine.expiresAt === undefined) fm.machine.expiresAt = null;
+  if (!Array.isArray(fm.completedContracts)) fm.completedContracts = [];
+  if (!fm.lastContractAt) fm.lastContractAt = null;
+  if (fm.activeContract === undefined) fm.activeContract = null;
+  if (fm.tournament === undefined) fm.tournament = null;
 
   const mi = userDoc.mine;
   if (!Number.isFinite(mi.level)) mi.level = 1;
   if (!Number.isFinite(mi.xp)) mi.xp = 0;
   mi.ores = mk(mi.ores);
   if (!mi.pick || typeof mi.pick !== 'object') mi.pick = { id: '', dur: 0 };
+  if (!Number.isFinite(mi.upgrade)) mi.upgrade = 0;
+  mi.upgrade = Math.max(0, Math.min(5, Math.round(mi.upgrade)));
+  if (!mi.shaft || typeof mi.shaft !== 'object') mi.shaft = { id: '', dur: 0 };
+  if (!Number.isFinite(mi.shaft.dur)) mi.shaft.dur = 0;
+  if (mi.exploration === undefined) mi.exploration = null;
+  if (!Array.isArray(mi.completedContracts)) mi.completedContracts = [];
+  if (!mi.lastContractAt) mi.lastContractAt = null;
+  if (mi.activeContract === undefined) mi.activeContract = null;
+  if (!Array.isArray(mi.dex)) mi.dex = [];
+  if (typeof mi.bestOre !== 'string') mi.bestOre = '';
+  if (!Number.isFinite(mi.bosses)) mi.bosses = 0;
+  if (!mi.lastBossAt) mi.lastBossAt = null;
 
   const fi = userDoc.fish;
   if (!Number.isFinite(fi.level)) fi.level = 1;
   if (!Number.isFinite(fi.xp)) fi.xp = 0;
   fi.catch = mk(fi.catch);
   if (!fi.rod || typeof fi.rod !== 'object') fi.rod = { id: '', dur: 0 };
+  if (!Number.isFinite(fi.upgrade)) fi.upgrade = 0;
+  fi.upgrade = Math.max(0, Math.min(5, Math.round(fi.upgrade)));
+  if (!fi.bait || typeof fi.bait !== 'object') fi.bait = {};
+  if (!fi.boat || typeof fi.boat !== 'object') fi.boat = { id: '', dur: 0 };
+  if (!Number.isFinite(fi.boat.dur)) fi.boat.dur = 0;
+  if (!fi.tanks || typeof fi.tanks !== 'object') fi.tanks = {};
+  for (const [id, row] of Object.entries(fi.tanks)) {
+    if (!row || typeof row !== 'object') fi.tanks[id] = { qty: 0, lastCollect: 0, lastBreed: 0, level: 1 };
+    else {
+      if (!Number.isFinite(row.qty)) row.qty = 0;
+      if (!Number.isFinite(row.lastCollect)) row.lastCollect = 0;
+      if (!Number.isFinite(row.lastBreed)) row.lastBreed = 0;
+      if (!Number.isFinite(row.level)) row.level = 1;
+    }
+  }
+  if (!Array.isArray(fi.completedContracts)) fi.completedContracts = [];
+  if (!fi.lastContractAt) fi.lastContractAt = null;
+  if (fi.activeContract === undefined) fi.activeContract = null;
+  if (!Array.isArray(fi.dex)) fi.dex = [];
+  if (typeof fi.bestFish !== 'string') fi.bestFish = '';
 
   const hu = userDoc.hunt;
   if (!Number.isFinite(hu.level)) hu.level = 1;
@@ -357,6 +414,24 @@ function s(userDoc) {
   if (!hu.gun || typeof hu.gun !== 'object') hu.gun = { id: '', dur: 0 };
   if (typeof hu.injuredUntil !== 'string') hu.injuredUntil = '';
   if (typeof hu.rarest !== 'string') hu.rarest = '';
+  if (!hu.track || typeof hu.track !== 'object') hu.track = null;
+  if (!hu.trap || typeof hu.trap !== 'object') hu.trap = { id: '', dur: 0, placedAt: 0 };
+  if (!Number.isFinite(hu.trap.dur)) hu.trap.dur = 0;
+  if (typeof hu.trap.placedAt !== 'number') hu.trap.placedAt = 0;
+  if (!hu.companion || typeof hu.companion !== 'object') hu.companion = { id: '', level: 1, xp: 0, fedUntil: null };
+  if (!Number.isFinite(hu.companion.level)) hu.companion.level = 1;
+  if (!Number.isFinite(hu.companion.xp)) hu.companion.xp = 0;
+  if (hu.companion.fedUntil === undefined) hu.companion.fedUntil = null;
+  if (!hu.crafts || typeof hu.crafts !== 'object') hu.crafts = {};
+  if (!Number.isFinite(hu.permit)) hu.permit = 0;
+  hu.permit = Math.max(0, Math.min(3, Math.round(hu.permit)));
+  if (!Array.isArray(hu.dex)) hu.dex = [];
+  if (typeof hu.bestAnimal !== 'string') hu.bestAnimal = '';
+  if (!Number.isFinite(hu.bosses)) hu.bosses = 0;
+  if (!hu.lastBossAt) hu.lastBossAt = null;
+  if (!Array.isArray(hu.completedContracts)) hu.completedContracts = [];
+  if (!hu.lastContractAt) hu.lastContractAt = null;
+  if (hu.activeContract === undefined) hu.activeContract = null;
 
   return { farm: fm, mine: mi, fish: fi, hunt: hu };
 }
@@ -1136,11 +1211,14 @@ commands.push({
     fm.seeds[seedId] = clamp(fm.seeds[seedId]) - 1;
     plot.crop = crop[0];
     plot.plantedAt = Date.now();
-    plot.readyAt = readyAt(crop, false);
+    // Weather and farm upgrades change the growth clock at planting time.
+    const wx = weatherNow(fm);
+    const growth = wx.growth * (1 + clamp(fm.upgrade) * 0.1);
+    plot.readyAt = Date.now() + Math.floor(crop[2] / growth);
     plot.watered = false;
     gain(fm, 15);
     await save(userDoc);
-    await ledger(userDoc.uid, 'farm:plant', 0, clamp(userDoc.coins), { crop: crop[0], plot: at });
+    await ledger(userDoc.uid, 'farm:plant', 0, clamp(userDoc.coins), { crop: crop[0], plot: at, weather: wx.id });
 
     await reply(
       `🌱 **${crop[4]} ${crop[1]}** planted in plot ${at}.\n`
@@ -1250,6 +1328,7 @@ commands.push({
   execute: async ({ userDoc, reply, react, args, event, api }) => guard(reply, event.messageID, 'harvest', async () => {
     await react('🧺');
     const fm = s(userDoc).farm;
+    const tournamentLine = await settleFarmTournament(userDoc, event, fm);
 
     // With no plot number, harvest everything ready. A grinder should not have
     // to press the same button ten times to cash in a good minute.
@@ -1285,7 +1364,12 @@ commands.push({
         continue;
       }
 
-      const amount = yieldOf(fm);
+      // Weather, farm upgrades and an active machine all change this harvest.
+      const wx = weatherNow(fm);
+      const machine = activeMachine(fm);
+      let amount = yieldOf(fm) * wx.yield * (1 + clamp(fm.upgrade) * 0.15);
+      if (machine) amount *= machine.boost;
+      amount = Math.max(1, Math.round(amount));
       fm.crops[crop[0]] = clamp(fm.crops[crop[0]]) + amount;
       fm.totalHarvest = clamp(fm.totalHarvest) + amount;
       fm.food = clamp(fm.food) + amount;
@@ -1305,13 +1389,15 @@ commands.push({
     }
 
     const ups = gain(fm, 20 + total * 5);
+    scoreFarmTournament(userDoc, event, total);
     await save(userDoc);
     await ledger(userDoc.uid, 'farm:harvest', 0, clamp(userDoc.coins), { total, plots: got.length });
 
     await reply(
       `🧺 Harvested ${num(total)} across ${got.length} plot${got.length > 1 ? 's' : ''}:\n${got.map((g) => `· ${g}`).join('\n')}\n`
       + `Barn worth ${kc(bagValue(fm.crops, CROPS, 3))} — \`!farmsell ${first} 1\`\n`
-      + `_Food ${num(fm.food)}, stones ${num(fm.stones)}._${ups ? `\n📈 **Farm level ${clamp(fm.level)}!**` : ''}`,
+      + `_Food ${num(fm.food)}, stones ${num(fm.stones)}._${ups ? `\n📈 **Farm level ${clamp(fm.level)}!**` : ''}`
+      + `${tournamentLine ? `\n\n${tournamentLine}` : ''}`,
       event.messageID,
     );
   }),
@@ -1524,7 +1610,7 @@ commands.push({
 commands.push({
   name: 'mineultra',
   aliases: ['m', 'dig'],
-  category: 'farming',
+  category: 'mining',
   description: '⛏️ Swing for ore. Costs 1 durability, better picks find rarer stone',
   usage: '!mineultra',
   hint: 'One swing, one durability. A better pick finds rarer stone and a worse one finds nothing.',
@@ -1546,19 +1632,22 @@ commands.push({
     }
 
     const { ok: state, durability: left } = await spendTool(userDoc.uid, mi.pick);
-    const ore = drawOre(pick);
-    mi.ores[ore[0]] = clamp(mi.ores[ore[0]]) + 1;
-    const ups = gain(mi, 20 + Math.round(ore[2] / 100));
+    // The mine upgrade and the pick's own weight both change what you find.
+    const found = drawOre(mineBoostedPick(mi, pick));
+    const amount = mineOreAmount(mi, 1);
+    mi.ores[found[0]] = clamp(mi.ores[found[0]]) + amount;
+    noteOre(mi, found);
+    const ups = gain(mi, 20 + Math.round(found[2] / 100));
     // Stone is the mine's real currency — module 4 evolution wants it — so it
     // is banked separately instead of only sitting in the sellable pile.
-    if (ore[0] === 'stone') st.farm.stones = clamp(st.farm.stones) + 1;
+    if (found[0] === 'stone') st.farm.stones = clamp(st.farm.stones) + amount;
     await save(userDoc);
-    await ledger(userDoc.uid, 'mine:dig', 0, clamp(userDoc.coins), { ore: ore[0] });
+    await ledger(userDoc.uid, 'mine:dig', 0, clamp(userDoc.coins), { ore: found[0], qty: amount });
 
     await reply(
-      `⛏️ You break into the rock and pull out **${ore[4]} ${ore[1]}**.\n`
+      `⛏️ You break into the rock and pull out **${found[4]} ${found[1]}** x${num(amount)}.\n`
       + `Durability \`${left}/${pick.dur}\`${state === 'broke' ? ` — **it snapped.** \`!inventory repair ${pick.id}\`` : ''}\n`
-      + `Carrying ${num(clamp(mi.ores[ore[0]]))}. \`!minesell ${ore[0]} 1\` for ${kc(ore[2])} each.`
+      + `Carrying ${num(clamp(mi.ores[found[0]]))}. \`!minesell ${found[0]} ${num(amount)}\` for ${kc(found[2])} each.`
       + `${ups ? `\n📈 **Mining level ${clamp(mi.level)}!**` : ''}`,
       event.messageID,
     );
@@ -1568,7 +1657,7 @@ commands.push({
 commands.push({
   name: 'mineinventory',
   aliases: ['myore', 'oresinv'],
-  category: 'farming',
+  category: 'mining',
   description: '🪨 Ore in your pack and what it is worth',
   usage: '!mineinventory',
   hint: 'The ore in your pack and what it is worth if you sold it today.',
@@ -1590,11 +1679,11 @@ commands.push({
 
 commands.push({
   name: 'minedig',
-  aliases: ['deepdig', 'digdeep'],
-  category: 'farming',
+  aliases: ['deepdig', 'digdeep', 'mineshaft', 'underground'],
+  category: 'mining',
   description: '🕳️ Hourly deep dig, big haul — 20% chance the cave comes down on your pickaxe',
   usage: '!minedig',
-  hint: 'Once an hour, a big haul, and a 20% chance the cave comes down on your pickaxe.',
+  hint: 'Once an hour, a big haul, and a 20% chance the cave comes down on your pickaxe. `!underground` and `!mineshaft` are the same action.',
   cooldown: 3600,
   permission: 'all',
   execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'minedig', async () => {
@@ -1619,16 +1708,19 @@ commands.push({
 
     const haul = [];
     let worth = 0;
+    const digging = mineBoostedPick(mi, pick);
     for (let i = 0; i < 6; i += 1) {
-      const ore = drawOre(pick);
-      const qty = rand(1, 3);
+      const ore = drawOre(digging);
+      const qty = mineOreAmount(mi, rand(1, 3));
       mi.ores[ore[0]] = clamp(mi.ores[ore[0]]) + qty;
       worth += ore[2] * qty;
       if (ore[0] === 'stone') st.farm.stones = clamp(st.farm.stones) + qty;
+      noteOre(mi, ore);
       if (!haul.some((h) => h.id === ore[0])) haul.push({ id: ore[0], icon: ore[4], label: ore[1], qty });
     }
 
     if (collapsed) {
+      await scoreMiningTournament(userDoc, event, worth);
       await setToolDur(userDoc.uid, mi.pick, 0);
       await save(userDoc);
       await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth, collapsed: true });
@@ -1644,6 +1736,7 @@ commands.push({
 
     await setToolDur(userDoc.uid, mi.pick, clamp(mi.pick.dur) - wear);
     gain(mi, 150);
+    await scoreMiningTournament(userDoc, event, worth);
     await save(userDoc);
     await ledger(userDoc.uid, 'mine:harvest', 0, clamp(userDoc.coins), { dig: true, worth });
 
@@ -1662,7 +1755,7 @@ commands.push({
 commands.push({
   name: 'fishstart',
   aliases: ['startfish', 'getrod'],
-  category: 'farming',
+  category: 'fishing',
   description: '🎣 Get your first rod — free. The friendliest grind in the bot',
   usage: '!fishstart',
   hint: 'Your first rod, free. The friendliest grind in the bot and the one nobody complains about.',
@@ -1700,7 +1793,7 @@ commands.push({
 commands.push({
   name: 'fishultra',
   aliases: ['fishing', 'fish2'],
-  category: 'farming',
+  category: 'fishing',
   description: '🎣 Cast a line. Costs 1 durability, better rods catch rarer fish',
   usage: '!fishultra',
   hint: 'One cast, one durability. A better rod catches the rarer fish, and the sea is not generous.',
@@ -1722,8 +1815,25 @@ commands.push({
     }
 
     const { ok: state, durability: left } = await spendTool(userDoc.uid, fi.rod);
-    const catchOne = drawFish(rod);
+
+    // A boat and the best bait in the cooler both change the draw. The bait is
+    // consumed, the boat is a 24h buff owned on the fish profile.
+    const boat = activeBoat(fi);
+    const baitEntry = Object.entries(fi.bait)
+      .filter(([, q]) => clamp(q) > 0)
+      .map(([id]) => baitById(id))
+      .filter(Boolean)
+      .sort((a, b) => b.boost - a.boost)[0];
+    let baitLine = '';
+    if (baitEntry) {
+      fi.bait[baitEntry.id] = clamp(fi.bait[baitEntry.id]) - 1;
+      baitLine = `\n🪝 ${baitEntry.emoji} ${baitEntry.label} used (x${baitEntry.boost}).`;
+    }
+    const castRod = { ...rod, boost: rod.boost + (boat ? boat.boost : 0) + (baitEntry ? baitEntry.boost : 0) };
+    const catchOne = drawFish(castRod);
     fi.catch[catchOne[0]] = clamp(fi.catch[catchOne[0]]) + 1;
+    if (!fi.dex.includes(catchOne[0])) fi.dex.push(catchOne[0]);
+    if (rarityOf(FISH, catchOne[0]) > rarityOf(FISH, fi.bestFish)) fi.bestFish = catchOne[0];
     const ups = gain(fi, 15 + Math.round(catchOne[2] / 150));
     await save(userDoc);
 
@@ -1741,6 +1851,7 @@ commands.push({
       + `The rod banks ${kc(coins)} straight away and you keep the fish.\n`
       + `Durability \`${left}/${rod.dur}\`${state === 'broke' ? ` — **it snapped.** \`!inventory repair ${rod.id}\`` : ''}\n`
       + `_Cooler: ${num(clamp(fi.catch[catchOne[0]]))} ${catchOne[1]}._\n`
+      + `${baitLine}${boat ? `\n⛵ ${boat.emoji} ${boat.label} is active (x${boat.boost}).` : ''}`
       + `${ups ? `📈 **Fishing level ${clamp(fi.level)}!**` : ''}`
       + `${verdict ? `\n\n${verdict}` : ''}`,
       event.messageID,
@@ -1751,7 +1862,7 @@ commands.push({
 commands.push({
   name: 'fishinventory',
   aliases: ['fishinv', 'cooler'],
-  category: 'farming',
+  category: 'fishing',
   description: '🐟 The cooler — every fish and what it is worth',
   usage: '!fishinventory',
   hint: 'The cooler: every fish you have and what it is worth.',
@@ -1773,8 +1884,8 @@ commands.push({
 
 commands.push({
   name: 'fishtournament',
-  aliases: ['fishtourney', 'tournamentfish'],
-  category: 'farming',
+  aliases: ['fishtourney', 'tournamentfish', 'fishcompete', 'fishingcontest'],
+  category: 'fishing',
   description: '🏆 GC tournament — 10k to whoever lands the rarest fish before the clock runs out',
   usage: '!fishtournament',
   hint: 'Ten thousand to whoever lands the rarest fish before the clock runs out.',
@@ -1889,10 +2000,63 @@ async function settleTournament(userDoc, event) {
 // HUNT — meat, skins, and a 1k hospital bill for a bad shot
 // ───────────────────────────────────────────────────────────
 
+const HUNT_TOURNAMENT_POT = 100000;
+
+/** The live hunting board for this group, or null outside a group. */
+function huntTournamentBoard(event) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  return cache.getPendingGame('hunttournament', event.threadID, '');
+}
+
+/** Add a catch's value to the live group score. */
+async function scoreHuntTournament(userDoc, event, worth) {
+  const board = huntTournamentBoard(event);
+  if (!board || board.settled || !board.endsAt || Date.now() >= board.endsAt) return;
+  board.scores = board.scores && typeof board.scores === 'object' ? board.scores : {};
+  const key = String(userDoc.uid);
+  board.scores[key] = clamp(board.scores[key]) + Math.round(worth);
+  cache.putPendingGame('hunttournament', event.threadID, '', board);
+}
+
+/** Pay an expired hunting tournament lazily, on the next command in the group. */
+async function settleHuntTournament(userDoc, event) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  const board = huntTournamentBoard(event);
+  if (!board || !board.endsAt || Date.now() < board.endsAt || board.settled) return null;
+
+  cache.takePendingGame('hunttournament', event.threadID, '');
+  const entries = Object.entries(board.scores || {})
+    .map(([uid, score]) => ({ uid, score: clamp(score) }))
+    .filter((e) => e.score > 0);
+
+  if (!entries.length) return '🏆 _The hunting tournament closed with no kills. The pot stays put._';
+
+  entries.sort((a, b) => b.score - a.score);
+  const top = entries[0].score;
+  const winners = entries.filter((e) => e.score === top);
+  const pot = clamp(board.pot) || HUNT_TOURNAMENT_POT;
+  const share = Math.floor(pot / winners.length);
+  const names = [];
+  for (const w of winners) {
+    const doc = await payoutFor(w.uid);
+    if (doc) {
+      await give(doc, share, 'hunt:tournament', { score: top });
+      names.push(doc.name);
+    }
+  }
+  const remainder = pot - share * winners.length;
+  if (remainder > 0 && winners.length) {
+    const winnerDoc = await payoutFor(winners[0].uid);
+    if (winnerDoc) await give(winnerDoc, remainder, 'hunt:tournament', { remainder: true });
+  }
+  return `🏆 **Hunting tournament over!** ${names.join(' and ')} ${names.length === 1 ? 'takes' : 'take'} ${kc(pot)} for ${num(top)} in value.`
+    + `${winners.length > 1 ? ` (${winners.length}-way split.)` : ''}`;
+}
+
 commands.push({
   name: 'huntstart',
   aliases: ['starthunt', 'getlicense'],
-  category: 'farming',
+  category: 'hunting',
   description: '🎫 Hunting licence — 1k. The most expensive way to shoot a squirrel',
   usage: '!huntstart',
   hint: 'A hunting licence for a thousand. The most expensive way to shoot a squirrel.',
@@ -1928,7 +2092,7 @@ commands.push({
 commands.push({
   name: 'huntultra',
   aliases: ['hunting', 'hunt2'],
-  category: 'farming',
+  category: 'hunting',
   description: '🏹 Hunt an animal. Costs 1 durability, 25% of shots end in hospital',
   usage: '!huntultra',
   hint: 'One shot, one durability, and a 25% chance of ending the day in hospital.',
@@ -1962,8 +2126,28 @@ commands.push({
     }
 
     const { ok: state, durability: left } = await spendTool(userDoc.uid, hu.gun);
-    const shot = drawAnimal(gun);
+
+    // A live track and a fed companion both change the draw, so the target
+    // system is a real buff rather than a label. The track is consumed by the
+    // shot either way; a clean tag pays the bonus below.
+    const track = hu.track && hu.track.id ? hu.track : null;
+    const trackLive = track && Number.isFinite(Date.parse(track.expiresAt)) && Date.parse(track.expiresAt) > Date.now();
+    const comp = hu.companion && hu.companion.id ? companionById(hu.companion.id) : null;
+    const fed = !!(hu.companion && hu.companion.fedUntil && Date.now() < Date.parse(hu.companion.fedUntil));
+    const shot = drawAnimal({ ...gun, boost: gun.boost + (trackLive ? 6 : 0) + (fed && comp ? 5 : 0) });
     const injured = Math.random() < 0.25;
+
+    let trackLine = '';
+    if (trackLive) {
+      hu.track = null;
+      if (shot[0] === track.id) {
+        const bonus = 500 + rarityOf(ANIMALS, shot[0]) * 100;
+        const got = await give(userDoc, bonus, 'hunt:trackbonus', { animal: shot[0] });
+        trackLine = `\n🎯 Track bonus: +${kc(got)} for the **${shot[1]}**.`;
+      } else {
+        trackLine = `\n🎯 The shot missed the **${row(ANIMALS, track.id)?.[1] || track.id}** track; the bonus is gone.`;
+      }
+    }
 
     // The animal is bagged either way. Missing the point of the shot does not
     // conjour the carcass into the barn, and it certainly does not refund it.
@@ -1971,7 +2155,10 @@ commands.push({
     hu.skins[shot[0]] = clamp(hu.skins[shot[0]]) + 1;
     hu.kills = clamp(hu.kills) + 1;
     if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.rarest)) hu.rarest = shot[0];
+    if (!hu.dex.includes(shot[0])) hu.dex.push(shot[0]);
+    if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.bestAnimal)) hu.bestAnimal = shot[0];
     const ups = gain(hu, 25 + Math.round(shot[2] / 100));
+    const compLine = comp && fed ? `\n🐺 ${comp.label} is fed and added +5 weight.` : '';
 
     if (injured) {
       // Too broke to pay is the only way this loop loses you nothing but time.
@@ -1981,12 +2168,14 @@ commands.push({
       if (billed) await take(userDoc, HOSPITAL, 'hunt:hospital', { animal: shot[0] });
       await save(userDoc);
       await ledger(userDoc.uid, 'hunt:harvest', 0, clamp(userDoc.coins), { animal: shot[0], injured: true, billed });
+      await scoreHuntTournament(userDoc, event, shot[2] + shot[3]);
 
       await reply(
         `🏹 You dropped the **${shot[5]} ${shot[1]}** — and then it dropped you.\n`
         + `\u{1F3E5} Hospital ${billed ? kc(HOSPITAL) : 'waived'} · back in \`${rest}m\`\n`
         + `Meat and skin are on the rack. Durability \`${left}/${gun.dur}\``
-        + `${state === 'broke' ? ' — **gun broke.**' : ''}`,
+        + `${state === 'broke' ? ' — **gun broke.**' : ''}`
+        + `${trackLine}${compLine}`,
         event.messageID,
       );
       return;
@@ -1994,6 +2183,7 @@ commands.push({
 
     await save(userDoc);
     await ledger(userDoc.uid, 'hunt:harvest', 0, clamp(userDoc.coins), { animal: shot[0] });
+    await scoreHuntTournament(userDoc, event, shot[2] + shot[3]);
     const duelLine = await duelCatch(userDoc, event, shot);
 
     const best = row(ANIMALS, hu.rarest);
@@ -2003,6 +2193,7 @@ commands.push({
       + `\u{1F9AA} Meat ${kc(shot[2])} · \u{1F9B4} Skin ${kc(shot[3])} · \`!huntsell ${shot[0]} 1\`\n`
       + `Durability \`${left}/${gun.dur}\`${state === 'broke' ? ` — **it broke.** \`!inventory repair ${gun.id}\`` : ''}\n`
       + `Kills ${num(clamp(hu.kills))}${ups ? ` · 📈 **Hunting level ${clamp(hu.level)}!**` : ''}`
+      + `${trackLine}${compLine}`
       + `${duelLine ? `\n\n${duelLine}` : ''}`,
       event.messageID,
     );
@@ -2012,7 +2203,7 @@ commands.push({
 commands.push({
   name: 'huntshop',
   aliases: ['armshop', 'huntstore'],
-  category: 'farming',
+  category: 'hunting',
   description: '🔫 Guns — the most expensive toys in the bot',
   usage: '!huntshop',
   hint: 'The guns. The most expensive toys in the bot, and they do not shoot any better than a bow.',
@@ -2042,7 +2233,7 @@ commands.push({
 commands.push({
   name: 'huntbuy',
   aliases: ['buyguns', 'buygun'],
-  category: 'farming',
+  category: 'hunting',
   description: '🔫 Buy or replace a gun — !huntbuy rifle',
   usage: '!huntbuy <gun>',
   hint: 'Buys or replaces your gun. `!huntbuy rifle` is where most people start.',
@@ -2096,7 +2287,7 @@ commands.push({
 commands.push({
   name: 'huntsell',
   aliases: ['sellmeat', 'huntmarket'],
-  category: 'farming',
+  category: 'hunting',
   description: '💵 Sell meat and skins — !huntsell bear 1',
   usage: '!huntsell <animal> [qty]',
   hint: 'Sells meat and skins. Leave the quantity off and it sells everything on the rack.',
@@ -2143,7 +2334,7 @@ commands.push({
 commands.push({
   name: 'huntinventory',
   aliases: ['huntinv', 'rack'],
-  category: 'farming',
+  category: 'hunting',
   description: '🥩 Meat and skins on the rack, with your licence standing',
   usage: '!huntinventory',
   hint: 'Meat and skins on the rack, and whether your licence is still standing.',
@@ -2155,14 +2346,25 @@ commands.push({
     const gun = gear(GUNS, hu.gun.id);
     const worth = bagValue(hu.meat, ANIMALS, 2) + bagValue(hu.skins, ANIMALS, 3);
     const best = row(ANIMALS, hu.rarest);
+    const bestDex = row(ANIMALS, hu.bestAnimal);
+    const track = hu.track && hu.track.id ? hu.track : null;
+    const trackLive = track && Number.isFinite(Date.parse(track.expiresAt)) && Date.parse(track.expiresAt) > Date.now();
+    const comp = hu.companion && hu.companion.id ? companionById(hu.companion.id) : null;
+    const fedComp = !!(hu.companion && hu.companion.fedUntil && Date.now() < Date.parse(hu.companion.fedUntil));
+    const trapDef = hu.trap && hu.trap.id ? trapById(hu.trap.id) : null;
+    const crafted = Object.values(hu.crafts).filter((q) => clamp(q) > 0).reduce((a, q) => a + clamp(q), 0);
 
     await reply(
       `🥩 **Hunting rack** — ${kc(worth)} unsold\n\n\u{1F9AA} **Meat**\n${bag(hu.meat, ANIMALS, 2, 5)}\n\n`
       + `\u{1F9B4} **Skins**\n${bag(hu.skins, ANIMALS, 3, 5)}\n\n`
-      + `${hu.licensed ? '✅ Licensed' : `❌ No licence — \`!huntstart\` ${kc(HUNT_LICENSE)}`}`
+      + `${hu.licensed ? '✅ Licensed' : `❌ No licence — \`!huntstart\` ${kc(HUNT_LICENSE)}`} · ${permitLine(hu)}`
       + `${gun ? ` · **${gun.label}** \`${clamp(hu.gun.dur)}/${gun.dur}\`` : ' · _no gun_'}\n`
-      + `Kills ${num(clamp(hu.kills))} · hunting level \`${clamp(hu.level)}\``
-      + `${best ? ` · rarest ${best[1]}` : ''}`,
+      + `Kills ${num(clamp(hu.kills))} · hunting level \`${clamp(hu.level)}\`\n`
+      + `Dex ${num(hu.dex.length)}/20 · best ${bestDex ? `${bestDex[1]}` : '—'} · bosses ${num(hu.bosses)}\n`
+      + `Track: ${trackLive ? `${row(ANIMALS, track.id)?.[1] || track.id} (live)` : '_none_'}\n`
+      + `Trap: ${trapDef ? `${trapDef.emoji} ${trapDef.label} \`${clamp(hu.trap.dur)}/3 uses\`` : '_none_'}\n`
+      + `Companion: ${comp ? `${comp.emoji} ${comp.label} lvl ${clamp(hu.companion.level)}${fedComp ? ' (fed)' : ''}` : '_none_'}\n`
+      + `Crafts: ${num(crafted)} · rarest ${best ? best[1] : '—'}`,
       event.messageID,
     );
   }),
@@ -2171,7 +2373,7 @@ commands.push({
 commands.push({
   name: 'huntduel',
   aliases: ['duelhunt', 'huntversus'],
-  category: 'farming',
+  category: 'hunting',
   description: '🏹 Duel — 3 hunts each, whoever lands the rarest animal takes the pot',
   usage: '!huntduel @user',
   hint: 'Three hunts each, and the rarest animal takes the pot.',
@@ -2574,44 +2776,121 @@ function pokeOf(doc) {
   });
 commands.push({
     name: 'farmtournament',
-    aliases: ['farmtour'],
+    aliases: ['farmtour', 'farmcompetition', 'farmcontest'],
     category: 'farming',
-    description: '🏆 Farming tournament — huge prize pool',
+    description: '🏆 Farming tournament — score harvests before the clock runs out',
     usage: '!farmtournament',
-    hint: 'A farming tournament. Huge prize pool.',
+    hint: 'A group tournament with a real pot. Open it, then harvest; every crop added counts toward your score. The top scorer when the clock runs out takes the pot. Ties split.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtournament', async () => {
       await react('🏆');
-      await reply('🏆 FARM TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best farmer win.', event.messageID);
+      if (!event.isGroup) {
+        await reply('🏆 Tournaments are a group-chat event. Take this somewhere with witnesses.', event.messageID);
+        return;
+      }
+
+      let board = cache.getPendingGame('farmtournament', event.threadID, '');
+      if (board && board.endsAt && Date.now() >= board.endsAt && !board.settled) {
+        const settled = await settleFarmTournament(userDoc, event, s(userDoc).farm);
+        if (settled) await reply(settled, event.messageID);
+        cache.takePendingGame('farmtournament', event.threadID, '');
+        board = null;
+      }
+
+      if (!board) {
+        board = {
+          pot: TOURNAMENT_POT,
+          endsAt: Date.now() + 10 * 60 * 1000,
+          scores: {},
+          settled: false,
+          host: String(userDoc.uid),
+        };
+        cache.putPendingGame('farmtournament', event.threadID, '', board);
+      }
+
+      const key = String(userDoc.uid);
+      if (!board.scores || typeof board.scores !== 'object') board.scores = {};
+      if (!(key in board.scores)) board.scores[key] = 0;
+      cache.putPendingGame('farmtournament', event.threadID, '', board);
+
+      const entries = Object.entries(board.scores)
+        .map(([uid, score]) => ({ uid, score: clamp(score) }))
+        .sort((a, b) => b.score - a.score);
+      const lines = await Promise.all(entries.map(async (e) => {
+        const doc = await payoutFor(e.uid);
+        return `${doc ? doc.name : e.uid}: ${num(e.score)}`;
+      }));
+      const left = Math.max(0, board.endsAt - Date.now());
+
+      await reply(
+        `🏆 **FARM TOURNAMENT — LIVE**\n`
+        + '· · · · · · ·\n'
+        + `💰 Pot: **${kc(board.pot)}** · ⏱️ ${secs(left)} left\n`
+        + '🌾 Score: every crop harvested with `!harvest` counts.\n'
+        + `👑 ${lines.length ? lines.join('\n') : '_nobody has harvested yet_'}\n\n`
+        + '_You are in. Harvest to raise your score. The pot pays when the clock runs out or the next command sees the expiry._',
+        event.messageID,
+      );
     }),
   });
 commands.push({
     name: 'hunttournament',
-    aliases: ['hunttour'],
-    category: 'farming',
-    description: '🏆 Hunting tournament — huge prize pool',
+    aliases: ['hunttour', 'huntcompetition', 'huntcontest'],
+    category: 'hunting',
+    description: '🏆 Hunting tournament — a real pot, scored from kills',
     usage: '!hunttournament',
-    hint: 'A hunting tournament. Huge prize pool.',
+    hint: 'A group tournament with a live pot. Clean shots and trap catches add meat/skin value to your score. The top scorer when the clock runs out takes the pot; ties split.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunttournament', async () => {
       await react('🏆');
-      await reply('🏆 HUNTING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best hunter win.', event.messageID);
-    }),
-  });
-commands.push({
-    name: 'minetournament',
-    aliases: ['minetour'],
-    category: 'farming',
-    description: '🏆 Mining tournament — huge prize pool',
-    usage: '!minetournament',
-    hint: 'A mining tournament. Huge prize pool.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minetournament', async () => {
-      await react('🏆');
-      await reply('🏆 MINING TOURNAMENT — LIVE NOW\n· · · · · · ·\n💰 Prize pool: 200,000 K-Cash\n💎 5x Titan Stones\n📖 May the best miner win.', event.messageID);
+      if (!event.isGroup) {
+        await reply('🏆 Tournaments are a group-chat event. Take this somewhere with witnesses.', event.messageID);
+        return;
+      }
+
+      let board = huntTournamentBoard(event);
+      if (board && board.endsAt && Date.now() >= board.endsAt && !board.settled) {
+        const settled = await settleHuntTournament(userDoc, event);
+        if (settled) await reply(settled, event.messageID);
+        board = null;
+      }
+
+      if (!board) {
+        board = {
+          pot: HUNT_TOURNAMENT_POT,
+          endsAt: Date.now() + 10 * 60 * 1000,
+          scores: {},
+          settled: false,
+          host: String(userDoc.uid),
+        };
+        cache.putPendingGame('hunttournament', event.threadID, '', board);
+      }
+
+      const key = String(userDoc.uid);
+      if (!board.scores || typeof board.scores !== 'object') board.scores = {};
+      if (!(key in board.scores)) board.scores[key] = 0;
+      cache.putPendingGame('hunttournament', event.threadID, '', board);
+
+      const entries = Object.entries(board.scores)
+        .map(([uid, score]) => ({ uid, score: clamp(score) }))
+        .sort((a, b) => b.score - a.score);
+      const lines = await Promise.all(entries.map(async (e) => {
+        const doc = await payoutFor(e.uid);
+        return `${doc ? doc.name : e.uid}: ${num(e.score)}`;
+      }));
+      const left = Math.max(0, board.endsAt - Date.now());
+
+      await reply(
+        `🏆 **HUNTING TOURNAMENT — LIVE**\n`
+        + '· · · · · · ·\n'
+        + `💰 Pot: **${kc(board.pot)}** · ⏱️ ${secs(left)} left\n`
+        + '🏹 Score: meat + skin value from `!hunting` and trap catches.\n'
+        + `👑 ${lines.length ? lines.join('\n') : '_nobody has hunted yet_'}\n\n`
+        + '_You are in. Hunt to raise your score. The pot pays when the clock runs out or the next command sees the expiry._',
+        event.messageID,
+      );
     }),
   });
 
@@ -2690,7 +2969,7 @@ commands.push({
 
 commands.push({
   name: 'farmsell',
-  aliases: ['sellcrop', 'farmmarket'],
+  aliases: ['sellcrop', 'sellcrops', 'farmmarket'],
   category: 'farming',
   description: '💰 Sell crops — !farmsell wheat 10 (no quantity sells all)',
   usage: '!farmsell <crop> [qty]',
@@ -2772,7 +3051,7 @@ commands.push({
 commands.push({
   name: 'mineshop',
   aliases: ['pickaxeshop', 'toolshop'],
-  category: 'farming',
+  category: 'mining',
   description: '🛠️ Pickaxes — the only thing between you and a cave',
   usage: '!mineshop',
   hint: 'The pickaxes, and what they cost. This is the only thing standing between you and a cave.',
@@ -2801,7 +3080,7 @@ commands.push({
 commands.push({
   name: 'minebuy',
   aliases: ['buypick', 'buypickaxe'],
-  category: 'farming',
+  category: 'mining',
   description: '🛠️ Buy or replace a pickaxe — !minebuy diamond_pick',
   usage: '!minebuy <pick>',
   hint: 'Buys or replaces your pickaxe. The good ones are the difference between ore and gravel.',
@@ -2859,7 +3138,7 @@ commands.push({
 commands.push({
   name: 'minesell',
   aliases: ['sellore', 'oremarket'],
-  category: 'farming',
+  category: 'mining',
   description: '💎 Sell ore — !minesell diamond 5',
   usage: '!minesell <ore> [qty]',
   hint: 'Sells ore. Leave the quantity off and it sells the lot.',
@@ -2902,7 +3181,7 @@ commands.push({
 commands.push({
   name: 'fishshop',
   aliases: ['rodshop', 'tackleshop'],
-  category: 'farming',
+  category: 'fishing',
   description: '🪝 Rods — cheap, and the only reason to ever be broke',
   usage: '!fishshop',
   hint: 'The rods and the prices. The cheap ones exist, and they are the reason to be broke anyway.',
@@ -2931,7 +3210,7 @@ commands.push({
 commands.push({
   name: 'fishbuy',
   aliases: ['buyrod', 'buytackle'],
-  category: 'farming',
+  category: 'fishing',
   description: '🪝 Buy or replace a rod — !fishbuy pro_rod',
   usage: '!fishbuy <rod>',
   hint: 'Buys or replaces your rod. `!fishbuy pro_rod` is the one worth having.',
@@ -2980,7 +3259,7 @@ commands.push({
 commands.push({
   name: 'fishsell',
   aliases: ['sellfish', 'fishmarket'],
-  category: 'farming',
+  category: 'fishing',
   description: '🐟 Sell fish — !fishsell shark 2',
   usage: '!fishsell <fish> [qty]',
   hint: 'Sells fish. Leave the quantity off and it sells the lot.',
@@ -3014,6 +3293,2648 @@ commands.push({
     await ledger(userDoc.uid, 'fish:sell', got, clamp(userDoc.coins), { fish: one[0], qty: sold });
 
     await reply(`🐟 Sold **${num(sold)}x ${one[4]} ${one[1]}** for ${kc(got)}. Balance ${kc(userDoc.coins)}.`, event.messageID);
+  }),
+});
+
+// ───────────────────────────────────────────────────────────
+// OVERHAUL — weather, livestock, machines and contracts
+// ───────────────────────────────────────────────────────────
+
+const FARM_WEATHERS = [
+  { id: 'clear', label: 'Clear Skies', icon: '☀️', growth: 1, yield: 1, note: 'No bonus, no penalty.' },
+  { id: 'rain', label: 'Soft Rain', icon: '🌧️', growth: 0.85, yield: 1.15, note: 'Crops grow 15% slower; +15% yield.' },
+  { id: 'storm', label: 'Storm Front', icon: '⛈️', growth: 1.25, yield: 0.9, note: 'Crops grow 25% faster; -10% yield.' },
+  { id: 'frost', label: 'Frost Warning', icon: '❄️', growth: 1.4, yield: 0.8, note: 'Crops grow 40% faster; -20% yield.' },
+  { id: 'heat', label: 'Heat Wave', icon: '🔥', growth: 0.9, yield: 1.1, note: 'Crops grow 10% slower; +10% yield.' },
+];
+
+/** Stable UTC day key, so the same day is the same weather for everyone. */
+function dayKey(now = new Date()) {
+  return `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}`;
+}
+
+/** Deterministic seed from the UTC day; no random state to lose on restart. */
+function weatherSeed(now = new Date()) {
+  const key = dayKey(now);
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Today's weather, computed once per UTC day and stored on the farm.
+ *
+ * The multiplier is used by `plant` (growth) and `harvest` (yield), so the
+ * weather is a real modifier rather than a decorative message. A greenhouse is
+ * still just a yield machine here; frost is the case it most needs to soften.
+ */
+function weatherNow(fm, now = new Date()) {
+  if (!fm || typeof fm !== 'object') return FARM_WEATHERS[0];
+  const day = dayKey(now);
+  if (fm.weatherDay !== day) {
+    const wx = FARM_WEATHERS[weatherSeed(now) % FARM_WEATHERS.length];
+    fm.weather = wx.id;
+    fm.weatherDay = day;
+    fm.weatherAt = now;
+  }
+  return FARM_WEATHERS.find((w) => w.id === fm.weather) || FARM_WEATHERS[0];
+}
+
+const LIVESTOCK = [
+  { id: 'chicken', label: 'Chicken', emoji: '🐔', cost: 2000, every: 30 * 60 * 1000, food: 1, stones: 0 },
+  { id: 'sheep', label: 'Sheep', emoji: '🐑', cost: 3500, every: 60 * 60 * 1000, food: 2, stones: 0 },
+  { id: 'goat', label: 'Goat', emoji: '🐐', cost: 6000, every: 2 * 60 * 60 * 1000, food: 3, stones: 1 },
+  { id: 'cow', label: 'Cow', emoji: '🐄', cost: 12000, every: 4 * 60 * 60 * 1000, food: 6, stones: 2 },
+];
+
+function livestockById(id) {
+  return LIVESTOCK.find((l) => l.id === String(id || '').toLowerCase()) || null;
+}
+
+/**
+ * Collect every due animal, capped at a day of missed intervals so a long
+ * offline stretch cannot be farmed in one command. Returns the lines for the
+ * reply and the totals the caller should persist on the farm block.
+ */
+function collectLivestock(fm, now = Date.now(), onlyId = '') {
+  const lines = [];
+  let count = 0;
+  let food = 0;
+  let stones = 0;
+
+  for (const def of LIVESTOCK) {
+    if (onlyId && def.id !== String(onlyId).toLowerCase()) continue;
+    const row = fm.livestock[def.id];
+    if (!row || clamp(row.qty) <= 0) continue;
+    const elapsed = now - (Number(row.lastCollect) || 0);
+    const due = Math.floor(elapsed / def.every);
+    if (due <= 0) continue;
+    const capped = Math.min(due, 24);
+    const mult = 1 + (clamp(row.level) - 1) * 0.25;
+    const gotFood = Math.round(def.food * clamp(row.qty) * capped * mult);
+    const gotStones = Math.round(def.stones * clamp(row.qty) * capped * mult);
+    fm.food = clamp(fm.food) + gotFood;
+    fm.stones = clamp(fm.stones) + gotStones;
+    row.lastCollect = now;
+    count += capped;
+    food += gotFood;
+    stones += gotStones;
+    lines.push(
+      `${def.emoji} **${def.label}** x${num(row.qty)} — `
+      + `+${num(gotFood)} food · +${num(gotStones)} stones `
+      + `(${capped} interval${capped > 1 ? 's' : ''})`,
+    );
+  }
+
+  return { count, food, stones, lines };
+}
+
+const FARM_MACHINES = [
+  { id: 'tractor', label: 'Tractor', emoji: '🚜', price: 15000, boost: 1.25, desc: '+25% harvest yield for 24h.' },
+  { id: 'harvester', label: 'Harvester', emoji: '🌾', price: 35000, boost: 1.4, desc: '+40% harvest yield for 24h.' },
+  { id: 'greenhouse', label: 'Greenhouse', emoji: '🏠', price: 60000, boost: 1.6, desc: '+60% harvest yield for 24h.' },
+];
+
+function machineById(id) {
+  return FARM_MACHINES.find((m) => m.id === String(id || '').toLowerCase()) || null;
+}
+
+/** The equipped machine, if it is owned, has uses and its buff is still live. */
+function activeMachine(fm, now = Date.now()) {
+  const m = fm && fm.machine;
+  if (!m || !m.id || clamp(m.dur) <= 0) return null;
+  const expires = m.expiresAt ? Date.parse(m.expiresAt) : 0;
+  if (!Number.isFinite(expires) || expires <= now) return null;
+  return machineById(m.id);
+}
+
+const FARM_CONTRACTS = [
+  {
+    id: 'wheat_run',
+    title: 'Wheat Run',
+    need: [{ crop: 'wheat', qty: 20 }],
+    reward: 2500,
+    xp: 150,
+    stones: 1,
+    ttl: 2 * 60 * 60 * 1000,
+    level: 1,
+  },
+  {
+    id: 'mixed_harvest',
+    title: 'Mixed Harvest',
+    need: [
+      { crop: 'corn', qty: 10 },
+      { crop: 'potato', qty: 10 },
+    ],
+    reward: 5000,
+    xp: 300,
+    stones: 2,
+    ttl: 3 * 60 * 60 * 1000,
+    level: 10,
+  },
+  {
+    id: 'moonroot_delivery',
+    title: 'Moonroot Delivery',
+    need: [{ crop: 'moonroot', qty: 2 }],
+    reward: 20000,
+    xp: 800,
+    stones: 5,
+    ttl: 6 * 60 * 60 * 1000,
+    level: 25,
+  },
+];
+
+function farmContractById(id) {
+  return FARM_CONTRACTS.find((c) => c.id === String(id || '').toLowerCase()) || null;
+}
+
+function contractNeedRows(contract) {
+  return Array.isArray(contract.need) ? contract.need : [];
+}
+
+function contractMissing(fm, contract) {
+  const missing = [];
+  for (const need of contractNeedRows(contract)) {
+    const crop = row(CROPS, need.crop);
+    const have = clamp(fm.crops[need.crop]);
+    if (have < clamp(need.qty)) {
+      missing.push(`${need.qty - have} more ${crop ? crop[1] : need.crop}`);
+    }
+  }
+  return missing;
+}
+
+/**
+ * Farm tournament payout, settled lazily when the board expires.
+ *
+ * `fm.tournament` is { host, endsAt, scores, settled }. Harvest adds to the
+ * score, and the next `!farmtournament` in the group pays the pot to the top
+ * scorer. Ties are split, and an empty board returns the pot to the group.
+ */
+async function settleFarmTournament(userDoc, event, fm) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  const t = fm.tournament;
+  if (!t || !t.endsAt || Date.now() < t.endsAt || t.settled) return null;
+
+  const scores = t.scores && typeof t.scores === 'object' ? t.scores : {};
+  const entries = Object.keys(scores)
+    .map((uid) => ({ uid, score: clamp(scores[uid]) }))
+    .filter((e) => e.score > 0);
+  t.settled = true;
+  fm.tournament = t;
+  await save(userDoc);
+
+  if (!entries.length) return '\u{1F3C6} _The tournament closed with no harvests. The pot stays in the group pot._';
+
+  entries.sort((a, b) => b.score - a.score);
+  const top = entries[0].score;
+  const winners = entries.filter((e) => e.score === top);
+  const pot = TOURNAMENT_POT;
+  const share = Math.floor(pot / winners.length);
+  const docs = [];
+  for (const w of winners) {
+    const doc = await payoutFor(w.uid);
+    if (doc) {
+      await give(doc, share, 'farm:tournament', { score: top });
+      docs.push(doc.name);
+    }
+  }
+  const remainder = pot - share * winners.length;
+  if (remainder > 0 && docs.length) {
+    await give(docs[0] && (await payoutFor(winners[0].uid)) || userDoc, remainder, 'farm:tournament', { remainder: true });
+  }
+  return `\u{1F3C6} **Farm tournament over!** ${docs.join(' and ')} ${docs.length === 1 ? 'takes' : 'take'} ${kc(pot)} for ${num(top)} harvested.`
+    + `${winners.length > 1 ? ` (${winners.length}-way split.)` : ''}`;
+}
+
+/**
+ * The group board for a farming tournament. Keyed on the thread, so two
+ * group chats can run one at a time without sharing a pot.
+ */
+function farmTournamentBoard(event) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  return cache.getPendingGame('farmtournament', event.threadID, '');
+}
+
+/**
+ * Add this harvest to the live tournament score.
+ */
+function scoreFarmTournament(userDoc, event, total) {
+  const board = farmTournamentBoard(event);
+  if (!board || board.settled || !board.endsAt || Date.now() >= board.endsAt) return;
+  board.scores = board.scores && typeof board.scores === 'object' ? board.scores : {};
+  const key = String(userDoc.uid);
+  board.scores[key] = clamp(board.scores[key]) + Math.round(total);
+  cache.putPendingGame('farmtournament', event.threadID, '', board);
+}
+
+/**
+ * Settle an expired farm tournament, lazily on the next command in the group.
+ * Ties split the pot; an empty board leaves the pot in the group's pending game.
+ */
+async function settleFarmTournament(userDoc, event, fm) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  const board = farmTournamentBoard(event);
+  if (!board || !board.endsAt || Date.now() < board.endsAt || board.settled) return null;
+
+  cache.takePendingGame('farmtournament', event.threadID, '');
+  const entries = Object.entries(board.scores || {})
+    .map(([uid, score]) => ({ uid, score: clamp(score) }))
+    .filter((e) => e.score > 0);
+
+  if (!entries.length) {
+    return '\u{1F3C6} _The tournament closed with no harvests. The pot stays put._';
+  }
+
+  entries.sort((a, b) => b.score - a.score);
+  const top = entries[0].score;
+  const winners = entries.filter((e) => e.score === top);
+  const pot = clamp(board.pot) || TOURNAMENT_POT;
+  const share = Math.floor(pot / winners.length);
+  const names = [];
+  for (const w of winners) {
+    const doc = await payoutFor(w.uid);
+    if (doc) {
+      await give(doc, share, 'farm:tournament', { score: top });
+      names.push(doc.name);
+    }
+  }
+  const remainder = pot - share * winners.length;
+  if (remainder > 0) {
+    const winnerDoc = await payoutFor(winners[0].uid);
+    if (winnerDoc) await give(winnerDoc, remainder, 'farm:tournament', { remainder: true });
+  }
+  return `\u{1F3C6} **Farm tournament over!** ${names.join(' and ')} ${names.length === 1 ? 'takes' : 'take'} ${kc(pot)} for ${num(top)} harvested.`
+    + `${winners.length > 1 ? ` (${winners.length}-way split.)` : ''}`;
+}
+
+commands.push({
+  name: 'farmweather',
+  aliases: ['weatherfarm'],
+  category: 'farming',
+  description: '🌦️ Today\'s farm weather and how it changes growth and yield',
+  usage: '!farmweather',
+  hint: 'Weather is computed once per UTC day and stored. Rain gives +15% yield, frost -20% but much faster growth, and both feed into the next harvest.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmweather', async () => {
+    await react('🌦️');
+    const fm = s(userDoc).farm;
+    const wx = weatherNow(fm);
+    await save(userDoc);
+
+    const upcoming = [1, 2, 3].map((d) => {
+      const when = new Date(Date.now() + d * 86400000);
+      const w = FARM_WEATHERS[weatherSeed(when) % FARM_WEATHERS.length];
+      return `${d}d ${w.icon} ${w.label}`;
+    }).join(' · ');
+
+    await reply(
+      `🌦️ **FARM WEATHER** — ${wx.icon} ${wx.label}\n`
+      + '· · · · · · ·\n'
+      + `${wx.note}\n`
+      + `🌱 Growth multiplier: ${(wx.growth / 1).toFixed(2)}x (higher is faster)\n`
+      + `⭐ Yield multiplier: ${wx.yield.toFixed(2)}x\n`
+      + `🌾 Farm level ${clamp(fm.level)} · upgrade ${clamp(fm.upgrade)}/5 · machine `
+      + `${activeMachine(fm) ? `${activeMachine(fm).emoji} ${activeMachine(fm).label} (active)` : '_none_'}\n`
+      + `📅 Upcoming: ${upcoming}\n`
+      + '📖 `!plant` and `!harvest` use today\'s modifiers automatically.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmupgrade',
+  aliases: ['upgradefarm'],
+  category: 'farming',
+  description: '⬆️ Pay to raise farm yield/speed upgrades 0→5',
+  usage: '!farmupgrade [buy]',
+  hint: 'Each level adds 15% harvest yield and 10% growth speed. This is not plot expansion — `!farmexpand` buys land.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmupgrade', async () => {
+    await react('⬆️');
+    const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub && sub !== 'buy') {
+      await reply(
+        `⬆️ **Farm upgrade** — level ${clamp(fm.upgrade)}/5\n`
+        + `Yield ${(1 + clamp(fm.upgrade) * 0.15).toFixed(2)}x · Growth ${(1 / (1 + clamp(fm.upgrade) * 0.1)).toFixed(2)}x\n`
+        + `Cost for the next level: ${kc(25000 * (clamp(fm.upgrade) + 1))}\n`
+        + '_Buy with `!farmupgrade buy`. Plot expansion is `!farmexpand`._',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (clamp(fm.upgrade) >= 5) {
+      await reply('⬆️ Farm upgrades are maxed at 5/5. New plots are still available with `!farmexpand`.', event.messageID);
+      return;
+    }
+
+    const cost = 25000 * (clamp(fm.upgrade) + 1);
+    const paid = await fee(userDoc, cost, 'farm:upgrade');
+    if (!paid.ok) {
+      await reply(`${paid.reason}\n_Next farm upgrade: ${kc(cost)}._`, event.messageID);
+      return;
+    }
+
+    fm.upgrade = clamp(fm.upgrade) + 1;
+    await save(userDoc);
+    await ledger(userDoc.uid, 'farm:upgrade', 0, clamp(userDoc.coins), { upgrade: fm.upgrade, cost });
+
+    await reply(
+      `⬆️ **Farm upgrade ${fm.upgrade}/5** for ${kc(cost)}.\n`
+      + `Yield now **${(1 + clamp(fm.upgrade) * 0.15).toFixed(2)}x** · Growth **${(1 / (1 + clamp(fm.upgrade) * 0.1)).toFixed(2)}x**.\n`
+      + `📈 Farm level ${clamp(fm.level)} · ${clamp(fm.plots)} plots.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmanimals',
+  aliases: ['livestock', 'animals'],
+  category: 'farming',
+  description: '🐄 Own livestock, collect production and breed more',
+  usage: '!farmanimals [list|buy <animal> [qty]|collect [animal]]',
+  hint: 'Each animal produces food (pet feed) and stones every so often. `collect` pays what is due, capped at a day of missed intervals. `buy` costs per animal.',
+  cooldown: 10,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmanimals', async () => {
+    await react('🐄');
+    const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'buy') {
+      const def = livestockById(args[1]);
+      if (!def) {
+        await reply(`❌ Unknown animal. Try \`!farmanimals\` for the herd.`, event.messageID);
+        return;
+      }
+      const qty = clamp(args[2]) || 1;
+      if (qty > 20) {
+        await reply('❌ You can buy 20 of one animal at a time. The barn has limits.', event.messageID);
+        return;
+      }
+      const cost = def.cost * qty;
+      const paid = await fee(userDoc, cost, 'farm:buyanimal');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      const row = fm.livestock[def.id] || { qty: 0, lastCollect: Date.now(), lastBreed: 0, level: 1 };
+      row.qty = clamp(row.qty) + qty;
+      if (!Number.isFinite(row.lastCollect) || row.lastCollect <= 0) row.lastCollect = Date.now();
+      fm.livestock[def.id] = row;
+      await save(userDoc);
+
+      await reply(
+        `🐄 Bought **${qty}x ${def.emoji} ${def.label}** for ${kc(cost)}.\n`
+        + `You now own ${num(row.qty)}. First production is due in \`${secs(def.every)}\`.\n`
+        + `Collect with \`!farmanimals collect\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'collect') {
+      const only = args[1] ? livestockById(args[1]) : null;
+      if (args[1] && !only) {
+        await reply('❌ Unknown animal. Try \`!farmanimals\` for the herd.', event.messageID);
+        return;
+      }
+      const now = Date.now();
+      const result = collectLivestock(fm, now, only ? only.id : '');
+      if (!result.lines.length) {
+        const next = LIVESTOCK.map((d) => {
+          const row = fm.livestock[d.id];
+          if (!row || clamp(row.qty) <= 0) return null;
+          const left = Math.max(0, d.every - (now - (Number(row.lastCollect) || 0)));
+          return `${d.emoji} ${d.label}: ${secs(left)}`;
+        }).filter(Boolean).join(' · ') || '_no animals_';
+        await reply(`🐄 Nothing is due yet.\n${next}`, event.messageID);
+        return;
+      }
+      await save(userDoc);
+      await ledger(userDoc.uid, 'farm:livestock', 0, clamp(userDoc.coins), { food: result.food, stones: result.stones });
+      await reply(
+        `🐄 **Livestock collected**\n`
+        + '· · · · · · ·\n'
+        + `${result.lines.join('\n')}\n`
+        + `📦 Food ${num(fm.food)} · stones ${num(fm.stones)}\n`
+        + `💰 Wallet ${kc(userDoc.coins)}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const rows = LIVESTOCK.map((def) => {
+      const row = fm.livestock[def.id];
+      const qty = row ? clamp(row.qty) : 0;
+      const left = row && qty > 0 ? Math.max(0, def.every - (Date.now() - (Number(row.lastCollect) || 0))) : def.every;
+      return `${qty > 0 ? '🟢' : '⚪'} **${def.emoji} ${def.label}** \`${def.id}\` — ${num(qty)} owned`
+        + `${qty > 0 ? ` · next ${secs(left)}` : ` · ${kc(def.cost)} each`}`;
+    });
+
+    await reply(
+      `🐄 **YOUR LIVESTOCK** — food ${num(fm.food)} · stones ${num(fm.stones)}\n`
+      + '· · · · · · ·\n'
+      + `${rows.join('\n')}\n\n`
+      + '🛒 Buy: `!farmanimals buy cow 2`\n'
+      + '📥 Collect: `!farmanimals collect`\n'
+      + '✨ Breed: `!farmbreed` (needs 2 of one animal, 100 food and 1 stone)',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmbreed',
+  aliases: ['breedanimals'],
+  category: 'farming',
+  description: '✨ Breed two of one livestock animal for more food/stones',
+  usage: '!farmbreed [animal]',
+  hint: 'Costs 100 food and 1 stone, needs at least 2 of one animal, and adds one. A cooldown is enforced by the command.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmbreed', async () => {
+    await react('✨');
+    const fm = s(userDoc).farm;
+    const wanted = args[0] ? livestockById(args[0]) : null;
+    if (args[0] && !wanted) {
+      await reply('❌ Unknown animal. Try `!farmanimals` for the herd.', event.messageID);
+      return;
+    }
+    const def = wanted || LIVESTOCK.find((d) => clamp((fm.livestock[d.id] || {}).qty) >= 2);
+    if (!def) {
+      await reply('✨ You need at least 2 of one animal to breed. Buy another with `!farmanimals buy <animal>`.', event.messageID);
+      return;
+    }
+    const row = fm.livestock[def.id];
+    if (clamp(row.qty) < 2) {
+      await reply(`✨ You need 2 ${def.label} to breed; you have ${num(row.qty)}.`, event.messageID);
+      return;
+    }
+    const costFood = 100 + Math.max(0, clamp(row.qty) - 2) * 20;
+    if (clamp(fm.food) < costFood || clamp(fm.stones) < 1) {
+      await reply(
+        `✨ Breeding ${def.label} costs ${num(costFood)} food and 1 stone.\n`
+        + `You have ${num(fm.food)} food and ${num(fm.stones)} stones. Collect or sell first.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    fm.food = clamp(fm.food) - costFood;
+    fm.stones = clamp(fm.stones) - 1;
+    row.qty = clamp(row.qty) + 1;
+    row.lastBreed = Date.now();
+    await save(userDoc);
+    await ledger(userDoc.uid, 'farm:breed', 0, clamp(userDoc.coins), { animal: def.id, qty: row.qty });
+
+    await reply(
+      `✨ **Bred a ${def.label}!** ${def.emoji} ${def.label} is now x${num(row.qty)}.\n`
+      + `Paid ${num(costFood)} food and 1 stone. Collect with \`!farmanimals collect\`.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmmachine',
+  aliases: ['farmmachines'],
+  category: 'farming',
+  description: '🚜 Buy and activate farm machines that boost harvest yield',
+  usage: '!farmmachine [list|buy <machine>|use|clear]',
+  hint: 'Machines cost K-Cash, have 3 uses and a 24h buff. `use` spends one use and starts the buff; `buy` replaces a broken machine.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmmachine', async () => {
+    await react('🚜');
+    const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'buy') {
+      const def = machineById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown machine. Try `!farmmachine` for the shop.', event.messageID);
+        return;
+      }
+      const held = fm.machine && fm.machine.id;
+      const heldDef = machineById(held);
+      if (heldDef && clamp(fm.machine.dur) > 0 && activeMachine(fm)) {
+        await reply(`🚜 You already have an active **${heldDef.label}**. Use or clear it first.`, event.messageID);
+        return;
+      }
+      if (heldDef && clamp(fm.machine.dur) > 0 && !activeMachine(fm)) {
+        await reply(`🚜 You already own the **${heldDef.label}** with ${clamp(fm.machine.dur)} uses left. Buy it again only if it is broken.`, event.messageID);
+        return;
+      }
+      const paid = await fee(userDoc, def.price, 'farm:buy machine');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      fm.machine = { id: def.id, dur: 3, expiresAt: null };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'farm:buy machine', 0, clamp(userDoc.coins), { machine: def.id, cost: def.price });
+      await reply(
+        `🚜 Bought the **${def.emoji} ${def.label}** for ${kc(def.price)}. Uses \`3/3\`.\n`
+        + 'Activate it with `!farmmachine use` for a 24h yield buff.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'use') {
+      const def = activeMachine(fm);
+      if (def) {
+        await reply(`🚜 **${def.label}** is already active until \`${secs(Date.parse(fm.machine.expiresAt) - Date.now())}\` left.`, event.messageID);
+        return;
+      }
+      if (!fm.machine || !fm.machine.id || clamp(fm.machine.dur) <= 0) {
+        await reply('🚜 No active machine. Buy one with `!farmmachine buy <id>`.', event.messageID);
+        return;
+      }
+      const owned = machineById(fm.machine.id);
+      if (!owned) {
+        await reply('🚜 That machine is not in the shop. Buy a fresh one.', event.messageID);
+        return;
+      }
+      fm.machine.dur = clamp(fm.machine.dur) - 1;
+      fm.machine.expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'farm:use machine', 0, clamp(userDoc.coins), { machine: owned.id, dur: fm.machine.dur });
+      await reply(
+        `🚜 **${owned.emoji} ${owned.label}** active for 24h — harvest yield x${owned.boost}.\n`
+        + `Uses left: \`${clamp(fm.machine.dur)}/3\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'clear') {
+      if (!fm.machine || !fm.machine.id) {
+        await reply('🚜 You have no machine installed.', event.messageID);
+        return;
+      }
+      const old = machineById(fm.machine.id);
+      fm.machine = { id: '', dur: 0, expiresAt: null };
+      await save(userDoc);
+      await reply(`🚜 ${old ? `${old.emoji} ${old.label}` : 'Machine'} removed. The buff is over.`, event.messageID);
+      return;
+    }
+
+    const lines = FARM_MACHINES.map((def) => {
+      const owned = fm.machine && fm.machine.id === def.id;
+      return `${owned ? '✅' : '\u{1F6E0}'} **${def.emoji} ${def.label}** \`${def.id}\` ${kc(def.price)} — ${def.desc}`
+        + `${owned ? ` _uses \u{1F50B}${clamp(fm.machine.dur)}/3_` : ''}`;
+    }).join('\n');
+    const active = activeMachine(fm);
+
+    await reply(
+      `🚜 **FARM MACHINES** — you have ${kc(userDoc.coins)}\n`
+      + '· · · · · · ·\n'
+      + `${lines}\n\n`
+      + `Active: ${active ? `${active.emoji} ${active.label} (x${active.boost} yield)` : '_none_'}\n`
+      + '_Buy with `!farmmachine buy harvester`, then `!farmmachine use`. Harvest checks the active buff._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmcontract',
+  aliases: ['farmorders'],
+  category: 'farming',
+  description: '📋 Accept and claim NPC crop contracts for coin, XP and stones',
+  usage: '!farmcontract [list|accept <id>|claim|cancel]',
+  hint: 'Contracts need crops in your barn, have a time limit and can only be claimed once. Completed ids are remembered.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmcontract', async () => {
+    await react('📋');
+    const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'list' || !sub) {
+      const lines = FARM_CONTRACTS.map((c) => {
+        const locked = clamp(fm.level) < c.level ? '🔒' : '🛒';
+        const done = fm.completedContracts.includes(c.id) ? ' ✅' : '';
+        const active = fm.activeContract && fm.activeContract.id === c.id ? ' ▶' : '';
+        return `${locked} **${c.title}** \`${c.id}\` — ${kc(c.reward)} · ${num(c.xp)} XP · ${num(c.stones)} stones${done}${active}`;
+      }).join('\n');
+      await reply(
+        `📋 **FARM CONTRACTS** — farm level ${clamp(fm.level)}\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n\n`
+        + `Accept: \`!farmcontract accept <id>\`\n`
+        + `Claim: \`!farmcontract claim\`\n`
+        + `Active: ${fm.activeContract ? `${fm.activeContract.title} — ${secs(Date.now() - Date.parse(fm.activeContract.acceptedAt))} elapsed / ${secs(fm.activeContract.ttl)}` : '_none_'}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'accept') {
+      const def = farmContractById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown contract. Try `!farmcontract list`.', event.messageID);
+        return;
+      }
+      if (fm.completedContracts.includes(def.id)) {
+        await reply(`📋 You already completed **${def.title}**. Pick another contract.`, event.messageID);
+        return;
+      }
+      if (fm.activeContract) {
+        await reply(`📋 You already have **${fm.activeContract.title}**. Claim or cancel it first.`, event.messageID);
+        return;
+      }
+      if (clamp(fm.level) < def.level) {
+        await reply(`📋 **${def.title}** needs farm level ${def.level}. You are at ${clamp(fm.level)}.`, event.messageID);
+        return;
+      }
+      fm.activeContract = {
+        id: def.id,
+        title: def.title,
+        acceptedAt: new Date().toISOString(),
+        ttl: def.ttl,
+        need: def.need,
+        reward: def.reward,
+        xp: def.xp,
+        stones: def.stones,
+      };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'farm:contractaccept', 0, clamp(userDoc.coins), { contract: def.id });
+      await reply(
+        `📋 **${def.title}** accepted.\n`
+        + `Deliver: ${def.need.map((n) => `${n.qty}x ${n.crop}`).join(' + ')}\n`
+        + `Reward: ${kc(def.reward)} · ${num(def.xp)} XP · ${num(def.stones)} stones\n`
+        + `Expires in \`${secs(def.ttl)}\`. Claim with \`!farmcontract claim\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'cancel') {
+      if (!fm.activeContract) {
+        await reply('📋 You have no active contract.', event.messageID);
+        return;
+      }
+      const old = fm.activeContract;
+      fm.activeContract = null;
+      await save(userDoc);
+      await reply(`📋 **${old.title}** cancelled. The crops stay in your barn.`, event.messageID);
+      return;
+    }
+
+    if (sub === 'claim') {
+      const c = fm.activeContract;
+      if (!c) {
+        await reply('📋 No active contract. Try `!farmcontract list`.', event.messageID);
+        return;
+      }
+      const def = farmContractById(c.id);
+      if (!def) {
+        fm.activeContract = null;
+        await save(userDoc);
+        await reply('📋 That contract no longer exists. It has been cleared.', event.messageID);
+        return;
+      }
+      const acceptedAt = Date.parse(c.acceptedAt);
+      if (!Number.isFinite(acceptedAt) || Date.now() - acceptedAt > clamp(c.ttl || def.ttl)) {
+        fm.activeContract = null;
+        await save(userDoc);
+        await reply(`📋 **${def.title}** expired. The crops stay yours. Pick a new contract.`, event.messageID);
+        return;
+      }
+      const missing = contractMissing(fm, def);
+      if (missing.length) {
+        await reply(`📋 You are short: ${missing.join(', ')}.\n_Ship them with \`!farmsell\` first if you meant to sell, or plant more._`, event.messageID);
+        return;
+      }
+      for (const need of def.need) fm.crops[need.crop] = clamp(fm.crops[need.crop]) - clamp(need.qty);
+
+      const paid = await give(userDoc, def.reward, 'farm:contract', { contract: def.id });
+      const ups = gain(fm, def.xp);
+      fm.stones = clamp(fm.stones) + def.stones;
+      fm.completedContracts = Array.isArray(fm.completedContracts) ? fm.completedContracts : [];
+      if (!fm.completedContracts.includes(def.id)) fm.completedContracts.push(def.id);
+      fm.activeContract = null;
+      fm.lastContractAt = new Date().toISOString();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'farm:contractclaim', paid, clamp(userDoc.coins), { contract: def.id });
+
+      await reply(
+        `📋 **${def.title}** delivered.\n`
+        + `💰 ${kc(paid)} · ⭐ ${num(def.xp)} XP${ups ? ` — **farm level ${clamp(fm.level)}!**` : ''}\n`
+        + `\u{1FAA8} +${num(def.stones)} stones · wallet ${kc(userDoc.coins)}\n`
+        + '📖 Next: `!farmcontract list`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      '📋 **FARM CONTRACTS**\n'
+      + '`!farmcontract list` · `accept <id>` · `claim` · `cancel`\n'
+      + 'Contracts pay coin, XP and stones and can be claimed once.',
+      event.messageID,
+    );
+  }),
+});
+
+
+// ───────────────────────────────────────────────────────────
+// OVERHAUL — the hunting loop: map, tracking, traps, companions,
+// bosses, crafting, permits and the dex
+// ───────────────────────────────────────────────────────────
+
+const HUNT_TRAPS = [
+  { id: 'snare', label: 'Snare', emoji: '🪤', price: 1500, boost: 1, rarity: 'common' },
+  { id: 'net', label: 'Catching Net', emoji: '🕸️', price: 4000, boost: 1.6, rarity: 'uncommon' },
+  { id: 'bigtrap', label: 'Big Trap', emoji: '🪤', price: 9000, boost: 2.2, rarity: 'rare' },
+];
+
+function trapById(id) {
+  return HUNT_TRAPS.find((t) => t.id === String(id || '').toLowerCase()) || null;
+}
+
+const HUNT_COMPANIONS = [
+  { id: 'fox', label: 'Fox Companion', emoji: '🦊', cost: 2500, base: 5 },
+  { id: 'wolf', label: 'Wolf Companion', emoji: '🐺', cost: 8000, base: 12 },
+  { id: 'tiger', label: 'Tiger Companion', emoji: '🐅', cost: 25000, base: 25 },
+];
+
+function companionById(id) {
+  return HUNT_COMPANIONS.find((c) => c.id === String(id || '').toLowerCase()) || null;
+}
+
+const HUNT_CRAFTS = [
+  {
+    id: 'bone_knife',
+    name: 'Bone Knife',
+    emoji: '🗡️',
+    parts: [
+      ['meat', 'rabbit', 2],
+      ['skin', 'squirrel', 1],
+    ],
+    value: 1200,
+  },
+  {
+    id: 'pelt_cloak',
+    name: 'Pelt Cloak',
+    emoji: '🧥',
+    parts: [
+      ['skin', 'bear', 2],
+      ['meat', 'boar', 1],
+    ],
+    value: 3500,
+  },
+  {
+    id: 'hunter_bow',
+    name: 'Hunter Bow',
+    emoji: '🏹',
+    parts: [
+      ['meat', 'lynx', 2],
+      ['skin', 'fox', 2],
+    ],
+    value: 5000,
+  },
+];
+
+function huntCraftById(id) {
+  return HUNT_CRAFTS.find((c) => c.id === String(id || '').toLowerCase()) || null;
+}
+
+const HUNT_BOSSES = ['tiger', 'lion', 'grizzly', 'dragonbaby', 'ikontitanbeast'];
+
+function huntBossById(id) {
+  return row(ANIMALS, id);
+}
+
+function permitLine(hu) {
+  const names = ['Scout', 'Hunter', 'Master Hunter', 'Legend'];
+  return `${names[clamp(hu.permit)]} (permit ${clamp(hu.permit)}/3)`;
+}
+
+/**
+ * The hunting boss: a rare beast, a real chance, and a cooldown so it is an
+ * event rather than a money faucet. The payout scales with the beast's meat
+ * and skin values, and permit level widens the win chance.
+ */
+async function legendaryHunt(userDoc, event, hu) {
+  const now = Date.now();
+  const last = hu.lastBossAt ? Date.parse(hu.lastBossAt) : 0;
+  if (Number.isFinite(last) && now - last < 60 * 60 * 1000) {
+    return `🐐 The last boss was already hunted. Come back in \`${secs(60 * 60 * 1000 - (now - last))}\`.`;
+  }
+  if (!hu.licensed) return '🎫 You need a hunting licence first: `!huntstart`.';
+  if (!hu.gun.id || (await toolDur(userDoc.uid, hu.gun)) <= 0) {
+    return '🔫 You need a working gun: `!huntshop` / `!huntbuy`.';
+  }
+
+  const bossId = pick1(HUNT_BOSSES);
+  const boss = huntBossById(bossId);
+  if (!boss) return '❌ That boss is not in the bestiary.';
+
+  const gun = gear(GUNS, hu.gun.id);
+  const chance = Math.min(0.85, 0.3 + clamp(hu.permit) * 0.08 + (gun ? gun.boost / 1000 : 0));
+  const won = Math.random() < chance;
+
+  if (won) {
+    const reward = Math.floor((boss[2] * 5 + boss[3] * 2) * (1 + clamp(hu.permit) * 0.1));
+    const paid = await give(userDoc, reward, 'hunt:legendary', { boss: bossId });
+    hu.meat[boss[0]] = clamp(hu.meat[boss[0]]) + 1;
+    hu.skins[boss[0]] = clamp(hu.skins[boss[0]]) + 1;
+    hu.kills = clamp(hu.kills) + 1;
+    hu.bosses = clamp(hu.bosses) + 1;
+    hu.lastBossAt = new Date(now).toISOString();
+    if (!hu.dex.includes(boss[0])) hu.dex.push(boss[0]);
+    if (rarityOf(ANIMALS, boss[0]) > rarityOf(ANIMALS, hu.bestAnimal)) hu.bestAnimal = boss[0];
+    const ups = gain(hu, 300 + rarityOf(ANIMALS, boss[0]) * 50);
+    await save(userDoc);
+    await ledger(userDoc.uid, 'hunt:legendarywin', paid, clamp(userDoc.coins), { boss: bossId });
+
+    return `🐲 **${boss[5]} ${boss[1]} DOWN.**\n`
+      + `💰 ${kc(paid)} · meat/skin on the rack · ${num(hu.bosses)} bosses hunted.\n`
+      + `⭐ Hunting XP +${300 + rarityOf(ANIMALS, boss[0]) * 50}${ups ? ` — **level ${clamp(hu.level)}!**` : ''}\n`
+      + `📖 Cooldown started: \`!legendaryhunt\` in 1h.`;
+  }
+
+  const { durability: left } = await spendTool(userDoc.uid, hu.gun);
+  const lost = Math.min(clamp(userDoc.coins), 1000);
+  if (lost > 0) await take(userDoc, lost, 'hunt:legendaryloss', { boss: bossId });
+  hu.lastBossAt = new Date(now).toISOString();
+  await save(userDoc);
+  await ledger(userDoc.uid, 'hunt:legendaryloss', -lost, clamp(userDoc.coins), { boss: bossId });
+
+  return `🐘 **${boss[5]} ${boss[1]} ESCAPED.**\n`
+    + `Gun durability \`${left}/${gun ? gun.dur : 3}\` · lost ${kc(lost)} · ${num(hu.bosses)} bosses hunted.\n`
+    + '📖 Try again in an hour, or upgrade your permit/gun.';
+}
+
+commands.push({
+  name: 'huntmap',
+  aliases: ['wildmap'],
+  category: 'hunting',
+  description: '🗺️ Hunting regions, spawn tables and what each one pays',
+  usage: '!huntmap',
+  hint: 'The map is the progression: low regions give common meat, high regions need a better gun and permit. No command moves you between regions — the gun/permit gates do it.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntmap', async () => {
+    await react('🗺️');
+    const hu = s(userDoc).hunt;
+    const gun = gear(GUNS, hu.gun.id);
+    const regions = [
+      ['🌳 Old Forest', 'common', 'squirrel, rabbit, fox, deer', 'Pistol', '🟢'],
+      ['🏔️ Mountain Ridge', 'uncommon', 'lynx, wolf, coyote, bison', 'Rifle', '🟡'],
+      ['🐘 Swamp', 'rare', 'bear, mantis, panther, moose', 'Shotgun', '🟠'],
+      ['🏜️ Badlands', 'epic', 'tiger, lion, grizzly', 'Carbine', '🔴'],
+      ['🐉 Dragon Roost', 'legendary', 'dragonbaby, ikontitanbeast', 'Railgun', '⚫'],
+    ];
+
+    const lines = regions.map(([name, rarity, spawns, gunNeed, tag]) => {
+      const needRank = rarity.rank(rarity) || 0;
+      const mine = gun ? rarity.rank(gun.tier || 'common') >= needRank - 1 : false;
+      return `${tag} **${name}** — ${spawns}\n   ${gunNeed} · ${rarity} spawns${mine ? ' · ✅ your gun is competitive' : ''}`;
+    });
+
+    await reply(
+      `🗺️ **HUNTING MAP** — permit ${permitLine(hu)}\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n\n`
+      + `🔫 Gun: ${gun ? `${gun.label} (boost ${gun.boost})` : '_none — `!huntshop`_'}\n`
+      + `🏹 Kills ${num(hu.kills)} · rarest ${row(ANIMALS, hu.rarest)?.[1] || '—'} · dex ${num(hu.dex.length)}/20\n`
+      + '📖 Use `!hunting` to shoot; `!hunttrack <animal>` to target one.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'hunttrack',
+  aliases: ['trackanimal'],
+  category: 'hunting',
+  description: '🎯 Track an animal for the next hunt — a matching shot pays a bonus',
+  usage: '!hunttrack [animal|stop]',
+  hint: 'Sets a 15-minute target. The next hunt uses boosted weight for that animal, and a clean hit pays a bonus. `stop` clears it.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunttrack', async () => {
+    await react('🎯');
+    const hu = s(userDoc).hunt;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'stop') {
+      hu.track = null;
+      await save(userDoc);
+      await reply('🎯 Tracking cleared. The next hunt is a normal shot.', event.messageID);
+      return;
+    }
+
+    if (!args[0]) {
+      const current = hu.track && hu.track.id ? hu.track : null;
+      const live = current && Date.now() < Date.parse(current.expiresAt);
+      await reply(
+        `🎯 **TRACKING** — ${live ? `${row(ANIMALS, current.id)?.[1] || current.id} (expires in ${secs(Date.parse(current.expiresAt) - Date.now())})` : '_nothing tracked_'}\n`
+        + 'Track with `!hunttrack bear` or clear with `!hunttrack stop`.\n'
+        + 'A matching clean shot pays a bonus and consumes the track.',
+        event.messageID,
+      );
+      return;
+    }
+
+    const animal = row(ANIMALS, args[0]);
+    if (!animal) {
+      await reply('❌ Unknown animal. Try `!huntmap` for the bestiary.', event.messageID);
+      return;
+    }
+    hu.track = { id: animal[0], expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString() };
+    await save(userDoc);
+    await ledger(userDoc.uid, 'hunt:track', 0, clamp(userDoc.coins), { animal: animal[0] });
+
+    await reply(
+      `🎯 Now tracking **${animal[5]} ${animal[1]}** for 15 minutes.\n`
+      + 'The next hunt weights that animal more heavily. A clean hit pays a bonus.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'hunttrap',
+  aliases: ['animaltrap'],
+  category: 'hunting',
+  description: '🪤 Buy, place and check a trap — a trap catches an animal on its own',
+  usage: '!hunttrap [list|buy <trap>|place|check]',
+  hint: 'Traps have 3 uses. `place` starts the wait, `check` after 10 minutes rolls a catch and spends one use. A broken trap must be replaced.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'hunttrap', async () => {
+    await react('🪤');
+    const hu = s(userDoc).hunt;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'buy') {
+      const def = trapById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown trap. Try `!hunttrap` for the shop.', event.messageID);
+        return;
+      }
+      const held = hu.trap && hu.trap.id;
+      const heldDef = trapById(held);
+      if (heldDef && clamp(hu.trap.dur) > 0 && hu.trap.placedAt > 0) {
+        await reply(`🪤 Your ${heldDef.label} is still set. Check or clear it first.`, event.messageID);
+        return;
+      }
+      if (heldDef && clamp(hu.trap.dur) > 0 && hu.trap.placedAt <= 0) {
+        await reply(`🪤 You already own the **${heldDef.label}** with ${clamp(hu.trap.dur)} uses left. Buy again only if it is broken.`, event.messageID);
+        return;
+      }
+      const paid = await fee(userDoc, def.price, 'hunt:buy trap');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      hu.trap = { id: def.id, dur: 3, placedAt: 0 };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:buy trap', 0, clamp(userDoc.coins), { trap: def.id, cost: def.price });
+      await reply(
+        `🪤 Bought the **${def.emoji} ${def.label}** for ${kc(def.price)}. Uses \`3/3\`.\n`
+        + 'Place it with `!hunttrap place`, then check after 10 minutes with `!hunttrap check`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'place') {
+      if (!hu.trap || !hu.trap.id || clamp(hu.trap.dur) <= 0) {
+        await reply('🪤 No working trap. Buy one with `!hunttrap buy <id>`.', event.messageID);
+        return;
+      }
+      if (hu.trap.placedAt > 0) {
+        await reply(`🪤 Your trap is already set. Check it after \`${secs(hu.trap.placedAt + 10 * 60 * 1000 - Date.now())}\`.`, event.messageID);
+        return;
+      }
+      hu.trap.placedAt = Date.now();
+      await save(userDoc);
+      await reply(
+        `🪤 **${trapById(hu.trap.id).emoji} ${trapById(hu.trap.id).label}** set.\n`
+        + 'Come back in 10 minutes and run `!hunttrap check`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'check') {
+      if (!hu.trap || !hu.trap.id || clamp(hu.trap.dur) <= 0) {
+        await reply('🪤 No working trap. Buy one with `!hunttrap buy <id>`.', event.messageID);
+        return;
+      }
+      if (hu.trap.placedAt <= 0) {
+        await reply('🪤 The trap is not set. Run `!hunttrap place` first.', event.messageID);
+        return;
+      }
+      const readyAt = hu.trap.placedAt + 10 * 60 * 1000;
+      if (Date.now() < readyAt) {
+        await reply(`🪤 Too early — come back in \`${secs(readyAt - Date.now())}\`.`, event.messageID);
+        return;
+      }
+
+      const def = trapById(hu.trap.id);
+      const shot = drawAnimal({ boost: def ? def.boost : 1 });
+      hu.trap.dur = clamp(hu.trap.dur) - 1;
+      hu.trap.placedAt = 0;
+
+      const caught = Math.random() < 0.6;
+      if (caught) {
+        hu.meat[shot[0]] = clamp(hu.meat[shot[0]]) + 1;
+        hu.skins[shot[0]] = clamp(hu.skins[shot[0]]) + 1;
+        hu.kills = clamp(hu.kills) + 1;
+        if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.rarest)) hu.rarest = shot[0];
+        if (!hu.dex.includes(shot[0])) hu.dex.push(shot[0]);
+        if (rarityOf(ANIMALS, shot[0]) > rarityOf(ANIMALS, hu.bestAnimal)) hu.bestAnimal = shot[0];
+        const ups = gain(hu, 20 + Math.round(shot[2] / 100));
+        await scoreHuntTournament(userDoc, event, shot[2] + shot[3]);
+        await save(userDoc);
+        await ledger(userDoc.uid, 'hunt:trap', 0, clamp(userDoc.coins), { animal: shot[0] });
+        await reply(
+          `🪤 The trap holds a **${shot[5]} ${shot[1]}**!\n`
+          + `Meat ${kc(shot[2])} · skin ${kc(shot[3])} · \`!huntsell ${shot[0]} 1\`\n`
+          + `Trap uses left: \`${clamp(hu.trap.dur)}/3\`${ups ? ` · 📈 **Hunting level ${clamp(hu.level)}!**` : ''}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:trap', 0, clamp(userDoc.coins), { empty: true });
+      await reply(
+        '🪤 The trap is empty.\n'
+        + `It held nothing. Uses left: \`${clamp(hu.trap.dur)}/3\`.\n`
+        + 'Reset it with `!hunttrap place`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    const lines = HUNT_TRAPS.map((def) => {
+      const owned = hu.trap && hu.trap.id === def.id;
+      return `${owned ? '✅' : '\u{1F6E0}'} **${def.emoji} ${def.label}** \`${def.id}\` ${kc(def.price)} · boost x${def.boost} · ${def.rarity}`
+        + `${owned ? ` _uses \u{1F50B}${clamp(hu.trap.dur)}/3_` : ''}`;
+    }).join('\n');
+    const set = hu.trap && hu.trap.id ? trapById(hu.trap.id) : null;
+    const state = set
+      ? (hu.trap.placedAt > 0 ? `set, ready in ${secs(Math.max(0, hu.trap.placedAt + 10 * 60 * 1000 - Date.now()))}` : `not set, ${clamp(hu.trap.dur)}/3 uses`)
+      : '_no trap_';
+
+    await reply(
+      `🪤 **TRAP SHOP** — you have ${kc(userDoc.coins)}\n`
+      + '· · · · · · ·\n'
+      + `${lines}\n\n`
+      + `Current: ${set ? `${set.emoji} ${set.label}` : '_none_'} — ${state}\n`
+      + '_Buy, place, wait 10 minutes, check._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'huntcompanion',
+  aliases: ['huntingpet'],
+  category: 'hunting',
+  description: '🐺 Adopt, feed and train a hunting companion',
+  usage: '!huntcompanion [status|adopt <id>|feed|train]',
+  hint: 'A companion is a tracked beast that boosts your next hunt when fed. Train it with coin for levels. It does not replace the pet system in module 4.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntcompanion', async () => {
+    await react('🐺');
+    const hu = s(userDoc).hunt;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'adopt') {
+      const def = companionById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown companion. Try `!huntcompanion` for the pack.', event.messageID);
+        return;
+      }
+      if (hu.companion && hu.companion.id === def.id && clamp(hu.companion.level) > 1) {
+        await reply(`🐺 You already have a level ${clamp(hu.companion.level)} ${def.label}. Train it instead.`, event.messageID);
+        return;
+      }
+      const paid = await fee(userDoc, def.cost, 'hunt:adopt companion');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      hu.companion = { id: def.id, level: 1, xp: 0, fedUntil: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:adopt companion', 0, clamp(userDoc.coins), { companion: def.id, cost: def.cost });
+      await reply(
+        `🐺 Adopted the **${def.emoji} ${def.label}** for ${kc(def.cost)}.\n`
+        + 'Feed it with `!huntcompanion feed` and train it with `!huntcompanion train`.\n'
+        + 'A fed companion adds +5 to your next hunt weight.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'feed') {
+      if (!hu.companion || !hu.companion.id) {
+        await reply('🐺 You have no companion. Adopt one with `!huntcompanion adopt <id>`.', event.messageID);
+        return;
+      }
+      const def = companionById(hu.companion.id);
+      const cost = 250;
+      const paid = await fee(userDoc, cost, 'hunt:feed companion');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      hu.companion.fedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:feed companion', -cost, clamp(userDoc.coins), { companion: hu.companion.id });
+      await reply(
+        `🍖 ${def ? `🐺 ${def.label}` : 'Companion'} fed for ${kc(cost)}.\n`
+        + 'It is fed for 24h and gives +5 hunt weight on your next shot.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'train') {
+      if (!hu.companion || !hu.companion.id) {
+        await reply('🐺 You have no companion. Adopt one with `!huntcompanion adopt <id>`.', event.messageID);
+        return;
+      }
+      const def = companionById(hu.companion.id);
+      let level = clamp(hu.companion.level);
+      if (level >= 25) {
+        await reply('🐺 This companion is max level (25).', event.messageID);
+        return;
+      }
+      const cost = 1000 * level;
+      const paid = await fee(userDoc, cost, 'hunt:train companion');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      hu.companion.xp = clamp(hu.companion.xp) + 100;
+      while (clamp(hu.companion.xp) >= 100 * level && level < 25) {
+        hu.companion.xp = clamp(hu.companion.xp) - 100 * level;
+        level += 1;
+        hu.companion.level = level;
+      }
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:train companion', -cost, clamp(userDoc.coins), { companion: hu.companion.id, level: hu.companion.level });
+      await reply(
+        `✨ ${def ? `🐺 ${def.label}` : 'Companion'} is now level **${clamp(hu.companion.level)}** for ${kc(cost)}.\n`
+        + `XP: ${num(hu.companion.xp)}. Higher levels add more hunt weight.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const def = hu.companion && hu.companion.id ? companionById(hu.companion.id) : null;
+    const fed = hu.companion && hu.companion.fedUntil && Date.now() < Date.parse(hu.companion.fedUntil);
+    await reply(
+      `🐺 **HUNTING COMPANION**\n`
+      + '· · · · · · ·\n'
+      + (def
+        ? `${def.emoji} **${def.label}** — level ${clamp(hu.companion.level)} · XP ${num(hu.companion.xp)} · ${fed ? '🍖 fed (24h)' : '🥫 needs feed'}`
+        : '_none — adopt a fox, wolf or tiger_')
+      + '\n\n'
+      + '🛒 Adopt: `!huntcompanion adopt wolf`\n'
+      + '🍖 Feed: `!huntcompanion feed` (250)\n'
+      + '✨ Train: `!huntcompanion train` (1000 x level)\n'
+      + '📖 A fed companion adds +5 to the next hunt\'s weight.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'legendaryhunt',
+  aliases: ['legendary', 'bosshunt'],
+  category: 'hunting',
+  description: '🐉 Hunt a rare boss beast for a large payout — 1h cooldown',
+  usage: '!legendaryhunt',
+  hint: 'A real boss roll with a chance to win. The payout scales with the beast and your permit; a loss still costs gun durability and a small purse. `huntboss` in the RPG module is a separate command.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'legendaryhunt', async () => {
+    await react('🐉');
+    const hu = s(userDoc).hunt;
+    const msg = await legendaryHunt(userDoc, event, hu);
+    await reply(msg, event.messageID);
+  }),
+});
+
+commands.push({
+  name: 'huntcraft',
+  aliases: ['wildcraft'],
+  category: 'hunting',
+  description: '🔨 Craft hunter gear from meat and skins',
+  usage: '!huntcraft [list|craft <id>]',
+  hint: 'Each recipe consumes real meat/skin and adds the item to your crafts. Crafted gear has a sale value shown by `!huntcraft list`.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntcraft', async () => {
+    await react('🔨');
+    const hu = s(userDoc).hunt;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'list' || !sub) {
+      const lines = HUNT_CRAFTS.map((c) => {
+        const parts = c.parts.map(([kind, id, qty]) => `${qty}x ${kind} ${id}`).join(' + ');
+        return `${c.emoji} **${c.name}** \`${c.id}\` — ${parts} → worth ${kc(c.value)}`;
+      }).join('\n');
+      const owned = Object.entries(hu.crafts)
+        .filter(([, qty]) => clamp(qty) > 0)
+        .map(([id, qty]) => {
+          const c = huntCraftById(id);
+          return `${c ? `🧰 ${c.emoji} ${c.name}` : '🧰 ' + id} x${num(qty)}`;
+        });
+      await reply(
+        `🔨 **HUNT CRAFTING** — you hold ${num(hu.kills)} kills\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n\n`
+        + `Crafted: ${owned.length ? owned.join(' · ') : '_nothing yet_'}\n`
+        + 'Craft with `!huntcraft craft bone_knife`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'craft') {
+      const def = huntCraftById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown recipe. Try `!huntcraft list`.', event.messageID);
+        return;
+      }
+      const missing = [];
+      for (const [kind, id, qty] of def.parts) {
+        const bucket = kind === 'meat' ? hu.meat : hu.skins;
+        const have = clamp(bucket[id]);
+        if (have < qty) missing.push(`${qty - have} more ${kind} ${id}`);
+      }
+      if (missing.length) {
+        await reply(`🔨 You are short: ${missing.join(', ')}.`, event.messageID);
+        return;
+      }
+      for (const [kind, id, qty] of def.parts) {
+        const bucket = kind === 'meat' ? hu.meat : hu.skins;
+        bucket[id] = clamp(bucket[id]) - qty;
+      }
+      hu.crafts[def.id] = clamp(hu.crafts[def.id]) + 1;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:craft', 0, clamp(userDoc.coins), { craft: def.id });
+      await reply(
+        `🔨 Crafted **${def.emoji} ${def.name}** (x${clamp(hu.crafts[def.id])}).\n`
+        + `Consumed: ${def.parts.map(([kind, id, qty]) => `${qty}x ${kind} ${id}`).join(' + ')}\n`
+        + `Sale value: ${kc(def.value)}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply('🔨 **HUNT CRAFTING**\n`!huntcraft list` · `craft <id>`', event.messageID);
+  }),
+});
+
+commands.push({
+  name: 'huntlicense',
+  aliases: ['hunterpermit', 'permit'],
+  category: 'hunting',
+  description: '🪪 Check or upgrade your hunting permit level',
+  usage: '!huntlicense [upgrade]',
+  hint: 'Permit 0 starts after `!huntstart`. Levels 1–3 widen boss odds and high-tier access. Upgrading costs K-Cash and is permanent for this hunt loop.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntlicense', async () => {
+    await react('🪪');
+    const hu = s(userDoc).hunt;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'upgrade') {
+      if (!hu.licensed) {
+        await reply('🎫 Buy a licence first: `!huntstart` costs 1k.', event.messageID);
+        return;
+      }
+      if (clamp(hu.permit) >= 3) {
+        await reply('🪪 Your permit is maxed (3/3, Legend).', event.messageID);
+        return;
+      }
+      const next = clamp(hu.permit) + 1;
+      const cost = 5000 * next;
+      const paid = await fee(userDoc, cost, 'hunt:permit');
+      if (!paid.ok) {
+        await reply(`${paid.reason}\n_Next permit: ${kc(cost)}._`, event.messageID);
+        return;
+      }
+      hu.permit = next;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'hunt:permit', 0, clamp(userDoc.coins), { permit: next, cost });
+      await reply(
+        `🪪 **Permit ${next}/3 — ${['Scout', 'Hunter', 'Master Hunter', 'Legend'][next]}** for ${kc(cost)}.\n`
+        + `Boss chance +${8 * next}% total. High-tier access widened.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const names = ['Scout', 'Hunter', 'Master Hunter', 'Legend'];
+    await reply(
+      `🪪 **HUNTING PERMIT** — ${names[clamp(hu.permit)]} (${clamp(hu.permit)}/3)\n`
+      + '· · · · · · ·\n'
+      + `Licence: ${hu.licensed ? '✅ held' : '❌ none — `!huntstart` 1k'}\n`
+      + `Boss chance bonus: +${clamp(hu.permit) * 8}%\n`
+      + 'Upgrade with `!huntlicense upgrade`.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'huntcollection',
+  aliases: ['wilddex'],
+  category: 'hunting',
+  description: '📖 Your hunting dex and best beast',
+  usage: '!huntcollection',
+  hint: 'Every animal you have meat or skin for counts once. The dex is 20 animals; rare entries are the flex.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'huntcollection', async () => {
+    await react('📖');
+    const hu = s(userDoc).hunt;
+    const seen = new Set(hu.dex);
+    const missing = ANIMALS.filter((a) => !seen.has(a[0]));
+    const best = row(ANIMALS, hu.bestAnimal);
+    const lines = ANIMALS.map((a) => {
+      const got = seen.has(a[0]);
+      return `${got ? '🟢' : '⚪'} ${a[5]} ${a[1]} — ${a[2] && a[3] ? `${kc(a[2])} meat / ${kc(a[3])} skin` : ''}`;
+    });
+
+    await reply(
+      `📖 **HUNTING DEX** — ${num(seen.size)}/20\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n\n`
+      + `Best: ${best ? `${best[5]} ${best[1]}` : '_none yet_'}\n`
+      + `Meat/skins worth: ${kc(bagValue(hu.meat, ANIMALS, 2) + bagValue(hu.skins, ANIMALS, 3))}\n`
+      + `Missing: ${num(missing.length)} — ${missing.slice(0, 5).map((a) => a[1]).join(', ')}${missing.length > 5 ? '…' : ''}`,
+      event.messageID,
+    );
+  }),
+});
+
+
+// ───────────────────────────────────────────────────────────
+// OVERHAUL — fishing: map, bait, boats, aquaculture, contracts, dex
+// ───────────────────────────────────────────────────────────
+
+const FISH_BAIT = [
+  { id: 'worm', label: 'Worm', emoji: '🪱', price: 100, boost: 1, rarity: 'common' },
+  { id: 'lure', label: 'Metal Lure', emoji: '🪝', price: 800, boost: 1.5, rarity: 'uncommon' },
+  { id: 'chum', label: 'Chum Sack', emoji: '🥩', price: 2500, boost: 2, rarity: 'rare' },
+];
+
+function baitById(id) {
+  return FISH_BAIT.find((b) => b.id === String(id || '').toLowerCase()) || null;
+}
+
+const FISH_BOATS = [
+  { id: 'skiff', label: 'Skiff', emoji: '⛵', price: 20000, boost: 1.25 },
+  { id: 'trawler', label: 'Trawler', emoji: '🛥️', price: 60000, boost: 1.4 },
+  { id: 'mothership', label: 'Mothership', emoji: '🚢', price: 150000, boost: 1.6 },
+];
+
+function boatById(id) {
+  return FISH_BOATS.find((b) => b.id === String(id || '').toLowerCase()) || null;
+}
+
+/** The equipped boat, if owned, in date and still usable. */
+function activeBoat(fi, now = Date.now()) {
+  const b = fi && fi.boat;
+  if (!b || !b.id || clamp(b.dur) <= 0) return null;
+  const expires = b.expiresAt ? Date.parse(b.expiresAt) : 0;
+  if (!Number.isFinite(expires) || expires <= now) return null;
+  return boatById(b.id);
+}
+
+const FISH_TANKS = [
+  { id: 'tank_small', label: 'Small Tank', emoji: '🫙', cost: 3000, every: 60 * 60 * 1000, fish: 'sardine' },
+  { id: 'tank_pond', label: 'Pond Tank', emoji: '💧', cost: 10000, every: 2 * 60 * 60 * 1000, fish: 'carp' },
+  { id: 'tank_deep', label: 'Deep Tank', emoji: '🌊', cost: 30000, every: 4 * 60 * 60 * 1000, fish: 'tuna' },
+];
+
+function tankById(id) {
+  return FISH_TANKS.find((t) => t.id === String(id || '').toLowerCase()) || null;
+}
+
+/**
+ * Collect aquaculture output, capped at a day of missed intervals. Tanks are
+ * keyed like livestock so the shape is familiar and old accounts can backfill.
+ */
+function collectTanks(fi, now = Date.now(), onlyId = '') {
+  const lines = [];
+  let count = 0;
+  for (const def of FISH_TANKS) {
+    if (onlyId && def.id !== String(onlyId).toLowerCase()) continue;
+    const row = fi.tanks[def.id];
+    if (!row || clamp(row.qty) <= 0) continue;
+    const elapsed = now - (Number(row.lastCollect) || 0);
+    const due = Math.floor(elapsed / def.every);
+    if (due <= 0) continue;
+    const capped = Math.min(due, 24);
+    const mult = 1 + (clamp(row.level) - 1) * 0.25;
+    const qty = Math.round(capped * mult);
+    fi.catch[def.fish] = clamp(fi.catch[def.fish]) + qty;
+    row.lastCollect = now;
+    count += qty;
+    lines.push(`${def.emoji} ${def.label} x${clamp(row.qty)} → **${def.fish}** x${num(qty)}`);
+  }
+  return { count, lines };
+}
+
+const FISH_CONTRACTS = [
+  {
+    id: 'sardine_run',
+    title: 'Sardine Run',
+    need: [{ fish: 'sardine', qty: 20 }],
+    reward: 2000,
+    xp: 120,
+    ttl: 2 * 60 * 60 * 1000,
+    level: 1,
+  },
+  {
+    id: 'tuna_delivery',
+    title: 'Tuna Delivery',
+    need: [{ fish: 'tuna', qty: 5 }],
+    reward: 8000,
+    xp: 400,
+    ttl: 3 * 60 * 60 * 1000,
+    level: 10,
+  },
+  {
+    id: 'megalodon_proof',
+    title: 'Megalodon Proof',
+    need: [{ fish: 'megalodon', qty: 1 }],
+    reward: 25000,
+    xp: 1000,
+    ttl: 6 * 60 * 60 * 1000,
+    level: 25,
+  },
+];
+
+function fishContractById(id) {
+  return FISH_CONTRACTS.find((c) => c.id === String(id || '').toLowerCase()) || null;
+}
+
+function fishContractMissing(fi, contract) {
+  const missing = [];
+  for (const need of contract.need) {
+    const have = clamp(fi.catch[need.fish]);
+    if (have < clamp(need.qty)) missing.push(`${need.qty - have} more ${need.fish}`);
+  }
+  return missing;
+}
+
+commands.push({
+  name: 'fishmap',
+  aliases: ['fishingmap'],
+  category: 'fishing',
+  description: '🗺️ Fishing waters, spawn tables and rod/boat requirements',
+  usage: '!fishmap',
+  hint: 'The water map is the progression: common waters pay coin, deep waters need a better rod and boat. No command moves you — gear and level gate the rare spawns.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishmap', async () => {
+    await react('🗺️');
+    const fi = s(userDoc).fish;
+    const rod = gear(RODS, fi.rod.id);
+    const boat = activeBoat(fi);
+    const waters = [
+      ['🌊 Shoreline', 'common', 'sardine, shrimp, anchovy, mackerel', 'Basic Rod', '🟢'],
+      ['🌲 River Bend', 'uncommon', 'bass, perch, carp, sturgeon', 'Carbon Rod', '🟡'],
+      ['🐋 Open Water', 'rare', 'tuna, shark, swordfish, whale', 'Pro Rod', '🟠'],
+      ['🦈 Abyssal Shelf', 'epic', 'barracuda, megalodon, ikonfish', 'Deep Rod', '🔴'],
+      ['🌌 The Trench', 'divine', 'ikonfish', 'iKon Rod', '⚫'],
+    ];
+
+    const lines = waters.map(([name, rarity, spawns, rodNeed, tag]) => {
+      const needRank = rarity.rank(rarity) || 0;
+      const mine = rod ? rarity.rank(rod.tier || 'common') >= needRank - 1 : false;
+      return `${tag} **${name}** — ${spawns}\n   ${rodNeed} · ${rarity} spawns${mine ? ' · ✅ your rod is competitive' : ''}`;
+    });
+
+    await reply(
+      `🗺️ **FISHING MAP** — level ${clamp(fi.level)}\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n\n`
+      + `🪝 Rod: ${rod ? `${rod.label} (boost ${rod.boost})` : '_none — `!fishstart`_'}\n`
+      + `⛵ Boat: ${boat ? `${boat.emoji} ${boat.label} (active)` : '_none — `!fishboat`_'}\n`
+      + `🐟 Cooler ${num(bagValue(fi.catch, FISH, 2))} · dex ${num(fi.dex.length)}/20\n`
+      + '📖 Cast with `!fishing`; use `!fishbait` to change the draw.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishbait',
+  aliases: ['baitshop'],
+  category: 'fishing',
+  description: '🪝 Buy bait that changes the next cast\'s odds',
+  usage: '!fishbait [list|buy <bait> [qty]]',
+  hint: 'One bait is consumed per cast and adds its weight boost to the rod. Bait is a stock on the fisher, not a tool, so it never wears out.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishbait', async () => {
+    await react('🪝');
+    const fi = s(userDoc).fish;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'buy') {
+      const def = baitById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown bait. Try `!fishbait` for the shop.', event.messageID);
+        return;
+      }
+      const qty = clamp(args[2]) || 1;
+      if (qty > 100) {
+        await reply('❌ One order is capped at 100 bait. The cooler has limits.', event.messageID);
+        return;
+      }
+      const cost = def.price * qty;
+      const paid = await fee(userDoc, cost, 'fish:buy bait');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      fi.bait[def.id] = clamp(fi.bait[def.id]) + qty;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:buy bait', 0, clamp(userDoc.coins), { bait: def.id, qty, cost });
+      await reply(
+        `🪝 Bought **${qty}x ${def.emoji} ${def.label}** for ${kc(cost)}.\n`
+        + `You hold ${num(clamp(fi.bait[def.id]))}. The next cast uses the best bait you own.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    const lines = FISH_BAIT.map((def) => {
+      const owned = clamp(fi.bait[def.id]) > 0;
+      return `${owned ? '🟢' : '⚪'} **${def.emoji} ${def.label}** \`${def.id}\` — ${kc(def.price)} · boost x${def.boost} · ${def.rarity}`
+        + `${owned ? ` _holding ${num(clamp(fi.bait[def.id]))}_` : ''}`;
+    }).join('\n');
+    const best = Object.entries(fi.bait)
+      .filter(([, q]) => clamp(q) > 0)
+      .map(([id]) => baitById(id))
+      .filter(Boolean)
+      .sort((a, b) => b.boost - a.boost)[0];
+
+    await reply(
+      `🪝 **BAIT SHOP** — you have ${kc(userDoc.coins)}\n`
+      + '· · · · · · ·\n'
+      + `${lines}\n\n`
+      + `Best loaded: ${best ? `${best.emoji} ${best.label} (x${best.boost})` : '_none_'}\n`
+      + '_Buy with `!fishbait buy chum 5`. One bait is used per cast._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishbreed',
+  aliases: ['aquaculture'],
+  category: 'fishing',
+  description: '🐟 Fish tanks that produce fish and can be bred',
+  usage: '!fishbreed [list|buy <tank> [qty]|collect [tank]|breed <tank>]',
+  hint: 'Tanks produce fish every so often; collect pays what is due, capped at a day. Breeding needs two of one tank and 500 coins, and adds one.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishbreed', async () => {
+    await react('🐟');
+    const fi = s(userDoc).fish;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'buy') {
+      const def = tankById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown tank. Try `!fishbreed` for the shop.', event.messageID);
+        return;
+      }
+      const qty = clamp(args[2]) || 1;
+      if (qty > 20) {
+        await reply('❌ You can buy 20 tanks of one type at a time.', event.messageID);
+        return;
+      }
+      const cost = def.cost * qty;
+      const paid = await fee(userDoc, cost, 'fish:buy tank');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      const row = fi.tanks[def.id] || { qty: 0, lastCollect: Date.now(), lastBreed: 0, level: 1 };
+      row.qty = clamp(row.qty) + qty;
+      if (!Number.isFinite(row.lastCollect) || row.lastCollect <= 0) row.lastCollect = Date.now();
+      fi.tanks[def.id] = row;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:buy tank', 0, clamp(userDoc.coins), { tank: def.id, qty, cost });
+      await reply(
+        `🐟 Bought **${qty}x ${def.emoji} ${def.label}** for ${kc(cost)}.\n`
+        + `You now own ${num(row.qty)}. First catch is due in \`${secs(def.every)}\`.\n`
+        + 'Collect with `!fishbreed collect`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'collect') {
+      const only = args[1] ? tankById(args[1]) : null;
+      if (args[1] && !only) {
+        await reply('❌ Unknown tank. Try `!fishbreed` for the shop.', event.messageID);
+        return;
+      }
+      const result = collectTanks(fi, Date.now(), only ? only.id : '');
+      if (!result.lines.length) {
+        const next = FISH_TANKS.map((d) => {
+          const row = fi.tanks[d.id];
+          if (!row || clamp(row.qty) <= 0) return null;
+          const left = Math.max(0, d.every - (Date.now() - (Number(row.lastCollect) || 0)));
+          return `${d.emoji} ${d.label}: ${secs(left)}`;
+        }).filter(Boolean).join(' · ') || '_no tanks_';
+        await reply(`🐟 Nothing is due yet.\n${next}`, event.messageID);
+        return;
+      }
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:aquaculture', 0, clamp(userDoc.coins), { fish: result.count });
+      await reply(
+        `🐟 **Aquaculture collected**\n`
+        + '· · · · · · ·\n'
+        + `${result.lines.join('\n')}\n`
+        + `🧊 Cooler: ${num(bagValue(fi.catch, FISH, 2))}\n`
+        + 'Sell with `!fishsell`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'breed') {
+      const def = tankById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown tank. Try `!fishbreed` for the shop.', event.messageID);
+        return;
+      }
+      const row = fi.tanks[def.id];
+      if (!row || clamp(row.qty) < 2) {
+        await reply(`🐟 You need 2 ${def.label} tanks to breed; you have ${row ? num(row.qty) : 0}.`, event.messageID);
+        return;
+      }
+      if (clamp(userDoc.coins) < 500) {
+        await reply('🐟 Breeding costs 500. Sell some fish or collect more coins first.', event.messageID);
+        return;
+      }
+      const paid = await fee(userDoc, 500, 'fish:breed tank');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      row.qty = clamp(row.qty) + 1;
+      row.lastBreed = Date.now();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:breed tank', 0, clamp(userDoc.coins), { tank: def.id, qty: row.qty });
+      await reply(
+        `🐟 **Bred a ${def.label}!** It is now x${num(row.qty)}.\n`
+        + 'Paid 500. Collect with `!fishbreed collect`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    const rows = FISH_TANKS.map((def) => {
+      const row = fi.tanks[def.id];
+      const qty = row ? clamp(row.qty) : 0;
+      const left = row && qty > 0 ? Math.max(0, def.every - (Date.now() - (Number(row.lastCollect) || 0))) : def.every;
+      return `${qty > 0 ? '🟢' : '⚪'} **${def.emoji} ${def.label}** \`${def.id}\` — ${num(qty)} tanks`
+        + `${qty > 0 ? ` · next ${secs(left)}` : ` · ${kc(def.cost)} each`} · produces ${def.fish}`;
+    });
+
+    await reply(
+      `🐟 **AQUACULTURE** — cooler worth ${kc(bagValue(fi.catch, FISH, 2))}\n`
+      + '· · · · · · ·\n'
+      + `${rows.join('\n')}\n\n`
+      + '🛒 Buy: `!fishbreed buy tank_pond 2`\n'
+      + '📥 Collect: `!fishbreed collect`\n'
+      + '✨ Breed: `!fishbreed breed tank_pond` (2 tanks, 500)',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishboat',
+  aliases: ['myboat'],
+  category: 'fishing',
+  description: '⛵ Buy and activate a fishing boat that boosts every cast',
+  usage: '!fishboat [list|buy <boat>|use|clear]',
+  hint: 'Boats cost K-Cash, have 3 uses and a 24h cast buff. `use` spends one use; `buy` replaces a broken boat. The buff applies on the next `!fishing`.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishboat', async () => {
+    await react('⛵');
+    const fi = s(userDoc).fish;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'buy') {
+      const def = boatById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown boat. Try `!fishboat` for the shop.', event.messageID);
+        return;
+      }
+      const held = fi.boat && fi.boat.id;
+      const heldDef = boatById(held);
+      if (heldDef && clamp(fi.boat.dur) > 0 && activeBoat(fi)) {
+        await reply(`⛵ You already have an active **${heldDef.label}**. Use or clear it first.`, event.messageID);
+        return;
+      }
+      if (heldDef && clamp(fi.boat.dur) > 0 && !activeBoat(fi)) {
+        await reply(`⛵ You already own the **${heldDef.label}** with ${clamp(fi.boat.dur)} uses left. Buy again only if it is broken.`, event.messageID);
+        return;
+      }
+      const paid = await fee(userDoc, def.price, 'fish:buy boat');
+      if (!paid.ok) {
+        await reply(paid.reason, event.messageID);
+        return;
+      }
+      fi.boat = { id: def.id, dur: 3, expiresAt: null };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:buy boat', 0, clamp(userDoc.coins), { boat: def.id, cost: def.price });
+      await reply(
+        `⛵ Bought the **${def.emoji} ${def.label}** for ${kc(def.price)}. Uses \`3/3\`.\n`
+        + 'Activate it with `!fishboat use` for a 24h cast buff.',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'use') {
+      if (activeBoat(fi)) {
+        await reply(`⛵ A boat is already active until \`${secs(Date.parse(fi.boat.expiresAt) - Date.now())}\` left.`, event.messageID);
+        return;
+      }
+      if (!fi.boat || !fi.boat.id || clamp(fi.boat.dur) <= 0) {
+        await reply('⛵ No active boat. Buy one with `!fishboat buy <id>`.', event.messageID);
+        return;
+      }
+      const owned = boatById(fi.boat.id);
+      if (!owned) {
+        await reply('⛵ That boat is not in the shop. Buy a fresh one.', event.messageID);
+        return;
+      }
+      fi.boat.dur = clamp(fi.boat.dur) - 1;
+      fi.boat.expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:use boat', 0, clamp(userDoc.coins), { boat: owned.id, dur: fi.boat.dur });
+      await reply(
+        `⛵ **${owned.emoji} ${owned.label}** active for 24h — cast boost x${owned.boost}.\n`
+        + `Uses left: \`${clamp(fi.boat.dur)}/3\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'clear') {
+      if (!fi.boat || !fi.boat.id) {
+        await reply('⛵ You have no boat installed.', event.messageID);
+        return;
+      }
+      const old = boatById(fi.boat.id);
+      fi.boat = { id: '', dur: 0, expiresAt: null };
+      await save(userDoc);
+      await reply(`⛵ ${old ? `${old.emoji} ${old.label}` : 'Boat'} removed. The buff is over.`, event.messageID);
+      return;
+    }
+
+    const lines = FISH_BOATS.map((def) => {
+      const owned = fi.boat && fi.boat.id === def.id;
+      return `${owned ? '✅' : '\u{1F6E0}'} **${def.emoji} ${def.label}** \`${def.id}\` ${kc(def.price)} · boost x${def.boost}`
+        + `${owned ? ` _uses \u{1F50B}${clamp(fi.boat.dur)}/3_` : ''}`;
+    }).join('\n');
+    const active = activeBoat(fi);
+
+    await reply(
+      `⛵ **FISH BOATS** — you have ${kc(userDoc.coins)}\n`
+      + '· · · · · · ·\n'
+      + `${lines}\n\n`
+      + `Active: ${active ? `${active.emoji} ${active.label} (x${active.boost} cast boost)` : '_none_'}\n`
+      + '_Buy with `!fishboat buy trawler`, then `!fishboat use`. Cast with `!fishing`._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishcontract',
+  aliases: ['fishorders'],
+  category: 'fishing',
+  description: '📋 Accept and claim NPC fish contracts for coin, XP and progress',
+  usage: '!fishcontract [list|accept <id>|claim|cancel]',
+  hint: 'Contracts need fish in your cooler, have a time limit and can be claimed once. Completed ids are remembered.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishcontract', async () => {
+    await react('📋');
+    const fi = s(userDoc).fish;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'list' || !sub) {
+      const lines = FISH_CONTRACTS.map((c) => {
+        const locked = clamp(fi.level) < c.level ? '🔒' : '🛒';
+        const done = fi.completedContracts.includes(c.id) ? ' ✅' : '';
+        const active = fi.activeContract && fi.activeContract.id === c.id ? ' ▶' : '';
+        return `${locked} **${c.title}** \`${c.id}\` — ${kc(c.reward)} · ${num(c.xp)} XP${done}${active}`;
+      }).join('\n');
+      await reply(
+        `📋 **FISH CONTRACTS** — fishing level ${clamp(fi.level)}\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n\n`
+        + `Accept: \`!fishcontract accept <id>\`\n`
+        + `Claim: \`!fishcontract claim\`\n`
+        + `Active: ${fi.activeContract ? `${fi.activeContract.title} — ${secs(Date.now() - Date.parse(fi.activeContract.acceptedAt))} elapsed / ${secs(fi.activeContract.ttl)}` : '_none_'}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'accept') {
+      const def = fishContractById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown contract. Try `!fishcontract list`.', event.messageID);
+        return;
+      }
+      if (fi.completedContracts.includes(def.id)) {
+        await reply(`📋 You already completed **${def.title}**. Pick another contract.`, event.messageID);
+        return;
+      }
+      if (fi.activeContract) {
+        await reply(`📋 You already have **${fi.activeContract.title}**. Claim or cancel it first.`, event.messageID);
+        return;
+      }
+      if (clamp(fi.level) < def.level) {
+        await reply(`📋 **${def.title}** needs fishing level ${def.level}. You are at ${clamp(fi.level)}.`, event.messageID);
+        return;
+      }
+      fi.activeContract = {
+        id: def.id,
+        title: def.title,
+        acceptedAt: new Date().toISOString(),
+        ttl: def.ttl,
+        need: def.need,
+        reward: def.reward,
+        xp: def.xp,
+      };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:contractaccept', 0, clamp(userDoc.coins), { contract: def.id });
+      await reply(
+        `📋 **${def.title}** accepted.\n`
+        + `Deliver: ${def.need.map((n) => `${n.qty}x ${n.fish}`).join(' + ')}\n`
+        + `Reward: ${kc(def.reward)} · ${num(def.xp)} XP\n`
+        + `Expires in \`${secs(def.ttl)}\`. Claim with \`!fishcontract claim\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'cancel') {
+      if (!fi.activeContract) {
+        await reply('📋 You have no active contract.', event.messageID);
+        return;
+      }
+      const old = fi.activeContract;
+      fi.activeContract = null;
+      await save(userDoc);
+      await reply(`📋 **${old.title}** cancelled. The fish stay in your cooler.`, event.messageID);
+      return;
+    }
+
+    if (sub === 'claim') {
+      const c = fi.activeContract;
+      if (!c) {
+        await reply('📋 No active contract. Try `!fishcontract list`.', event.messageID);
+        return;
+      }
+      const def = fishContractById(c.id);
+      if (!def) {
+        fi.activeContract = null;
+        await save(userDoc);
+        await reply('📋 That contract no longer exists. It has been cleared.', event.messageID);
+        return;
+      }
+      const acceptedAt = Date.parse(c.acceptedAt);
+      if (!Number.isFinite(acceptedAt) || Date.now() - acceptedAt > clamp(c.ttl || def.ttl)) {
+        fi.activeContract = null;
+        await save(userDoc);
+        await reply(`📋 **${def.title}** expired. The fish stay yours. Pick a new contract.`, event.messageID);
+        return;
+      }
+      const missing = fishContractMissing(fi, def);
+      if (missing.length) {
+        await reply(`📋 You are short: ${missing.join(', ')}.\n_Cast more or sell the excess._`, event.messageID);
+        return;
+      }
+      for (const need of def.need) fi.catch[need.fish] = clamp(fi.catch[need.fish]) - clamp(need.qty);
+
+      const paid = await give(userDoc, def.reward, 'fish:contract', { contract: def.id });
+      const ups = gain(fi, def.xp);
+      fi.completedContracts = Array.isArray(fi.completedContracts) ? fi.completedContracts : [];
+      if (!fi.completedContracts.includes(def.id)) fi.completedContracts.push(def.id);
+      fi.activeContract = null;
+      fi.lastContractAt = new Date().toISOString();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'fish:contractclaim', paid, clamp(userDoc.coins), { contract: def.id });
+
+      await reply(
+        `📋 **${def.title}** delivered.\n`
+        + `💰 ${kc(paid)} · ⭐ ${num(def.xp)} XP${ups ? ` — **fishing level ${clamp(fi.level)}!**` : ''}\n`
+        + `🐟 Wallet ${kc(userDoc.coins)}\n`
+        + '📖 Next: `!fishcontract list`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      '📋 **FISH CONTRACTS**\n'
+      + '`!fishcontract list` · `accept <id>` · `claim` · `cancel`\n'
+      + 'Contracts pay coin and XP and can be claimed once.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'fishcollection',
+  aliases: ['fishdex'],
+  category: 'fishing',
+  description: '📖 Your fishing dex and best fish',
+  usage: '!fishcollection',
+  hint: 'Every fish species you have caught counts once. The dex is 20 species; the rare entries are the flex.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'fishcollection', async () => {
+    await react('📖');
+    const fi = s(userDoc).fish;
+    const seen = new Set(fi.dex);
+    const missing = FISH.filter((f) => !seen.has(f[0]));
+    const best = row(FISH, fi.bestFish);
+    const lines = FISH.map((f) => {
+      const got = seen.has(f[0]);
+      return `${got ? '🟢' : '⚪'} ${f[4]} ${f[1]} — ${kc(f[2])}`;
+    });
+
+    await reply(
+      `📖 **FISHING DEX** — ${num(seen.size)}/20\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n\n`
+      + `Best: ${best ? `${best[4]} ${best[1]}` : '_none yet_'}\n`
+      + `Cooler worth: ${kc(bagValue(fi.catch, FISH, 2))}\n`
+      + `Missing: ${num(missing.length)} — ${missing.slice(0, 5).map((f) => f[1]).join(', ')}${missing.length > 5 ? '…' : ''}`,
+      event.messageID,
+    );
+  }),
+});
+
+
+// ───────────────────────────────────────────────────────────
+// OVERHAUL — mining: depth map, shaft exploration, contracts, upgrades,
+// guardian bosses, the dex and a real tournament
+// ───────────────────────────────────────────────────────────
+
+const MINE_TOURNAMENT_POT = 100000;
+
+const MINE_SHIFTS = [
+  { id: 'shallow', label: 'Shallow Diggings', icon: '⛏️', rarity: 'common', ores: ['stone', 'flint', 'coal', 'clay', 'copper'], pick: 'wooden_pick', note: 'Cold rock and old seams. A wooden pick is enough.' },
+  { id: 'copper', label: 'Copper Veins', icon: '🟤', rarity: 'uncommon', ores: ['silver', 'gold', 'ruby'], pick: 'iron_pick', note: 'The deep seam starts here. Silver and gold pay the bills.' },
+  { id: 'rare', label: 'Rare Depths', icon: '💎', rarity: 'rare', ores: ['sapphire', 'emerald', 'diamond', 'topaz'], pick: 'ruby_pick', note: 'Rare stone waits below the copper. Bring a real pick.' },
+  { id: 'underworld', label: 'Underworld', icon: '🌋', rarity: 'epic', ores: ['obsidian', 'voidiron'], pick: 'void_pick', note: 'Heat and pressure. Only the deep picks survive.' },
+  { id: 'core', label: 'iKon Core', icon: '⚫', rarity: 'divine', ores: ['netherite', 'ikonium'], pick: 'godpick', note: 'The core of the mountain. This is where bosses live.' },
+];
+
+function mineShiftById(id) {
+  return MINE_SHIFTS.find((s) => s.id === String(id || '').toLowerCase()) || null;
+}
+
+/**
+ * Exploration state. `depth` is how far the shaft has been pushed (0-12),
+ * `runs` is how many expeditions have been made, and `lastAt` is the last
+ * successful run. The object shape is normalised here because older accounts
+ * predate the field and strict mode will not invent it for them.
+ */
+function mineExploration(mi) {
+  if (!mi.exploration || typeof mi.exploration !== 'object') mi.exploration = { depth: 0, runs: 0, lastAt: null };
+  if (!Number.isFinite(mi.exploration.depth)) mi.exploration.depth = 0;
+  if (!Number.isFinite(mi.exploration.runs)) mi.exploration.runs = 0;
+  if (!mi.exploration.lastAt) mi.exploration.lastAt = null;
+  return mi.exploration;
+}
+
+/**
+ * The shaft record: `id` is the deepest shift reached, `dur` is the depth.
+ * This is terrain, not equipment — it has no durability and is never sold.
+ */
+function mineShaft(mi) {
+  if (!mi.shaft || typeof mi.shaft !== 'object') mi.shaft = { id: '', dur: 0 };
+  if (!Number.isFinite(mi.shaft.dur)) mi.shaft.dur = 0;
+  return mi.shaft;
+}
+
+/** The pick with the mine upgrade folded into its rare-weight boost. */
+function mineBoostedPick(mi, pick) {
+  return { ...pick, boost: pick.boost + clamp(mi.upgrade) * 1.5 };
+}
+
+/** Ore pulled in one action, before any tool weight. */
+function mineOreAmount(mi, base) {
+  return Math.max(1, Math.round(base * (1 + clamp(mi.upgrade) * 0.12)));
+}
+
+/** Record an ore in the dex and advance the best-ore marker. */
+function noteOre(mi, ore) {
+  if (rarityOf(ORES, ore[0]) > rarityOf(ORES, mi.bestOre)) mi.bestOre = ore[0];
+  if (!Array.isArray(mi.dex)) mi.dex = [];
+  if (!mi.dex.includes(ore[0])) mi.dex.push(ore[0]);
+}
+
+const MINE_CONTRACTS = [
+  {
+    id: 'coal_run',
+    title: 'Coal Run',
+    need: [{ ore: 'coal', qty: 20 }],
+    reward: 2500,
+    xp: 150,
+    stones: 1,
+    ttl: 2 * 60 * 60 * 1000,
+    level: 1,
+  },
+  {
+    id: 'iron_delivery',
+    title: 'Iron Delivery',
+    need: [
+      { ore: 'iron', qty: 10 },
+      { ore: 'silver', qty: 5 },
+    ],
+    reward: 6000,
+    xp: 350,
+    stones: 2,
+    ttl: 3 * 60 * 60 * 1000,
+    level: 10,
+  },
+  {
+    id: 'core_proof',
+    title: 'Core Proof',
+    need: [{ ore: 'netherite', qty: 1 }],
+    reward: 25000,
+    xp: 1000,
+    stones: 5,
+    ttl: 6 * 60 * 60 * 1000,
+    level: 25,
+  },
+];
+
+function mineContractById(id) {
+  return MINE_CONTRACTS.find((c) => c.id === String(id || '').toLowerCase()) || null;
+}
+
+function mineContractMissing(mi, contract) {
+  const missing = [];
+  for (const need of contract.need || []) {
+    const have = clamp(mi.ores[need.ore]);
+    if (have < clamp(need.qty)) missing.push(`${need.qty - have} more ${need.ore}`);
+  }
+  return missing;
+}
+
+/** The mining board for this group, or null outside a group. */
+function miningTournamentBoard(event) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  return cache.getPendingGame('minetournament', event.threadID, '');
+}
+
+/** Add a dig's value to the live group score. */
+async function scoreMiningTournament(userDoc, event, worth) {
+  const board = miningTournamentBoard(event);
+  if (!board || board.settled || !board.endsAt || Date.now() >= board.endsAt) return;
+  board.scores = board.scores && typeof board.scores === 'object' ? board.scores : {};
+  const key = String(userDoc.uid);
+  board.scores[key] = clamp(board.scores[key]) + Math.round(worth);
+  cache.putPendingGame('minetournament', event.threadID, '', board);
+}
+
+/** Pay an expired mining tournament lazily, on the next command in the group. */
+async function settleMiningTournament(userDoc, event) {
+  if (!event.isGroup || !mongo.isReady()) return null;
+  const board = miningTournamentBoard(event);
+  if (!board || !board.endsAt || Date.now() < board.endsAt || board.settled) return null;
+
+  cache.takePendingGame('minetournament', event.threadID, '');
+  const entries = Object.entries(board.scores || {})
+    .map(([uid, score]) => ({ uid, score: clamp(score) }))
+    .filter((e) => e.score > 0);
+
+  if (!entries.length) return '🏆 _The mining tournament closed with no digs. The pot stays put._';
+
+  entries.sort((a, b) => b.score - a.score);
+  const top = entries[0].score;
+  const winners = entries.filter((e) => e.score === top);
+  const pot = clamp(board.pot) || MINE_TOURNAMENT_POT;
+  const share = Math.floor(pot / winners.length);
+  const names = [];
+  for (const w of winners) {
+    const doc = await payoutFor(w.uid);
+    if (doc) {
+      await give(doc, share, 'mine:tournament', { score: top });
+      names.push(doc.name);
+    }
+  }
+  const remainder = pot - share * winners.length;
+  if (remainder > 0 && winners.length) {
+    const winnerDoc = await payoutFor(winners[0].uid);
+    if (winnerDoc) await give(winnerDoc, remainder, 'mine:tournament', { remainder: true });
+  }
+  return `🏆 **Mining tournament over!** ${names.join(' and ')} ${names.length === 1 ? 'takes' : 'take'} ${kc(pot)} for ${num(top)} mined.`
+    + `${winners.length > 1 ? ` (${winners.length}-way split.)` : ''}`;
+}
+
+commands.push({
+  name: 'minemap',
+  aliases: ['miningmap'],
+  category: 'mining',
+  description: '🗺️ Mining depths, ore tables and pick requirements',
+  usage: '!minemap',
+  hint: 'The depth map is the progression: shallow diggings pay stone, the core pays iKonium. Pick tier and mine upgrade gate the rare finds.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minemap', async () => {
+    await react('🗺️');
+    const mi = s(userDoc).mine;
+    const pick = gear(PICKS, mi.pick.id);
+    const explore = mineExploration(mi);
+    const shaft = mineShaft(mi);
+    const pickRank = pick ? rarityOf(PICKS, pick.id) : -1;
+
+    const lines = MINE_SHIFTS.map((shift) => {
+      const needRank = rarity.rank(shift.rarity);
+      const competitive = pickRank >= needRank - 1;
+      return `${shift.icon} **${shift.label}** — ${shift.ores.map((id) => row(ORES, id)[1]).join(', ')}\n`
+        + `   Needs ${row(PICKS, shift.pick)[1]} · ${shift.rarity} ore${competitive ? ' · ✅ your pick is competitive' : ''}\n`
+        + `   _${shift.note}_`;
+    }).join('\n');
+
+    await reply(
+      `🗺️ **MINING MAP** — you have ${kc(userDoc.coins)}\n`
+      + '· · · · · · ·\n'
+      + `${lines}\n\n`
+      + `⛏️ Pick: ${pick ? `**${pick.label}** \`${clamp(mi.pick.dur)}/${pick.dur}\`` : '_none — `!minebuy wooden_pick`_'}\n`
+      + `⬆️ Mine upgrade ${clamp(mi.upgrade)}/5 · level ${clamp(mi.level)}\n`
+      + `🕳️ Shaft: ${mineShiftById(shaft.id) ? `${mineShiftById(shaft.id).icon} ${mineShiftById(shaft.id).label}` : '_not explored_'} · depth ${num(explore.depth)}/12\n`
+      + `🪨 Dex ${num(mi.dex.length)}/20 · best ${row(ORES, mi.bestOre)?.[1] || '—'} · bosses ${num(mi.bosses)}\n`
+      + '📖 `!m` to swing, `!minedig` for the hourly deep dig, `!mineexplore` to push the shaft.\n'
+      + '📋 `!minecontract` for NPC orders · `!mineboss` for the guardian.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'mineupgrade',
+  aliases: ['upgrademining'],
+  category: 'mining',
+  description: '⬆️ Pay to raise mining yield/rare-weight upgrades 0→5',
+  usage: '!mineupgrade [buy]',
+  hint: 'Each level adds 12% ore yield and 1.5 pick rare-weight boost. This is not a pick purchase — `!minebuy` changes the tool.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mineupgrade', async () => {
+    await react('⬆️');
+    const mi = s(userDoc).mine;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub && sub !== 'buy') {
+      await reply(
+        `⬆️ **Mining upgrade** — level ${clamp(mi.upgrade)}/5\n`
+        + `Yield ${(1 + clamp(mi.upgrade) * 0.12).toFixed(2)}x · rare boost +${(clamp(mi.upgrade) * 1.5).toFixed(1)}\n`
+        + `Cost for the next level: ${kc(15000 * (clamp(mi.upgrade) + 1))}\n`
+        + '_Buy with `!mineupgrade buy`. Pick purchases are `!minebuy`._',
+        event.messageID,
+      );
+      return;
+    }
+
+    if (clamp(mi.upgrade) >= 5) {
+      await reply('⬆️ Mining upgrades are maxed at 5/5. Better picks are still available at `!mineshop`.', event.messageID);
+      return;
+    }
+
+    const cost = 15000 * (clamp(mi.upgrade) + 1);
+    const paid = await fee(userDoc, cost, 'mine:upgrade');
+    if (!paid.ok) {
+      await reply(`${paid.reason}\n_Next mining upgrade: ${kc(cost)}._`, event.messageID);
+      return;
+    }
+
+    mi.upgrade = clamp(mi.upgrade) + 1;
+    await save(userDoc);
+    await ledger(userDoc.uid, 'mine:upgrade', 0, clamp(userDoc.coins), { upgrade: mi.upgrade, cost });
+
+    await reply(
+      `⬆️ **Mining upgrade ${mi.upgrade}/5** for ${kc(cost)}.\n`
+      + `Yield now **${(1 + clamp(mi.upgrade) * 0.12).toFixed(2)}x** · rare boost **+${(clamp(mi.upgrade) * 1.5).toFixed(1)}**.\n`
+      + `🪨 Level ${clamp(mi.level)} · ${num(mi.dex.length)}/20 dex.`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'mineexplore',
+  aliases: ['miningexploration'],
+  category: 'mining',
+  description: '🕳️ Push the shaft deeper — a timed run with ore, stone and dex progress',
+  usage: '!mineexplore',
+  hint: 'Spend one pick durability, push the shaft one tier deeper and pull a small haul. Depth raises the rare-ore weight. The two-minute cooldown keeps it a run, not a faucet.',
+  cooldown: 120,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mineexplore', async () => {
+    await react('🕳️');
+    const st = s(userDoc);
+    const mi = st.mine;
+
+    if (!mi.pick.id) {
+      await reply('🕳️ No pickaxe. `!mineshop` lists them — wooden is 1k.', event.messageID);
+      return;
+    }
+    const pick = gear(PICKS, mi.pick.id);
+    if (!pick || (await toolDur(userDoc.uid, mi.pick)) <= 0) {
+      await reply('🕳️ Your pickaxe is broken. `!minebuy` first — you cannot explore with a dead tool.', event.messageID);
+      return;
+    }
+
+    const { ok: state, durability: left } = await spendTool(userDoc.uid, mi.pick);
+    const explore = mineExploration(mi);
+    const depth = Math.min(12, clamp(explore.depth) + 1);
+    explore.depth = depth;
+    explore.runs = clamp(explore.runs) + 1;
+    explore.lastAt = new Date().toISOString();
+
+    const shaft = mineShaft(mi);
+    const tier = depth >= 11 ? 'core' : depth >= 9 ? 'underworld' : depth >= 6 ? 'rare' : depth >= 3 ? 'copper' : 'shallow';
+    shaft.id = tier;
+    shaft.dur = depth;
+
+    const found = drawOre(mineBoostedPick(mi, pick));
+    const amount = mineOreAmount(mi, rand(1, 3));
+    mi.ores[found[0]] = clamp(mi.ores[found[0]]) + amount;
+    if (found[0] === 'stone') st.farm.stones = clamp(st.farm.stones) + amount;
+    noteOre(mi, found);
+
+    const ups = gain(mi, 30 + depth * 5);
+    await scoreMiningTournament(userDoc, event, found[2] * amount);
+    await save(userDoc);
+    await ledger(userDoc.uid, 'mine:explore', 0, clamp(userDoc.coins), { ore: found[0], qty: amount, depth });
+
+    await reply(
+      `🕳️ **Shaft depth ${num(depth)}/12 — ${mineShiftById(tier).label}.\n`
+      + `You pulled **${found[4]} ${found[1]}** x${num(amount)}`
+      + (found[0] === 'stone' ? ` and banked ${num(amount)} stone.` : '.') + '\n'
+      + `Pick durability \`${left}/${pick.dur}\`${state === 'broke' ? ' — **it snapped.**' : ''}\n`
+      + `Dex ${num(mi.dex.length)}/20 · best ${row(ORES, mi.bestOre)?.[1] || '—'}\n`
+      + `⭐ Mining XP +${num(30 + depth * 5)}${ups ? ` — **mining level ${clamp(mi.level)}!**` : ''}\n`
+      + '_Push deeper with `!mineexplore`. Sell with `!minesell`._',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'minecontract',
+  aliases: ['miningorders'],
+  category: 'mining',
+  description: '📋 Accept and claim NPC ore contracts for coin, XP and stones',
+  usage: '!minecontract [list|accept <id>|claim|cancel]',
+  hint: 'Contracts need ore in your pack, have a time limit and can only be claimed once. Completed ids are remembered.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'minecontract', async () => {
+    await react('📋');
+    const mi = s(userDoc).mine;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub === 'list' || !sub) {
+      const lines = MINE_CONTRACTS.map((c) => {
+        const locked = clamp(mi.level) < c.level ? '🔒' : '🛒';
+        const done = mi.completedContracts.includes(c.id) ? ' ✅' : '';
+        const active = mi.activeContract && mi.activeContract.id === c.id ? ' ▶' : '';
+        return `${locked} **${c.title}** \`${c.id}\` — ${kc(c.reward)} · ${num(c.xp)} XP · ${num(c.stones)} stones${done}${active}`;
+      }).join('\n');
+      await reply(
+        `📋 **MINING CONTRACTS** — mining level ${clamp(mi.level)}\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n\n`
+        + `Accept: \`!minecontract accept <id>\`\n`
+        + `Claim: \`!minecontract claim\`\n`
+        + `Active: ${mi.activeContract ? `${mi.activeContract.title} — ${secs(Date.now() - Date.parse(mi.activeContract.acceptedAt))} elapsed / ${secs(mi.activeContract.ttl)}` : '_none_'}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'accept') {
+      const def = mineContractById(args[1]);
+      if (!def) {
+        await reply('❌ Unknown contract. Try `!minecontract list`.', event.messageID);
+        return;
+      }
+      if (mi.completedContracts.includes(def.id)) {
+        await reply(`📋 You already completed **${def.title}**. Pick another contract.`, event.messageID);
+        return;
+      }
+      if (mi.activeContract) {
+        await reply(`📋 You already have **${mi.activeContract.title}**. Claim or cancel it first.`, event.messageID);
+        return;
+      }
+      if (clamp(mi.level) < def.level) {
+        await reply(`📋 **${def.title}** needs mining level ${def.level}. You are at ${clamp(mi.level)}.`, event.messageID);
+        return;
+      }
+      mi.activeContract = {
+        id: def.id,
+        title: def.title,
+        acceptedAt: new Date().toISOString(),
+        ttl: def.ttl,
+        need: def.need,
+        reward: def.reward,
+        xp: def.xp,
+        stones: def.stones,
+      };
+      await save(userDoc);
+      await ledger(userDoc.uid, 'mine:contractaccept', 0, clamp(userDoc.coins), { contract: def.id });
+      await reply(
+        `📋 **${def.title}** accepted.\n`
+        + `Deliver: ${def.need.map((n) => `${n.qty}x ${n.ore}`).join(' + ')}\n`
+        + `Reward: ${kc(def.reward)} · ${num(def.xp)} XP · ${num(def.stones)} stones\n`
+        + `Expires in \`${secs(def.ttl)}\`. Claim with \`!minecontract claim\`.`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (sub === 'cancel') {
+      if (!mi.activeContract) {
+        await reply('📋 You have no active contract.', event.messageID);
+        return;
+      }
+      const old = mi.activeContract;
+      mi.activeContract = null;
+      await save(userDoc);
+      await reply(`📋 **${old.title}** cancelled. The ore stays in your pack.`, event.messageID);
+      return;
+    }
+
+    if (sub === 'claim') {
+      const c = mi.activeContract;
+      if (!c) {
+        await reply('📋 No active contract. Try `!minecontract list`.', event.messageID);
+        return;
+      }
+      const def = mineContractById(c.id);
+      if (!def) {
+        mi.activeContract = null;
+        await save(userDoc);
+        await reply('📋 That contract no longer exists. It has been cleared.', event.messageID);
+        return;
+      }
+      const acceptedAt = Date.parse(c.acceptedAt);
+      if (!Number.isFinite(acceptedAt) || Date.now() - acceptedAt > clamp(c.ttl || def.ttl)) {
+        mi.activeContract = null;
+        await save(userDoc);
+        await reply(`📋 **${def.title}** expired. The ore stays yours. Pick a new contract.`, event.messageID);
+        return;
+      }
+      const missing = mineContractMissing(mi, def);
+      if (missing.length) {
+        await reply(`📋 You are short: ${missing.join(', ')}.\n_Dig or sell the excess first._`, event.messageID);
+        return;
+      }
+      for (const need of def.need) mi.ores[need.ore] = clamp(mi.ores[need.ore]) - clamp(need.qty);
+
+      const paid = await give(userDoc, def.reward, 'mine:contract', { contract: def.id });
+      const ups = gain(mi, def.xp);
+      userDoc.farm.stones = clamp(userDoc.farm.stones) + def.stones;
+      mi.completedContracts = Array.isArray(mi.completedContracts) ? mi.completedContracts : [];
+      if (!mi.completedContracts.includes(def.id)) mi.completedContracts.push(def.id);
+      mi.activeContract = null;
+      mi.lastContractAt = new Date().toISOString();
+      await save(userDoc);
+      await ledger(userDoc.uid, 'mine:contractclaim', paid, clamp(userDoc.coins), { contract: def.id });
+
+      await reply(
+        `📋 **${def.title}** delivered.\n`
+        + `💰 ${kc(paid)} · ⭐ ${num(def.xp)} XP${ups ? ` — **mining level ${clamp(mi.level)}!**` : ''}\n`
+        + `💎 +${num(def.stones)} stones · wallet ${kc(userDoc.coins)}\n`
+        + '📖 Next: `!minecontract list`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    await reply(
+      '📋 **MINING CONTRACTS**\n'
+      + '`!minecontract list` · `accept <id>` · `claim` · `cancel`\n'
+      + 'Contracts pay coin, XP and stones and can be claimed once.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'mineboss',
+  aliases: ['guardianboss'],
+  category: 'mining',
+  description: '😈 Mine the guardian boss for rare ore — 2h cooldown',
+  usage: '!mineboss',
+  hint: 'A rare guardian blocks the core. A real roll; winning drops netherite/ikonium and pays coin/XP. Losing still costs pick durability. `huntboss` is the separate RPG boss command.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'mineboss', async () => {
+    await react('😈');
+    const st = s(userDoc);
+    const mi = st.mine;
+
+    const last = mi.lastBossAt ? Date.parse(mi.lastBossAt) : 0;
+    if (Number.isFinite(last) && Date.now() - last < 2 * 60 * 60 * 1000) {
+      await reply(`😈 The last guardian was already defeated. Come back in \`${secs(2 * 60 * 60 * 1000 - (Date.now() - last))}\`.`, event.messageID);
+      return;
+    }
+    if (!mi.pick.id) {
+      await reply('😈 You need a pickaxe first: `!minebuy wooden_pick` is 1k.', event.messageID);
+      return;
+    }
+    const pick = gear(PICKS, mi.pick.id);
+    if (!pick || (await toolDur(userDoc.uid, mi.pick)) <= 0) {
+      await reply('😈 Your pickaxe is broken. Repair or buy one before you challenge the guardian.', event.messageID);
+      return;
+    }
+
+    const bossId = pick1(['netherite', 'ikonium', 'voidiron', 'obsidian']);
+    const boss = row(ORES, bossId);
+    if (!boss) return '❌ That guardian is not in the ore table.';
+
+    const chance = Math.min(0.8, 0.25 + clamp(mi.upgrade) * 0.1 + pick.boost / 2000);
+    const won = Math.random() < chance;
+
+    if (won) {
+      const qty = bossId === 'ikonium' ? 2 : 1;
+      mi.ores[bossId] = clamp(mi.ores[bossId]) + qty;
+      noteOre(mi, boss);
+      const reward = Math.floor(boss[2] * (bossId === 'ikonium' ? 4 : 2));
+      const paid = await give(userDoc, reward, 'mine:bosswin', { ore: bossId, qty });
+      if (bossId === 'netherite' || bossId === 'ikonium') st.farm.stones = clamp(st.farm.stones) + 1;
+      mi.bosses = clamp(mi.bosses) + 1;
+      mi.lastBossAt = new Date().toISOString();
+      const ups = gain(mi, 500);
+      await save(userDoc);
+      await ledger(userDoc.uid, 'mine:bosswin', paid, clamp(userDoc.coins), { ore: bossId, qty });
+
+      await reply(
+        `😈 **${boss[1]} GUARDIAN DOWN.**\n`
+        + `💎 ${num(qty)}x ${boss[4]} ${boss[1]} added · ${kc(paid)} coin · +1 stone\n`
+        + `⭐ Mining XP +500${ups ? ` — **mining level ${clamp(mi.level)}!**` : ''}\n`
+        + `🪨 Bosses defeated: ${num(mi.bosses)} · dex ${num(mi.dex.length)}/20\n`
+        + '📖 The cooldown is 2h. `!minecollection` for the dex.',
+        event.messageID,
+      );
+      return;
+    }
+
+    const { durability: left } = await spendTool(userDoc.uid, mi.pick);
+    const lost = Math.min(clamp(userDoc.coins), 1000);
+    if (lost > 0) await take(userDoc, lost, 'mine:bossloss', { ore: bossId });
+    mi.lastBossAt = new Date().toISOString();
+    await save(userDoc);
+    await ledger(userDoc.uid, 'mine:bossloss', -lost, clamp(userDoc.coins), { ore: bossId });
+
+    await reply(
+      `😈 **${boss[1]} ESCAPED.**\n`
+      + `Pick durability \`${left}/${pick.dur}\` · lost ${kc(lost)} · bosses defeated ${num(mi.bosses)}\n`
+      + '📖 Try again in 2h, or upgrade your mine/pick.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'minecollection',
+  aliases: ['minedex'],
+  category: 'mining',
+  description: '📖 Your ore dex, best ore, bosses and exploration depth',
+  usage: '!minecollection',
+  hint: 'Every ore you have ever found counts once. The dex is 20 ores; rare entries are the flex.',
+  cooldown: 20,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minecollection', async () => {
+    await react('📖');
+    const mi = s(userDoc).mine;
+    const explore = mineExploration(mi);
+    const shaft = mineShaft(mi);
+    const seen = new Set(mi.dex);
+    const missing = ORES.filter((o) => !seen.has(o[0]));
+    const best = row(ORES, mi.bestOre);
+    const lines = ORES.map((o) => {
+      const got = seen.has(o[0]);
+      return `${got ? '🟢' : '⚪'} ${o[4]} ${o[1]} — ${kc(o[2])}`;
+    });
+
+    await reply(
+      `📖 **MINING DEX** — ${num(seen.size)}/20\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n\n`
+      + `Best: ${best ? `${best[4]} ${best[1]}` : '_none yet_'}\n`
+      + `Ore pack worth: ${kc(bagValue(mi.ores, ORES, 2))}\n`
+      + `Shaft: ${mineShiftById(shaft.id) ? `${mineShiftById(shaft.id).icon} ${mineShiftById(shaft.id).label}` : '_not explored_'} · depth ${num(explore.depth)}/12\n`
+      + `Guardians defeated: ${num(mi.bosses)} · contracts done ${num(mi.completedContracts.length)}/3\n`
+      + `Missing: ${num(missing.length)} — ${missing.slice(0, 5).map((o) => o[1]).join(', ')}${missing.length > 5 ? '…' : ''}`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'minetournament',
+  aliases: ['minetour', 'minecompetition', 'minecontest'],
+  category: 'mining',
+  description: '🏆 Mining tournament — a real pot, scored from deep digs',
+  usage: '!minetournament',
+  hint: 'A group tournament with a live pot. Deep digs and exploration add ore value to your score. The top scorer when the clock runs out takes the pot; ties split.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'minetournament', async () => {
+    await react('🏆');
+    if (!event.isGroup) {
+      await reply('🏆 Tournaments are a group-chat event. Take this somewhere with witnesses.', event.messageID);
+      return;
+    }
+
+    let board = miningTournamentBoard(event);
+    if (board && board.endsAt && Date.now() >= board.endsAt && !board.settled) {
+      const settled = await settleMiningTournament(userDoc, event);
+      if (settled) await reply(settled, event.messageID);
+      board = null;
+    }
+
+    if (!board) {
+      board = {
+        pot: MINE_TOURNAMENT_POT,
+        endsAt: Date.now() + 10 * 60 * 1000,
+        scores: {},
+        settled: false,
+        host: String(userDoc.uid),
+      };
+      cache.putPendingGame('minetournament', event.threadID, '', board);
+    }
+
+    const key = String(userDoc.uid);
+    if (!board.scores || typeof board.scores !== 'object') board.scores = {};
+    if (!(key in board.scores)) board.scores[key] = 0;
+    cache.putPendingGame('minetournament', event.threadID, '', board);
+
+    const entries = Object.entries(board.scores)
+      .map(([uid, score]) => ({ uid, score: clamp(score) }))
+      .sort((a, b) => b.score - a.score);
+    const lines = await Promise.all(entries.map(async (e) => {
+      const doc = await payoutFor(e.uid);
+      return `${doc ? doc.name : e.uid}: ${num(e.score)}`;
+    }));
+    const left = Math.max(0, board.endsAt - Date.now());
+
+    await reply(
+      `🏆 **MINING TOURNAMENT — LIVE**\n`
+      + '· · · · · · ·\n'
+      + `💰 Pot: **${kc(board.pot)}** · ⏱️ ${secs(left)} left\n`
+      + '⛏️ Score: every `!minedig` haul and `!mineexplore` find counts.\n'
+      + `👑 ${lines.length ? lines.join('\n') : '_nobody has dug yet_'}\n\n`
+      + '_You are in. Dig to raise your score. The pot pays when the clock runs out or the next command sees the expiry._',
+      event.messageID,
+    );
   }),
 });
 

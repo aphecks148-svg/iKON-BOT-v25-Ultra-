@@ -1,105 +1,149 @@
-# iKON-BOT RPG Category Overhaul — Restoration Plan
+# iKON-BOT Farming / Hunting / Fishing / Mining Overhaul — Restoration Plan
 
-## Current state (cmds_3.js)
-37 commands across character development, academy, adventure, combat, survival/crafting, and Pokemon subsystems.
+## Current state (cmds_10.js)
 
-## Mapping of 30 proposals to existing commands
+65 commands across four categories: 23 farming, 13 mining, 13 fishing and
+16 hunting. The original 39 commands were inspected and reclassified, not
+blindly appended. `bot/categories.js` has all four rows and `models/User.js`
+declares the new subdocument fields; `s()` initialises every new shape so old
+accounts survive a strict-schema save.
 
-### KEEP (working, not replaced)
-profile, stats, class, selectclass, skill, learn, skillslist, equip, unequip,
-boss, duel, monster, huntboss, heal, healme, stamina, setbio, title, rpgstats,
-pokemon, catch, pokedex, bossseed, simulate, mentor, rpg, tournament, craft,
-salvage, quest, dailyquest, adventure, train, attack, defend, prestige
+The module covers four loops (farm, mine, fish, hunt) with one economy:
 
-### UPGRADE (enhance existing implementation)
-- class/selectclass → add class strengths/weaknesses + classchange path
-- prestige → add awakening integration + preserve permanent rewards
-- train → trainingground depth (XP, attributes, combat abilities)
-- dailyquest → add weeklyquest alongside (persistent progress, weekly reset)
-- adventure → explore with regions, monsters, treasures, random encounters
-- title → earn/equip/display (already partially there, enhance)
-- skill → skillbook (locked abilities, skill levels, upgrade requirements)
-- craft → more recipes, real material deduction, inventory items
-- salvage → remove original item, award valid materials
-- rpg → academy dashboard (training, exams, missions, rankings)
+- Farming: `farmstart`, `farm`, `plant`, `water`, `farmtend`, `harvest`, `barn`,
+  `farmsteal`, `dailyfarm`, `farmprestige`, `recipe`, `almanac`,
+  `farmtournament`, `farmshop`, `farmbuy`, `farmsell`, `farmexpand`, plus
+  `farmweather`, `farmupgrade`, `farmanimals`, `farmbreed`, `farmcontract`,
+  `farmmachine`.
+- Mining: `mineultra` (`!m`, `!dig`), `mineinventory`, `minedig`
+  (`!deepdig`, `!digdeep`, `!mineshaft`, `!underground`), `mineshop`,
+  `minebuy`, `minesell`, `minetournament`, plus `minemap`, `mineupgrade`,
+  `mineexplore`, `minecontract`, `mineboss`, `minecollection`.
+- Fishing: `fishstart`, `fishultra` (`!fishing`, `!fish2`), `fishinventory`,
+  `fishtournament`, `fishshop`, `fishbuy`, `fishsell`, plus `fishmap`,
+  `fishbait`, `fishbreed`, `fishcollection`, `fishboat`, `fishcontract`.
+- Hunting: `huntstart`, `huntultra` (`!hunting`, `!hunt2`), `huntshop`,
+  `huntbuy`, `huntsell`, `huntinventory`, `huntduel`, `hunttournament`, plus
+  `huntmap`, `hunttrack`, `hunttrap`, `huntcompanion`, `legendaryhunt`,
+  `huntcraft`, `huntlicense`, `huntcollection`.
 
-### NEW (introduce)
-- awakening (awaken) — hidden potential after level/XP/quest requirements
-- talents (talenttree) — permanent talents improving combat/special attributes
-- attributes (myattributes) — STR/AGI/INT/VIT/DEF/LUK + attribute points
-  - NOTE: alias `stats` is taken by existing fight-record command; using `myattributes` only
-- exam (hunterexam) — Hunter examinations for rank qualification
-- rankup (promote) — advance Hunter ranks after XP/level/exam requirements
-- weeklyquest (weeklyquests) — weekly objectives, rare rewards, persistent progress
-- dungeon (dungeons) — multi-stage dungeons, progressively stronger enemies, final boss
-- raid (bossraid) — multi-player team vs powerful raid bosses
-- worldboss (globalboss) — shared world boss event, contribution-based rewards
-- treasurehunt (treasure) — hidden treasures, rare materials, mysterious equipment
-- expedition (expeditions) — timed exploration missions, teams, rewards
-- skillupgrade (upgradeskill) — improve unlocked abilities with XP/K-Cash/materials
-- combatstyle (fightingstyle) — combat style changing battle bonuses/tactics
-- battlepass (rpggamepass) — seasonal RPG reward track
-- bounties (hunterbounty) — NPC monster bounty contracts, difficulty levels
-- gather (resources) — resource gathering, tools, energy, cooldowns
-- survival (survivalstatus) — hunger, thirst, energy, health, survival condition
-- reputation (factionrep) — faction/guild/NPC reputation, persistent
+`huntboss` already exists in cmds_3.js (rpg). It is retained there; the hunting
+boss proposal is implemented as `legendaryhunt` so the two subsystems do not
+collide on one name.
 
-### MERGED (into existing)
-- classchange (changeclass) → merged into class/selectclass system (class change via prestige)
-- skillbook (myskills) → merged into skill command
-- trainingground (training) → merged into train upgrade
-- explore (adventure) → merged into adventure upgrade
-- duel (pvpduel) → already exists as duel
-- title (titles, mytitles) → already exists as title
+## Mapping of the 30 proposals
 
-### DUPLICATE CHECK
-No duplicate names or aliases will be registered. All new commands use unique names/aliases.
-Aliases `stats` and `level` are already taken by `profile`; `attributes` uses `myattributes` only.
+### Farming (8)
+- `farmweather` / `weatherfarm` — NEW: deterministic daily weather, stored on the
+  farm, consumed by `plant`/`harvest`.
+- `farmupgrade` / `upgradefarm` — NEW: paid yield/speed upgrades 0–5, separate
+  from plot expansion.
+- `farmanimals` / `livestock` / `animals` — NEW: livestock ownership, collection
+  and breeding.
+- `farmbreed` / `breedanimals` — NEW: breed livestock for food/stones.
+- `farmmarket` / `sellcrops` — MERGED into `farmsell`; add `sellcrops` alias.
+- `farmcontract` / `farmorders` — NEW: NPC crop contracts with accept/claim and
+  completed-id protection.
+- `farmmachine` / `farmmachines` — NEW: farm machines with durability and a
+  24h yield buff.
+- `farmcompetition` / `farmcontest` — MERGED into `farmtournament`, which is
+  upgraded from a static message to a real group tournament scored from
+  `!harvest`, with a lazy payout and ties split.
 
-## Database additions (rpg subdocument on User)
-- awakened, awakeningLevel, talents[], attributes {str,agi,int,vit,def,luk,points}
-- combatStyle, survival {hunger,thirst,energy,health}, reputation {faction: value}
-- examRank, examProgress, weeklyQuest, weeklyQuestProgress, weeklyQuestReset
-- dungeonProgress, raidParticipation[], worldBossDamage, worldBossLastHit
-- battlePass {tier, xp, claimed[]}, bounties {active[], completed[]}, gatherNodes{}
-- craftingRecipes[], titlesEquipped
+### Hunting (8)
+- `huntmap` / `wildmap` — NEW: region/depth map and spawn table.
+- `hunttrack` / `trackanimal` — NEW: set a tracking target that buffs the next
+  hunt and pays a bonus on a clean tag.
+- `hunttrap` / `animaltrap` — NEW: buy/place/check traps with durability.
+- `huntcompanion` / `huntingpet` — NEW: adopt/feed/train a companion animal.
+- `huntboss` / `legendaryhunt` — `huntboss` is retained from cmds_3 (rpg);
+  NEW `legendaryhunt` is the mining/forest boss fight for the hunting loop.
+- `huntcraft` / `wildcraft` — NEW: craft gear from meat/skins, real deduction.
+- `huntlicense` / `hunterpermit` — NEW: permit level/check/upgrade; `huntstart`
+  remains the initial licence purchase.
+- `huntcollection` / `wilddex` — NEW: animal dex and best-animal progress.
 
-## Implementation status (completed in this session)
+### Fishing (7)
+- `fishmap` / `fishingmap` — NEW: water map and spawn table.
+- `fishbait` / `baitshop` — NEW: bait stock that is consumed by `fishultra` and
+  changes the draw.
+- `fishcompete` / `fishingcontest` — MERGED into `fishtournament` (add aliases).
+- `fishbreed` / `aquaculture` — NEW: tanks that produce fish over time.
+- `fishcollection` / `fishdex` — NEW: fish dex and best-fish progress.
+- `fishboat` / `myboat` — NEW: boat purchase/use with durability and a cast buff.
+- `fishcontract` / `fishorders` — NEW: NPC fish contracts with accept/claim.
 
-### New commands added (18)
-`awakening` (awaken), `talents` (talenttree), `attributes` (myattributes), `weeklyquest` (weeklyquests/wq), `exam` (hunterexam), `rankup` (promote), `dungeon` (dungeons), `raid` (bossraid), `worldboss` (globalboss), `treasurehunt` (treasure), `expedition` (expeditions), `skillupgrade` (upgradeskill), `combatstyle` (fightingstyle), `battlepass` (rpggamepass), `bounties` (hunterbounty), `gather` (resources), `survival` (survivalstatus), `reputation` (factionrep).
+### Mining (7)
+- `minemap` / `miningmap` — NEW: depth map, ore table, pick requirements and
+  current shaft/dex/boss state.
+- `mineshaft` / `underground` — MERGED into `minedig` (both aliases); the deep
+  dig remains the shaft action.
+- `mineexplore` / `miningexploration` — NEW: spends one pick durability, pushes
+  the shaft 0→12, pays ore/stone and advances the dex.
+- `minecontract` / `miningorders` — NEW: NPC ore contracts with accept/claim and
+  completed-id protection.
+- `mineupgrade` / `upgrademining` — NEW: paid yield/rare-weight upgrades 0–5,
+  applied by every mining action.
+- `mineboss` / `guardianboss` — NEW: rare guardian with a 2h cooldown, real
+  win/loss roll, rare ore loot and durability cost on a loss.
+- `minecollection` / `minedex` — NEW: ore dex, best ore, bosses, shaft depth and
+  contract progress.
+- `minetournament` / `minetour` — UPGRADED from a static message to a real group
+  tournament scored by `!minedig` and `!mineexplore`, with a lazy payout and
+  ties split. `hunttournament` received the same treatment.
 
-### Upgraded existing commands
-- `prestige`: keeps talents/attributes/points/skill levels; clears only class/level/XP; reports awakening tier.
-- `class` / `selectclass`: shows class weaknesses; `changeclass` alias added; change allowed after prestige.
-- `train`: three modes (xp/attr/combat), stamina cost, attribute auto-allocation, stamina refund in combat mode.
-- `dailyquest`: separate `dailyquest` timer, fresh mission, stamina cost, quest count.
-- `adventure`: six regions, 15% material loot, run counter, cross-links to `!treasurehunt`/`!expedition`.
-- `skill`: full skill book with owned/locked states, costs and ranks.
-- `craft`: seven recipes (sword, shield, crowbar, titan plate, null suit, vigil stone, potion) with real material deduction.
-- `salvage`: accepts equipped or packed gear, returns valid materials (ore/wood/stone/scale/potion).
-- `rpg`: full academy dashboard (rank, awakening, talents, attributes, weekly quest, battle pass, next step).
-- `title`: shows equipped title, earned list, next unlock.
-- `winChance` / `lossPenalty`: combat style and powerstrike rank modifiers now apply.
+## Shared rules preserved
 
-### Database additions (models/User.js rpg subdocument + top level)
-- awakened, awakeningLevel, attributes, attributePoints, talents, talentPoints, skillLevels, combatStyle, survival (+lastTick), reputation (Map), examRank, weeklyQuest, weeklyQuestProgress, dungeonRuns/Wins, treasureRuns, adventureRuns, worldBossDamage/LastHit, expedition, battlePass, bounties.
-- top-level `title` so `!profile title` and `!title` persist the equipped display title.
-- `timers.gather` so the resource-gathering cooldown survives restarts.
-- `addItem()` helper added alongside `removeItem()`; raid/worldboss reuse the existing `Group.gymBoss` shared-health pool (raid per thread, worldboss under `__worldboss__`).
+- One economy: `coins`, `Economy` ledger, `farm/mine/fish/hunt` stores, shared
+  General Inventory via `bot/inventoryService.js`.
+- Tools: 3 uses, one per action, 0 = broken, repaired through `!inventory repair`
+  or replaced; no owned tool is deleted at zero durability.
+- No separate inventories, markets or purchasing databases. Purchases use the
+  existing coin wallet and the module shop/market; tools are mirrored into the
+  shared Inventory line so `!inventory repair`/`!inventory use` covers them.
+- No duplicate names/aliases. `huntboss` stays cmds_3's rpg command.
+- Work order: Farming, verify; Hunting, verify; Fishing, verify; Mining, verify;
+  then cross-category tests and final report.
 
-### Verification done
-- `node --check commands/cmds_3.js` and `models/User.js`: pass.
-- Stub-loaded registry check: 55 commands, every entry has name/aliases/category/description/usage/cooldown/permission/execute, all category `rpg`, no duplicate names or aliases.
-- New names/aliases checked against every other `commands/cmds_*.js`: no conflicts.
-- Group 1–5 implemented one group at a time with syntax and registry checks after each.
+## Implementation status
 
-## Verification checklist per group
-- [ ] Syntax check (node --check)
-- [ ] No duplicate names/aliases across module
-- [ ] Category: 'rpg'
-- [ ] Cooldowns set
-- [ ] Permissions set ('all' or 'groupAdmin')
-- [ ] DB operations use existing models (User, Inventory, Group)
-- [ ] No silent failures — every path replies
-- [ ] Cross-category integration (economy, inventory, market)
+### Done
+- [x] Reclassified all 39 original cmds_10 commands into farming/mining/fishing/hunting.
+- [x] Added the four category rows to `bot/categories.js`.
+- [x] Added the mining/fishing/hunting/farming schema fields and initialised them in `s()`.
+- [x] Farming: `farmweather`, `farmupgrade`, `farmanimals`, `farmbreed`,
+  `farmcontract`, `farmmachine`; upgraded `farmtournament` to a real scored
+  group tournament; merged `farmmarket`/`sellcrops` into `farmsell` and
+  `farmcompetition`/`farmcontest` into `farmtournament`.
+- [x] Hunting: `huntmap`, `hunttrack`, `hunttrap`, `huntcompanion`,
+  `legendaryhunt` (retaining `huntboss` in cmds_3), `huntcraft`, `huntlicense`,
+  `huntcollection`; wired track/companion/trap bonuses into `huntultra`/`hunttrap`;
+  upgraded `hunttournament` to a real scored group tournament.
+- [x] Fishing: `fishmap`, `fishbait`, `fishbreed`, `fishcollection`, `fishboat`,
+  `fishcontract`; wired bait/boat into `fishultra`; added
+  `fishcompete`/`fishingcontest` aliases to `fishtournament`.
+- [x] Mining: `minemap`, `mineexplore`, `minecontract`, `mineupgrade`,
+  `mineboss`, `minecollection`; added `mineshaft`/`underground` aliases to
+  `minedig`; upgraded `minetournament` to a real scored group tournament.
+- [x] Per-category syntax/registry/alias/category checks and TODO updates.
+
+### Verification run
+- `node --check` passes for `commands/cmds_10.js`, `models/User.js` and
+  `bot/categories.js`.
+- cmds_10 registry: 65 commands, 0 missing fields, 0 duplicate names/aliases.
+  Categories: farming 23, mining 13, fishing 13, hunting 16.
+- Stub-based behavioral harness passes: mining map/upgrade/explore/contract
+  accept+claim/missing-ore refusal/boss win/tournament score+settle/pay, broken
+  pick refusal, and hunting tournament score+settle/pay.
+- Global registry check: 507 commands across 11 modules. The only reported
+  issues are pre-existing and unrelated: commands with empty `aliases` arrays in
+  other modules, and the pre-existing `dailyquests` alias collision between
+  `quests` and `dailyquest`. No new collision was introduced.
+
+### Remaining TODOs / not run
+- Live Mongo/Mongoose and bot runtime integration was not available in the
+  sandbox; the harness uses stubs for models/cache/inventory.
+- Seed/verify the shared Market entries for the new tool/seed ids if the catalog
+  does not already contain them; all purchases still go through the existing
+  Market/wallet paths.
+- Final commit/push to `origin/main` and the final report.

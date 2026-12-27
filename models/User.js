@@ -164,6 +164,21 @@ const UserSchema = new mongoose.Schema(
       stones: { type: Number, default: 0, min: 0 },    // evolution currency
       stolen: { type: Number, default: 0, min: 0 },
       taxAt: { type: Date, default: null },
+      // ── Farming overhaul (weather, livestock, machines, contracts) ──
+      upgrade: { type: Number, default: 0, min: 0, max: 5 },
+      weather: { type: String, default: 'clear' },
+      weatherDay: { type: String, default: '' },
+      weatherAt: { type: Date, default: null },
+      // id -> { qty, lastCollect, lastBreed, level }
+      livestock: { type: Object, default: {} },
+      // id -> { id, dur, expiresAt } for the active farm machine
+      machine: { type: Object, default: () => ({ id: '', dur: 0, expiresAt: null }) },
+      // { id, acceptedAt, need, reward, xp, stones } while a contract is open
+      activeContract: { type: Object, default: null },
+      completedContracts: { type: [String], default: [] },
+      lastContractAt: { type: Date, default: null },
+      // Live group tournament: { host, endsAt, scores, settled }
+      tournament: { type: Object, default: null },
     },
 
     mine: {
@@ -171,6 +186,17 @@ const UserSchema = new mongoose.Schema(
       xp: { type: Number, default: 0, min: 0 },
       ores: { type: Object, default: {} },   // oreId -> units in the pack
       pick: { type: Object, default: () => ({ id: '', dur: 0 }) },
+      // ── Mining overhaul (upgrade, shaft, exploration, contracts, dex) ──
+      upgrade: { type: Number, default: 0, min: 0, max: 5 },
+      shaft: { type: Object, default: () => ({ id: '', dur: 0 }) },
+      exploration: { type: Object, default: null },
+      activeContract: { type: Object, default: null },
+      completedContracts: { type: [String], default: [] },
+      lastContractAt: { type: Date, default: null },
+      dex: { type: [String], default: [] },
+      bestOre: { type: String, default: '' },
+      bosses: { type: Number, default: 0, min: 0 },
+      lastBossAt: { type: Date, default: null },
     },
 
     fish: {
@@ -178,6 +204,16 @@ const UserSchema = new mongoose.Schema(
       xp: { type: Number, default: 0, min: 0 },
       catch: { type: Object, default: {} },  // fishId -> units in the cooler
       rod: { type: Object, default: () => ({ id: '', dur: 0 }) },
+      // ── Fishing overhaul (upgrade, bait, boat, tanks, contracts, dex) ──
+      upgrade: { type: Number, default: 0, min: 0, max: 5 },
+      bait: { type: Object, default: {} },       // baitId -> units
+      boat: { type: Object, default: () => ({ id: '', dur: 0 }) },
+      tanks: { type: Object, default: {} },       // tankId -> { qty, lastCollect, level }
+      activeContract: { type: Object, default: null },
+      completedContracts: { type: [String], default: [] },
+      lastContractAt: { type: Date, default: null },
+      dex: { type: [String], default: [] },
+      bestFish: { type: String, default: '' },
     },
 
     hunt: {
@@ -190,6 +226,19 @@ const UserSchema = new mongoose.Schema(
       gun: { type: Object, default: () => ({ id: '', dur: 0 }) },
       injuredUntil: { type: Date, default: null },
       rarest: { type: String, default: '' },
+      // ── Hunting overhaul (tracking, traps, companion, crafts, permit, dex) ──
+      track: { type: Object, default: null },
+      trap: { type: Object, default: () => ({ id: '', dur: 0, placedAt: 0 }) },
+      companion: { type: Object, default: () => ({ id: '', level: 1, xp: 0, fedUntil: null }) },
+      crafts: { type: Object, default: {} },      // craftId -> units
+      permit: { type: Number, default: 0, min: 0, max: 3 },
+      dex: { type: [String], default: [] },
+      bestAnimal: { type: String, default: '' },
+      bosses: { type: Number, default: 0, min: 0 },
+      lastBossAt: { type: Date, default: null },
+      activeContract: { type: Object, default: null },
+      completedContracts: { type: [String], default: [] },
+      lastContractAt: { type: Date, default: null },
     },
 
     // iKON Hunter Academy (module 3).
