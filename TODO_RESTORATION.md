@@ -731,3 +731,103 @@ economy 35/35, pets 36/36, registry 509/771/14/0 conflicts.
 `!crime` vs the GTA crime commands are complementary loops/fields, not
 duplicates. They stay separate until a designer decides to fold one into the
 other.
+
+## RPG fix/merge pass — remove duplicates, merge overlapping commands
+
+### Removed (were their own commands, now dead or absorbed)
+
+- `!dailyquest` — duplicate of `!quest` (daily loop lives there).
+- `!bossseed` — no engine, no response, never referenced; `!boss` owns boss
+  hunting.
+- `!tournament` — the real tournaments live in `!raid` / `!expedition` /
+  `!huntboss` and in `commands/cmds_10.js`; the RPG stub duplicated them
+  without a world.
+- `!reputation` — a counters-only view with no action; `!profile` reports the
+  same numbers on the ID card.
+
+### Merged into their keepers (old names now aliases, so no regression)
+
+| Old command | Keeper | What the keeper now does |
+|---|---|---|
+| `!attack`, `!at` | `!battle` | `!battle quick` / quick mode: 70% strike, 1 stamina, crits, no monster. `!battle` aliases `fight`, `attack`, `at`. |
+| `!title`, `!titles` | `!profile` | `!profile title` (no arg) lists the full title table with ownership/next unlock; `!profile title <name>` equips; aliases `title`/`titles`. |
+| `!stamina`, `!sta` | `!profile` | `!profile stamina` shows the energy bar and refill countdown; aliases `stamina`/`sta`. |
+| `!stats`, `!mystats` | `!profile` | `!profile stats` shows the fight record; aliases `stats`/`mystats`. |
+
+`!profile` now branches on `entered` (alias name) before its subcommands, and
+`!profile title` with no argument renders the full table instead of the old
+one-liner, because the removed `!title` block supplied it.
+
+### Bug fixes found by reading the merged code
+
+- `!rankup` checked only level/XP before setting `examRank`, so it could skip
+  an exam. It now requires the matching exam for the *current* rank
+  (`rank === 0 || rank < next.rank - 1` is blocked) and still advances
+  D → C after the matching exam; the message names the exam to take.
+- `!duel` staked 100,000 each against documented 1,000. Now `const stake =
+  1000`; the pot is 2,000 and the payout is halved, matching `!battle`.
+- `!simulate` paid 500–2,000 while `!battle` paid 1,000–4,000. Now
+  `coinReward(userDoc, 1000)` / `(…, 4000)` so the simulated band matches the
+  real battle payout.
+- `!craft` wrote `equipped[id] = { emoji, name }` (object) while `!equip`
+  wrote `equipped[id] = true` (boolean), and `!craft` never checked inventory
+  for materials it was supposed to consume. Craft now writes the same object
+  shape as `!equip`, adds the result to the pack, and its hint says
+  "`!unequip` to stow it". `!equip` also returns the replaced item to the
+  pack instead of silently dropping it.
+- `!equip` read `meta` before declaring it (a temporal-dead-zone throw) and
+  had no swap path. It now declares `meta` first, replies "ALREADY EQUIPPED"
+  for the same item, and deletes the previous slot while returning that piece
+  to the pack when swapping gear.
+- `!unequip` deleted the equipped entry without returning the item to
+  `!inventory`. It now ensures the item is in the pack (`addItem` if missing)
+  and clears `data.equipped`.
+- `!rpg` printed `⚙️ undefined` for boolean-equipped entries (and would print
+  `undefined` for any legacy value). It now normalises booleans through a gear
+  label table and reads any `entries()`-style map, so `!rpg` renders
+  `⚔️ iKON Sword` for both `true` and `{ emoji, name }`.
+- `!dungeon` docs said three stages and "1 stamina per stage". Code is 2–5
+  stages scaled by level and costs 1 stamina for the whole run; description
+  and hint now say that.
+- `!train attr` deducted stamina before checking for unspent points, then
+  printed "TRAINING COMPLETE (ATTR)" with no reward. The guard now runs
+  before the deduction, leaves stamina untouched, and still returns a clear
+  message when there is nothing to spend on.
+- `!rpg` next-step said "Buy a sword with `!buy potion`"; it now suggests
+  crafting (or buying) a sword and equipping it.
+
+### Harness additions
+
+`/tmp/test_all_commands.js` now also checks:
+
+- Every merged alias resolves to its keeper and executes a non-empty answer
+  (`attack`/`at` → `!battle`, `title`/`titles` → `!profile`, `stamina`/`sta`
+  and `stats`/`mystats` → `!profile`).
+- Targeted regressions: rankup blocked without the exam and allowed with the
+  matching exam; simulate shows the 100,000–400,000 band; `!rpg` renders
+  boolean/object gear without `undefined`; `!unequip` stows and returns the
+  item; equipping a second item swaps the first out and returns it to the
+  pack; craft guards missing materials; `!duel` pot is 2,000; `!train attr`
+  with no points does not spend stamina; `!profile stats`/`!profile stamina`
+  subcommands work.
+
+### Final verification
+
+- Full harness: **484/484** commands answered, 0 silent, 0 throws, 0
+  metadata gaps; RPG-only run: **45/45** answered, 0 silent, 0 throws,
+  wiring 45/45, referenced 27/45 (the rest are entry points).
+- Business cohesion 120/120, payday 20/20, economy audit 35/35, pets
+  27/27 (7 checks skipped for commands removed by a later upstream cleanup),
+  global registry **484 commands / 754 aliases / 14 categories / 0 conflicts**.
+- All merged old names still work, and the tree has no duplicate command
+  definitions or alias conflicts.
+
+The final counts reflect the rebase onto the remote commits
+(`5dcb321` farm reclassification, `6166506` petfight/petbattle alias fixes,
+`652393d` pet cleanup removing 13 pet commands, `71dda45` payday lock,
+`e7ce241` duplicate `!coinflipcall` removal), which landed after the
+501-command count in the notes above. `!petpotential`,
+`!petawakening`, `!petstatus`, `!petduelrank`, `!petgroom`, `!pettherapy` and
+`!petdaycare` no longer exist; the pet harness skips their checks and keeps
+covering the remaining pet commands. `!coinflipcall` is also gone, so the
+`!coinflip` vs `!coinflipcall` note above is now moot.
