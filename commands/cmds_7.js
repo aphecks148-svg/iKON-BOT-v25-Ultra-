@@ -34,24 +34,6 @@ async function mainPet(uid) {
 const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
 const invService = require('../bot/inventoryService');
-const {
-  Kingdom,
-  FOUND_COST,
-  KNIGHT_DONATION,
-  MAX_MEMBERS,
-  WAR_MIN,
-  WAR_STAKE,
-  WAR_COOLDOWN,
-  levelOf,
-  addXp,
-  memberRow,
-  rankOf,
-  cardLines,
-  myKingdom,
-  kingdomOf,
-  fee,
-  resolvePerson,
-} = require('./kingdomcommon');
 const Pet = require('../models/Pet');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');

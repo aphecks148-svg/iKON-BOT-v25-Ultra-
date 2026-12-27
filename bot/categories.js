@@ -25,7 +25,7 @@
  * with cmds_11, and the `market` category was empty anyway — so both the fold
  * and the category it pointed at are gone.
  *
- * The `kingdom` and `football` keys were folded in the past; those decks and
+ * The `football` keys were folded in the past; those decks and
  * their commands were both removed (commit 29ae8ed), so the keys are gone too.
  * A category key that exists in no command does not need an entry.
  *
