@@ -2044,18 +2044,20 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       }
 
       if (active) {
-        // Mission elapsed — pay out.
+        // Mission elapsed — pay out and clear the mission so it cannot be claimed twice.
+        const destination = active.destination;
         const coins = coinReward(userDoc, 800 + (userDoc.level || 1) * 200);
         const xp = xpReward(userDoc, 300 + (userDoc.level || 1) * 80);
         const inv = await getInv(userDoc.uid);
         await addItem(inv, pick(['potion', 'diamond', 'scale']), rand(1, 3));
         const { levels, newTitles } = await grantXp(userDoc, xp);
+        data.expedition = {};
         await credit(userDoc, coins, 'game:expedition_reward');
         await save(userDoc);
         await reply(
           `🧭 EXPEDITION COMPLETE\n`
           + '· · · · · · ·\n'
-          + `You returned from ${active.destination}.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
+          + `You returned from ${destination}.\n💰 +${kc(coins)}\n${(await xpTail(userDoc, xp, levels, newTitles)).join('\n')}\n`
           + `📦 Recovered a material for your pack.\n📖 ${story()}`,
           event.messageID,
         );
