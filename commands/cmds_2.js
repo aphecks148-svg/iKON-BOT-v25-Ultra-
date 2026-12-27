@@ -4700,7 +4700,7 @@ Withdraw early = 20% penalty`, event.messageID);
   // ─────────────────────────────────────────────────────────
   {
     name: 'afk',
-    aliases: ['away', 'brb'],
+    aliases: [],
     category: 'fun',
     description: '😴 Set AFK status — let the city know you are away',
     usage: '!afk [reason]',
