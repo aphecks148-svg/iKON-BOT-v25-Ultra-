@@ -889,3 +889,22 @@ covering the remaining pet commands. `!coinflipcall` is also gone, so the
 
 Full suite unchanged and green: 484/484 commands answered, payday 20/20,
 business 120/120, economy 35/35, registry 484/754/14/0.
+
+## Pet command verification: adopt and petsafe
+
+Verified both commands work correctly after the reply-to fix (commit 6052d9c):
+
+- `!adopt starter`: costs 1,000, creates a Tiny Dragon with isSafe ON, power 110.
+- `!adopt` when poor: refuses with the 1,000 cost message.
+- `!adopt` at 5-pet zoning limit: refuses and points at `!petrelease`.
+- `!adopt <unknown id>`: refuses with "Unknown pet" and points at `!petlist`.
+- `!adopt titanprime` at level 1: refused by the rarity gate (Level 100 required, divine).
+- `!petsafe` with no pet: refuses with "no pet to protect".
+- `!petsafe` status (no arg): shows current ON/OFF mode.
+- `!petsafe on`: charges 500/day rent, locks pet down.
+- `!petsafe on` same day: "already paid today", no second charge.
+- `!petsafe on` when poor: refuses, pet stays EXPOSED.
+- `!petsafe off`: exposes pet, waives rent.
+- `!petsafe off` when already off: refuses with "already UNSAFE".
+
+Harness `/tmp/test_adopt_petsafe.js`: 15/15 passed. Full suite unchanged: 484/484 commands answered, 0 silent, 0 throws, 0 metadata gaps; payday 20/20, business 120/120, economy 35/35, registry 484 commands / 754 aliases / 0 conflicts.
