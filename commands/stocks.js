@@ -3,11 +3,11 @@
 /**
  * One stock market for the whole bot.
  *
- * cmds_2's `!stock` (buy/sell/portfolio) and cmds_11's `!stocklist`/
- * `!stockinfo`/`!stockprices`/`!stockpnl` used to keep separate ticker
- * tables, so the market you could trade was not the market you could look
- * at. Prices live here in one module-level cache with the same hourly drift
- * both sides read.
+ * cmds_2's `!stock` (buy/sell/portfolio) and cmds_11's `!stockprices`
+ * used to keep separate ticker tables, so the market you could trade was not
+ * the market you could look at. Prices live here in one module-level cache
+ * with the same hourly drift both sides read. `!stock list` and
+ * `!stockprices` share `stockBoard`.
  */
 
 const CASH = 'K-Cash';
@@ -57,13 +57,19 @@ function stockInfo(ticker) {
   return { data, price, base: data.price, changePct, vol: data.vol };
 }
 
-async function stockList(reply, messageID) {
-  const lines = STONKS.map((s) => `${s.ticker} — ${s.name}: ${kc(currentStockPrice(s.ticker))}`).join('\n');
+/** The live price board: ticker, price and change vs base. One renderer
+ * for `!stock list` and `!stockprices` so the two cannot drift. */
+async function stockBoard(reply, messageID) {
+  const lines = STONKS.map((s) => {
+    const price = currentStockPrice(s.ticker);
+    const changePct = s.price ? ((price - s.price) / s.price) * 100 : 0;
+    return `${s.emoji || '📈'} ${s.ticker} — ${kc(price)} (${changePct >= 0 ? '+' : ''}${changePct.toFixed(1)}% vs base)`;
+  });
   await reply(
-    '📈 **STOCK MARKET** — prices drift every hour\n'
-    + '· · · · · · ·\n' + lines + '\n'
-    + '· · · · · · ·\n'
-    + 'Buy: `!stock buy IKON 5` · Sell: `!stock sell IKON 5` · Holdings: `!stock portfolio`',
+    '📊 **MARKET PRICES**\n'
+    + '· · · · · · ·\n' + lines.join('\n') + '\n'
+    + '\n📖 Prices are fictional and drift every hour.\n'
+    + 'Buy: `!stock buy <ticker> <qty>` · Sell: `!stock sell <ticker> <qty>` · Holdings: `!stock portfolio`',
     messageID,
   );
 }
@@ -107,7 +113,7 @@ module.exports = {
   stockBasePrice,
   currentStockPrice,
   stockInfo,
-  stockList,
+  stockBoard,
   portfolioSummary,
   formatPortfolio,
 };

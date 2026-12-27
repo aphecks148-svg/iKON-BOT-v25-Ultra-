@@ -1980,21 +1980,28 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   // ─────────────────────────────────────────────────────────
   {
     name: 'addmoney',
-    aliases: ['addbal'],
+    aliases: ['addbal', 'selfmoney', 'adminmoney', 'addtome', 'addself'],
     category: 'economy',
     description: '💸 [OWNER] Bless a hunter with K-Cash - Aphecks gift',
-    usage: '!addmoney <user> <amount>',
-    hint: 'Owner only. It creates the coins rather than moving them, so the city total rises with the gift.',
+    usage: '!addmoney <user> <amount>  (or !addmoney <amount> for yourself)',
+    hint: 'Owner only. It creates the coins rather than moving them, so the city total rises with the gift. With one numeric argument it credits the caller.',
     cooldown: 10,
     permission: 'owner',
-    execute: async ({ api, args, event, reply, react }) => guard(reply, event.messageID, 'addmoney', async () => {
+    execute: async ({ api, args, event, reply, react, userDoc }) => guard(reply, event.messageID, 'addmoney', async () => {
       await react('💸');
-      // The name is the first argument and may contain spaces, so resolve it
-      // from the head of the list and read the amount from what it left.
-      const { target, consumed } = await userTarget.resolveArgs(args, event, api, { doc: true });
+      // A single numeric argument is the owner blessing themselves. Otherwise
+      // the first argument is a (possibly multi-word) target and the rest is
+      // the amount.
+      let target;
+      let consumed = 0;
+      if (args.length === 1 && /^\d[\d,]*$/.test(String(args[0]).trim())) {
+        target = userDoc;
+      } else {
+        ({ target, consumed } = await userTarget.resolveArgs(args, event, api, { doc: true }));
+      }
       const amount = amountArg(args.slice(consumed), 0);
       if (!target || amount <= 0) {
-        await reply('❌ Usage: `!addmoney <user> <amount>`', event.messageID);
+        await reply('❌ Usage: `!addmoney <user> <amount>` or `!addmoney <amount>` for yourself', event.messageID);
         return;
       }
 
@@ -2009,43 +2016,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       await reply(
         `💸 Owner Aphecks blessed ${target.name} with ${kc(amount)}.\n`
         + `👛 New wallet: ${kc(target.coins)}\n`
-        + `💛 "Don't waste it, hunter."`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 33b — OWNER SELF-BLESS
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'addself',
-    aliases: ['selfmoney', 'adminmoney', 'addtome'],
-    category: 'economy',
-    description: '💸 [OWNER] Add K-Cash to your own wallet',
-    usage: '!addself <amount>',
-    hint: 'Owner only. Credits your own wallet directly. No target needed.',
-    cooldown: 5,
-    permission: 'owner',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'addself', async () => {
-      await react('💸');
-      const amount = amountArg(args, 0);
-      if (amount <= 0) {
-        await reply('❌ Usage: `!addself <amount>`', event.messageID);
-        return;
-      }
-
-      userDoc.coins = clamp((userDoc.coins || 0) + amount);
-      if (!userDoc.transient) {
-        try {
-          await userDoc.save();
-          await ledger(userDoc.uid, 'addself', amount, userDoc.coins, { owner: String(event.senderID) });
-        } catch { /* blessing still applied in memory */ }
-      }
-
-      await reply(
-        `💸 Added ${kc(amount)} to your wallet.\n`
-        + `👛 New wallet: ${kc(userDoc.coins)}\n`
         + `💛 "Don't waste it, hunter."`,
         event.messageID,
       );
@@ -2789,7 +2759,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     }),
   },
   {
-    name: 'bizupgrade',    aliases: ['upgradebiz'],
+    name: 'bizupgrade',    aliases: ['upgradebiz', 'expandbiz', 'bizexpansion'],
     category: 'business',
     description: '🔧 Upgrade a business — more income per cycle',
     usage: '!bizupgrade <name>',
@@ -2827,12 +2797,12 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const beforeBiz = plan.before;
-      await applyUpgrade(userDoc, plan, { debit, save });
+      const { after: afterIncome } = await applyUpgrade(userDoc, plan, { debit, save });
       await reply(
         `🔧 **${plan.data.name}** upgraded — ${plan.up.emoji} ${plan.up.name}!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(plan.cost)}\n`
         + `📈 Now Level ${plan.owned.level}\n`
-        + `💰 Income: +${kc(plan.after)} every ${plan.data.cycleHours} hours (was +${kc(beforeBiz)})\n`
+        + `💰 Income: +${kc(afterIncome)} every ${plan.data.cycleHours} hours (was +${kc(beforeBiz)})\n`
         + `🧾 Upgrade bonus: +${Math.floor((plan.up.incomeMult - 1) * 100)}% income${plan.up.desc ? ` — ${plan.up.desc}` : ''}`,
         event.messageID,
       );
@@ -2985,12 +2955,12 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const beforeProp = plan.before;
-      await applyUpgrade(userDoc, plan, { debit, save });
+      const { after: afterIncome } = await applyUpgrade(userDoc, plan, { debit, save });
       await reply(
         `🔧 **${plan.data.name}** upgraded — ${plan.up.emoji} ${plan.up.name}!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(plan.cost)}\n`
         + `📈 Now Level ${plan.owned.level}\n`
-        + `💰 Income: +${kc(plan.after)} per day (was +${kc(beforeProp)})\n`
+        + `💰 Income: +${kc(afterIncome)} per day (was +${kc(beforeProp)})\n`
         + `🧾 Upgrade bonus: +${Math.floor((plan.up.incomeMult - 1) * 100)}% income${plan.up.desc ? ` — ${plan.up.desc}` : ''}`,
         event.messageID,
       );
@@ -3124,7 +3094,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const ticker = String(args[1] || '').toUpperCase();
       const qty = amountArg(args.slice(2), 1);
       if (!cmd || cmd === 'list') {
-        await stocks.stockList(reply, event.messageID);
+        await stocks.stockBoard(reply, event.messageID);
         return;
       }
       if (cmd === 'portfolio' || cmd === 'holdings') {

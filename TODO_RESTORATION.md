@@ -564,3 +564,90 @@ on any handler that throws or silently returns nothing.
 - The Kingdom schema is new, so a live Mongo smoke test (create → donate → war
   → disband) is still worth running before deployment; the sandbox has no
   Mongo/mongoose. The helper logic is covered by the in-memory lifecycle test.
+
+---
+
+## Merge/delete batch: retire duplicates, keep every old name working
+
+The audit report (`/artifacts/command_merge_delete_audit.md`) proposed
+superset merges and alias shadows. This batch implements the low-risk,
+alias-preserving ones. **No command was deleted without moving every one of
+its aliases and its documented name onto the keeper.**
+
+### Retired commands (now aliases of their keepers)
+
+| Retired | Keeper | Aliases moved onto the keeper |
+|---|---|---|
+| `!bizexpansion` | `!bizupgrade` | `expandbiz`, `bizexpansion` |
+| `!cryptowallet`, `!cryptoholdings` | `!cryptopnl` | `cryptobal`, `coinwallet`, `cryptoports`, `cryptobalance`, `cryptowallet`, `cryptoholdings` |
+| `!stocklist` | `!stockprices` | `stockboard`, `stocklist` |
+| `!skillslist` | `!skill` | `skilllist`, `allskills`, `skillslist` |
+| `!addself` | `!addmoney` | `selfmoney`, `adminmoney`, `addtome`, `addself` |
+| `!gtacinfo`, `!gtacmembers` | `!cartel` | `gtacard`, `cartelinfo`, `gtaccrew`, `cartelmembers`, `gtacinfo`, `gtacmembers` |
+| `!kingdominfo`, `!kingdommembers` | `!kingdom` (`info <name>` / `members <name>`) | `kinfo`, `kmembers`, `kingdominfo`, `kingdommembers` |
+| `!gcsettings` | `!groupinfo` | `gclocks`, `gcconfig`, `gcsettings` |
+| `!healme` | `!heal` (`!heal free` / `!healme`) | `hp`, `clinic`, `healme` |
+
+`!addmoney` now accepts a single numeric argument as a self-bless
+(`!addmoney 5000`), so the old self-target behaviour is preserved without a
+second command. `!heal` has a free once-per-hour mode: `!healme` (the alias)
+or `!heal free` uses the academy medic; otherwise the potion/500-coin path is
+unchanged. The free timer is the old `timers.healme` field.
+
+### Behaviour fixes in the same batch
+
+- `!tournament` entry charge corrected from 50,000 to the documented 500
+  K-Cash (`game:tournament_entry`).
+- `!gtaheist` comment corrected: the daily stamp is written before the bust
+  roll, so a failed attempt also consumes the day (deliberate "once a day
+  attempt").
+- `!bizupgrade` and `!propupgrade` printed `plan.after` (undefined → 0) instead
+  of the income returned by `applyUpgrade`; both now print the real post-upgrade
+  income. The old `!bizexpansion` output used the return value, so this also
+  restores that number.
+- `!stock`/`!stock list` and `!stockprices` now share one renderer
+  (`stocks.stockBoard`), so the plain list cannot drift from the price board.
+- `!cartel` default card gained the full roster and the caller's rank (the old
+  `!gtacinfo`/`!gtacmembers` content), and documents `!cartel info`.
+- `!kingdom` gained `info <name>` and `members <name>` subcommands with the
+  old reports' content; the stale `!kingdominfo`/`!kingdommembers` mentions in
+  other outputs were repointed.
+- `!groupinfo` gained `!gcsettings`' full settings section (flood, anti-link,
+  anti-raid, warzone, lockdown, auto-download, broadcasts, disabled count) and
+  the stale cross-references were repointed to `!groupinfo`.
+- README's command table now lists `!groupinfo` for the merged group-settings
+  command.
+
+### Alias shadows resolved (pre-existing, now 0)
+
+- `!dailyquests` → renamed the `!quests` alias to `questboard`; the RPG
+  `!dailyquest` keeps `dailyquests`.
+- `!equip` removed from `!gtaequip` (RPG `!equip` wins); `gtaselect` covers
+  the GTA intent.
+- `!scrap` removed from `!gtaremove` (salvage wins); `gtachopshop`/
+  `gtascrap` cover the GTA chop-shop intent.
+- `!promote` removed from `!rankup` (group promotion wins); `rankup` remains.
+
+### Verification after the batch
+
+- `/tmp/test_all_commands.js` — **525/525** plausible, 525/525 empty,
+  525/525 invalid-argument, 0 metadata gaps, 0 throws; kingdom lifecycle
+  **12/12** (now including `!kingdom info`/`members`); all 12 retired names
+  resolve to their keepers; `!healme` still produces the free clinic.
+- `/tmp/test_business_cohesion.js` — **120/120** (updated: 53 business
+  commands after the four retirements, shared nine-ticker board, and the
+  corrected upgrade income).
+- `/tmp/test_payday.js` — 20/20, `/tmp/test_economy_audit.js` — 35/35,
+  `/tmp/test_pets.js` — 36/36.
+- `/tmp/global_registry.js` — **525 commands / 803 aliases / 15 categories,
+  0 conflicts** (business 53, economy 50, gta 52, kingdom 8, group 43, rpg 53,
+  pets 79, and the rest unchanged).
+- `node --check` on every edited module — OK.
+
+### Still a product decision (not merged)
+
+`!rpg` vs `!profile`, `!petskillinfo` vs `!petskill`,
+`!petpotential` vs `!petevolution`, `!coinflip` vs `!coinflipcall`, and
+`!crime` vs the GTA crime commands are complementary loops/fields, not
+duplicates. They stay separate until a designer decides to fold one into the
+other.

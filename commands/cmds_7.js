@@ -1349,7 +1349,7 @@ const commands = [];
 
   commands.push({
     name: 'gtaequip',
-    aliases: ['equip', 'gtaselect'],
+    aliases: ['gtaselect'],
     category: 'gta',
     description: '🎯 Set the car and weapon your missions use',
     usage: '!gtaequip [car <name>] [weapon <name>]',
@@ -1537,7 +1537,7 @@ const commands = [];
 
   commands.push({
     name: 'gtaremove',
-    aliases: ['scrap'],
+    aliases: [],
     category: 'gta',
     description: '🗑️ Scrape a crushed car or weapon — only works on 0-life gear',
     usage: '!gtaremove car|weapon <name>',
@@ -2128,7 +2128,7 @@ const commands = [];
 
   commands.push({
     name: 'cartel',
-    aliases: ['gtacartel', 'gtacrew', 'gtagang'],
+    aliases: ['gtacartel', 'gtacrew', 'gtagang', 'gtacard', 'cartelinfo', 'gtaccrew', 'cartelmembers', 'gtacinfo', 'gtacmembers'],
     category: 'gta',
     description: '💀 The cartel in this chat — vault, members, and the 10% tax',
     usage: '!cartel [info|war|leaderboard]',
@@ -2249,12 +2249,19 @@ const commands = [];
       else if (cartel.founder) founder = await cards.realName({ uid: cartel.founder }, api);
       if (!founder) founder = cartel.founder || 'unknown';
 
+      const memberList = (cartel.members || []).length
+        ? (cartel.members || []).map((m) => `  • ${m.name || m.uid}${String(m.uid) === String(cartel.founder) ? ' 👑' : ''}`).join('\n')
+        : '  (none)';
+      const myRank = isMember ? (mine.cartelRank || 'member') : 'none';
+
       await reply(
         `💀 **CARTEL: ${String(cartel.name).toUpperCase()}**\n`
         + '· · · · · · ·\n'
         + `🏦 Vault: ${kc(cartel.vault)}\n`
         + `👥 Members: ${num((cartel.members || []).length)}\n`
         + `👑 Founder: ${founder}\n`
+        + `📇 Roster:\n${memberList}\n`
+        + `🎖️ Your rank: ${myRank}\n`
         + `⚔️ War: ${war > 0 ? `running, ${Math.ceil(war / 60000)} min left` : 'none running'}\n`
         + `💸 Tax: 10% of every mission payout goes here${taxPaid}.\n`
         + `📖 Subcommands: \`!cartel war\` · \`!cartel raid\` · \`!cartel leaderboard\` · \`!cartel info\`\n`
@@ -3120,40 +3127,6 @@ const commands = [];
   });
 
   commands.push({
-    name: 'gtacinfo',
-    aliases: ['gtacard', 'cartelinfo'],
-    category: 'gta',
-    description: '💀 Detailed cartel card: vault, members, wars, territory',
-    usage: '!gtacinfo',
-    hint: 'Full cartel details: vault, member list, wars, rank and your role.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gtacinfo', async () => {
-      await react('💀');
-      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
-      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
-      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
-      const cartel = group.cartel;
-      const mine = g(userDoc);
-      const isMember = mine.cartel === cartel.name || (cartel.members || []).some((m) => String(m.uid) === String(userDoc.uid));
-      const rank = isMember ? (mine.cartelRank || 'member') : 'none';
-      const war = cartel.warEnds ? new Date(cartel.warEnds).getTime() - Date.now() : 0;
-      const members = (cartel.members || []).map((m) => `  • ${m.name || m.uid}${String(m.uid) === String(cartel.founder) ? ' 👑' : ''}`).join('\n') || '  (none)';
-      await reply(
-        `💀 **CARTEL: ${String(cartel.name).toUpperCase()}**\n`
-        + '· · · · · · ·\n'
-        + `👑 Founder: ${cartel.founder}\n`
-        + `🏦 Vault: ${kc(cartel.vault)}\n`
-        + `👥 Members (${num((cartel.members || []).length)}):\n${members}\n`
-        + `⚔️ War: ${war > 0 ? `running, ${Math.ceil(war / 60000)} min left` : 'none running'}\n`
-        + `⭐ Your rank: ${rank}\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  });
-
-  commands.push({
     name: 'gtaterritory',
     aliases: ['territory', 'gtaterr'],
     category: 'gta',
@@ -3201,27 +3174,6 @@ const commands = [];
       group.cartel[facility + 'Level'] = (group.cartel[facility + 'Level'] || 1) + 1;
       await group.save();
       await reply(`⬆️ **UPGRADED ${facility.toUpperCase()}** to L${group.cartel[facility + 'Level']}\n💸 Cost: ${kc(cost)}\n🏦 Vault: ${kc(group.cartel.vault)}`, event.messageID);
-    }),
-  });
-
-  commands.push({
-    name: 'gtacmembers',
-    aliases: ['gtaccrew', 'cartelmembers'],
-    category: 'gta',
-    description: '👥 List this cartel\'s members and ranks',
-    usage: '!gtacmembers',
-    hint: 'List all cartel members and the founder.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtacmembers', async () => {
-      await react('👥');
-      if (!event.isGroup) { await reply('💀 Group-only.', event.messageID); return; }
-      const group = await Group.findOne({ tid: String(event.threadID) }).catch(() => null);
-      if (!group || !group.cartel || !group.cartel.name) { await reply('💀 **No cartel here.**', event.messageID); return; }
-      const members = group.cartel.members || [];
-      if (!members.length) { await reply('👥 No members yet.', event.messageID); return; }
-      const lines = members.map((m) => `  • ${m.name || m.uid}${String(m.uid) === String(group.cartel.founder) ? ' 👑' : ''}`).join('\n');
-      await reply(`👥 **CARTEL MEMBERS — ${group.cartel.name}**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
     }),
   });
 
@@ -3657,9 +3609,9 @@ commands.push({
         await reply('🐾 You need a pet for a crew job. `!adopt` first.', event.messageID);
         return;
       }
-      // Once a day, and the stamp is only written on completion. Otherwise a
-      // busted player is locked out until the cooldown expires anyway, which is
-      // a confusing way to discover the rule.
+      // Once a day attempt. The stamp is written before the roll below, so a
+      // bust also consumes the day; that keeps a failed run from being retried
+      // inside the same window. The 600s cooldown is the fallback.
       if (t.lastHeist && Date.now() - new Date(t.lastHeist).getTime() < 86400000) {
         const hrs = Math.ceil((86400000 - (Date.now() - new Date(t.lastHeist).getTime())) / 3600000);
         await reply(`🎩 **You have already done this one today.** Come back in ${hrs} hour(s).`, event.messageID);
@@ -4078,4 +4030,6 @@ commands.push({
   });
 
 
+
 module.exports = commands;
+

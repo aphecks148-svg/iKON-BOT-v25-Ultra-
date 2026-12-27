@@ -555,7 +555,7 @@ commands.push({
       const pct = plan.before ? Math.round(((after - plan.before) / plan.before) * 100) : 0;
       return `🏢 ${data.name} L${b.level} — next: ${plan.up.emoji} ${plan.up.name} for ${kc(plan.cost)} (income ${pct >= 0 ? '+' : ''}${pct}%)`;
     });
-    await reply(`💸 **BUSINESS EXPENSES**\n· · · · · · ·\n${lines.join('\n')}\n\n📖 Upgrade with \`!bizupgrade <name>\` or \`!bizexpansion <name>\`.`, event.messageID);
+    await reply(`💸 **BUSINESS EXPENSES**\n· · · · · · ·\n${lines.join('\n')}\n\n📖 Upgrade with \`!bizupgrade <name>\` or \`!bizupgrade <name> <type>\`.`, event.messageID);
   }),
 });
 
@@ -611,45 +611,9 @@ commands.push({
   }),
 });
 
-commands.push({
-  name: 'bizexpansion',
-  aliases: ['expandbiz'],
-  category: 'business',
-  description: '🏢 Expand a business (upgrade level for more income)',
-  usage: '!bizexpansion <name>',
-  hint: 'Upgrade a business level. Costs more each level.',
-  cooldown: 10,
-  permission: 'all',
-  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizexpansion', async () => {
-    await react('🔧');
-    const id = args[0] || '';
-    const plan = biz.planUpgrade('biz', userDoc, id, null);
-    if (!plan.ok) {
-      if (plan.error === 'not_owned') {
-        await reply('❌ You do not own that business. `!bizinfo` lists yours.', event.messageID);
-      } else if (plan.error === 'fully_upgraded') {
-        await reply(`🏢 ${plan.name} is fully upgraded.`, event.messageID);
-      } else {
-        await reply('❌ Unknown business. `!bizlist` shows what is for sale.', event.messageID);
-      }
-      return;
-    }
-    if ((userDoc.coins || 0) < plan.cost) {
-      await reply(`❌ Expansion costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
-      return;
-    }
-    const { after } = await biz.applyUpgrade(userDoc, plan, { debit, save });
-    await reply(
-      `🔧 **EXPANDED ${plan.data.name}** — ${plan.up.emoji} ${plan.up.name}!\n`
-      + '· · · · · · ·\n'
-      + `💰 Cost: ${kc(plan.cost)}\n`
-      + `📈 Now Level ${plan.owned.level}\n`
-      + `💰 Income: +${kc(after)}/cycle (was +${kc(plan.before)})\n`
-      + `📖 ${story()}`,
-      event.messageID,
-    );
-  }),
-});
+// MERGED INTO !bizupgrade (aliases: expandbiz, bizexpansion) — the old
+// !bizexpansion was the same planUpgrade call with no upgrade type, so it
+// is now an alias only.
 
 commands.push({
   name: 'bizpartnership',
@@ -746,21 +710,6 @@ commands.push({
 // ──────────────────────────────────────────────────────────────
 
 commands.push({
-  name: 'stocklist',
-  aliases: ['stockboard'],
-  category: 'business',
-  description: '📈 List all stocks with current prices',
-  usage: '!stocklist',
-  hint: 'Shows all stocks, their price and change. Buy/sell with !stock buy/sell.',
-  cooldown: 5,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'stocklist', async () => {
-    await react('📈');
-    await stocks.stockList(reply, event.messageID);
-  }),
-});
-
-commands.push({
   name: 'stockinfo',
   aliases: ['stockdetail'],
   category: 'business',
@@ -774,7 +723,7 @@ commands.push({
     const t = String(args[0] || '').toUpperCase();
     const info = stocks.stockInfo(t);
     if (!info) {
-      await reply('❌ Unknown ticker. `!stocklist` shows all.', event.messageID);
+      await reply('❌ Unknown ticker. `!stockprices` shows all.', event.messageID);
       return;
     }
     const { data, price, base, changePct, vol } = info;
@@ -792,7 +741,7 @@ commands.push({
 
 commands.push({
   name: 'stockprices',
-  aliases: ['stockmarket', 'priceboard'],
+  aliases: ['stockmarket', 'priceboard', 'stockboard', 'stocklist'],
   category: 'business',
   description: '📈 Show current market prices and change vs base',
   usage: '!stockprices',
@@ -801,12 +750,7 @@ commands.push({
   permission: 'all',
   execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'stockprices', async () => {
     await react('📊');
-    const lines = stocks.STONKS.map((s) => {
-      const price = stocks.currentStockPrice(s.ticker);
-      const changePct = s.price ? ((price - s.price) / s.price) * 100 : 0;
-      return `${s.emoji || '📈'} ${s.ticker} — ${kc(price)} (${changePct >= 0 ? '+' : ''}${changePct.toFixed(1)}% vs base)`;
-    });
-    await reply(`📊 **MARKET PRICES**\n· · · · · · ·\n${lines.join('\n')}\n\n📖 ${story()}`, event.messageID);
+    await stocks.stockBoard(reply, event.messageID);
   }),
 });
 
@@ -1006,51 +950,8 @@ commands.push({
 });
 
 commands.push({
-  name: 'cryptowallet',
-  aliases: ['cryptobal', 'coinwallet'],
-  category: 'business',
-  description: '🪙 Show your crypto wallet and premium coin balance',
-  usage: '!cryptowallet',
-  hint: 'Shows premium coins and your fictional crypto holdings.',
-  cooldown: 5,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'cryptowallet', async () => {
-    await react('🪙');
-    const lines = cryptoEntries(userDoc).map(([s, q]) => `  ${CRYPTO[s] ? CRYPTO[s].emoji : '🪙'} ${s}: ${q}`).join('\n') || '  (empty)';
-    await reply(
-      '🪙 **CRYPTO WALLET**\n· · · · · · ·\n'
-      + `🪙 Premium coins: ${kc(userDoc.coin || 0)}\n`
-      + `Holdings:\n${lines}\n`
-      + `📖 Fun, fictional crypto. No API.`,
-      event.messageID,
-    );
-  }),
-});
-
-commands.push({
-  name: 'cryptoholdings',
-  aliases: ['cryptoports', 'cryptobalance'],
-  category: 'business',
-  description: '🪙 Show your crypto portfolio',
-  usage: '!cryptoholdings',
-  hint: 'Shows all your fictional crypto holdings.',
-  cooldown: 5,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'cryptoholdings', async () => {
-    await react('📊');
-    const entries = cryptoEntries(userDoc);
-    if (!entries.length) {
-      await reply('🪙 No crypto holdings. Buy some with `!cryptobuy`.', event.messageID);
-      return;
-    }
-    const lines = entries.map(([s, q]) => `  ${CRYPTO[s] ? CRYPTO[s].emoji : '🪙'} ${s}: ${q}`).join('\n');
-    await reply(`📊 **CRYPTO PORTFOLIO**\n· · · · · · ·\n${lines}\n\n📖 ${story()}`, event.messageID);
-  }),
-});
-
-commands.push({
   name: 'cryptopnl',
-  aliases: ['cryptoprofit', 'cryptoloss'],
+  aliases: ['cryptoprofit', 'cryptoloss', 'cryptobal', 'coinwallet', 'cryptoports', 'cryptobalance', 'cryptowallet', 'cryptoholdings'],
   category: 'business',
   description: '🪙 Your crypto portfolio and premium coin balance',
   usage: '!cryptopnl',

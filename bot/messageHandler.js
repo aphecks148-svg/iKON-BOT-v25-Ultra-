@@ -576,6 +576,7 @@ async function handleMessage(api, event, { registry: reg, aliases: al, findComma
       await cmd.execute({
         api, event, args: parsed.args, config, registry: reg || registry, aliases: al || aliases, ai,
         reply: say, react: (emoji) => react(api, messageID, emoji), userDoc,
+        entered: parsed ? parsed.name : cmd.name,
         skipCooldown: () => { skipCooldown = true; },
       });
       STATE.commandsRun += 1;

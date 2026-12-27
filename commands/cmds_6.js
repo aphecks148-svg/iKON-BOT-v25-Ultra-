@@ -714,7 +714,7 @@ const commands = [];
     category: 'group',
     description: '📜 Set or show the rules of this chat',
     usage: '!gcpolicy [rules]',
-    hint: 'Under 900 characters of house rules, readable with no arguments and set with `!gcpolicy <rules>`. Admin actions like `!kick` and `!gcmute` lean on it when there is no other reason to cite. Cross: `!kick`, `!gcmute`, `!gcsettings`.',
+    hint: 'Under 900 characters of house rules, readable with no arguments and set with `!gcpolicy <rules>`. Admin actions like `!kick` and `!gcmute` lean on it when there is no other reason to cite. Cross: `!kick`, `!gcmute`, `!groupinfo`.',
     cooldown: 10,
     permission: 'groupAdmin',
     execute: async ({ args, event, reply, react }) => guard(reply, event.messageID, 'gcpolicy', async () => {
@@ -1924,11 +1924,11 @@ const commands = [];
 
   commands.push({
     name: 'groupinfo',
-    aliases: ['ginfo', 'gcinfo'],
+    aliases: ['ginfo', 'gcinfo', 'gclocks', 'gcconfig', 'gcsettings'],
     category: 'group',
     description: '📋 Thread id, level, member count, approval and every toggle',
     usage: '!groupinfo',
-    hint: 'Thread id, level, member count, toggles and approval status in one read — member count reads "not readable" on builds without the roster endpoint. Cross: `!gcsettings`.',
+    hint: 'Thread id, level, member count, toggles and approval status in one read — member count reads "not readable" on builds without the roster endpoint. Cross: `!groupinfo` (itself).',
     cooldown: 15,
     permission: 'all',
     execute: async ({ api, event, reply, react }) => guard(reply, event.messageID, 'groupinfo', async () => {
@@ -1975,6 +1975,11 @@ const commands = [];
         + `🔗 Ant-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
         + `⚔️ Warzone ${yesNo(!!cfg.warzone.on)} · 🔒 Lockdown ${yesNo(!!cfg.lockdown.on)}\n`
         + `👑 Dominated: ${yesNo(!!cfg.dominated)}\n`
+        + `🔧 Full switches: flood ${cfg.flood.on ? 'ON' : 'off'} ${cfg.flood.maxPerUser}/${cfg.flood.userWindowSec}s per user · ${cfg.flood.maxPerThread}/${cfg.flood.threadWindowSec}s per chat · dup ${cfg.flood.duplicateSec}s · mute ${cfg.flood.muteSec}s\n`
+        + `🔗 Anti-link fine ${kc(cfg.antiLink.fine)} · 🧹 Words ${cfg.words.length ? cfg.words.length : 'off'} · 🛡️ Anti-raid ${cfg.antiRaid.burst} joins / ${Math.round(cfg.antiRaid.windowMs / 1000)}s\n`
+        + `💸 Warzone ${cfg.warzone.on ? 'ON' : 'off'} ${kc(cfg.warzone.tax)} above ${kc(cfg.warzone.floor)} · 🚨 Lockdown ${cfg.lockdown.on ? 'ON' : 'off'} only \`${cfg.lockdown.emoji}\`\n`
+        + `⬇️ Auto-download ${cfg.autoDownload.on ? 'ON' : 'off'} · 📬 Broadcasts ${cfg.broadcasts.on ? 'ON' : 'off'} · 🐾 Wild Pokemon ${group.pokemon && group.pokemon.enabled ? 'on' : 'off'}\n`
+        + `🚫 Disabled: ${num((group.disabledCommands || []).length)} command(s), ${num((group.disabledModules || []).length)} module(s)\n`
         + `📖 ${story()}`,
         + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
@@ -2935,50 +2940,6 @@ const commands = [];
   // ───────────────────────────────────────────────────────────
   // THE WHOLE CONFIGURATION, IN ONE READ
   // ───────────────────────────────────────────────────────────
-  commands.push({
-    name: 'gcsettings',
-    aliases: ['gclocks', 'gcconfig'],
-    category: 'group',
-    description: '🛠️ Every switch this chat has set, in one read',
-    usage: '!gcsettings',
-    hint: 'Every toggle in one read: flood, anti-link, anti-raid, warzone tax and floor, lockdown emoji, word filter, welcome/goodbye, chat level. Cross: `!groupinfo`.',
-    cooldown: 20,
-    permission: 'groupAdmin',
-    execute: async ({ event, reply, react }) => guard(reply, event.messageID, 'gcsettings', async () => {
-      await react('🛠️');
-      const group = await liveGroup(event);
-      if (!group) {
-        await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
-        return;
-      }
-      const cfg = gcfg(group);
-      const settings = ensureSettings(group);
-      const onOff = (v) => (v ? 'ON' : 'off');
-
-      const lines = [
-        `🔧 Prefix: \`${group.prefix || config.PREFIX}\` · Admins only: ${onOff(group.adminsOnly)} · Maintenance: ${onOff(group.maintenance)}`,
-        `🚦 Flood: ${onOff(cfg.flood.on)} · ${cfg.flood.maxPerUser}/${cfg.flood.userWindowSec}s · ${cfg.flood.maxPerThread}/${cfg.flood.threadWindowSec}s · dup ${cfg.flood.duplicateSec}s · mute ${cfg.flood.muteSec}s`,
-        `🔗 Anti-link: ${onOff(cfg.antiLink.on)} · fine ${kc(cfg.antiLink.fine)}`,
-        `🧹 Word filter: ${cfg.words.length ? `${cfg.words.length} word(s)` : 'off'} · use \`!gcword\``,
-        `🛡️ Anti-raid: ${onOff(cfg.antiRaid.on)} · ${cfg.antiRaid.burst} joins in ${Math.round(cfg.antiRaid.windowMs / 1000)}s`,
-        `💸 Warzone tax: ${onOff(cfg.warzone.on)} · ${kc(cfg.warzone.tax)} above ${kc(cfg.warzone.floor)}`,
-        `🚨 Lockdown: ${onOff(cfg.lockdown.on)} · only ${cfg.lockdown.emoji} passes`,
-        `⬇️ Auto-download: ${onOff(cfg.autoDownload.on)} · Broadcasts: ${onOff(cfg.broadcasts.on)}`,
-        `👋 Welcome: ${onOff(settings.welcome)} · Goodbye: ${onOff(settings.goodbye)}`,
-        `🏆 Chat level: ${num(cfg.level)} · ${num(cfg.msgs)} messages counted`,
-        `🐾 Wild Pokemon: ${onOff(group.pokemon && group.pokemon.enabled)}`,
-        `🚫 Disabled: ${num((group.disabledCommands || []).length)} command(s), ${num((group.disabledModules || []).length)} module(s)`,
-      ];
-
-      await reply(
-        `🛠️ **THE SETTINGS OF THIS CHAT**\n`
-        + '· · · · · · ·\n'
-        + `${lines.join('\n')}\n`
-        + '📖 Every one of these has a command behind it. `!help group` lists them.',
-        event.messageID,
-      );
-    }),
-  });
 
   // ───────────────────────────────────────────────────────────
   // THE WORD FILTER

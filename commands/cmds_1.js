@@ -1838,7 +1838,7 @@ module.exports = [
   },
   {
     name: 'quests',
-    aliases: ['dailyquests'],
+    aliases: ['questboard'],
     category: 'system',
     description: '📜 Daily/weekly/monthly quests across all categories',
     usage: '!quests [claim <id>]',

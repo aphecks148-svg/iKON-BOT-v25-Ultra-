@@ -318,7 +318,7 @@ there rather than on a new system:
 | cmds_4 | `!petbond` | What the bond is worth in permanent power |
 | cmds_5 | `!dicecup` | Rolls dice and shows every face — free, and it wins nothing |
 | cmds_5 | `!streakgame` | A daily streak whose payout grows, and a lucky charm every third day |
-| cmds_6 | `!gcsettings` | Every switch this chat has set, in one read |
+| cmds_6 | `!groupinfo` | Thread id, level, member count, approval and every switch this chat has set, in one read |
 | cmds_6 | `!gcword` | A word filter — a filtered message never lands, and the word is never named back |
 | cmds_7 | `!gtataxi` | A night shift behind the wheel, and the one fare in ten that does not pay |
 | cmds_7 | `!gtapickup` | Sweeps the street for whatever somebody dropped |

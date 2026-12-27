@@ -1457,7 +1457,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   {
     name: 'rankup',
-    aliases: ['promote'],
+    aliases: [],
     category: 'rpg',
     description: '🎖️ Advance your Hunter rank — requires a passed exam and the level/XP to match',
     usage: '!rankup',
@@ -2293,18 +2293,49 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   {
     name: 'heal',
-    aliases: ['hp'],
+    aliases: ['hp', 'healme', 'clinic'],
     category: 'rpg',
-    description: '💚 Patch up after a fight — use a potion from your pack, or pay the healer 500 coins',
-    usage: '!heal',
-    hint: 'Drinks a potion from `!inventoryrpg` if you have one, otherwise pays the healer 500 coins. Restores HP, clears your defend stance, and gives +1 stamina. For after a fight, not during one. The loop: `!battle` → `!heal` → `!train` → `!duel`.',
+    description: '💚 Patch up after a fight — use a potion from your pack, pay the healer 500 coins, or take the free clinic once an hour',
+    usage: '!heal [free]',
+    hint: 'Drinks a potion from `!inventoryrpg` if you have one, otherwise pays the healer 500 coins. `!heal free` (or `!healme`) uses the academy medic instead: once per hour, free, no potion needed. Restores HP, clears your defend stance, and gives +1 stamina. The loop: `!battle` → `!heal` → `!train` → `!duel`.',
     cooldown: 300,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'heal', async () => {
+    execute: async ({ userDoc, reply, react, event, api, entered, args }) => guard(reply, event.messageID, 'heal', async () => {
       await react('💚');
       const data = rpg(userDoc);
       const cost = coinReward(userDoc, 500);
       const inv = await getInv(userDoc.uid);
+
+      // The old `!healme` / `!clinic` free rescue. Kept as a mode of `!heal`
+      // so the command stays one thing: free once per hour, no potion, no
+      // charge. `!heal free` opens the same window for anyone else.
+      const freeRequest = String(entered || '').toLowerCase() === 'healme'
+        || String(args[0] || '').toLowerCase() === 'free';
+      if (freeRequest) {
+        const left = claimLeft(userDoc, 'healme', 3600000);
+        if (left > 0) {
+          await reply(
+            `💉 CLINIC BUSY\n`
+            + '· · · · · · ·\n'
+            + `The academy medic already patched you up.\n⏳ Free healing again in ${fmt.dur(Math.ceil(left / 1000))}.\n🧪 Or carry potions: \`!shop\` → \`!buy potion\`.\n📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (!userDoc.timers) userDoc.timers = {};
+        userDoc.timers.healme = new Date();
+        data.stats.heals += 1;
+        data.defending = null;
+        data.stamina = Math.min(10, data.stamina + 1);
+        await save(userDoc);
+        await reply(
+          `💉 FREE HEAL\n`
+          + '· · · · · · ·\n'
+          + `The academy medic did not charge you.\n🩹 Wounds closed, stance cleared.\n⏳ One free heal per hour.\n📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
 
       // Heal items from the black market: potion (40), bandage (15), medkit (100)
       const HEAL_ITEMS = { potion: 40, bandage: 15, medkit: 100 };
@@ -2702,7 +2733,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   {
     name: 'skill',
-    aliases: ['skills'],
+    aliases: ['skills', 'skilllist', 'allskills', 'skillslist'],
     category: 'rpg',
     description: '🔮 Skill book — every academy skill, owned or locked, with your class power and skill ranks',
     usage: '!skill',
@@ -2744,7 +2775,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '📚 Buy a permanent academy skill — Power Strike, Lucky Charm, Iron Will, Swift Foot and more',
     usage: '!learn <powerstrike | luckycharm | ironwill | swiftfoot>',
-    hint: '5,000 coins per skill, permanent once bought. Check `!skill` and `!skillslist` for what each one does before you spend. The loop: `!learn` → `!skill` → `!battle` → `!duel` → climb `!top`.',
+    hint: '5,000 coins per skill, permanent once bought. Check `!skill` for what each one does before you spend. The loop: `!learn` → `!skill` → `!battle` → `!duel` → climb `!top`.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'learn', async () => {
@@ -2799,35 +2830,6 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
   // ─────────────────────────────────────────────────────────
   // 20
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'skillslist',
-    aliases: ['skilllist', 'allskills'],
-    category: 'rpg',
-    description: '📜 Every skill the academy teaches — costs, effects, and which ones you already know',
-    usage: '!skillslist',
-    hint: 'The full catalogue of purchasable skills: cost, effect, and a ✅ learned marker on the ones you own. Buy one with `!learn <id>`. Check your owned skills with `!skill`.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'skillslist', async () => {
-      await react('📜');
-      const data = rpg(userDoc);
-      const owned = new Set(data.skills || []);
-
-      const lines = Object.entries(SKILLS).map(([id, s]) => {
-        const have = owned.has(id) ? ' ✅ learned' : ` 💸 ${kc(s.cost)}`;
-        return `${s.emoji} **${s.name}** (\`${id}\`) — ${s.effect}${have}`;
-      });
-
-      await reply(
-        `📜 ACADEMY SKILLS — ALL ${Object.keys(SKILLS).length}\n`
-        + '· · · · · · ·\n'
-        + lines.join('\n')
-        + '\n\n💡 Learn one: `!learn <id>`\n'
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
 
   // ─────────────────────────────────────────────────────────
   // 20
@@ -3318,44 +3320,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   // ─────────────────────────────────────────────────────────
   // 28
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'healme',
-    aliases: ['clinic'],
-    category: 'rpg',
-    description: '💉 Free emergency heal — once per hour, no potion needed, restores stamina',
-    usage: '!healme',
-    hint: 'The academy medic patches you up for free, once per hour. No potion required. Restores HP, clears your defend stance, and gives +1 stamina. The rescue when the shop is shut and you are out.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'healme', async () => {
-      await react('💉');
-      const left = claimLeft(userDoc, 'healme', 3600000);
-      if (left > 0) {
-        await reply(
-          `💉 CLINIC BUSY\n`
-          + '· · · · · · ·\n'
-          + `The academy medic already patched you up.\n⏳ Free healing again in ${fmt.dur(Math.ceil(left / 1000))}.\n🧪 Or carry potions: \`!shop\` → \`!buy potion\`.\n📖 ${story()}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      if (!userDoc.timers) userDoc.timers = {};
-      userDoc.timers.healme = new Date();
-      const data = rpg(userDoc);
-      data.stats.heals += 1;
-      data.defending = null;
-      data.stamina = Math.min(10, data.stamina + 1);
-      await save(userDoc);
-
-      await reply(
-        `💉 FREE HEAL\n`
-        + '· · · · · · ·\n'
-        + `The academy medic did not charge you.\n🩹 Wounds closed, stance cleared.\n⏳ One free heal per hour.\n📖 ${story()}`,
-        event.messageID,
-      );
-    }),
-  },
 
   // ─────────────────────────────────────────────────────────
   // 29
@@ -4003,7 +3967,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
           await reply('🏆 You are already in the tournament.', event.messageID);
           return;
         }
-        const paid = await wager(userDoc, 50000, 'game:tournament_entry');
+        const paid = await wager(userDoc, 500, 'game:tournament_entry');
         if (!paid.ok) {
           await reply(paid.reason, event.messageID);
           return;
