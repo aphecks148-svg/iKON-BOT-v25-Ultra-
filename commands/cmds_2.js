@@ -412,14 +412,31 @@ async function propIncomeOfAll(userDoc) {
   }, 0);
 }
 
-/** Add `qty` of an item, merging into an existing stack. */
+/* Add qty of an item, merging into an existing stack. */
 async function addItem(inv, itemId, qty) {
   const stack = inv.items.find((i) => i.itemId === itemId);
-  if (stack) stack.qty += qty;
-  else inv.items.push({ itemId, qty });
+  const item = SHOP_ITEMS[itemId];
+  const durable = Boolean(item && item.equippable);
+  if (stack) {
+    stack.qty += qty;
+    if (durable && !stack.durable) {
+      stack.durable = true;
+      stack.maxDurability = 3;
+      stack.durability = 3;
+      stack.broken = false;
+    }
+  } else {
+    const entry = { itemId, qty };
+    if (durable) {
+      entry.durable = true;
+      entry.maxDurability = 3;
+      entry.durability = 3;
+      entry.broken = false;
+    }
+    inv.items.push(entry);
+  }
   await inv.save();
 }
-
 /** Remove up to `qty` of an item. @returns {number} how many were removed */
 async function removeItem(inv, itemId, qty) {
   const stack = inv.items.find((i) => i.itemId === itemId);
@@ -1326,6 +1343,65 @@ ${lines.join('\n')}`, event.messageID);
         + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
+    }),
+  },
+
+  // 17b remove
+  {
+    name: 'remove',
+    aliases: ['rm', 'discard'],
+    category: 'economy',
+    description: 'Remove an item from your inventory without selling.',
+    usage: '!remove <item> [qty]',
+    hint: 'Discard items you no longer need. No refund.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'remove', async () => {
+      await react('🗑️');
+      const rawName = args.slice(0).join(' ').toLowerCase().trim();
+      const inv = await getInv(userDoc.uid);
+      let itemId = (inv.items || []).map((i) => i.itemId).find((id) => id === rawName);
+      if (!itemId) itemId = (inv.items || []).map((i) => i.itemId).find((id) => id.includes(rawName));
+      if (!itemId) {
+        await reply('You do not own that item. Check !inventory.', event.messageID);
+        return;
+      }
+      const qty = Number(args[args.length - 1]) || 1;
+      const stack = inv.items.find((i) => i.itemId === itemId);
+      const removed = Math.min(qty, stack.qty || 0);
+      stack.qty -= removed;
+      if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== itemId);
+      await inv.save();
+      await reply('Removed ' + removed + 'x ' + itemId + ' from your pack.', event.messageID);
+    }),
+  },
+
+  // invslot
+  {
+    name: 'invslot',
+    aliases: ['invslots', 'bagslot'],
+    category: 'economy',
+    description: 'Buy more inventory slots (3 free, up to 10).',
+    usage: '!invslot',
+    hint: 'Expand your pack. 3 free, up to 10 total.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invslot', async () => {
+      await react('🎒');
+      const current = Math.min(Math.max(Number(userDoc.invSlots || 3), 3), 10);
+      if (current >= 10) {
+        await reply('Your pack is already at max (10 slots).', event.messageID);
+        return;
+      }
+      const cost = 5000 * (current - 2);
+      if ((userDoc.coins || 0) < cost) {
+        await reply('Need ' + cost + ' K-Cash. You have ' + (userDoc.coins || 0) + '.', event.messageID);
+        return;
+      }
+      userDoc.coins -= cost;
+      userDoc.invSlots = current + 1;
+      await userDoc.save();
+      await reply('Pack expanded to ' + (current + 1) + ' slots. (cost ' + cost + ')', event.messageID);
     }),
   },
 
