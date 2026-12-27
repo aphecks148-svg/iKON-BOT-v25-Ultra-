@@ -402,3 +402,101 @@ domains only as part of a generic wealth/bank/currency feature, so they stay:
 - Live Mongo/Mongoose/bot runtime still unavailable in the sandbox; validation
   is syntax plus stub-loaded registry/behavior harnesses. A real deployment
   should smoke-test `!payday`, `!loan`, `!debt`, `!repay` and the deck filters.
+## Cohesion audit — all 57 business commands
+
+The second pass treated the category as one system rather than 57 loose
+commands. It unified the duplicated job and stock tables, centralized the
+business/property income formula, and replaced simulated outputs with real
+state. Every command still returns output; the audit also asserts the
+interesting behaviors (payoff/injury/XP/titles, payday lock, upgrade maths,
+employee/expansion flow, rentals, crypto persistence, one stock market).
+
+### Shared systems extracted
+
+- `commands/jobsdata.js` — one `JOBS` table, `CONTRACTS`, `rollShift` and
+  `recordShift` used by both `!work` and `!joblist`/`!jobaccept`/`!jobwork`.
+  Trader pays/loses the 10% stake; hunter/hacker injuries pay no wage and a
+  fine (hacker 500–1,500, hunter 750) and halve XP; all paths grant XP and
+  titles through `bot/xp.js`, update `rpg.stats.work` and the 5-minute shift
+  cooldown. `recordShift` now returns `ok: true` (it previously omitted it,
+  so both commands paid and then reported “not employed”).
+- `commands/bizcommon.js` — one `BUSINESSES`/`PROPERTIES` lookup (id or name),
+  one `bizIncomeOf` formula (catalogue base × level × upgrades × employees ×
+  the 1.5 boost), `planUpgrade`/`applyUpgrade`, and `collectOwned` used by
+  `!bizcollect`/`!propcollect`. Income always uses the catalogue base, never
+  an inflated `income` snapshot. Collectors skip GTA entries (`src: 'gta'`)
+  and refuse after a same-day `!payday`.
+- `commands/stocks.js` — one ticker table (IKON/PET/GTA/MINE/BANK/CAS/FOOD/
+  TECH/REAL) and one hourly-drifting price cache used by `!stock` and
+  `!stocklist`/`!stockinfo`/`!stockprices`/`!stockpnl`/`!stockrankings`.
+- `bot/xp.js` — the shared `TITLES` ladder and `grantXp` (levels + titles);
+  `commands/cmds_3.js` imports it instead of keeping a local copy, and
+  `career` uses `xp.xpNeeded` instead of the old wrong `100*(level-1)^2`
+  formula.
+
+### Bugs fixed
+
+- `!jobwork` had a stub XP hook (`{ addXP: () => {} }`), paid trader 0
+  (`pay: [0,0]` multiplied by 2/0.5), paid full wages after hunter/hacker
+  injuries, and used a private job table. All replaced by `jobsdata`.
+- `!work` wrote `userDoc.xp` directly (no level-ups/titles), had a nonexistent
+  `spend()` helper on the trader-loss path, and fined but still paid injuries.
+  It now uses `jobs.recordShift` and the shared credit/debit/XP helpers.
+- `bizlist`, `bizinfo`, `bizupgrade`, `proplist`, `propbuy`, `propupgrade`,
+  `propinfo` and `!networth` auto-collected on view/upgrade, bypassing the
+  payday lock and paying income without a collect command. Removed from the
+  read/upgrade paths; only `!payday`/`!bizcollect`/`!propcollect` pay.
+- `propupgrade`/`propcollect` used the stored `prop.income` as the base and
+  then overwrote it, compounding income after the first upgrade. Upgrades now
+  use `planUpgrade`/catalogue base and never write the snapshot;
+  `propstatus`/`propinfo` also use the catalogue base.
+- `bizexpansion` multiplied `biz.income` but the collector ignored it, and
+  `bizemployee` claimed a boost without applying one. Both now flow through
+  the shared formula; the harness asserts employee and expansion income.
+- `bizsell`/`bizexpansion`/`bizemployee` resolved owned entries by exact id,
+  so multi-word names (“pawn shop”) failed. They use `bizcommon.resolveBiz`/
+  `findCatalogBiz` (id or name).
+- `bizrankings` summed stored `income` snapshots and included GTA entries; it
+  now aggregates live catalogue income and skips GTA. `proprankings` was a
+  random leaderboard; it now ranks real property owners by daily income.
+- `stockpnl`/`cryptopnl` were random ±1000 with no holdings; they now report
+  real portfolio value/cost basis/P/L (crypto is 1:1 at par, so `cryptopnl`
+  is an honest holdings/par-value display, not a fake price P&L).
+  `stockrankings`/`cryptorankings` were simulated leaderboards; they now read
+  real holdings. The two stock modules had disjoint tickers; they share
+  `commands/stocks.js` now.
+- `crypto`, `property.rented` and `business.partnerships` were absent from the
+  User schema, so Mongoose strict mode stripped them. The schema now has
+  `crypto: Map`, `property.rented` and `business.partnerships`. The crypto
+  commands also now normalize the Map (reads/writes via `Map.get/set`), since
+  bracket access/`Object.entries` do not expose a Mongoose Map.
+- `rentproperty`/`rentcollect` were a free-income hole with no cost, cooldown
+  or expiry and wrote to a stripped path. They now charge an upfront fee
+  (2% of price for 7 days, 1–30 days), pay once per day per lease, and
+  expire/remove leases; `rentcollect` reports per-property rent.
+
+### Verification
+
+- `/tmp/test_business_cohesion.js` (new) — 124/124: all 57 commands produce
+  output (including the GTA `!business`), job trader/injury/XP/title and
+  `!work`↔`!jobwork` sharing, payday lock on reads/upgrades/collectors,
+  business/property upgrades ignoring inflated snapshots, employee/expansion
+  income flow, crypto Map persistence, rental fee/cooldown/expiry, and one
+  stock market across both modules.
+- `/tmp/test_payday.js` — 20/20, `/tmp/test_economy_audit.js` — 35/35,
+  `/tmp/test_pets.js` — 36/36 still pass.
+- `node --check` on all changed modules — OK.
+- `/tmp/global_registry.js` — 537 commands / 790 aliases; `business: 57`,
+  `economy: 51`; only the four pre-existing conflicts (`dailyquests`,
+  `equip`, `scrap`, `promote`), no new duplicates.
+
+### Accepted quirks / notes
+
+- `!networth` remains an opportunistic collector on ready timers before the
+  payday lock; after payday the collectors refuse, so it cannot double-pay.
+  It is a wealth report, not a collect command.
+- `bizreputation` is an intentionally simulated fun score with no mechanical
+  effect; its metadata says so.
+- Crypto trades 1:1 at par by design, so `!cryptopnl` reports units/par value
+  rather than a fabricated price P&L. Live Mongo/Mongoose smoke testing is
+  still recommended before deployment (the sandbox has no Mongo/mongoose).

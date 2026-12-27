@@ -425,10 +425,14 @@ const UserSchema = new mongoose.Schema(
 
     // module 8 — businesses, properties and loans. Passive income and credit.
     business: {
-      owned: { type: [Object], default: [] }, // { id, level, income, lastCollect, upgrades: [] }
+      owned: { type: [Object], default: [] }, // { id, level, income, lastCollect, upgrades: [], employees? }
+      // Fun partnership entries from !bizpartnership (partner, deal, startedAt).
+      partnerships: { type: [Object], default: [] },
     },
     property: {
       owned: { type: [Object], default: [] }, // { id, level, income, lastCollect, upgrades: [] }
+      // Short-term rentals from !rentproperty (id, startedAt, expiresAt, lastCollect).
+      rented: { type: [Object], default: [] },
     },
     loan: {
       amount: { type: Number, default: 0, min: 0 },   // principal borrowed
@@ -439,6 +443,11 @@ const UserSchema = new mongoose.Schema(
     },
     // module 2 — stock portfolio. { ticker, qty, avgPrice, boughtAt }.
     stocks: { type: [Object], default: [] },
+
+    // Fictional in-game crypto holdings, symbol -> units (traded 1:1 for
+    // premium coins). A Map so the path exists in the schema and Mongoose
+    // strict mode keeps it instead of stripping it on save.
+    crypto: { type: Map, of: Number, default: {} },
 
     // Last payday lump-sum claim. Collectors refuse to pay out again until the
     // next calendar day, and payday resets every business/property timer then.

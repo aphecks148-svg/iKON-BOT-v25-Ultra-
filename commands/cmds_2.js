@@ -33,6 +33,8 @@ const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
 const xp = require('../bot/xp');
+const jobs = require('./jobsdata');
+const stocks = require('./stocks');
 
 const CASH = 'K-Cash';
 
@@ -92,43 +94,6 @@ const HARD_MISSION = {
 const INCOME_BOOST = 1.5;
 /** Income multiplier from a single upgrade held by a business or property. */
 const UPGRADE_INCOME_MULT = 1.10;
-
-/**
- * The income one owned business or property would pay right now.
- *
- * Reads the catalogue (not the snapshot on the record) so that changing a
- * price or a base income in bizdata.js can never leave an old record silently
- * stuck at the old number — and because the base income is only ever read
- * when it is multiplied, the snapshot stays for display and ledger purposes.
- *
- * @param {{id:string, level?:number, upgrades?:string[]}} owned
- * @param {number} baseIncome catalogue income before level/upgrade multipliers
- * @returns {number}
- */
-function bizIncomeOf(owned, baseIncome) {
-  const level = Number(owned && owned.level) || 1;
-  const levelMult = 1 + (level - 1) * 0.2;
-  const upgradeMult = (owned && owned.upgrades || []).reduce(
-    (m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1),
-    1,
-  );
-  return Math.floor(baseIncome * levelMult * upgradeMult * INCOME_BOOST);
-}
-
-/** Calendar-day comparison in the server's local timezone. */
-function sameDay(a, b) {
-  const da = new Date(a);
-  const db = new Date(b);
-  return da.getFullYear() === db.getFullYear()
-    && da.getMonth() === db.getMonth()
-    && da.getDate() === db.getDate();
-}
-
-/** True when !payday claimed income today, locking the collectors. */
-function paydayClaimedToday(userDoc) {
-  const at = userDoc && userDoc.paydayAt ? new Date(userDoc.paydayAt).getTime() : 0;
-  return at > 0 && sameDay(at, Date.now());
-}
 
 /** Vault interest: 3% a day, capped at 3,750,000 K-Cash (was 37,500). */
 const INTEREST_RATE = 0.03;
@@ -242,64 +207,16 @@ const story = () => pick([
   'Somewhere, a vault door slams.',
 ]);
 
-// ─────────────────────────────────────────────────────────
-// Stock market — module-level state and helpers
-// ─────────────────────────────────────────────────────────
-const STONKS = [
-  { ticker: 'IKON', name: 'iKON Corp', price: 200 },
-  { ticker: 'PET', name: 'Pet Syndicate', price: 100 },
-  { ticker: 'GTA', name: 'GTA Motors', price: 150 },
-  { ticker: 'MINE', name: 'MineCo', price: 60 },
-  { ticker: 'BANK', name: 'Vault Bank', price: 240 },
-  { ticker: 'CAS', name: 'Casino Inc', price: 180 },
-  { ticker: 'FOOD', name: 'Street Eats', price: 80 },
-  { ticker: 'TECH', name: 'Tech Hub', price: 300 },
-  { ticker: 'REAL', name: 'Real Estate Co', price: 400 },
-];
-const stockPrices = new Map();
-let stockUpdatedAt = 0;
-const STOCK_DRIFT = 0.05; // ±5% per hour
-
-function stockBasePrice(ticker) {
-  const s = STONKS.find((x) => x.ticker === ticker);
-  return s ? s.price : 0;
-}
-
-// Apply a ±5% random drift once per hour; seed from the base price.
-function currentStockPrice(ticker) {
-  const base = stockBasePrice(ticker);
-  if (!base) return 0;
-  const now = Date.now();
-  if (!stockPrices.has(ticker) || now - stockUpdatedAt >= 3600000) {
-    let price = stockPrices.get(ticker) || base;
-    const drift = 1 + (Math.random() * 2 - 1) * STOCK_DRIFT;
-    price = clamp(Math.round(price * drift));
-    if (price < 1) price = 1;
-    stockPrices.set(ticker, price);
-    stockUpdatedAt = now;
-  }
-  return stockPrices.get(ticker) || base;
-}
-
-async function stockList(reply, messageID) {
-  const lines = STONKS.map((s) => `${s.ticker} — ${s.name}: ${kc(currentStockPrice(s.ticker))}`).join('\n');
-  await reply(
-    '📈 **STOCK MARKET** — prices drift every hour\n'
-    + '· · · · · · ·\n'
-    + lines + '\n'
-    + '· · · · · · ·\n'
-    + 'Buy: `!stock buy IKON 5` · Sell: `!stock sell IKON 5`\n'
-    + 'Holdings: `!stock portfolio`',
-    messageID,
-  );
-}
+// Stock market (tickers, hourly prices, listings, portfolio formatting)
+// lives in ./stocks so `!stock` and the `!stock*` display commands share one
+// market instead of showing different tickers.
 
 async function stockBuy(userDoc, ticker, qty, reply, messageID) {
   if (!ticker || qty < 1) {
     await reply('❌ Usage: `!stock buy <ticker> <qty>`', messageID);
     return;
   }
-  const price = currentStockPrice(ticker);
+  const price = stocks.currentStockPrice(ticker);
   if (!price) {
     await reply(`❌ Unknown ticker \`${ticker}\`. Use \`!stock list\`.`, messageID);
     return;
@@ -341,7 +258,7 @@ async function stockSell(userDoc, ticker, qty, reply, messageID) {
     await reply(`❌ You don't own ${qty} × ${ticker} (you hold ${existing ? existing.qty : 0}).`, messageID);
     return;
   }
-  const price = currentStockPrice(ticker);
+  const price = stocks.currentStockPrice(ticker);
   const proceeds = price * qty;
   await credit(userDoc, proceeds, 'stock:sell', { ticker, qty, price });
   existing.qty -= qty;
@@ -360,35 +277,8 @@ async function stockSell(userDoc, ticker, qty, reply, messageID) {
   );
 }
 
-async function stockPortfolio(reply, userDoc, messageID) {
-  const portfolio = userDoc.stocks || [];
-  if (!portfolio.length) {
-    await reply('📭 You own no stocks yet. `!stock buy <ticker> <qty>` to start.', messageID);
-    return;
-  }
-  let totalValue = 0;
-  let totalCost = 0;
-  const lines = portfolio.map((s) => {
-    const price = currentStockPrice(s.ticker);
-    const value = price * s.qty;
-    const cost = s.avgPrice * s.qty;
-    totalValue += value;
-    totalCost += cost;
-    const pct = cost ? ((value - cost) / cost * 100) : 0;
-    return `${s.ticker} ×${s.qty} @ ${kc(s.avgPrice)} → ${kc(price)}  ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%  ${kc(value)}`;
-  }).join('\n');
-  const pct = totalCost ? ((totalValue - totalCost) / totalCost * 100) : 0;
-  await reply(
-    `📊 **YOUR PORTFOLIO**\n`
-    + '· · · · · · ·\n'
-    + lines + '\n'
-    + '· · · · · · ·\n'
-    + `💰 Market value: ${kc(totalValue)}\n`
-    + `💵 Cost basis: ${kc(totalCost)}\n`
-    + `📈 P/L: ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%\n`
-    + `📖 ${story()}`,
-    messageID,
-  );
+function stockPortfolio(reply, userDoc, messageID) {
+  reply(stocks.formatPortfolio(userDoc), messageID);
 }
 
 /** Persist a profile, tolerating the in-memory (DB offline) profile. */
@@ -500,7 +390,10 @@ async function bizIncomeOfAll(userDoc) {
 
 async function propIncomeOfAll(userDoc) {
   const p = initProp(userDoc);
-  return p.owned.reduce((sum, prop) => sum + bizIncomeOf(prop, prop.income), 0);
+  return p.owned.reduce((sum, prop) => {
+    const data = PROPERTIES[prop.id];
+    return sum + (data ? bizIncomeOf(prop, data.income) : 0);
+  }, 0);
 }
 
 /** Add `qty` of an item, merging into an existing stack. */
@@ -641,89 +534,33 @@ const CRATES = {
 // Shared business catalogue (commands/bizdata.js) — used by both the GTA
 // `!business` command and these `!biz*` commands so one data store drives both.
 
-const { BUSINESSES, BIZ_UPGRADES, bizIncome } = require('./bizdata');
-
-/** Initialize the business subdocument on a user doc. */
-function initBiz(userDoc) {
-  if (!userDoc.business) userDoc.business = {};
-  if (!Array.isArray(userDoc.business.owned)) userDoc.business.owned = [];
-  return userDoc.business;
-}
-
-/** Find a business by id in the user's owned list. */
-function findBiz(userDoc, id) {
-  const b = initBiz(userDoc);
-  const q = String(id || '').toLowerCase();
-  return b.owned.find((x) => {
-    const data = BUSINESSES[x.id];
-    const name = data ? String(data.name).toLowerCase() : '';
-    return String(x.id).toLowerCase() === q || name === q || name.includes(q);
-  });
-}
+const {
+  BUSINESSES, BIZ_UPGRADES, PROPERTIES,
+  bizIncomeOf, currentIncome, initBiz, findBiz, initProp, findProp,
+  paydayClaimedToday, planUpgrade, applyUpgrade, collectOwned,
+  findCatalogBiz, findCatalogProp,
+} = require('./bizcommon');
 
 /** Collect income from all ready businesses. Returns total collected. */
 async function collectBiz(userDoc) {
-  const b = initBiz(userDoc);
-  const now = Date.now();
-  let total = 0;
-  for (const biz of b.owned) {
-    // GTA businesses live in the same array but are a separate economy; skip
-    // them so they aren't paid at the economy rate (GTA nightclub/warehouse
-    // share ids with economy businesses).
-    if (biz.src === 'gta') continue;
-    const data = BUSINESSES[biz.id];
-    if (!data) continue;
-    const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
-    const cycleMs = data.cycleHours * 60 * 60 * 1000;
-    if (now - last < cycleMs) continue;
-    const levelMult = 1 + (biz.level - 1) * 0.2;
-    const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
-    const income = bizIncomeOf(biz, data.income);
-    biz.lastCollect = new Date();
-    total += income;
-  }
-  if (total > 0) {
-    userDoc.coins = clamp((userDoc.coins || 0) + total);
-    await save(userDoc);
-    await ledger(userDoc.uid, 'biz_income', total, userDoc.coins, { source: 'businesses' });
-  }
-  return total;
-}
-
-/** Initialize the property subdocument on a user doc. */
-function initProp(userDoc) {
-  if (!userDoc.property) userDoc.property = {};
-  if (!Array.isArray(userDoc.property.owned)) userDoc.property.owned = [];
-  return userDoc.property;
-}
-
-/** Find a property by id in the user's owned list. */
-function findProp(userDoc, id) {
-  const p = initProp(userDoc);
-  return p.owned.find((x) => String(x.id) === String(id));
+  if (paydayClaimedToday(userDoc)) return 0;
+  const r = await collectOwned(userDoc, initBiz(userDoc).owned, { save, ledger, clamp }, {
+    perHour: (d) => d.cycleHours,
+    source: 'businesses',
+    ledgerAction: 'biz_income',
+  });
+  return r.total;
 }
 
 /** Collect income from all ready properties. Returns total collected. */
 async function collectProp(userDoc) {
-  const p = initProp(userDoc);
-  const now = Date.now();
-  let total = 0;
-  for (const prop of p.owned) {
-    const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
-    const cycleMs = 24 * 60 * 60 * 1000; // properties pay daily
-    if (now - last < cycleMs) continue;
-    const levelMult = 1 + (prop.level - 1) * 0.2;
-    const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
-    const income = bizIncomeOf(prop, prop.income);
-    prop.lastCollect = new Date();
-    total += income;
-  }
-  if (total > 0) {
-    userDoc.coins = clamp((userDoc.coins || 0) + total);
-    await save(userDoc);
-    await ledger(userDoc.uid, 'prop_income', total, userDoc.coins, { source: 'properties' });
-  }
-  return total;
+  if (paydayClaimedToday(userDoc)) return 0;
+  const r = await collectOwned(userDoc, initProp(userDoc).owned, { save, ledger, clamp }, {
+    perHour: () => 24,
+    source: 'properties',
+    ledgerAction: 'prop_income',
+  });
+  return r.total;
 }
 
 /** Accrue daily interest on an active loan. */
@@ -886,30 +723,10 @@ ${lines.join('\n')}`, event.messageID);
     execute: async ({ userDoc, reply, react, event, api, args }) => guard(reply, event.messageID, 'work', async () => {
       await react('💼');
       const sub = String((args && args[0]) || '').toLowerCase();
-      const JOBS = {
-        miner:   { emoji: '⛏️', pay: [1800, 3600],  xp: 60, risk: 0,    desc: 'Steady hands, steady pay. No risk.' },
-        fisher:  { emoji: '🎣', pay: [1350, 3150],  xp: 50, risk: 0,    desc: 'Calm waters, calm coins.' },
-        hunter:  { emoji: '🏹', pay: [2025, 4500],  xp: 70, risk: 0.05, desc: 'Big game, bigger bruises. 5% injury chance.' },
-        farmer:  { emoji: '🚜', pay: [1575, 3375],  xp: 55, risk: 0,    desc: 'Honest dirt. Ties into !farm.' },
-        hacker:  { emoji: '💻', pay: [4500, 11250], xp: 120, risk: 0.25, desc: 'High risk, high reward. 25% bust → fine + wanted level.' },
-        trader:  { emoji: '📈', pay: [0, 0],       xp: 40, risk: 0,    desc: 'Market play: 50/50 double or lose your stake.' },
-      };
-      // Hunter contracts are the bridge between the economy and the academy:
-      // a named job with a level gate, a fixed payout and a one-time completion
-      // per id. The id list is persisted on the profile, so the same contract
-      // cannot be farmed on a cooldown.
-      const CONTRACTS = [
-        { id: 'delivery', title: 'Package Run', pay: [1200, 2400], xp: 80, minLevel: 1, desc: 'Carry crates across the district without losing one.' },
-        { id: 'escort', title: 'VIP Escort', pay: [2250, 4200], xp: 120, minLevel: 5, desc: 'Walk a client across town. Stay alive.' },
-        { id: 'recovery', title: 'Data Recovery', pay: [3300, 6000], xp: 160, minLevel: 8, desc: 'Get into the archive and out again.' },
-        { id: 'guard', title: 'Warehouse Guard', pay: [2700, 4800], xp: 140, minLevel: 10, desc: 'Stand post for four hours. Nothing moves.' },
-        { id: 'run', title: 'One-Way Run', pay: [4500, 8250], xp: 220, minLevel: 15, desc: 'Drop something off before the heat arrives.' },
-        { id: 'negotiate', title: 'Negotiation', pay: [6000, 11250], xp: 300, minLevel: 25, desc: 'Talk the deal through. No violence required.' },
-      ];
-      if (!userDoc.rpg) userDoc.rpg = {};
-      if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-      const stats = userDoc.rpg.stats;
-      if (!stats.work) stats.work = { total: 0, earned: 0, byJob: {} };
+      const JOBS = jobs.JOBS;
+      const CONTRACTS = jobs.CONTRACTS;
+      jobs.ensureWorkState(userDoc);
+      const stats = userDoc.rpg.stats.work;
 
       if (sub === 'contracts') {
         const lines = CONTRACTS.map((c) => (
@@ -976,73 +793,77 @@ ${lines.join('\n')}`, event.messageID);
       }
 
       if (sub === 'list') {
-        const lines = Object.entries(JOBS).map(([k, j]) => `${j.emoji} **${k}** — ${kc(j.pay[0])}–${kc(j.pay[1])} · ${j.xp} XP · ${j.desc}`);
-        await reply('💼 **JOBS BOARD**\n· · · · · · ·\n' + lines.join('\n') + '\n\n📖 `!work <job>` to clock in.', event.messageID);
+        const lines = Object.entries(JOBS).map(([k, j]) => {
+          const pay = j.stake ? '10% wallet stake · 50/50' : `${kc(j.pay[0])}–${kc(j.pay[1])} per shift`;
+          return `${j.emoji} **${k}** — ${pay} · ${j.xp} XP · ${j.desc}`;
+        });
+        await reply('💼 **JOBS BOARD**\n· · · · · · ·\n' + lines.join('\n') + '\n\n📖 `!work <job>` to clock in. Shifts cooldown 5 minutes.', event.messageID);
         return;
       }
       if (sub === 'stats') {
-        const byJob = Object.entries(stats.work.byJob || {}).map(([k, v]) => `  ${JOBS[k] ? JOBS[k].emoji : '💼'} ${k}: ${v} shifts`).join('\n');
-        await reply('💼 **CAREER STATS**\n· · · · · · ·\n' + `Shifts: ${stats.work.total}\nEarned: ${kc(stats.work.earned)}\nContracts: ${userDoc.rpg.contracts || 0}\n${byJob || '  (none yet)'}`, event.messageID);
+        const byJob = Object.entries(stats.byJob || {}).map(([k, v]) => `  ${JOBS[k] ? JOBS[k].emoji : '💼'} ${k}: ${v} shifts`).join('\n');
+        const current = userDoc.rpg.job ? userDoc.rpg.job.job : 'none';
+        await reply('💼 **CAREER STATS**\n· · · · · · ·\n' + `Current job: ${current}\nShifts: ${stats.total}\nEarned (net): ${kc(stats.earned)}\nContracts: ${userDoc.rpg.contracts || 0}\n${byJob || '  (none yet)'}`, event.messageID);
         return;
       }
 
-      const jobKey = JOBS[sub] ? sub : 'miner';
-      const job = JOBS[jobKey];
+      const jobKey = sub && JOBS[sub] ? sub : (userDoc.rpg.job ? userDoc.rpg.job.job : 'miner');
       if (sub && !JOBS[sub]) {
         await reply(`❌ Unknown job \`${sub}\`. \`!work list\` shows the board.`, event.messageID);
         return;
       }
 
-      if (jobKey === 'trader') {
-        const stake = Math.floor(clamp(userDoc.coins || 0) * 0.1);
-        if (stake < 150) { await reply('📈 Need at least 1,500 K-Cash to trade. `!work miner` first.', event.messageID); return; }
-        const win = Math.random() < 0.5;
-        if (win) {
-          await credit(userDoc, stake, 'work:trader_win', { job: jobKey });
-          stats.work.earned = (stats.work.earned || 0) + stake;
+      const wait = jobs.shiftWaitMs(userDoc);
+      if (wait > 0) {
+        await reply(`⏳ Shift cooldown. Come back in ${Math.ceil(wait / 1000)}s.`, event.messageID);
+        return;
+      }
+
+      const current = userDoc.rpg.job;
+      if (current && current.job !== jobKey) {
+        await reply(
+          `❌ You are employed as \`${current.job}\`. Quit with \`!jobquit\` (or work \`!work ${current.job}\`) before switching to \`${jobKey}\`.`,
+          event.messageID,
+        );
+        return;
+      }
+      if (!current) userDoc.rpg.job = { job: jobKey, startedAt: new Date() };
+
+      const result = jobs.rollShift(jobKey, userDoc.coins);
+      if (!result.ok) {
+        if (result.error === 'insufficient') {
+          await reply(
+            `📈 Need at least ${kc(result.needCoins)} K-Cash to trade (your 10% stake must be ${kc(jobs.MIN_TRADE_STAKE)}). \`!work miner\` first.`,
+            event.messageID,
+          );
         } else {
-          await spend(userDoc, stake, 'work:trader_loss', { job: jobKey });
-          stats.work.earned = (stats.work.earned || 0) - stake;
+          await reply('❌ Unknown job. `!work list` shows the board.', event.messageID);
         }
-        stats.work.total = (stats.work.total || 0) + 1;
-        stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
-        userDoc.xp = clamp((userDoc.xp || 0) + job.xp);
-        await userDoc.save();
-        await reply(`📈 **TRADE ${win ? 'WON' : 'LOST'}**\n· · · · · · ·\n${win ? '+' + kc(stake) : '-' + kc(stake)}\n👛 Wallet: ${kc(userDoc.coins)}\n⭐ XP: +${job.xp}`, event.messageID);
         return;
       }
 
-      if (jobKey === 'hacker' && Math.random() < job.risk) {
-        const fine = 3000;
-        await spend(userDoc, Math.min(fine, clamp(userDoc.coins || 0)), 'work:hacker_bust', { job: jobKey });
-        stats.work.total = (stats.work.total || 0) + 1;
-        stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
-        await userDoc.save();
-        await reply(`💻 **BUSTED** — the cops traced your IP.\n💸 Fine: ${kc(fine)}\n👛 Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      const rec = await jobs.recordShift(userDoc, result, {
+        credit, debit, grantXp: xp.grantXp, save,
+      });
+      if (!rec.ok) {
+        await reply('❌ You are not employed for that job. Use `!work <job>` or `!jobaccept <job>`.', event.messageID);
         return;
       }
 
-      if (jobKey === 'hunter' && Math.random() < job.risk) {
-        const penalty = 750;
-        await spend(userDoc, Math.min(penalty, clamp(userDoc.coins || 0)), 'work:hunter_injury', { job: jobKey });
+      const job = JOBS[jobKey];
+      let body;
+      if (result.trader) {
+        body = `📈 **TRADE ${result.win ? 'WON' : 'LOST'}**\n· · · · · · ·\n${result.win ? '+' : '-'}${kc(result.stake)}\n`;
+      } else if (result.injury) {
+        body = `🤕 **INJURED ON SHIFT — ${job.emoji} ${jobKey.toUpperCase()}**\n· · · · · · ·\nNo wage today.\n💸 Fine: ${kc(result.penalty)}\n`;
+      } else {
+        body = `${job.emoji} **${jobKey.toUpperCase()} SHIFT DONE**\n· · · · · · ·\n💰 +${kc(result.pay)}\n`;
       }
-
-      const pay = rand(job.pay[0], job.pay[1]);
-      userDoc.xp = clamp((userDoc.xp || 0) + job.xp);
-      stats.work.total = (stats.work.total || 0) + 1;
-      stats.work.byJob[jobKey] = (stats.work.byJob[jobKey] || 0) + 1;
-      stats.work.earned = (stats.work.earned || 0) + pay;
-      await credit(userDoc, pay, 'work:' + jobKey, { xp: job.xp });
-
-      await reply(
-        `${job.emoji} **${jobKey.toUpperCase()} SHIFT DONE**\n`
-        + '· · · · · · ·\n'
-        + `Boss paid ${kc(pay)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `⭐ XP: +${job.xp} (total ${Number(userDoc.xp).toLocaleString('en-US')})\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
+      body += `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `⭐ XP: +${result.xp} → Level ${userDoc.level}${rec.newTitles.length ? `\n🏷️ New title${rec.newTitles.length > 1 ? 's' : ''}: ${rec.newTitles.join(', ')}` : ''}\n`
+        + `📖 ${story()}`;
+      if (rec.levels > 0) body = `🎉 **LEVEL UP!** Now Level ${userDoc.level}\n` + body;
+      await reply(body, event.messageID);
     }),
   },
 
@@ -2835,7 +2656,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizlist', async () => {
       await react('🏢');
-      await collectBiz(userDoc);
       const list = Object.entries(BUSINESSES).map(([id, b]) => {
         const owned = findBiz(userDoc, id);
         return `${b.emoji} **${b.name}** — ${kc(b.price)} · +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, b.income))}/${b.cycleHours}h${owned ? ` (L${owned.level} ✅)` : ''}`;
@@ -2857,15 +2677,14 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizbuy', async () => {
       await react('🏢');
-      await collectBiz(userDoc);
-      const id = args.slice(0).join(' ').toLowerCase();
-      const biz = BUSINESSES[id];
+      const key = findCatalogBiz(args.slice(0).join(' '));
+      const biz = key ? BUSINESSES[key] : null;
       if (!biz) {
         await reply(`❌ No such business. \`!bizlist\` to see what's for sale.`, event.messageID);
         return;
       }
-      if (findBiz(userDoc, id)) {
-        await reply(`🏢 You already own the ${biz.name}. Upgrade it with !bizupgrade "${id}".`, event.messageID);
+      if (findBiz(userDoc, key)) {
+        await reply(`🏢 You already own the ${biz.name}. Upgrade it with !bizupgrade "${key}".`, event.messageID);
         return;
       }
       const price = clamp(biz.price);
@@ -2873,15 +2692,15 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`❌ You need ${kc(price)} to buy the ${biz.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      await debit(userDoc, price, 'biz_buy', { biz: id, name: biz.name });
+      await debit(userDoc, price, 'biz_buy', { biz: key, name: biz.name });
       initBiz(userDoc).owned.push({
-        id, level: 1, income: biz.income, lastCollect: new Date(), upgrades: [],
+        id: key, level: 1, income: biz.income, lastCollect: new Date(), upgrades: [], employees: 0,
       });
       await save(userDoc);
       await reply(
         `🏢 **${biz.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, biz.income))} every ${biz.cycleHours} hours\n`
+        + `💰 Income: +${kc(bizIncomeOf({ id: key, level: 1, upgrades: [] }, biz.income))} every ${biz.cycleHours} hours\n`
         + `📖 Collect with !bizcollect`,
         event.messageID,
       );
@@ -2897,7 +2716,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizinfo', async () => {
       await react('🏢');
-      await collectBiz(userDoc);
       const b = initBiz(userDoc);
       if (!b.owned.length) {
         await reply('🏢 You own no businesses yet. \`!bizlist\` to buy one.', event.messageID);
@@ -2946,34 +2764,25 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
       const now = Date.now();
-      let total = 0;
-      let collected = 0;
       const targets = args.length
         ? [findBiz(userDoc, args.slice(0).join(' ').toLowerCase())].filter(Boolean)
         : b.owned;
-      for (const biz of targets) {
-        const data = BUSINESSES[biz.id];
-        if (!data) continue;
-        const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
-        const cycleMs = data.cycleHours * 60 * 60 * 1000;
-        if (now - last < cycleMs) continue;
-        const levelMult = 1 + (biz.level - 1) * 0.2;
-        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
-        const income = bizIncomeOf(biz, data.income);
-        biz.lastCollect = new Date();
-        total += income;
-        collected += 1;
+      if (args.length && !targets.length) {
+        await reply(`❌ You don't own a business named \`${args.slice(0).join(' ')}\`. \`!bizinfo\` lists yours.`, event.messageID);
+        return;
       }
-      if (total <= 0) {
+      const r = await collectOwned(userDoc, targets, { save, ledger, clamp }, {
+        perHour: (d) => d.cycleHours,
+        source: 'businesses',
+        ledgerAction: 'biz_income',
+      });
+      if (r.total <= 0) {
         await reply('💰 Nothing ready to collect yet. Your businesses are still cooking.', event.messageID);
         return;
       }
-      userDoc.coins = clamp((userDoc.coins || 0) + total);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'biz_income', total, userDoc.coins, { source: 'businesses', collected });
       await reply(
-        `💰 **Business income collected: ${kc(total)}**\n` + '· · · · · · ·\n'
-        + `🏢 Businesses: ${num(collected)}\n`
+        `💰 **Business income collected: ${kc(r.total)}**\n` + '· · · · · · ·\n'
+        + `🏢 Businesses: ${num(r.collected)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n` + `📖 ${story()}`,
         event.messageID,
       );
@@ -3000,45 +2809,31 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         nameArgs = args.slice(0, -1);
       }
       const id = nameArgs.slice(0).join(' ').toLowerCase();
-      const biz = findBiz(userDoc, id);
-      if (!biz) {
-        await reply(`❌ You don't own a ${id}. \`!bizinfo\` to see what you own.`, event.messageID);
-        return;
-      }
-      const data = BUSINESSES[biz.id];
-      const current = biz.upgrades || [];
-      if (current.length >= upgradeTypes.length) {
-        await reply(`🏢 The ${data.name} is fully upgraded.`, event.messageID);
-        return;
-      }
-      let next;
-      if (requestedUpgrade) {
-        if (current.includes(requestedUpgrade)) {
-          await reply(`🏢 The ${data.name} already has ${BIZ_UPGRADES[requestedUpgrade].name}.\n💡 Available upgrades: ${upgradeTypes.filter((u) => !current.includes(u)).map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
-          return;
+      const plan = planUpgrade('biz', userDoc, id, requestedUpgrade);
+      if (!plan.ok) {
+        if (plan.error === 'not_owned') {
+          await reply(`❌ You don't own that business. \`!bizinfo\` to see what you own.`, event.messageID);
+        } else if (plan.error === 'fully_upgraded') {
+          await reply(`🏢 ${plan.name} is fully upgraded.`, event.messageID);
+        } else if (plan.error === 'already_has') {
+          await reply(`🏢 You already have ${BIZ_UPGRADES[plan.upgrade].name}.\n💡 Available upgrades: ${plan.available.map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
+        } else {
+          await reply('❌ Unknown business. `!bizlist` shows what is for sale.', event.messageID);
         }
-        next = requestedUpgrade;
-      } else {
-        next = upgradeTypes.find((u) => !current.includes(u));
-      }
-      const up = BIZ_UPGRADES[next];
-      const cost = Math.floor(data.price * Math.pow(up.costMult, biz.level));
-      if ((userDoc.coins || 0) < cost) {
-        await reply(`❌ Upgrading to ${up.name} costs ${kc(cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      await debit(userDoc, cost, 'biz_upgrade', { biz: id, upgrade: next });
-      const beforeBiz = bizIncomeOf(biz, data.income);
-      biz.upgrades = current.concat([next]);
-      biz.level += 1;
-      biz.income = bizIncomeOf(biz, data.income);
-      await save(userDoc);
+      if ((userDoc.coins || 0) < plan.cost) {
+        await reply(`❌ Upgrading to ${plan.up.name} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      const beforeBiz = plan.before;
+      await applyUpgrade(userDoc, plan, { debit, save });
       await reply(
-        `🔧 **${data.name}** upgraded — ${up.emoji} ${up.name}!\n` + '· · · · · · ·\n'
-        + `💸 Cost: ${kc(cost)}\n`
-        + `📈 Now Level ${biz.level}\n`
-        + `💰 Income: +${kc(bizIncomeOf(biz, data.income))} every ${data.cycleHours} hours (was +${kc(beforeBiz)})\n`
-        + `🧾 Upgrade bonus: +${Math.floor((up.incomeMult - 1) * 100)}% income${up.desc ? ` — ${up.desc}` : ''}`,
+        `🔧 **${plan.data.name}** upgraded — ${plan.up.emoji} ${plan.up.name}!\n` + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(plan.cost)}\n`
+        + `📈 Now Level ${plan.owned.level}\n`
+        + `💰 Income: +${kc(plan.after)} every ${plan.data.cycleHours} hours (was +${kc(beforeBiz)})\n`
+        + `🧾 Upgrade bonus: +${Math.floor((plan.up.incomeMult - 1) * 100)}% income${plan.up.desc ? ` — ${plan.up.desc}` : ''}`,
         event.messageID,
       );
     }),
@@ -3057,22 +2852,9 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'proplist', async () => {
       await react('🏠');
-      await collectProp(userDoc);
-      const props = [
-        { id: 'apartment', emoji: '🏢', name: 'Apartment', price: k(25000), income: k(1000) },
-        { id: 'storefront', emoji: '🏪', name: 'Storefront', price: k(50000), income: k(2500) },
-        { id: 'warehouse', emoji: '🏭', name: 'Warehouse', price: k(75000), income: k(4000) },
-        { id: 'mansion', emoji: '🏛️', name: 'Mansion', price: k(200000), income: k(10000) },
-        { id: 'penthouse', emoji: '🏙️', name: 'Penthouse', price: k(500000), income: k(25000) },
-        { id: 'office building', emoji: '🏢', name: 'Office Building', price: k(1000000), income: k(50000) },
-        { id: 'shopping mall', emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: k(100000) },
-        { id: 'skyscraper', emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: k(250000) },
-        { id: 'resort island', emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: k(500000) },
-        { id: 'private island chain', emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: k(1000000) },
-      ];
-      const list = props.map((p) => {
-        const owned = findProp(userDoc, p.id);
-        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(bizIncomeOf({ id: p.id, level: 1, upgrades: [] }, p.income))}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
+      const list = Object.entries(PROPERTIES).map(([id, p]) => {
+        const owned = findProp(userDoc, id);
+        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, p.income))}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
       }).join('\n');
       await reply(
         `🏠 **Properties for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
@@ -3091,26 +2873,13 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propbuy', async () => {
       await react('🏠');
-      await collectProp(userDoc);
-      const id = args.slice(0).join(' ').toLowerCase();
-      const props = {
-        apartment: { emoji: '🏢', name: 'Apartment', price: k(25000), income: k(1000) },
-        storefront: { emoji: '🏪', name: 'Storefront', price: k(50000), income: k(2500) },
-        warehouse: { emoji: '🏭', name: 'Warehouse', price: k(75000), income: k(4000) },
-        mansion: { emoji: '🏛️', name: 'Mansion', price: k(200000), income: k(10000) },
-        'penthouse': { emoji: '🏙️', name: 'Penthouse', price: k(500000), income: k(25000) },
-        'office building': { emoji: '🏢', name: 'Office Building', price: k(1000000), income: k(50000) },
-        'shopping mall': { emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: k(100000) },
-        'skyscraper': { emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: k(250000) },
-        'resort island': { emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: k(500000) },
-        'private island chain': { emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: k(1000000) },
-      };
-      const prop = props[id];
+      const key = findCatalogProp(args.slice(0).join(' '));
+      const prop = key ? PROPERTIES[key] : null;
       if (!prop) {
         await reply(`❌ No such property. \`!proplist\` to see what's for sale.`, event.messageID);
         return;
       }
-      if (findProp(userDoc, id)) {
+      if (findProp(userDoc, key)) {
         await reply(`🏠 You already own the ${prop.name}.`, event.messageID);
         return;
       }
@@ -3119,15 +2888,15 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`❌ You need ${kc(price)} to buy the ${prop.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      await debit(userDoc, price, 'prop_buy', { prop: id, name: prop.name });
+      await debit(userDoc, price, 'prop_buy', { prop: key, name: prop.name });
       initProp(userDoc).owned.push({
-        id, level: 1, income: prop.income, lastCollect: new Date(), upgrades: [],
+        id: key, level: 1, income: prop.income, lastCollect: new Date(), upgrades: [], employees: 0,
       });
       await save(userDoc);
       await reply(
         `🏠 **${prop.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, prop.income))} per day\n`
+        + `💰 Income: +${kc(bizIncomeOf({ id: key, level: 1, upgrades: [] }, prop.income))} per day\n`
         + `📖 Collect with !propcollect`,
         event.messageID,
       );
@@ -3156,33 +2925,25 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         );
         return;
       }
-      const now = Date.now();
-      let total = 0;
-      let collected = 0;
       const targets = args.length
         ? [findProp(userDoc, args.slice(0).join(' ').toLowerCase())].filter(Boolean)
         : p.owned;
-      for (const prop of targets) {
-        const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
-        const cycleMs = 24 * 60 * 60 * 1000; // properties pay daily
-        if (now - last < cycleMs) continue;
-        const levelMult = 1 + (prop.level - 1) * 0.2;
-        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
-        const income = bizIncomeOf(prop, prop.income);
-        prop.lastCollect = new Date();
-        total += income;
-        collected += 1;
+      if (args.length && !targets.length) {
+        await reply(`❌ You don't own a property named \`${args.slice(0).join(' ')}\`. \`!propinfo\` lists yours.`, event.messageID);
+        return;
       }
-      if (total <= 0) {
+      const r = await collectOwned(userDoc, targets, { save, ledger, clamp }, {
+        perHour: () => 24,
+        source: 'properties',
+        ledgerAction: 'prop_income',
+      });
+      if (r.total <= 0) {
         await reply('💰 Nothing ready to collect yet. Your properties are still earning.', event.messageID);
         return;
       }
-      userDoc.coins = clamp((userDoc.coins || 0) + total);
-      await save(userDoc);
-      await ledger(userDoc.uid, 'prop_income', total, userDoc.coins, { source: 'properties', collected });
       await reply(
-        `💰 **Property income collected: ${kc(total)}**\n` + '· · · · · · ·\n'
-        + `🏠 Properties: ${num(collected)}\n`
+        `💰 **Property income collected: ${kc(r.total)}**\n` + '· · · · · · ·\n'
+        + `🏠 Properties: ${num(r.collected)}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n` + `📖 ${story()}`,
         event.messageID,
       );
@@ -3198,7 +2959,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propupgrade', async () => {
       await react('🔧');
-      await collectProp(userDoc);
       const upgradeTypes = Object.keys(BIZ_UPGRADES);
       let requestedUpgrade = null;
       let nameArgs = args;
@@ -3207,44 +2967,31 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         nameArgs = args.slice(0, -1);
       }
       const id = nameArgs.slice(0).join(' ').toLowerCase();
-      const prop = findProp(userDoc, id);
-      if (!prop) {
-        await reply(`❌ You don't own a ${id}. \`!propinfo\` to see what you own.`, event.messageID);
-        return;
-      }
-      const current = prop.upgrades || [];
-      if (current.length >= upgradeTypes.length) {
-        await reply(`🏠 The ${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} is fully upgraded.`, event.messageID);
-        return;
-      }
-      let next;
-      if (requestedUpgrade) {
-        if (current.includes(requestedUpgrade)) {
-          await reply(`🏠 The ${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} already has ${BIZ_UPGRADES[requestedUpgrade].name}.\n💡 Available upgrades: ${upgradeTypes.filter((u) => !current.includes(u)).map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
-          return;
+      const plan = planUpgrade('prop', userDoc, id, requestedUpgrade);
+      if (!plan.ok) {
+        if (plan.error === 'not_owned') {
+          await reply(`❌ You don't own that property. \`!propinfo\` to see what you own.`, event.messageID);
+        } else if (plan.error === 'fully_upgraded') {
+          await reply(`🏠 ${plan.name} is fully upgraded.`, event.messageID);
+        } else if (plan.error === 'already_has') {
+          await reply(`🏠 You already have ${BIZ_UPGRADES[plan.upgrade].name}.\n💡 Available upgrades: ${plan.available.map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
+        } else {
+          await reply('❌ Unknown property. `!proplist` shows what is for sale.', event.messageID);
         }
-        next = requestedUpgrade;
-      } else {
-        next = upgradeTypes.find((u) => !current.includes(u));
-      }
-      const up = BIZ_UPGRADES[next];
-      const cost = Math.floor(prop.income * 10 * Math.pow(up.costMult, prop.level));
-      if ((userDoc.coins || 0) < cost) {
-        await reply(`❌ Upgrading to ${up.name} costs ${kc(cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      await debit(userDoc, cost, 'prop_upgrade', { prop: id, upgrade: next });
-      const beforeProp = bizIncomeOf(prop, prop.income);
-      prop.upgrades = current.concat([next]);
-      prop.level += 1;
-      prop.income = bizIncomeOf(prop, prop.income);
-      await save(userDoc);
+      if ((userDoc.coins || 0) < plan.cost) {
+        await reply(`❌ Upgrading to ${plan.up.name} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      const beforeProp = plan.before;
+      await applyUpgrade(userDoc, plan, { debit, save });
       await reply(
-        `🔧 **${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)}** upgraded — ${up.emoji} ${up.name}!\n` + '· · · · · · ·\n'
-        + `💸 Cost: ${kc(cost)}\n`
-        + `📈 Now Level ${prop.level}\n`
-        + `💰 Income: +${kc(bizIncomeOf(prop, prop.income))} per day (was +${kc(beforeProp)})\n`
-        + `🧾 Upgrade bonus: +${Math.floor((up.incomeMult - 1) * 100)}% income${up.desc ? ` — ${up.desc}` : ''}`,
+        `🔧 **${plan.data.name}** upgraded — ${plan.up.emoji} ${plan.up.name}!\n` + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(plan.cost)}\n`
+        + `📈 Now Level ${plan.owned.level}\n`
+        + `💰 Income: +${kc(plan.after)} per day (was +${kc(beforeProp)})\n`
+        + `🧾 Upgrade bonus: +${Math.floor((plan.up.incomeMult - 1) * 100)}% income${plan.up.desc ? ` — ${plan.up.desc}` : ''}`,
         event.messageID,
       );
     }),
@@ -3259,7 +3006,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'propinfo', async () => {
       await react('🏠');
-      await collectProp(userDoc);
       const p = initProp(userDoc);
       if (!p.owned.length) {
         await reply('🏠 You own no properties yet. \`!proplist\` to buy one.', event.messageID);
@@ -3267,13 +3013,13 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       }
       const now = Date.now();
       const lines = p.owned.map((prop) => {
+        const data = PROPERTIES[prop.id];
+        if (!data) return `${prop.id} L${prop.level} · unknown catalogue entry`;
         const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
         const cycleMs = 24 * 60 * 60 * 1000;
         const ready = now - last >= cycleMs;
-        const levelMult = 1 + (prop.level - 1) * 0.2;
-        const upgradeMult = (prop.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
-        const income = bizIncomeOf(prop, prop.income);
-        return `${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready' : '⏳ Earning'}`;
+        const income = bizIncomeOf(prop, data.income);
+        return `${data.emoji} ${data.name} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready' : '⏳ Earning'}`;
       }).join('\n');
       await reply(
         `🏠 **Your Properties**\n` + '· · · · · · ·\n' + lines + '\n\n'
@@ -3300,19 +3046,25 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const now = Date.now();
       const cycleMs = 24 * 60 * 60 * 1000;
       const lines = p.owned.map((prop) => {
+        const data = PROPERTIES[prop.id];
+        if (!data) return `${prop.id} L${prop.level} · unknown catalogue entry`;
         const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
         const ready = now - last >= cycleMs;
-        const income = bizIncomeOf(prop, prop.income);
-        return `${prop.id.charAt(0).toUpperCase() + prop.id.slice(1)} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(cycleMs - (now - last))}`}`;
+        const income = bizIncomeOf(prop, data.income);
+        return `${data.emoji} ${data.name} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(cycleMs - (now - last))}`}`;
       });
       const ready = p.owned.filter((prop) => {
         const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
         return now - last >= cycleMs;
       });
+      const readyIncome = ready.reduce((s, prop) => {
+        const data = PROPERTIES[prop.id];
+        return s + (data ? bizIncomeOf(prop, data.income) : 0);
+      }, 0);
       await reply(
         `🏠 **PROPERTY INCOME**\n` + '· · · · · · ·\n' + lines.join('\n') + '\n\n'
         + `✅ Ready now: ${num(ready.length)} of ${num(p.owned.length)}\n`
-        + `💰 Collect with \`!propcollect\`${ready.length ? ` (up to ${kc(ready.reduce((s, prop) => s + bizIncomeOf(prop, prop.income), 0))})` : ''}\n`
+        + `💰 Collect with \`!propcollect\`${ready.length ? ` (up to ${kc(readyIncome)})` : ''}\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -3372,7 +3124,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const ticker = String(args[1] || '').toUpperCase();
       const qty = amountArg(args.slice(2), 1);
       if (!cmd || cmd === 'list') {
-        await stockList(reply, event.messageID);
+        await stocks.stockList(reply, event.messageID);
         return;
       }
       if (cmd === 'portfolio' || cmd === 'holdings') {

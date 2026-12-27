@@ -62,6 +62,20 @@ const BUSINESSES = {
   },
 };
 
+/** Available properties. Rent is collected once per day. */
+const PROPERTIES = {
+  apartment: { emoji: '🏢', name: 'Apartment', price: k(25000), income: k(1000), daily: 1 },
+  storefront: { emoji: '🏪', name: 'Storefront', price: k(50000), income: k(2500), daily: 1 },
+  warehouse: { emoji: '🏭', name: 'Warehouse', price: k(75000), income: k(4000), daily: 1 },
+  mansion: { emoji: '🏛️', name: 'Mansion', price: k(200000), income: k(10000), daily: 1 },
+  penthouse: { emoji: '🏙️', name: 'Penthouse', price: k(500000), income: k(25000), daily: 1 },
+  'office building': { emoji: '🏢', name: 'Office Building', price: k(1000000), income: k(50000), daily: 1 },
+  'shopping mall': { emoji: '🏬', name: 'Shopping Mall', price: k(2000000), income: k(100000), daily: 1 },
+  skyscraper: { emoji: '🏗️', name: 'Skyscraper', price: k(5000000), income: k(250000), daily: 1 },
+  'resort island': { emoji: '🏝️', name: 'Resort Island', price: k(10000000), income: k(500000), daily: 1 },
+  'private island chain': { emoji: '🌐', name: 'Private Island Chain', price: k(20000000), income: k(1000000), daily: 1 },
+};
+
 /** Upgrades for a business. Each level multiplies income. */
 const BIZ_UPGRADES = {
   security: { emoji: '🔒', name: 'Security', costMult: 1.5, incomeMult: 1.1, desc: 'Less likely to be robbed.' },
@@ -78,4 +92,4 @@ function bizIncome(biz) {
   return Math.floor(data.income * levelMult * upgradeMult);
 }
 
-module.exports = { BUSINESSES, BIZ_UPGRADES, bizIncome };
+module.exports = { BUSINESSES, BIZ_UPGRADES, PROPERTIES, bizIncome };
