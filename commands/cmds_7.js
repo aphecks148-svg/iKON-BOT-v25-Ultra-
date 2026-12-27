@@ -1092,17 +1092,19 @@ const commands = [];
           + `📍 Risk ~${Math.round(m.risk * 100)}% · Reward ${num(m.reward[0])}–${num(m.reward[1])} K-Cash · ⭐+${m.wanted} · 🎖️ ${num(m.xp)} XP\n`,
           event.messageID,
         );
-        // Run the steps.
-        for (const step of m.steps) {
-          await sleep(500);
-          await reply(`▸ ${step}`, event.messageID);
-        }
-        // Randomized events.
-        for (const ev of (m.events || [])) {
-          if (Math.random() < 0.5) {
-            await reply(`⚠️ ${ev}`, event.messageID);
-          }
-        }
+        // Run the steps — collected into a single message.
+        const stepLines = m.steps.map((s) => `▸ ${s}`).join('\\n');
+        const eventLines = (m.events || [])
+          .filter(() => Math.random() < 0.5)
+          .map((ev) => `⚠️ ${ev}`)
+          .join('\\n');
+        await reply(
+          `📋 **${m.name.toUpperCase()} — STEPS**\\n`
+          + '· · · · · · ·\\n'
+          + stepLines
+          + (eventLines ? '\\n' + eventLines : ''),
+          event.messageID,
+        );
         // Resolve.
         const power = carPower(userDoc);
         // A mission burns one fuel use from the car's tank.
@@ -3239,11 +3241,11 @@ commands.push({
         return;
       }
 
-      await reply('💀 **THE VAULT COUP**\n· · · · · · ·\n📍 60% bust rate\n📖 Somebody in here is definitely watching.', event.messageID);
-      for (const step of HARD_MISSION.steps) {
-        await sleep(700);
-        await reply(`▸ ${step}`);
-      }
+      await reply(
+        '💀 **THE VAULT COUP**\n· · · · · · ·\n📍 60% bust rate\n📖 Somebody in here is definitely watching.\n'
+        + HARD_MISSION.steps.map((s) => `▸ ${s}`).join('\n'),
+        event.messageID,
+      );
 
       t.missions = clamp(t.missions) + 1;
       t.missionCooldowns['coup'] = Date.now();
@@ -3614,11 +3616,12 @@ commands.push({
 
       const pwr = carPower(userDoc);
       const risk = Math.max(0.20, Math.min(0.80, 0.40 - pwr / 6000));
-      await reply(`🎩 **THE BIG JOB**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}%\n📖 Everyone gets one good idea a year.`, event.messageID);
-      for (const step of ['The plan takes four minutes...', 'The van is loaded...', 'The whole job is on one minute...', 'And it is now that minute.']) {
-        await sleep(700);
-        await reply(`▸ ${step}`);
-      }
+      await reply(
+        `🎩 **THE BIG JOB**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}%\n📖 Everyone gets one good idea a year.\n`
+        + ['The plan takes four minutes...', 'The van is loaded...', 'The whole job is on one minute...', 'And it is now that minute.']
+          .map((s) => `▸ ${s}`).join('\n'),
+        event.messageID,
+      );
 
       t.lastHeist = new Date();
       await save(userDoc);

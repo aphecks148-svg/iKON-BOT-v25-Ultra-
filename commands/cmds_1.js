@@ -1832,8 +1832,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ config, reply, react, event }) => guard(reply, event.messageID, 'loops', async () => {
       await react('🔁');
-      const chunks = splitMessage(menu.workflowsPage({ prefix: config.PREFIX }));
-      for (const chunk of chunks) await reply(chunk, event.messageID);
+      await reply(menu.workflowsPage({ prefix: config.PREFIX }), event.messageID);
     }),
   },
   {
