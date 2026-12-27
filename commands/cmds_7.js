@@ -34,6 +34,24 @@ async function mainPet(uid) {
 const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
 const invService = require('../bot/inventoryService');
+const {
+  Kingdom,
+  FOUND_COST,
+  KNIGHT_DONATION,
+  MAX_MEMBERS,
+  WAR_MIN,
+  WAR_STAKE,
+  WAR_COOLDOWN,
+  levelOf,
+  addXp,
+  memberRow,
+  rankOf,
+  cardLines,
+  myKingdom,
+  kingdomOf,
+  fee,
+  resolvePerson,
+} = require('./kingdomcommon');
 const Pet = require('../models/Pet');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
@@ -47,6 +65,23 @@ const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
 const { k } = require('../bot/content');
+
+/** Resolve a target or explain how to tag someone.
+ *
+ * The resolution order lives in bot/target.js; this is the thin command-facing
+ * wrapper so every GTA combat command reports the same usage/not-found text. */
+async function targetOr(reply, messageID, ref, event, label, api) {
+  if (!ref) {
+    await reply(`❌ Usage: \`!${label} <user>\` — tag a hunter or use their ID.`, messageID);
+    return null;
+  }
+  const target = await userTarget.userDoc(ref, event, api);
+  if (!target) {
+    await reply(`❌ No hunter found for \`${ref}\`.`, messageID);
+    return null;
+  }
+  return target;
+}
 
 const CASH = 'K-Cash';
 const ULTRA = 'iKON-BOT v2 Ultra';
@@ -4440,7 +4475,7 @@ commands.push({
     hint: 'Clean money obtained from crimes. 30% fee, 20% chance of getting caught and losing it all.',
     cooldown: 600,
     permission: 'all',
-    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'moneylaunder', async () => {
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'moneylaunder', async () => {
       await react('🧼');
       const t = g(userDoc);
       if (!t.started) {

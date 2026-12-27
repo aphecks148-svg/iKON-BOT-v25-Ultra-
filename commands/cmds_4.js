@@ -3605,7 +3605,7 @@ module.exports = [
     hint: 'No name: career stats for your whole menagerie. With a name: detailed battle sheet for that pet.',
     cooldown: 15,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petstats', async () => {
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petstats', async () => {
       await react('📊');
       if (!mongo.isReady()) {
         await reply('💾 The pet registry is offline.', event.messageID);

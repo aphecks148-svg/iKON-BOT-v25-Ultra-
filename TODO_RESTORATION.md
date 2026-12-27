@@ -500,3 +500,67 @@ employee/expansion flow, rentals, crypto persistence, one stock market).
 - Crypto trades 1:1 at par by design, so `!cryptopnl` reports units/par value
   rather than a fabricated price P&L. Live Mongo/Mongoose smoke testing is
   still recommended before deployment (the sandbox has no Mongo/mongoose).
+
+## All-command audit — all 537 commands
+
+The category audits covered the business/economy/pets surfaces. This pass
+loaded every command in `commands/` with the database, API and external
+dependencies stubbed, then exercised each handler three ways: with a populated
+user and plausible arguments, with no arguments, and with a deliberately
+invalid argument (`test`). The harness is `/tmp/test_all_commands.js`; it fails
+on any handler that throws or silently returns nothing.
+
+### Result
+
+- Plausible arguments: **537/537 answered, 0 thrown**.
+- No arguments: **537/537 answered, 0 thrown**.
+- Invalid argument `test`: **537/537 answered, 0 thrown**.
+- Kingdom lifecycle: **11/11** (create → join → donate → roster/info → war →
+  board → kick → leave → disband), including treasury conservation and the
+  one-war-per-hour rule.
+
+### Bugs found and fixed
+
+- **The whole kingdom deck was dead.** The ten `!kingdom*` commands referenced
+  a `Kingdom` model, `FOUND_COST`/`KNIGHT_DONATION`/`MAX_MEMBERS`/war
+  constants, `myKingdom`, `kingdomOf`, `fee`, `memberRow`, `levelOf`, `rankOf`,
+  `cardLines`, `addXp` and `resolvePerson` that existed nowhere. Added
+  `models/Kingdom.js` (roster, treasury, xp-derived level, war/donation stats,
+  open/closed, last war) and `commands/kingdomcommon.js` (lookups, fee with a
+  true debit, ranks, level curve, card lines, person resolution), and wired
+  them into `cmds_7`. Founding, joining, donating, ranking, warring, kicking,
+  leaving and disbanding now work and persist through the model.
+- `!moneylaunder` destructured no `args`, so every laundering attempt threw
+  `args is not defined`; the destructure now includes it.
+- `!gtaduel`, `!gtapvp` and `!stealweapon` (and the other GTA target commands)
+  called an undefined `targetOr`. Added the shared resolver to `cmds_7`, using
+  the same `bot/target` order and the same usage/not-found text as the other
+  modules.
+- `!fishmap` and `!huntmap` shadowed the imported `rarity` namespace with the
+  loop's rarity string, so `rarity.rank(rarity)` threw. The tuple element is
+  now `tier` and the display still prints it.
+- `!petstats` called `skipCooldown()` without destructuring it, throwing only
+  on the "no such pet" path. It now receives the hook like the other pet
+  commands.
+- `!unsave` crashed when an old document had no `saved` Map. It now
+  initializes an empty Map before checking/deleting.
+- `!hack` is a ~10-second staged prank by design (twelve delayed messages);
+  the audit harness allows 15 s for it. It replies immediately and is not a
+  hang.
+
+### Verification
+
+- `/tmp/test_all_commands.js` — 537/537 plausible, 537/537 empty, 537/537
+  invalid-argument, plus the 11/11 kingdom lifecycle.
+- `/tmp/test_business_cohesion.js` — 124/124, `/tmp/test_payday.js` — 20/20,
+  `/tmp/test_economy_audit.js` — 35/35, `/tmp/test_pets.js` — 36/36.
+- `node --check` on every changed/new module — OK.
+- `/tmp/global_registry.js` — 537 commands / 790 aliases / 15 categories;
+  `business: 57`, `economy: 51`, `kingdom: 10`; only the four pre-existing
+  conflicts (`dailyquests`, `equip`, `scrap`, `promote`).
+
+### Accepted notes
+
+- The Kingdom schema is new, so a live Mongo smoke test (create → donate → war
+  → disband) is still worth running before deployment; the sandbox has no
+  Mongo/mongoose. The helper logic is covered by the in-memory lifecycle test.

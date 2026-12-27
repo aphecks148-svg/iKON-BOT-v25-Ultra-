@@ -2993,6 +2993,10 @@ commands.push(  {
         return;
       }
   
+      // Old documents may predate the `saved` Map; never let a missing field
+      // turn a remove into a crash.
+      if (!(userDoc.saved instanceof Map)) userDoc.saved = new Map();
+
       // Remove the item
       if (userDoc.saved.has(name)) {
         userDoc.saved.delete(name);

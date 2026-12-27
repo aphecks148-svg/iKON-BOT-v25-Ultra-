@@ -4201,10 +4201,10 @@ commands.push({
       ['🐉 Dragon Roost', 'legendary', 'dragonbaby, ikontitanbeast', 'Railgun', '⚫'],
     ];
 
-    const lines = regions.map(([name, rarity, spawns, gunNeed, tag]) => {
-      const needRank = rarity.rank(rarity) || 0;
+    const lines = regions.map(([name, tier, spawns, gunNeed, tag]) => {
+      const needRank = rarity.rank(tier) || 0;
       const mine = gun ? rarity.rank(gun.tier || 'common') >= needRank - 1 : false;
-      return `${tag} **${name}** — ${spawns}\n   ${gunNeed} · ${rarity} spawns${mine ? ' · ✅ your gun is competitive' : ''}`;
+      return `${tag} **${name}** — ${spawns}\n   ${gunNeed} · ${tier} spawns${mine ? ' · ✅ your gun is competitive' : ''}`;
     });
 
     await reply(
@@ -4830,10 +4830,10 @@ commands.push({
       ['🌌 The Trench', 'divine', 'ikonfish', 'iKon Rod', '⚫'],
     ];
 
-    const lines = waters.map(([name, rarity, spawns, rodNeed, tag]) => {
-      const needRank = rarity.rank(rarity) || 0;
+    const lines = waters.map(([name, tier, spawns, rodNeed, tag]) => {
+      const needRank = rarity.rank(tier) || 0;
       const mine = rod ? rarity.rank(rod.tier || 'common') >= needRank - 1 : false;
-      return `${tag} **${name}** — ${spawns}\n   ${rodNeed} · ${rarity} spawns${mine ? ' · ✅ your rod is competitive' : ''}`;
+      return `${tag} **${name}** — ${spawns}\n   ${rodNeed} · ${tier} spawns${mine ? ' · ✅ your rod is competitive' : ''}`;
     });
 
     await reply(
