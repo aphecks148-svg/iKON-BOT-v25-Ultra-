@@ -1369,7 +1369,7 @@ ${lines.join('\n')}`, event.messageID);
   {
     name: 'autoreact',
     aliases: ['ar'],
-    category: 'owner',
+    category: 'settings',
     description: 'Owner-only: control auto reactions.',
     usage: '!autoreact <on|off|add|remove|list> [emoji]',
     hint: 'Owner only. Toggle auto-reactions and manage emoji list.',
@@ -1411,7 +1411,7 @@ ${lines.join('\n')}`, event.messageID);
   {
     name: 'mute',
     aliases: [],
-    category: 'moderation',
+    category: 'group',
     description: 'Mute a user (group admin).',
     usage: '!mute @user [minutes]',
     hint: 'Group admin only. Mutes a user for N minutes (default 10).',
@@ -1435,7 +1435,7 @@ ${lines.join('\n')}`, event.messageID);
   {
     name: 'unmute',
     aliases: [],
-    category: 'moderation',
+    category: 'group',
     description: 'Unmute a user (group admin).',
     usage: '!unmute @user',
     hint: 'Group admin only.',
@@ -1458,7 +1458,7 @@ ${lines.join('\n')}`, event.messageID);
   {
     name: 'afk',
     aliases: [],
-    category: 'social',
+    category: 'fun',
     description: 'Mark yourself AFK.',
     usage: '!afk [reason]',
     hint: 'Sets your AFK status. Use !back to clear.',
@@ -1474,7 +1474,7 @@ ${lines.join('\n')}`, event.messageID);
   {
     name: 'back',
     aliases: ['unafk'],
-    category: 'social',
+    category: 'fun',
     description: 'Clear your AFK status.',
     usage: '!back',
     hint: 'Clears AFK.',
