@@ -1920,6 +1920,8 @@ const commands = [];
       const group = await liveGroup(event);
       const roster = await safeMembers(api, event);
       const members = roster.length;
+      const threadInfo = await safeThreadInfo(api, event);
+      const gcName = threadInfo ? (threadInfo.threadTitle || threadInfo.name || 'Unknown') : 'Unknown';
       const adminUids = await threadAdmins(api, event);
       const admins = adminUids.length;
       const tid = String(event.threadID || 'private chat');
@@ -1929,7 +1931,7 @@ const commands = [];
         ? `👥 ${num(members)} members · 🛡️ ${num(admins)} admins`
         : `👥 not readable on this build · 🛡️ ${num(admins)} admins`;
 
-      // Resolve admin names so the list shows who they are, not just uids.
+      // Resolve admin names — show up to 10, count the rest.
       const botId = await botUid(api, event);
       const mine = String(event.senderID);
       const toName = adminUids.filter((uid) => String(uid) !== mine && String(uid) !== botId);
@@ -1938,13 +1940,16 @@ const commands = [];
         uid,
         name: ((adminDocs || []).find((x) => String(x.uid) === String(uid)) || {}).name,
       }, api)));
-      const adminList = adminNames.length
-        ? adminNames.map((n, i) => `• ${n} (\`${toName[i]}\`)`).join('\n')
+      const showFirst = adminNames.slice(0, 10);
+      const extra = adminNames.length - 10;
+      const adminList = showFirst.length
+        ? showFirst.map((n, i) => `• ${n} (\`${toName[i]}\`)`).join('\n') + (extra > 0 ? `\n…and ${extra} more admin(s)` : '')
         : '—';
 
       if (!group) {
         await reply(
-          `📋 **CHAT RECORD**\n· · · · · · ·\n`
+          `📋 **GROUP INFO**\n· · · · · · ·\n`
+          + `🏷️ Name: ${gcName}\n`
           + `🆔 ${tid}\n`
           + `${memberLine}\n`
           + `🛡️ Admins:\n${adminList}\n`
@@ -1956,9 +1961,9 @@ const commands = [];
       const cfg = gcfg(group);
 
       await reply(
-        `📋 **CHAT RECORD**\n`
+        `📋 **GROUP INFO — ${gcName}**\n`
         + '· · · · · · ·\n'
-        + `🆔 ${tid}\n`
+        + `🆔 Thread ID: ${tid}\n`
         + `${memberLine}\n`
         + `🛡️ Admins (${admins}):\n${adminList}\n`
         + `📈 Level ${cfg.level} · 💬 ${num(cfg.msgs)} messages\n`
@@ -1968,12 +1973,12 @@ const commands = [];
         + `🔧 Maintenance: ${yesNo(!!group.maintenance)}\n`
         + `⬇️ Prefix: ${group.prefix ? `\`${group.prefix}\`` : 'default'}\n\n`
         + `👋 Welcome ${yesNo(!!group.welcome)} · 🚪 Goodbye ${yesNo(!!group.goodbye)}\n`
-        + `🔗 Ant-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
+        + `🔗 Anti-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
         + `⚔️ Warzone ${yesNo(!!cfg.warzone.on)} · 🔒 Lockdown ${yesNo(!!cfg.lockdown.on)}\n`
         + `👑 Dominated: ${yesNo(!!cfg.dominated)}\n`
-        + `🔧 Full switches: flood ${cfg.flood.on ? 'ON' : 'off'} ${cfg.flood.maxPerUser}/${cfg.flood.userWindowSec}s per user · ${cfg.flood.maxPerThread}/${cfg.flood.threadWindowSec}s per chat · dup ${cfg.flood.duplicateSec}s · mute ${cfg.flood.muteSec}s\n`
-        + `🔗 Anti-link fine ${kc(cfg.antiLink.fine)} · 🧹 Words ${cfg.words.length ? cfg.words.length : 'off'} · 🛡️ Anti-raid ${cfg.antiRaid.burst} joins / ${Math.round(cfg.antiRaid.windowMs / 1000)}s\n`
-        + `💸 Warzone ${cfg.warzone.on ? 'ON' : 'off'} ${kc(cfg.warzone.tax)} above ${kc(cfg.warzone.floor)} · 🚨 Lockdown ${cfg.lockdown.on ? 'ON' : 'off'} only \`${cfg.lockdown.emoji}\`\n`
+        + `🔧 Flood: ${cfg.flood.on ? 'ON' : 'off'} ${cfg.flood.maxPerUser}/${cfg.flood.userWindowSec}s per user · ${cfg.flood.maxPerThread}/${cfg.flood.threadWindowSec}s per chat · dup ${cfg.flood.duplicateSec}s · mute ${cfg.flood.muteSec}s\n`
+        + `🔗 Anti-link fine ${kc(cfg.antiLink.fine)} · 🧹 Words ${cfg.words.length ? cfg.words.length : 'off'} · 🛡️ Anti-raid burst ${cfg.antiRaid.burst} / ${Math.round(cfg.antiRaid.windowMs / 1000)}s\n`
+        + `💸 Warzone tax ${kc(cfg.warzone.tax)} above ${kc(cfg.warzone.floor)} · 🚨 Lockdown emoji \`${cfg.lockdown.emoji}\`\n`
         + `⬇️ Auto-download ${cfg.autoDownload.on ? 'ON' : 'off'} · 📬 Broadcasts ${cfg.broadcasts.on ? 'ON' : 'off'} · 🐾 Wild Pokemon ${group.pokemon && group.pokemon.enabled ? 'on' : 'off'}\n`
         + `🚫 Disabled: ${num((group.disabledCommands || []).length)} command(s), ${num((group.disabledModules || []).length)} module(s)\n`
         + `📖 ${story()}`,
