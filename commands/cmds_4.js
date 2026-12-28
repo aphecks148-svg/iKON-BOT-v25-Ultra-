@@ -7057,7 +7057,7 @@ module.exports = [
 
 {
   name: 'petslot',
-  aliases: ['petslot', 'petslots'],
+  aliases: ['petslots'],
   category: 'pets',
   description: '🏷️ View your pet slots and buy more (3 free, up to 10 total)',
   usage: '!petslot | !petslot buy',
