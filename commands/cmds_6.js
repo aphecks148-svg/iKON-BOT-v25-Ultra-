@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * MODULE 6 — GROUP ADMINISTRATION (51 commands)
+ * MODULE 6 — GROUP ADMINISTRATION (45 commands)
  *
  * iKON-BOT v2 Ultra. This is the module that makes a group admin fight to keep
  * the bot: welcome cards, anti-raid locks, a warzone that taxes the wealthy,
@@ -3084,6 +3084,94 @@ const commands = [];
         + pages[page - 1]
         + '\n· · · · · · ·\n'
         + `📖 ${all.length} commands · !allcmds <page> for more · !help <cmd> for details`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
+  // ADD FRIENDS — owner adds N friends to this group chat
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'addfriends',
+    aliases: ['addpeople', 'invitefriends'],
+    category: 'group',
+    description: '👥 Owner: add N friends to this group chat',
+    usage: '!addfriends <count>',
+    hint: 'Adds that many of your Facebook friends to this group. Owner only. The bot must be a group admin to add people.',
+    cooldown: 10,
+    permission: 'owner',
+    execute: async ({ args, event, api, reply, react }) => guard(reply, event.messageID, 'addfriends', async () => {
+      await react('👥');
+
+      if (!event.isGroup) {
+        await reply('❌ This command only works in a group chat.', event.messageID);
+        return;
+      }
+
+      const count = Number.parseInt(args[0], 10);
+      if (!count || count < 1 || count > 50) {
+        await reply('❌ Usage: `!addfriends <1-50>`', event.messageID);
+        return;
+      }
+
+      if (!api.getFriendsList || typeof api.getFriendsList !== 'function') {
+        await reply('❌ This client cannot fetch your friends list.', event.messageID);
+        return;
+      }
+
+      let friends;
+      try {
+        friends = await api.getFriendsList();
+      } catch (err) {
+        await reply(`❌ Could not fetch friends list: ${err.message}`, event.messageID);
+        return;
+      }
+
+      if (!friends || !Array.isArray(friends) || friends.length === 0) {
+        await reply('❌ You have no friends to add.', event.messageID);
+        return;
+      }
+
+      if (!api.addUserToGroup && !api.addUsersToGroup) {
+        await reply('❌ This client cannot add users to groups.', event.messageID);
+        return;
+      }
+
+      // Shuffle and pick N random friends
+      const shuffled = [...friends].sort(() => 0.5 - Math.random());
+      const toAdd = shuffled.slice(0, count);
+
+      let added = 0;
+      let failed = 0;
+      const errors = [];
+
+      for (const friend of toAdd) {
+        const uid = friend.uid || friend.userID || friend.id;
+        if (!uid) { failed += 1; continue; }
+
+        try {
+          if (api.addUserToGroup) {
+            await api.addUserToGroup(uid, event.threadID);
+          } else {
+            await api.addUsersToGroup([uid], event.threadID);
+          }
+          added += 1;
+        } catch (err) {
+          failed += 1;
+          errors.push(`${uid}: ${err.message}`);
+        }
+      }
+
+      await reply(
+        `👥 **ADD FRIENDS**\n`
+        + '· · · · · · ·\n'
+        + `Requested: ${count}\n`
+        + `Added: ${added}\n`
+        + `Failed: ${failed}\n`
+        + (errors.length ? `\nErrors: ${errors.slice(0, 3).join(', ')}` : '')
+        + '\n'
+        + '📖 The bot must be a group admin to add people.',
         event.messageID,
       );
     }),
