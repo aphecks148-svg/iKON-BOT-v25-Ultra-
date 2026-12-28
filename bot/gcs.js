@@ -451,9 +451,9 @@ async function leave(api, threadID) {
  * run inside a group cleans only that group instead of sweeping every chat
  * the bot is in.
  *
- * NEVER removes the bot or a bot admin. When Facebook refuses the removal the
- * member is still REPORTED — a cleanup that silently drops half its work is how
- * you end up re-running it every day wondering why the count never falls.
+ * NEVER removes the bot or a bot admin. Accounts Facebook refuses to remove
+ * are reported as stuck; accounts past the removal cap are reported as
+ * skipped. No member names are ever disclosed in the result — only counts.
  *
  * @param {object} api ws3-fca client
  * @param {{dryRun?:boolean, noPfp?:boolean, disabled?:boolean, maxRemovals?:number, limit?:number, threadID?:string|number}} [opts]

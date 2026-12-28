@@ -2317,25 +2317,19 @@ const commands = [];
         return;
       }
 
-      // Listed whether or not the removal worked. A cleanup that silently drops
-      // half its work is a cleanup you have to run again tomorrow wondering why
-      // the count never falls.
-      const stuck = report.stuck.length ? report.stuck : [];
-      const listed = report.dead.slice(0, 20).map((d) => `• \`${d.uid}\` — ${d.name} (${d.kind})`);
-
       const byKind = report.byKind || {};
       const kindLine = `🧟 Dead: ${report.dead.length} (placeholder:${byKind.placeholder || 0}, no-avatar:${byKind.noAvatar || 0}, disabled:${byKind.disabled || 0})`;
+      const left = report.dead.length - report.removed.length;
 
       await reply(
         `🧹 **GC CLEANUP${dryRun ? ' (dry run)' : ''}**\n`
         + '· · · · · · ·\n'
         + `📡 1 chat checked\n`
         + `${kindLine}\n`
-        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length}`}\n`
-        + (stuck.length ? `⚠️ Could not remove: ${stuck.length} (Facebook refused; they are listed below)\n` : '')
-        + (report.skipped ? `⏭️ Left for the next run: ${report.skipped} — one run removes a capped number, so the account is never doing a bulk edit across every group at once.\n` : '')
-        + `\n${listed.join('\n')}${report.dead.length > listed.length ? `\n…and ${report.dead.length - listed.length} more.` : ''}\n`
-        + '📖 The bot and bot admins are never on this list.',
+        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length} dead account(s). Left: ${left}.`}\n`
+        + (report.stuck.length ? `⚠️ Could not remove: ${report.stuck.length} (Facebook refused.)\n` : '')
+        + (report.skipped ? `⏭️ Not processed this run: ${report.skipped} — run again to clear the rest.\n` : '')
+        + '📖 The bot and bot admins are never touched.',
         event.messageID,
       );
     }),
