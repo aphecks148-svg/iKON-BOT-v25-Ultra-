@@ -3090,15 +3090,15 @@ const commands = [];
   });
 
   // ───────────────────────────────────────────────────────────
-  // ADD FRIENDS — owner adds N friends to this group chat
+  // ADD FRIENDS — owner adds N random friends to this group chat
   // ───────────────────────────────────────────────────────────
   commands.push({
     name: 'addfriends',
     aliases: ['addpeople', 'invitefriends'],
     category: 'group',
-    description: '👥 Owner: add N friends to this group chat',
+    description: '👥 Owner: add N random friends to this group chat',
     usage: '!addfriends <count>',
-    hint: 'Adds that many of your Facebook friends to this group. Owner only. The bot must be a group admin to add people.',
+    hint: 'Adds that many of your Facebook friends to this group (picked at random). Owner only. The bot must be a group admin to add people.',
     cooldown: 10,
     permission: 'owner',
     execute: async ({ args, event, api, reply, react }) => guard(reply, event.messageID, 'addfriends', async () => {
@@ -3112,6 +3112,11 @@ const commands = [];
       const count = Number.parseInt(args[0], 10);
       if (!count || count < 1 || count > 50) {
         await reply('❌ Usage: `!addfriends <1-50>`', event.messageID);
+        return;
+      }
+
+      if (!api.addUserToGroup && !api.addUsersToGroup) {
+        await reply('❌ This client cannot add users to groups.', event.messageID);
         return;
       }
 
@@ -3130,11 +3135,6 @@ const commands = [];
 
       if (!friends || !Array.isArray(friends) || friends.length === 0) {
         await reply('❌ You have no friends to add.', event.messageID);
-        return;
-      }
-
-      if (!api.addUserToGroup && !api.addUsersToGroup) {
-        await reply('❌ This client cannot add users to groups.', event.messageID);
         return;
       }
 
