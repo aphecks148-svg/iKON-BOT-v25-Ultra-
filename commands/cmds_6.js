@@ -3154,7 +3154,7 @@ const commands = [];
         return;
       }
 
-      if (!api.addUserToGroup && !api.addUsersToGroup) {
+      if (!api.gcmember || typeof api.gcmember !== 'function') {
         await reply('❌ This client cannot add users to groups.', event.messageID);
         return;
       }
@@ -3190,11 +3190,7 @@ const commands = [];
         if (!uid) { failed += 1; continue; }
 
         try {
-          if (api.addUserToGroup) {
-            await api.addUserToGroup(uid, event.threadID);
-          } else {
-            await api.addUsersToGroup([uid], event.threadID);
-          }
+          await api.gcmember('add', String(uid), event.threadID);
           added += 1;
         } catch (err) {
           failed += 1;
