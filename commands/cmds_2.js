@@ -1561,54 +1561,12 @@ ${lines.join('\n')}`, event.messageID);
       await reply('👋 Welcome back, ' + userDoc.name + '. The city missed you.', event.messageID);
     }),
   },
+
+  // ─────────────────────────────────────────────────────────
+  // 17
+  // ─────────────────────────────────────────────────────────
   {
-    name: 'welcome',
-    aliases: [],
-    category: 'moderation',
-    description: 'Set welcome message (group admin).',
-    usage: '!welcome set <msg> | !welcome off',
-    hint: 'Group admin only.',
-    cooldown: 5,
-    permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'welcome', async () => {
-      await react('👋');
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) group = await Group.create({ tid: String(event.threadID) });
-      const sub = (args[0] || '').toLowerCase();
-      if (sub === 'off') { group.welcome = ''; await group.save(); await reply('👋 Welcome messages are off now. No more join cards.', event.messageID); return; }
-      if (sub === 'set') {
-        group.welcome = args.slice(1).join(' ');
-        await group.save();
-        await reply('👋 Welcome message set. New arrivals will get your line.', event.messageID);
-        return;
-      }
-      await reply('Usage: !welcome set <msg> | !welcome off', event.messageID);
-    }),
-  },
-  {
-    name: 'goodbye',
-    aliases: ['farewell'],
-    category: 'moderation',
-    description: 'Set goodbye message (group admin).',
-    usage: '!goodbye set <msg> | !goodbye off',
-    hint: 'Group admin only.',
-    cooldown: 5,
-    permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'goodbye', async () => {
-      await react('👋');
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) group = await Group.create({ tid: String(event.threadID) });
-      const sub = (args[0] || '').toLowerCase();
-      if (sub === 'off') { group.goodbye = ''; await group.save(); await reply('👋 Goodbye messages are off now. No more leave cards.', event.messageID); return; }
-      if (sub === 'set') {
-        group.goodbye = args.slice(1).join(' ');
-        await group.save();
-        await reply('👋 Goodbye message set. Leavers will get your line.', event.messageID);
-        return;
-      }
-      await reply('Usage: !goodbye set <msg> | !goodbye off', event.messageID);
-    }),
-  },
+    name: 'sell',  },
 
   // ─────────────────────────────────────────────────────────
   // 17

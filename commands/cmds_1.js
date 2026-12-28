@@ -564,8 +564,7 @@ module.exports = [
         await reply(`❌ Usage: \`!enablemod system\`\nModules: ${moduleList(registry)}`, event.messageID);
         return;
       }
-      const known = registry.size && [...registry.values()].some((c) => c.module === name)
-        || [...registry.values()].some((c) => c.category === name);
+      const known = [...registry.values()].some((c) => c.category === name);
       if (!known && !/^cmds_\d+$/.test(name)) {
         await reply(`❌ \`${name}\` is not a known module or category.\nUse \`!listmods\` to see them.`, event.messageID);
         return;
@@ -598,8 +597,7 @@ module.exports = [
         await reply(`❌ Usage: \`!disablemod system\`\nModules: ${moduleList(registry)}`, event.messageID);
         return;
       }
-      const known = [...registry.values()].some((c) => c.module === name)
-        || [...registry.values()].some((c) => c.category === name);
+      const known = [...registry.values()].some((c) => c.category === name);
       if (!known && !/^cmds_\d+$/.test(name)) {
         await reply(`❌ \`${name}\` is not a known module or category.\nUse \`!listmods\` to see them.`, event.messageID);
         return;
@@ -1681,7 +1679,6 @@ module.exports = [
       }
 
       const profileName = profileData.name || uid;
-      const chatName = profileName; // fallback to profile name
 
       // Also get chat nickname from thread info if available
       let chatNickname = null;
@@ -1700,8 +1697,7 @@ module.exports = [
       lines.push('· · · · · · ·');
       lines.push(`🆔 UID: \`${uid}\``);
       lines.push(`👤 Profile Name: ${profileName}`);
-      if (chatName && chatName !== profileName) lines.push(`💬 Chat Name: ${chatName}`);
-      if (chatNickname && (!chatName || chatNickname !== chatName) && chatNickname !== profileName) lines.push(`🏷️ Chat Nickname: ${chatNickname}`);
+      if (chatNickname && chatNickname !== profileName) lines.push(`🏷️ Chat Nickname: ${chatNickname}`);
       if (profileData.firstName) lines.push(`📛 First Name: ${profileData.firstName}`);
       if (profileData.lastName) lines.push(`📛 Last Name: ${profileData.lastName}`);
       if (profileData.vanity) lines.push(`🔗 Vanity URL: https://facebook.com/${profileData.vanity}`);
@@ -1961,17 +1957,14 @@ async function measure(fn) {
   return Date.now() - started;
 }
 
-/** Name the modules a group can switch, from the registry itself. */
+/** Name the categories a group can switch, from the registry itself. */
 function moduleList(registry) {
-  const modules = [...new Set([...registry.values()].map((c) => c.module).filter(Boolean))].sort();
-  // One example command per module, so the admin knows which word to try.
-  return modules.map((m) => `${m} (${registry.get(m)?.aliases?.[0] || m})`).join(', ');
-}
-
-function moduleList(registry) {
-  const modules = [...new Set([...registry.values()].map((c) => c.module).filter(Boolean))].sort();
-  // One example command per module, so the admin knows which word to try.
-  return modules.map((m) => `${m} (${registry.get(m)?.aliases?.[0] || m})`).join(', ');
+  const categories = [...new Set([...registry.values()].map((c) => c.category).filter(Boolean))].sort();
+  // One example command per category, so the admin knows which word to try.
+  return categories.map((cat) => {
+    const example = [...registry.values()].find((c) => c.category === cat);
+    return `${cat} (${example ? example.name : cat})`;
+  }).join(', ');
 }
 
 /** Hide the credentials inside a Mongo URI: mongodb+srv://host/db */

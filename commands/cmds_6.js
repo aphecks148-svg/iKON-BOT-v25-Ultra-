@@ -531,22 +531,18 @@ const commands = [];
         await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
         return;
       }
-      // A group saved before this field existed has no `settings` object at all,
-      // and `group.settings.welcome` on that is a TypeError — the toggle throws
-      // instead of reporting, which reads as "the command is broken".
-      const settings = ensureSettings(group);
 
       const on = onOff(args);
       if (on === null) {
         const now = await groupName(api, event);
         const preview = fill(
-          settings.welcomeMsg || DEFAULT_WELCOME,
+          group.welcome || DEFAULT_WELCOME,
           { name: 'Newcomer', uid: '0000' },
           event,
           { groupName: now },
         );
         await reply(
-          `👋 Welcome messages are **${yesNo(!!settings.welcome)}** here.\n`
+          `👋 Welcome messages are **${yesNo(!!group.welcome)}** here.\n`
           + '· · · · · · ·\n'
           + `Text: ${preview}\n`
           + 'Change it with `!setwelcome <message>`. Turn it on with `!welcome on`.',
@@ -555,13 +551,11 @@ const commands = [];
         return;
       }
 
-      settings.welcome = on;
-      if (on && !settings.welcomeMsg) settings.welcomeMsg = DEFAULT_WELCOME;
-      group.markModified('settings');
+      group.welcome = on ? (group.welcome || DEFAULT_WELCOME) : '';
       const saved = await save(group);
       await reply(
         on
-          ? `👋 **WELCOME IS ON.**\nNew arrivals get: "${settings.welcomeMsg}"\n${saved}`
+          ? `👋 **WELCOME IS ON.**\nNew arrivals get: "${group.welcome}"\n${saved}`
           : '👋 Welcome messages are off. The door stays quiet.',
         event.messageID,
       );
@@ -584,19 +578,18 @@ const commands = [];
         await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
         return;
       }
-      const settings = ensureSettings(group);
 
       const on = onOff(args);
       if (on === null) {
         const now = await groupName(api, event);
         const preview = fill(
-          settings.goodbyeMsg || DEFAULT_GOODBYE,
+          group.goodbye || DEFAULT_GOODBYE,
           { name: 'Leaver', uid: '0000' },
           event,
           { groupName: now },
         );
         await reply(
-          `🚪 Goodbye messages are **${yesNo(!!settings.goodbye)}** here.\n`
+          `🚪 Goodbye messages are **${yesNo(!!group.goodbye)}** here.\n`
           + '· · · · · · ·\n'
           + `Text: ${preview}\n`
           + 'Change it with `!setgoodbye <message>`. Turn it on with `!goodbye on`.',
@@ -605,13 +598,11 @@ const commands = [];
         return;
       }
 
-      settings.goodbye = on;
-      if (on && !settings.goodbyeMsg) settings.goodbyeMsg = DEFAULT_GOODBYE;
-      group.markModified('settings');
+      group.goodbye = on ? (group.goodbye || DEFAULT_GOODBYE) : '';
       const saved = await save(group);
       await reply(
         on
-          ? `🚪 **GOODBYE IS ON.**\nDepartures get: "${settings.goodbyeMsg}"\n${saved}`
+          ? `🚪 **GOODBYE IS ON.**\nDepartures get: "${group.goodbye}"\n${saved}`
           : '🚪 Goodbye messages are off. Nobody is mourned now.',
         event.messageID,
       );
@@ -634,13 +625,12 @@ const commands = [];
         await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
         return;
       }
-      ensureSettings(group);
 
       const msg = args.join(' ').trim();
       if (!msg) {
         const now = await groupName(api, event);
         await reply(
-          `❌ Usage: \`!setwelcome <message>\`\nCurrent: "${fill(group.settings.welcomeMsg || DEFAULT_WELCOME, { name: 'Newcomer' }, event, { groupName: now })}"`,
+          `❌ Usage: \`!setwelcome <message>\`\nCurrent: "${fill(group.welcome || DEFAULT_WELCOME, { name: 'Newcomer' }, event, { groupName: now })}"`,
           event.messageID,
         );
         return;
@@ -650,9 +640,7 @@ const commands = [];
         return;
       }
 
-      group.settings.welcomeMsg = msg;
-      group.settings.welcome = true;
-      group.markModified('settings');
+      group.welcome = msg;
       await save(group);
       // Preview with the real chat name, so what the admin reads here is what
       // the next arrival actually sees.
@@ -686,7 +674,7 @@ const commands = [];
       if (!msg) {
         const now = await groupName(api, event);
         await reply(
-          `❌ Usage: \`!setgoodbye <message>\`\nCurrent: "${fill(group.settings.goodbyeMsg || DEFAULT_GOODBYE, { name: 'Leaver' }, event, { groupName: now })}"`,
+          `❌ Usage: \`!setgoodbye <message>\`\nCurrent: "${fill(group.goodbye || DEFAULT_GOODBYE, { name: 'Leaver' }, event, { groupName: now })}"`,
           event.messageID,
         );
         return;
@@ -696,9 +684,7 @@ const commands = [];
         return;
       }
 
-      group.settings.goodbyeMsg = msg;
-      group.settings.goodbye = true;
-      group.markModified('settings');
+      group.goodbye = msg;
       await save(group);
       const name = await groupName(api, event);
       await reply(
@@ -1952,10 +1938,6 @@ const commands = [];
         return;
       }
       const cfg = gcfg(group);
-      // A document written before `settings` existed has no welcome/goodbye
-      // flags; reading them off undefined threw and took the whole record down
-      // with it. The toggles default to off, which is what a missing flag means.
-      const settings = group.settings || {};
 
       await reply(
         `📋 **CHAT RECORD**\n`
@@ -1968,7 +1950,7 @@ const commands = [];
         + `⏳ Pending approval: ${yesNo(!!group.pendingApproval)}\n`
         + `🔧 Maintenance: ${yesNo(!!group.maintenance)}\n`
         + `⬇️ Prefix: ${group.prefix ? `\`${group.prefix}\`` : 'default'}\n\n`
-        + `👋 Welcome ${yesNo(!!settings.welcome)} · 🚪 Goodbye ${yesNo(!!settings.goodbye)}\n`
+        + `👋 Welcome ${yesNo(!!group.welcome)} · 🚪 Goodbye ${yesNo(!!group.goodbye)}\n`
         + `🔗 Ant-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
         + `⚔️ Warzone ${yesNo(!!cfg.warzone.on)} · 🔒 Lockdown ${yesNo(!!cfg.lockdown.on)}\n`
         + `👑 Dominated: ${yesNo(!!cfg.dominated)}\n`
@@ -2129,12 +2111,9 @@ const commands = [];
         return;
       }
 
-      ensureSettings(group);
       group.gc = { dominated: false, msgs: 0, level: 1 };
-      group.settings.welcome = false;
-      group.settings.goodbye = false;
-      group.settings.welcomeMsg = '';
-      group.settings.goodbyeMsg = '';
+      group.welcome = '';
+      group.goodbye = '';
       group.prefix = null;
       gcfg(group);
       await save(group);
