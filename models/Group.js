@@ -302,6 +302,12 @@ const GroupSchema = new mongoose.Schema(
     muted: { type: [String], default: [] },
     welcome: { type: String, default: '' },
     goodbye: { type: String, default: '' },
+    // Auto-reactions: when enabled, the bot reacts to every non-bot message
+    // in the chat with each emoji in the list (set with !autoreact).
+    autoReact: {
+      enabled: { type: Boolean, default: false },
+      emojis: { type: [String], default: [] },
+    },
   },
   { timestamps: true },
 );

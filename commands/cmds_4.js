@@ -1404,6 +1404,94 @@ module.exports = [
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pet', async () => {
       await react('🐾');
 
+      // ── !pet evolve <name> — delegate to the evolution command ──
+      if (args[0] && String(args[0]).toLowerCase() === 'evolve') {
+        const evoArgs = args.slice(1);
+        if (!evoArgs || !evoArgs.length) {
+          const lines = EVOLUTIONS.map((e) => `${(e.level % 25 === 0 ? '✅' : '▫️')} Lv ${e.level} — ${e.title}${e.stone ? ` · ${STONES[e.stone].emoji} ${STONES[e.stone].name}` : ' · no stone'} — ${e.blurb}`);
+          await reply(
+            `🌳 **EVOLUTION TREE**\n· · · · · · ·\n${lines.join('\n')}\n\n`
+            + `Usage: \`!pet evolve <name>\` to evolve a pet.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        const pet = await getPet(userDoc.uid, evoArgs);
+        if (!pet) {
+          await reply('🐾 No living pet to evolve. Adopt one with `!adopt`.', event.messageID);
+          return;
+        }
+        if (Array.isArray(pet)) {
+          await reply(ambiguousPetList(pet, evoArgs.join(' ')));
+          return;
+        }
+        if (pet.isDead) {
+          await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\` before evolution.`, event.messageID);
+          return;
+        }
+        if (pet.isPokemon) {
+          await reply(`🐾 **${pet.name}** is a Pokemon — it cannot evolve through the pet system!`, event.messageID);
+          return;
+        }
+
+        const next = EVOLUTIONS.find((e) => (Number(pet.level) || 1) < e.level);
+        if (!next) {
+          await reply(
+            `👑 ${pet.name} has reached **iKON Titan**. There is nothing above this.\n`
+            + `⚡ Power: ${num(powerOf(pet))}\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if ((Number(pet.level) || 1) < next.level) {
+          const short = next.level - (Number(pet.level) || 1);
+          await reply(
+            `🔥 **EVOLUTION FAILED — ${pet.name} is not ready**\n`
+            + '· · · · · · ·\n'
+            + `📊 Needs Level ${next.level}, you are Level ${pet.level} (${short} short).\n`
+            + `${next.stone ? `💎 Requires 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n` : ''}`
+            + `💪 Train with \`!trainpet\`. Stones from \`!petshop\` or \`!petexplore\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        if (next.stone && !takeStone(pet, next.stone, 1)) {
+          await reply(
+            `🔥 **EVOLUTION HALTED — missing stone**\n`
+            + '· · · · · · ·\n'
+            + `📊 Level ${pet.level} ✅ — but you need 1x ${STONES[next.stone].emoji} ${STONES[next.stone].name}.\n`
+            + `👛 Buy it for ${kc(STONES[next.stone].price)} with \`!petshop ${next.stone}\`.\n`
+            + `🗺️ Or find one in \`!petexplore\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
+        const before = powerOf(pet);
+        pet.basePower = clamp((Number(pet.basePower) || 0) + 150);
+        pet.hunger = Math.min(100, clamp(pet.hunger) + 40);
+        pet.title = next.title;
+        if (next.level >= 100) pet.isTitanPrime = true;
+        await save(pet);
+        await ledger(userDoc.uid, 'pet:evolve', 0, userDoc.coins, {
+          pet: pet.name, title: next.title, level: next.level,
+        });
+        await reply(
+          `🔥 **${next.title.toUpperCase()} — ${pet.name} EVOLVED**\n`
+          + '· · · · · · ·\n'
+          + `📖 "${next.blurb}"\n`
+          + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+150 base)\n`
+          + `📊 Level ${pet.level} · Hunger restored to ${clamp(pet.hunger)}\n`
+          + (next.level >= 100 ? '👑 **iKON TITAN ASCENDED.** There is no next tier.\n' : `🔥 Next: Level ${(EVOLUTIONS.find((e) => e.level > next.level) || {}).level || '??'} evolution.\n`)
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
       // ── no args: list every pet with a number ─────────────────
       if (!args || !args.length) {
         if (!mongo.isReady()) {

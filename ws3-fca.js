@@ -38,6 +38,8 @@ const compliance = require('./bot/compliance');
 const media = require('./bot/media');
 const petCleanup = require('./bot/petCleanup');
 const Pet = require('./models/Pet');
+const Group = require('./models/Group');
+const User = require('./models/User');
 
 const { log, error, reply, react, safe } = helpers;
 
@@ -454,6 +456,22 @@ async function handleMessage(api, event) {
 
   // Remember the sender so reply-to commands (`!petfight`) can find their target.
   cache.rememberMessage(messageID, senderID);
+
+  // ── MUTE ENFORCEMENT ────────────────────────────────────────
+  // A muted hunter's messages are dropped with no reply — the mute is silent
+  // by design, so the room never knows the bot is swallowing them.
+  try {
+    const group = await toggles.getGroup(threadID);
+    if (group && Array.isArray(group.muted) && group.muted.includes(String(senderID))) return;
+    // Auto-reactions: every non-bot message gets each configured emoji.
+    if (group && group.autoReact && group.autoReact.enabled && Array.isArray(group.autoReact.emojis)) {
+      for (const emoji of group.autoReact.emojis) {
+        try { await react(api, messageID, emoji); } catch { /* best effort */ }
+      }
+    }
+  } catch {
+    // Never let a group lookup kill a message.
+  }
 
   // Helper bound to this thread — commands call reply(text) / react(emoji).
   //
@@ -1649,15 +1667,14 @@ async function handleGroupChange(api, event) {
       // because the gate also asked for a message that only the second command
       // writes — so "welcome is on" and "nothing is ever announced" were both
       // true at once.
-      if (group.settings?.welcome && !group.autoAddLeavers) {
+      // A non-empty welcome message means the feature is on. The message text
+      // itself is the announcement; a missing message falls back to a built-in.
+      if (group.welcome && !group.autoAddLeavers) {
         if (people.length) {
           const info = await threadInfo(threadID, api);
-          // Facebook can report several people at once — an admin import adds
-          // twenty. One message each is correct: a single line naming everybody
-          // reads as a list, not a welcome.
           for (const who of people) {
             // eslint-disable-next-line no-await-in-loop
-            await announce(api, threadID, 'welcome', who, info, group.settings.welcomeMsg, isGroup);
+            await announce(api, threadID, 'welcome', who, info, group.welcome, isGroup);
           }
         }
       }
@@ -1707,7 +1724,7 @@ async function handleGroupChange(api, event) {
         }
       }
 
-      if (group?.settings?.goodbye && !group.autoAddLeavers) {
+      if (group?.goodbye && !group.autoAddLeavers) {
         // Use already computed `people` from above
         // A dead account this bot just cleared out of the roster is not a loss.
         // It comes back as the same log:unsubscribe a person leaving does, with
@@ -1717,7 +1734,7 @@ async function handleGroupChange(api, event) {
         const human = people.filter((p) => !gcs.wasKicked(threadID, p.uid));
         if (human.length) {
           const info = await threadInfo(threadID, api);
-          await announce(api, threadID, 'goodbye', human[0], info, group.settings.goodbyeMsg, isGroup);
+          await announce(api, threadID, 'goodbye', human[0], info, group.goodbye, isGroup);
         }
       }
     }
@@ -1729,11 +1746,93 @@ async function handleGroupChange(api, event) {
 // ─────────────────────────────────────────────────────────────
 // LOGIN + CLIENT WIRING
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * Scheduled lottery draw runner.
+ *
+ * Every 60s, scans every group whose lottery is in `scheduled` mode and whose
+ * `endsAt` has passed, then draws a winner weighted by ticket count, credits
+ * the pot, and resets the board. The draw is also triggered lazily on every
+ * `!lottery buy`/`check`/`draw`, so the timer is a backstop — not the only
+ * way a scheduled draw fires.
+ */
+let lotteryTimer = null;
+function startLotteryRunner() {
+  if (lotteryTimer) return;
+  const LOTTERY_TICK_MS = 60 * 1000;
+  const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+  const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
+  const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} K-Cash`;
+
+  async function tick() {
+    if (!mongo.isReady()) return;
+    try {
+      const groups = await Group.find({ 'lottery.mode': 'scheduled' });
+      const now = Date.now();
+      for (const group of groups) {
+        const lot = group.lottery;
+        if (!lot || !lot.endsAt || now < new Date(lot.endsAt).getTime()) continue;
+        const tickets = lot.tickets || [];
+        const total = tickets.reduce((s, t) => s + (t.count || 0), 0);
+        if (!total) continue;
+
+        const pot = clamp(lot.pot);
+        let roll = rand(1, total);
+        let winner = tickets[0];
+        for (const t of tickets) {
+          roll -= (t.count || 0);
+          if (roll <= 0) { winner = t; break; }
+        }
+        const winUid = String(winner.uid || '');
+        const winName = winner.name || 'someone';
+        group.lottery.tickets = [];
+        group.lottery.pot = 0;
+        group.lottery.lastDrawAt = new Date();
+        group.lottery.endsAt = new Date(now + LOTTERY_TICK_MS * 120); // next 2h window
+        if (!group.lottery.history) group.lottery.history = [];
+        group.lottery.history.push({ uid: winUid, name: winName, amount: pot, at: new Date() });
+        if (group.lottery.history.length > 5) group.lottery.history = group.lottery.history.slice(-5);
+        group.lottery.jackpot = 0;
+        await group.save();
+
+        if (pot > 0 && winUid) {
+          try {
+            const userDoc = await User.findOne({ uid: winUid });
+            if (userDoc) {
+              userDoc.coins = clamp((userDoc.coins || 0) + pot);
+              await userDoc.save();
+            }
+          } catch { /* best effort */ }
+        }
+
+        // Announce the draw in the group.
+        try {
+          await reply(
+            api,
+            group.tid,
+            `🎫 **SCHEDULED LOTTERY DRAW**\n· · · · · · ·\n🏆 ${winName} won the ${kc(pot)} pot!\n📖 The neon signs flicker over the wet street.`,
+            null,
+            true,
+          );
+        } catch { /* best effort */ }
+      }
+    } catch (err) {
+      error(`[LOTTERY] scheduled draw tick failed: ${err.message}`);
+    }
+  }
+
+  tick();
+  lotteryTimer = setInterval(tick, LOTTERY_TICK_MS);
+  log(`[LOTTERY] scheduled draw runner started (tick every ${LOTTERY_TICK_MS / 1000}s)`);
+}
+
 function attachClient(api) {
   client = api;
   // The spawner and the group sweep both need a live client, and the only moment
   // we are certain we have one is the moment it is handed over.
   pokemonSpawn.start(api, { log, error });
+  // Start the scheduled lottery draw runner.
+  startLotteryRunner();
   // Before the sweep, not beside it. A restart is exactly when a lock has to
   // still be true, and the sweep runs per-chat writes that take as long as the
   // thread list does.

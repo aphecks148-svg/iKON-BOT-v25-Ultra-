@@ -181,6 +181,21 @@ const SHOP_ITEMS = {
   life_crystal: { emoji: '💎', name: 'Life Crystal', rarity: 'uncommon', level: 10, price: sk(5000), desc: 'A crystal that holds a spark of life. Grants +1 battle revive.', use: { rpg: { reviveHunter: true, maxHpBonus: 2 } } },
   phoenix_feather: { emoji: '🪶', name: 'Phoenix Feather', rarity: 'rare', level: 30, price: sk(25000), desc: 'Burns bright and restores a fallen hunter. Grants +1 revive + 10% XP.', use: { rpg: { reviveHunter: true, xpBonus: 0.10 } } },
   elixir_of_life: { emoji: '🫧', name: 'Elixir of Life', rarity: 'epic', level: 60, price: sk(100000), desc: 'The ultimate life potion. Full restore, revive, +5 max HP.', use: { rpg: { heal: 9999, reviveHunter: true, maxHpBonus: 5 } } },
+
+  // ── VEHICLES ── getaway cars for heists and races ──
+  rustbucket: { emoji: '🚗', name: 'Rustbucket', rarity: 'common', level: 5, price: sk(15000), desc: 'Three getaway cars, one working radio. +5% race win chance.', use: { rpg: { vehicle: true } }, equippable: true },
+  muscle_car: { emoji: '🏎️', name: 'Muscle Car', rarity: 'uncommon', level: 25, price: sk(75000), desc: 'V8 roar, bent frame, no reverse gear. +10% race win chance.', use: { rpg: { vehicle: true, battleBonus: 0.05 } }, equippable: true },
+  armored_van: { emoji: '🚐', name: 'Armored Van', rarity: 'rare', level: 50, price: sk(250000), desc: 'Bulletproof plating, slow as molasses. -15% damage taken in heists.', use: { rpg: { vehicle: true, lossReduction: 0.15 } }, equippable: true },
+  supercar: { emoji: '🏁', name: 'Supercar', rarity: 'epic', level: 75, price: sk(750000), desc: 'Mid-engine, carbon fiber, police scanner jammed. +15% race win chance.', use: { rpg: { vehicle: true, battleBonus: 0.10 } }, equippable: true },
+  limo: { emoji: '🚕', name: 'Stretch Limo', rarity: 'legendary', level: 100, price: sk(2000000), desc: 'Owner Aphecks\'s old ride. +20% race win chance, +10% heist payout.', use: { rpg: { vehicle: true, battleBonus: 0.15, xpBonus: 0.10 } }, equippable: true },
+
+  // ── WEAPONS ── hunter gear for the streets ──
+  combat_knife: { emoji: '🔪', name: 'Combat Knife', rarity: 'common', level: 1, price: sk(300), desc: 'Quiet, cheap, and always sharp. +2% battle win chance.', use: { rpg: { battleBonus: 0.02 } }, equippable: true },
+  baseball_bat: { emoji: '⚾', name: 'Baseball Bat', rarity: 'common', level: 5, price: sk(800), desc: 'Aluminum, dented, and angry. +4% battle win chance.', use: { rpg: { battleBonus: 0.04 } }, equippable: true },
+  crowbar: { emoji: '🦈', name: 'Crowbar', rarity: 'uncommon', level: 15, price: sk(4000), desc: 'Opens doors and heads equally well. +6% battle win chance.', use: { rpg: { battleBonus: 0.06 } }, equippable: true },
+  hunting_rifle: { emoji: '🔫', name: 'Hunting Rifle', rarity: 'rare', level: 40, price: sk(30000), desc: 'Scope sight, hard kick, one clean shot. +10% battle win chance.', use: { rpg: { battleBonus: 0.10 } }, equippable: true },
+  assault_rifle: { emoji: '💥', name: 'Assault Rifle', rarity: 'epic', level: 65, price: sk(120000), desc: 'Full-auto street sweeper. +15% battle win chance.', use: { rpg: { battleBonus: 0.15 } }, equippable: true },
+  railgun: { emoji: '⚡', name: 'Railgun', rarity: 'legendary', level: 90, price: sk(500000), desc: 'Fires a slug at Mach 7. +25% battle win chance.', use: { rpg: { battleBonus: 0.25 } }, equippable: true },
 };
 
 // ───────────────────────────────────────────────────────────
@@ -1336,6 +1351,21 @@ ${lines.join('\n')}`, event.messageID);
 
       await debit(userDoc, cost, 'buy', { itemId, qty, cost });
       const inv = await getInv(userDoc.uid);
+      const slots = Math.min(Math.max(Number(userDoc.invSlots || 5), 5), 20);
+      const alreadyOwns = (inv.items || []).some((i) => i.itemId === itemId);
+      const distinctCount = (inv.items || []).length;
+      if (!alreadyOwns && distinctCount >= slots) {
+        // Refund — the pack is full and this is a new item.
+        await credit(userDoc, cost, 'buy_refund', { itemId, qty, cost });
+        await reply(
+          `❌ Your pack is full (${distinctCount}/${slots} slots).\n`
+          + `💸 Refunded ${kc(cost)}.\n`
+          + `🎒 Buy more slots with \`!invslot\`, or discard items with \`!remove <item>\`.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
       await addItem(inv, itemId, qty);
 
       await reply(
@@ -2858,6 +2888,20 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         const [itemId, item] = shelf[rand(0, shelf.length - 1)];
 
         const inv = await getInv(userDoc.uid);
+        const slots = Math.min(Math.max(Number(userDoc.invSlots || 5), 5), 20);
+        const alreadyOwns = (inv.items || []).some((i) => i.itemId === itemId);
+        const distinctCount = (inv.items || []).length;
+        if (!alreadyOwns && distinctCount >= slots) {
+          await credit(userDoc, crate.price, 'crate_refund', { type, price: crate.price });
+          await reply(
+            `❌ Your pack is full (${distinctCount}/${slots} slots).\n`
+            + `💸 Refunded ${kc(crate.price)}.\n`
+            + `🎒 Buy more slots with \`!invslot\`, or discard items with \`!remove <item>\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
         await addItem(inv, itemId, 1);
 
         await reply(
