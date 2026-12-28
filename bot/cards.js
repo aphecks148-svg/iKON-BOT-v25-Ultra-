@@ -855,7 +855,7 @@ async function duoCard({
     ctx.textBaseline = 'middle';
     ctx.font = `bold 15px ${text}`;
     ctx.fillStyle = d.accent2;
-    ctx.fillText(fit(ctx, footer || 'REAL FACES. QUESTIONABLE GROUP-CHAT CONTEXT.', W2 - 260), 48, footerY);
+    ctx.fillText(fit(ctx, footer || 'Real faces. Real moments.', W2 - 260), 48, footerY);
 
     // The chat's NAME, not its id. This corner used to read "chat t_9xKq2mZ";
     // the picture already carries two real faces and two real names, and an
@@ -1770,7 +1770,7 @@ async function slapCard(opts) {
     ctx.textAlign='center';
     ctx.shadowColor='#ff2d00'; ctx.shadowBlur=16;
 	ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#172554';
-	ctx.fillText('PEER REVIEW: PALM EDITION', W/2, 58);
+	ctx.fillText('You got slapped', W/2, 58);
 	ctx.shadowBlur=0;
 
     // Golden divider.
@@ -1778,7 +1778,7 @@ async function slapCard(opts) {
     dg.addColorStop(0,'transparent'); dg.addColorStop(0.3,'#2563eb'); dg.addColorStop(0.5,'#fff3b0'); dg.addColorStop(0.7,'#2563eb'); dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3;
     ctx.beginPath(); ctx.moveTo(140,88); ctx.lineTo(660,88); ctx.stroke();
-    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#1d4ed8'; ctx.fillText('ONE HIT. ZERO USEFUL FEEDBACK.', W/2, 100);
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#1d4ed8'; ctx.fillText('That left a mark.', W/2, 100);
 
     // Avatars.
     const cy=260, r=70, leftX=190, rightX=610;
@@ -1830,7 +1830,7 @@ async function slapCard(opts) {
     ctx.beginPath(); ctx.moveTo(120, fy-20); ctx.lineTo(680, fy-20); ctx.stroke();
     ctx.font='bold 15px sans-serif'; ctx.fillStyle='#172554';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('PALM-BASED FEEDBACK. PLEASE FILE NO APPEAL.', W/2, fy);
+    ctx.fillText('Cry about it. We are not your mom.', W/2, fy);
 	ctx.shadowBlur=0;
 
     return cv.canvas.toDataURL('image/png');
@@ -4009,7 +4009,7 @@ async function kissCard(opts) {
     ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 28;
     ctx.font = 'bold 65px Georgia';
     ctx.fillStyle = '#fff1f2';
-    ctx.fillText('SMOOCH INCIDENT REPORT', W / 2, 84);
+    ctx.fillText('A kiss was shared', W / 2, 84);
     ctx.shadowBlur = 0;
 
     // Decorative gold accent bar under header
@@ -4132,7 +4132,7 @@ async function kissCard(opts) {
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#fff1f2';
     ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
-    ctx.fillText('NO RELATIONSHIP STATUS CHANGED. THE SCREENSHOT IS EVIDENCE, THOUGH.', W / 2, fy + 14);
+    ctx.fillText('Love like this makes the whole chat cry.', W / 2, fy + 14);
     ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
@@ -4168,12 +4168,12 @@ async function hugCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#0f766e'; ctx.shadowBlur=18;
     ctx.font='italic bold 40px Georgia'; ctx.fillStyle='#134e4a';
-    ctx.fillText('CUDDLE SUPPORT DESK', W/2, 58);
+    ctx.fillText('You got a hug', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#0f766e');dg.addColorStop(0.5,'#fef3c7');dg.addColorStop(0.7,'#0f766e');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#0f766e'; ctx.fillText('OPEN 24/7  •  SOCIAL BATTERY NOT INCLUDED', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#0f766e'; ctx.fillText('You are not alone.', W/2, 100);
     // avatars leaning in
     const cy=270, r=85, leftX=240, rightX=560;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
@@ -4211,7 +4211,7 @@ async function hugCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#115e59';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('COMFORT DELIVERED. PERSONAL SPACE IS STILL OPTIONAL.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('This hug is for when the world feels too heavy.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6b35';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -4248,14 +4248,14 @@ async function killCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#22d3ee'; ctx.shadowBlur=20;
     ctx.font='bold 48px Georgia'; ctx.fillStyle='#e0f2fe';
-    ctx.fillText('LOBBY RELOCATION', W/2, 56);
+    ctx.fillText('Eliminated', W/2, 56);
     ctx.shadowBlur=0;
     ctx.font='22px serif'; ctx.fillStyle='#fff';
     ctx.fillText('•', W/2-180, 52); ctx.fillText('•', W/2+180, 52);
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#22d3ee');dg.addColorStop(0.5,'#a3e635');dg.addColorStop(0.7,'#22d3ee');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#67e8f9'; ctx.fillText('DEFEAT SCREEN  •  NO DRAMA DLC', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#67e8f9'; ctx.fillText('You are out.', W/2, 104);
     // avatars
     const cy=270, r=85, leftX=220, rightX=580;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
@@ -4305,7 +4305,7 @@ async function killCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('PIXEL DAMAGE ONLY. EGO RESTOCKED SEPARATELY.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Cry harder. We will not.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff0066';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -4339,12 +4339,12 @@ async function roastCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#ff0000'; ctx.shadowBlur=20;
     ctx.font='italic bold 46px Georgia'; ctx.fillStyle='#fff7ed';
-    ctx.fillText('COMEDY ROAST: SERVED HOT', W/2, 56);
+    ctx.fillText('You got roasted', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff6600');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff6600');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#fdba74'; ctx.fillText('EXTRA CRISPY  •  ZERO FACT-CHECKING', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#fdba74'; ctx.fillText('Served cold.', W/2, 104);
     // avatar center with burning ring
     const cx=W/2, cy=250, r=90;
     ctx.save(); ctx.shadowColor='#ff6600'; ctx.shadowBlur=30;
@@ -4375,7 +4375,7 @@ async function roastCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#ffcc00';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('NO FACTS, JUST COMEDY. STAY TOASTY.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('That burn left a scar. Sucks to be you.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6600';
     ctx.fillText('• ──  ── •', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4406,12 +4406,12 @@ async function shipCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#4f46e5'; ctx.shadowBlur=18;
     ctx.font='italic bold 38px Georgia'; ctx.fillStyle='#312e81';
-    ctx.fillText('GROUP CHAT SHIPPING DEPT.', W/2, 58);
+    ctx.fillText('The chat ships it', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#4f46e5');dg.addColorStop(0.5,'#67e8f9');dg.addColorStop(0.7,'#4f46e5');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#3730a3'; ctx.fillText('A VIBE CHECK, NOT A LEGAL CONTRACT.', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#3730a3'; ctx.fillText('It is written in the stars.', W/2, 100);
     // avatars
     const cy=260, r=80, leftX=210, rightX=590;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
@@ -4469,7 +4469,7 @@ async function shipCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#312e81';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('MATCH SCORE IS A VIBE. DO NOT BOOK THE VENUE.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Everyone knows you belong together.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='bold 12px sans-serif'; ctx.fillStyle='#4f46e5';
     ctx.fillText('AFFECTION SUBJECT TO GROUP-CHAT REVIEW', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4517,7 +4517,7 @@ async function marryCard(opts) {
     ctx.shadowColor = '#15803d'; ctx.shadowBlur = 26;
     ctx.font = 'bold 48px Georgia';
     ctx.fillStyle = '#14532d';
-    ctx.fillText('JUST MARRIED. CHORES PENDING.', W / 2, 74);
+    ctx.fillText('Just married', W / 2, 74);
     ctx.shadowBlur = 0;
 
     if (o.date) {
@@ -4609,7 +4609,7 @@ async function marryCard(opts) {
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#14532d';
-    ctx.fillText('TERMS & CONDITIONS STILL UNREAD. CONGRATULATIONS.', W / 2, fy + 14);
+    ctx.fillText('Love like this is worth tears.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4658,7 +4658,7 @@ async function divorceCard(opts) {
     ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 18;
     ctx.font = 'bold 50px Georgia';
     ctx.fillStyle = '#ecfeff';
-    ctx.fillText('THE EXIT INTERVIEW', W / 2, 72);
+    ctx.fillText('It is over', W / 2, 72);
     ctx.shadowBlur = 0;
 
     // Decorative silver line under header
@@ -4776,7 +4776,7 @@ async function divorceCard(opts) {
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#cffafe';
-    ctx.fillText('UNFOLLOWING IS FREE. THE EXIT FEE IS NOT.', W / 2, fy + 14);
+    ctx.fillText('Good riddance. You are better off without them.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4810,12 +4810,12 @@ async function rizzCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#a3e635'; ctx.shadowBlur=20;
     ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#ecfccb';
-    ctx.fillText('CHARM AUDIT: NO APPEALS', W/2, 56);
+    ctx.fillText('Rizz check', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#a3e635');dg.addColorStop(0.5,'#22d3ee');dg.addColorStop(0.7,'#a3e635');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#a3e635'; ctx.fillText('CONFIDENCE LOADED  •  OPENER STILL BUFFERING', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#a3e635'; ctx.fillText('Charm level: 0', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
     const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(34,211,238,0.3)'); ag.addColorStop(1,'transparent');
@@ -4853,7 +4853,7 @@ async function rizzCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('CONFIDENCE DETECTED. EVIDENCE PENDING.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Your crush is laughing. So is everyone else.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='bold 12px sans-serif'; ctx.fillStyle='#a3e635';
     ctx.fillText('COMPLIMENTS ARE A BONUS STAT, NOT A REQUIREMENT', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4886,12 +4886,12 @@ async function flexCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#34d399'; ctx.shadowBlur=20;
     ctx.font='bold 46px Georgia'; ctx.fillStyle='#d1fae5';
-    ctx.fillText('WALLET REVEAL: NO MODESTY', W/2, 56);
+    ctx.fillText('Flex check', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#34d399');dg.addColorStop(0.5,'#fde68a');dg.addColorStop(0.7,'#34d399');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#6ee7b7'; ctx.fillText('THE BANK SAW IT FIRST. WE JUST ADDED SPARKLES.', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#6ee7b7'; ctx.fillText('Balance revealed.', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
     const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(52,211,153,0.35)'); ag.addColorStop(1,'transparent');
@@ -4923,7 +4923,7 @@ async function flexCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a7f3d0';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('THIS FLEX HAS BEEN FILED WITH THE DEPARTMENT OF DOING THE MOST.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Your bank account just had a panic attack. Cry about it.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='bold 12px sans-serif'; ctx.fillStyle='#fde68a';
     ctx.fillText('BALANCE CHECKED. MODESTY NOT FOUND.', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -5361,7 +5361,7 @@ async function pairCard(opts) {
     ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 24;
     ctx.font = 'bold 48px Georgia';
     ctx.fillStyle = '#f5f3ff';
-    ctx.fillText('PAIRING ALGORITHM: UNCHECKED', W / 2, 78);
+    ctx.fillText('You are a pair', W / 2, 78);
     ctx.shadowBlur = 0;
 
     // Decorative gold line under header
@@ -5471,7 +5471,7 @@ async function pairCard(opts) {
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#f5f3ff';
-    ctx.fillText('PAIRING BY ALGORITHM. COMPLAINTS GO TO THE VOID.', W / 2, fy + 14);
+    ctx.fillText('The group chat saw it coming. Your hearts did too.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
