@@ -227,6 +227,101 @@ module.exports = [
   },
 
   // ─────────────────────────────────────────────────────────
+  // BOT STORY / RULES (paginated)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'botstory',
+    aliases: ['story', 'rules', 'aboutbot', 'botrules'],
+    category: 'system',
+    description: '📖 Bot story, how to use, spam info and rules (paginated)',
+    usage: '!botstory [1-4]',
+    hint: 'Pages: 1=story, 2=how to use, 3=spam info, 4=rules. Use `!botstory 2` etc.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ config, reply, react, event, args }) => guard(reply, event.messageID, 'botstory', async () => {
+      await react('📖');
+      const pages = [
+        // PAGE 1 — SHORT STORY
+        `📖 **iKON BOT — SHORT STORY**\n`
+        + '· · · · · · ·\n'
+        + `iKON BOT v25 Ultra is a Facebook group bot built to keep chats alive, fun and organized.\n`
+        + `It started as a simple command bot and grew into a full platform:\n`
+        + `• 💰 Economy — earn, spend, gamble, trade coins\n`
+        + `• 🐾 Pets — adopt, feed, train, battle, evolve pets\n`
+        + `• 🎮 Games — trivia, blackjack, slots, and more\n`
+        + `• 🏠 GTA — properties, vehicles, heists\n`
+        + `• 🌾 Farming — plant, harvest, sell crops\n`
+        + `• 👥 Group tools — welcome/goodbye cards, anti-spam, moderation\n`
+        + `• 📥 Downloaders — media, stickers, etc.\n`
+        + `\n`
+        + `The bot runs 24/7 on Render and responds to commands prefixed with \`${config.PREFIX}\`.\n`
+        + `Owner: ${config.OWNER} · Version: v${config.VERSION}\n`
+        + `📖 Next: \`!botstory 2\` (how to use)`,
+
+        // PAGE 2 — HOW TO USE
+        `📖 **HOW TO USE iKON BOT**\n`
+        + '· · · · · · ·\n'
+        + `1. Prefix: \`${config.PREFIX}\` — every command starts with it.\n`
+        + `2. Help: \`!help\` lists categories; \`!help <name>\` shows one command.\n`
+        + `3. Catalog: \`!allcmds\` shows every command paginated.\n`
+        + `4. Info: \`!botinfo\` shows uptime, version, DB status.\n`
+        + `5. Top commands: \`!topcmds\` shows most-used commands.\n`
+        + `6. Register: \`!register\` creates your profile.\n`
+        + `7. Daily: \`!daily\` claims daily coins.\n`
+        + `8. Pets: \`!adopt\` → \`!petfeed\` → \`!trainpet\` → \`!petbattle\`.\n`
+        + `9. Economy: \`!work\`, \`!gamble\`, \`!shop\`, \`!inventory\`.\n`
+        + `10. Group admins: \`!pause\`, \`!unpause\`, \`!gcpause\`, \`!gccleanup\`.\n`
+        + `\n`
+        + `Most commands work in DMs and groups. Some are group-only or owner-only.\n`
+        + `📖 Next: \`!botstory 3\` (spam info)`,
+
+        // PAGE 3 — SPAMMING INFO
+        `📖 **SPAMMING & ANTI-SPAM INFO**\n`
+        + '· · · · · · ·\n'
+        + `• Every command has a cooldown (shown in \`!help <name>\`).\n`
+        + `• Repeated spam triggers auto-mute / temporary block.\n`
+        + `• Flooding commands in a group may get you muted by admins.\n`
+        + `• The bot ignores messages that exceed rate limits.\n`
+        + `• \`!gccleanup\` removes dead/disabled accounts from groups.\n`
+        + `• \`!autoreact\` can be toggled by admins per group.\n`
+        + `• Commands like \`!gamble\` have daily/weekly caps.\n`
+        + `• Do NOT send the same command hundreds of times — you will be muted.\n`
+        + `• Bot admins can pause the bot in a chat with \`!pause\`.\n`
+        + `• Owner can pause any chat remotely with \`!gcpause <tid>\`.\n`
+        + `\n`
+        + `If you get muted, wait for the cooldown to expire or contact an admin.\n`
+        + `📖 Next: \`!botstory 4\` (rules)`,
+
+        // PAGE 4 — RULES
+        `📖 **BOT RULES**\n`
+        + '· · · · · · ·\n'
+        + `1. No spamming commands or messages.\n`
+        + `2. No exploiting bugs or glitches — report them.\n`
+        + `3. No abusing admin/owner commands.\n`
+        + `4. Respect cooldowns and rate limits.\n`
+        + `5. No NSFW content outside NSFW-marked chats.\n`
+        + `6. No harassment, hate speech, or threats.\n`
+        + `7. Do not impersonate the bot or its owner.\n`
+        + `8. Group admins have final say in their chats.\n`
+        + `9. The owner can remove anyone from any group at any time.\n`
+        + `10. Have fun and be kind — this is a community bot.\n`
+        + `\n`
+        + `Violation may result in mute, kick, or ban.\n`
+        + `📖 \`!botstory 1\` to restart | \`!help\` for commands`,
+      ];
+
+      const total = pages.length;
+      let page = parseInt(args[0], 10);
+      if (!page || page < 1 || page > total) page = 1;
+
+      await reply(
+        pages[page - 1] + `\n\n📄 Page ${page}/${total}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
   // 4$
   // ─────────────────────────────────────────────────────────
   {
