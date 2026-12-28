@@ -2768,6 +2768,92 @@ const commands = [];
     }),
   });
 
+  // ── REMOTE PAUSE — owner pauses any chat by id, even if not in it ──
+  // `!pause` only works on the chat you are standing in and needs groupAdmin.
+  // `!gcpause` is owner-only and takes a thread id, so the owner can switch
+  // the bot off in any chat the bot is in without being a member of it.
+  commands.push({
+    name: 'gcpause',
+    aliases: ['remotepause', 'rpause'],
+    category: 'group',
+    description: '⏸️ Owner: pause any chat by id, even if you are not in it',
+    usage: '!gcpause <tid> [reason]',
+    hint: 'Sets isEnabled off for the given chat id. Works from a DM or any other group. Five commands keep working while paused so you are never locked out. Cross: `!gcunpause <tid>`, `!pausedlist`.',
+    cooldown: 10,
+    permission: 'owner',
+    execute: async ({ args, reply, react, config }) => guard(reply, 0, 'gcpause', async () => {
+      await react('⏸️');
+      const tid = String(args[0] || '').trim();
+      if (!tid) {
+        await reply('❌ Give me a chat id: `!gcpause <tid> [reason]`.', 0);
+        return;
+      }
+      const group = await toggles.getGroup(tid);
+      if (!group) {
+        await reply(`❌ No record for \`${tid}\`. Nothing was paused there.`, 0);
+        return;
+      }
+      if (group.isEnabled === false) {
+        await reply(`⏸️ \`${tid}\` is already paused.`, 0);
+        return;
+      }
+      const reason = args.slice(1).join(' ').trim();
+      group.isEnabled = false;
+      const warn = await save(group);
+      if (warn) {
+        await reply(warn, 0);
+        return;
+      }
+      await reply(
+        `⏸️ **BOT PAUSED IN \`${tid}\`.**\n`
+        + '· · · · · · ·\n'
+        + `${reason ? `📖 ${reason}\n` : ''}`
+        + `Resume with \`${config.PREFIX}gcunpause ${tid}\` — or \`${config.PREFIX}unpauseall\` from any chat.`,
+        0,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'gcunpause',
+    aliases: ['remoteunpause', 'runpause'],
+    category: 'group',
+    description: '▶️ Owner: unpause any chat by id, even if you are not in it',
+    usage: '!gcunpause <tid>',
+    hint: 'Switches isEnabled back on for the given chat id. Works from a DM or any other group. Cross: `!gcpause <tid>`, `!pausedlist`.',
+    cooldown: 10,
+    permission: 'owner',
+    execute: async ({ args, reply, react }) => guard(reply, 0, 'gcunpause', async () => {
+      await react('▶️');
+      const tid = String(args[0] || '').trim();
+      if (!tid) {
+        await reply('❌ Give me a chat id: `!gcunpause <tid>`.', 0);
+        return;
+      }
+      const group = await toggles.getGroup(tid);
+      if (!group) {
+        await reply(`❌ No record for \`${tid}\`. Nothing was paused there.`, 0);
+        return;
+      }
+      if (group.isEnabled !== false) {
+        await reply(`✅ \`${tid}\` is already running. Nothing to do.`, 0);
+        return;
+      }
+      group.isEnabled = true;
+      const warn = await save(group);
+      if (warn) {
+        await reply(warn, 0);
+        return;
+      }
+      await reply(
+        `▶️ **BOT RUNNING AGAIN IN \`${tid}\`.**\n`
+        + '· · · · · · ·\n'
+        + `📖 \`${tid}\` is back online.`,
+        0,
+      );
+    }),
+  });
+
 
   // ── LEAVE A GROUP CHAT ──────────────────────────────────────
   // The one thing `!gclist` always promised and never delivered: a way to
