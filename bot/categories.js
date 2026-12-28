@@ -150,42 +150,6 @@ const CATEGORIES = [
     hint: 'The loop: `!plant` → `!water` → `!harvest` → `!farmsell`, then `!farmanimals buy cow`, `!farmcontract list` and `!farmmachine`. `!loops` shows the full chain.',
     lookfor: ['farming', 'farm', 'farms', 'agriculture', 'crops', 'harvest', 'livestock', 'farm animals'],
   },
-  {
-    key: 'hunting',
-    label: 'Hunting',
-    emoji: '🏹',
-    symbol: '❖',
-    blurb: 'Meat, skins, traps, companions and the rare beasts that pay out the best.',
-    hint: 'The loop: `!huntstart` → `!huntshop` → `!hunting` → `!huntsell`. Add `!hunttrap`, `!huntcompanion` and `!huntcollection` for the full loop.',
-    lookfor: ['hunting', 'hunt', 'hunts', 'game', 'wild', 'tracking', 'traps', 'companion'],
-  },
-  {
-    key: 'fishing',
-    label: 'Fishing',
-    emoji: '🎣',
-    symbol: '❖',
-    blurb: 'The cooler, the rods, bait, boats, aquaculture and the rare catches.',
-    hint: 'The loop: `!fishstart` → `!fishshop` → `!fishing` → `!fishsell`. Add `!fishbait`, `!fishboat` and `!fishcontract` for the full loop.',
-    lookfor: ['fishing', 'fish', 'fishes', 'rod', 'cooler', 'bait', 'aquaculture'],
-  },
-  {
-    key: 'mining',
-    label: 'Mining',
-    emoji: '⛏️',
-    symbol: '❖',
-    blurb: 'Stones and ore, pickaxes, upgrades, expeditions and the guardian below.',
-    hint: 'The loop: `!minebuy wooden_pick` → `!m` → `!minesell`. Add `!mineexplore`, `!mineupgrade` and `!mineboss` for the full loop.',
-    lookfor: ['mining', 'mine', 'mines', 'ore', 'pickaxe', 'pickaxes', 'dig', 'stones'],
-  },
-  {
-    key: 'settings',
-    label: 'Settings & Owner Tools',
-    emoji: '⚙️',
-    symbol: '◈',
-    blurb: 'Owner-only commands that manage the economy and bot behavior.',
-    hint: '`!autoreact`, `!reseteco`, `!addmoney`, `!removemoney` — bot owner only.',
-    lookfor: ['settings', 'owner', 'admin tools', 'configuration', 'owner tools'],
-  },
 ];
 
 const BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));
