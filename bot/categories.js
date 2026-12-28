@@ -177,6 +177,15 @@ const CATEGORIES = [
     hint: 'The loop: `!minebuy wooden_pick` → `!m` → `!minesell`. Add `!mineexplore`, `!mineupgrade` and `!mineboss` for the full loop.',
     lookfor: ['mining', 'mine', 'mines', 'ore', 'pickaxe', 'pickaxes', 'dig', 'stones'],
   },
+  {
+    key: 'settings',
+    label: 'Settings & Owner Tools',
+    emoji: '⚙️',
+    symbol: '◈',
+    blurb: 'Owner-only commands that manage the economy and bot behavior.',
+    hint: '`!autoreact`, `!reseteco`, `!addmoney`, `!removemoney` — bot owner only.',
+    lookfor: ['settings', 'owner', 'admin tools', 'configuration', 'owner tools'],
+  },
 ];
 
 const BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));
