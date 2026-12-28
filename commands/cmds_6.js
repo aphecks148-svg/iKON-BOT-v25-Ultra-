@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * MODULE 6 — GROUP ADMINISTRATION (46 commands)
+ * MODULE 6 — GROUP ADMINISTRATION (50 commands)
  *
  * iKON-BOT v2 Ultra. This is the module that makes a group admin fight to keep
  * the bot: welcome cards, anti-raid locks, a warzone that taxes the wealthy,
@@ -27,7 +27,6 @@
 
 const Group = require('../models/Group');
 const User = require('../models/User');
-const categories = require('../bot/categories');
 const Economy = require('../models/Economy');
 const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
@@ -3015,75 +3014,6 @@ const commands = [];
         `🧹 \`${word}\` is on the list.\n`
         + '· · · · · · ·\n'
         + `📖 ${num(cfg.words.length)} word(s) filtered now. \`!gcword\` lists them.`,
-        event.messageID,
-      );
-    }),
-  });
-
-  // ───────────────────────────────────────────────────────────
-  // ALL COMMANDS — every command, by category, with aliases and meaning
-  // ───────────────────────────────────────────────────────────
-  commands.push({
-    name: 'allcmds',
-    aliases: ['fullcmds', 'cmddex'],
-    category: 'group',
-    description: '📚 Every command the bot knows, by category, with aliases and meaning',
-    usage: '!allcmds [page]',
-    hint: 'Browse every command grouped by deck, each with its aliases and one-line meaning. Use `!allcmds 2` for the next page. Hidden subcommands stay out of menus but still work via `!help <name>`.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ args, registry, reply, react, event }) => guard(reply, event.messageID, 'allcmds', async () => {
-      await react('📚');
-
-      // All visible commands (hiddenFromMenu subcommands stay out)
-      const all = [...registry.values()].filter((c) => !c.hiddenFromMenu);
-
-      // Group by category, in presentation order
-      const byCat = new Map();
-      for (const cmd of all) {
-        const key = categories.resolve(cmd.category);
-        if (!byCat.has(key)) byCat.set(key, []);
-        byCat.get(key).push(cmd);
-      }
-
-      // Build one section per category
-      const sections = [];
-      for (const key of categories.ORDER) {
-        const cmds = byCat.get(key);
-        if (!cmds || !cmds.length) continue;
-        const cat = categories.get(key);
-        const lines = [`\n${cat.emoji} **${cat.label}**  ·  ${cmds.length}`];
-        for (const cmd of cmds) {
-          const aliasPart = cmd.aliases && cmd.aliases.length ? ` (${cmd.aliases.join(', ')})` : '';
-          lines.push(`  !${cmd.name}${aliasPart} — ${cmd.description || 'No description'}`);
-        }
-        sections.push(lines.join('\n'));
-      }
-
-      // Paginate sections so no single message overflows
-      const PAGE_LIMIT = 2400;
-      const pages = [];
-      let current = [];
-      let currentLen = 0;
-      for (const section of sections) {
-        if (currentLen + section.length > PAGE_LIMIT && current.length > 0) {
-          pages.push(current.join('\n'));
-          current = [];
-          currentLen = 0;
-        }
-        current.push(section);
-        currentLen += section.length;
-      }
-      if (current.length > 0) pages.push(current.join('\n'));
-
-      const page = Math.min(Math.max(1, Number.parseInt(args[0], 10) || 1), pages.length || 1);
-
-      await reply(
-        `📚 **ALL COMMANDS** — Page ${page}/${pages.length}\n`
-        + '· · · · · · ·\n'
-        + pages[page - 1]
-        + '\n· · · · · · ·\n'
-        + `📖 ${all.length} commands · !allcmds <page> for more · !help <cmd> for details`,
         event.messageID,
       );
     }),
