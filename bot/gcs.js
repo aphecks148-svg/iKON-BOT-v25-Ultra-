@@ -670,7 +670,6 @@ module.exports = {
   THREAD_LIMIT,
   KICK_TTL_MS,
   PLACEHOLDER_NAME,
-  isDeadAccount,
   isDeadAccountKind,
   listThreads,
   tidOf,
