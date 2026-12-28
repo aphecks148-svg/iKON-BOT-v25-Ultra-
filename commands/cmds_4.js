@@ -1385,7 +1385,7 @@ function resolveItemAndPet(args, catalogue) {
   const first = String(args[0] || '').toLowerCase();
   const item = catalogue[first];
   const petName = item ? args.slice(1).join(' ') : args.join(' ');
-  return { item, petName };
+  return { item, petName, id: first };
 }
 
 module.exports = [
@@ -2621,7 +2621,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petfeed', async () => {
       await react('🍖');
-      const { item, petName } = resolveItemAndPet(args, PET_FOOD);
+      const { item, petName, id: foodId } = resolveItemAndPet(args, PET_FOOD);
       const food = item || PET_FOOD.raw_feed;
 
       const pet = await getPet(userDoc.uid, petName);
@@ -2650,15 +2650,15 @@ module.exports = [
       let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
       if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
       inv = await Inventory.findOne({ uid: String(userDoc.uid) });
-      const stack = inv.items.find((i) => i.itemId === food.id);
+      const stack = inv.items.find((i) => i.itemId === foodId);
 
       let cost = 0;
       let usedInv = false;
       if (stack && stack.qty > 0) {
         usedInv = true;
         stack.qty -= 1;
-        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== food.id);
-      } else if (food.id === 'raw_feed') {
+        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== foodId);
+      } else if (foodId === 'raw_feed') {
         cost = 100;
         if ((userDoc.coins || 0) < cost) {
           await reply('Raw Feed costs ' + kc(cost) + '. You have ' + kc(userDoc.coins) + '. Buy more with !petshop raw_feed.', event.messageID);
@@ -2667,7 +2667,7 @@ module.exports = [
         }
         await spend(userDoc, cost, 'pet:feed', { pet: pet.name, food: 'raw_feed' });
       } else {
-        await reply("You don't own any " + food.name + '. Buy it with !petshop ' + food.id + '.', event.messageID);
+        await reply("You don't own any " + food.name + '. Buy it with !petshop ' + foodId + '.', event.messageID);
         skipCooldown();
         return;
       }
@@ -2718,7 +2718,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petwater', async () => {
       await react('💧');
-      const { item, petName } = resolveItemAndPet(args, PET_WATER);
+      const { item, petName, id: waterId } = resolveItemAndPet(args, PET_WATER);
       const water = item || PET_WATER.water;
 
       const pet = await getPet(userDoc.uid, petName);
@@ -2754,13 +2754,13 @@ module.exports = [
       let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
       if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
       inv = await Inventory.findOne({ uid: String(userDoc.uid) });
-      const stack = inv.items.find((i) => i.itemId === water.id);
+      const stack = inv.items.find((i) => i.itemId === waterId);
 
       if (stack && stack.qty > 0) {
         stack.qty -= 1;
-        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== water.id);
-      } else if (water.id !== 'water') {
-        await reply("You don't own any " + water.name + '. Buy it with !petshop ' + water.id + '.', event.messageID);
+        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== waterId);
+      } else if (waterId !== 'water') {
+        await reply("You don't own any " + water.name + '. Buy it with !petshop ' + waterId + '.', event.messageID);
         skipCooldown();
         return;
       }
@@ -5379,13 +5379,13 @@ module.exports = [
         await reply(`💸 ${item.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
-      await spend(userDoc, cost, `pet:shop_${kind}`, { item: item.id, qty });
+      await spend(userDoc, cost, `pet:shop_${kind}`, { item: wantId, qty });
       let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
       if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
       inv = await Inventory.findOne({ uid: String(userDoc.uid) });
-      const stack = inv.items.find((i) => i.itemId === item.id);
+      const stack = inv.items.find((i) => i.itemId === wantId);
       if (stack) stack.qty = clamp(stack.qty) + qty;
-      else inv.items.push({ itemId: item.id, qty, durable: false, kind: 'consumable' });
+      else inv.items.push({ itemId: wantId, qty, durable: false, kind: 'consumable' });
       await inv.save();
       await reply(
         `🛒 Bought **${num(qty)}x ${item.emoji} ${item.name}** for ${kc(cost)}.\n`
@@ -5407,18 +5407,18 @@ module.exports = [
         await reply(`💸 ${item.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
-      await spend(userDoc, cost, `pet:shop_${custom ? 'custom' : 'battle'}`, { item: item.id, qty });
+      await spend(userDoc, cost, `pet:shop_${custom ? 'custom' : 'battle'}`, { item: wantId, qty });
       let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
       if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
       inv = await Inventory.findOne({ uid: String(userDoc.uid) });
-      const stack = inv.items.find((i) => i.itemId === item.id);
+      const stack = inv.items.find((i) => i.itemId === wantId);
       if (stack) stack.qty = clamp(stack.qty) + qty;
-      else inv.items.push({ itemId: item.id, qty, durable: false, kind: custom ? 'custom' : 'battle_item' });
+      else inv.items.push({ itemId: wantId, qty, durable: false, kind: custom ? 'custom' : 'battle_item' });
       await inv.save();
       await reply(
         `🛒 Bought **${num(qty)}x ${item.emoji} ${item.name}** for ${kc(cost)}.\n`
         + `🥫 In your inventory: ${num(stack ? stack.qty : qty)}x.\n`
-        + `${custom ? 'Equip with `!petcustom equip ' + item.id + '`' : 'Consumed in `!petbattle`.'}\n`
+        + `${custom ? 'Equip with `!petcustom equip ' + wantId + '`' : 'Consumed in `!petbattle`.'}\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -5439,12 +5439,12 @@ module.exports = [
         await reply('🐾 You have no active pet. Adopt one first with `!adopt`.', event.messageID);
         return;
       }
-      await spend(userDoc, cost, 'pet:shop_item', { item: stone.id, qty });
-      giveStone(pet, stone.id, qty);
+      await spend(userDoc, cost, 'pet:shop_item', { item: wantId, qty });
+      giveStone(pet, wantId, qty);
       await save(pet);
       await reply(
         `🛒 Bought **${num(qty)}x ${stone.emoji || '💎'} ${stone.name}** for ${kc(cost)}.\n`
-        + `🐾 ${pet.name} now holds ${num(clamp(pet.stones[stone.id] || 0))}x ${stone.id}.\n`
+        + `🐾 ${pet.name} now holds ${num(clamp(pet.stones[wantId] || 0))}x ${wantId}.\n`
         + `📖 ${story()}`,
         event.messageID,
       );
