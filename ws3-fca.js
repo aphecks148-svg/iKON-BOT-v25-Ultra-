@@ -95,6 +95,11 @@ let client = null; // ws3-fca client (set by attachClient)
 let registry = new Map();
 let aliases = new Map();
 
+// Per-command usage counter: command name -> number of successful executions.
+// Populated at runtime as commands run; read by !topcmds. Survives reloads
+// because it lives on global, not in this module's closure.
+if (!global.commandUsage) global.commandUsage = new Map();
+
 // ─────────────────────────────────────────────────────────────
 // ANTI-BAN / ANTI-RESTRICTION RATE LIMITING
 // ─────────────────────────────────────────────────────────────
@@ -1064,6 +1069,8 @@ async function handleMessage(api, event) {
         skipCooldown: () => cooldown.clear(senderID, cdKey),
       });
       STATE.commandsRun += 1;
+      const usage = global.commandUsage.get(cmd.name) || 0;
+      global.commandUsage.set(cmd.name, usage + 1);
       await recordActivity(senderID, true, isGroupThread(threadID, event.isGroup) ? threadID : null);
     } catch (err) {
       // Hand the cooldown back. A database blip or a failed upload is not the

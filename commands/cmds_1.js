@@ -1828,6 +1828,42 @@ module.exports = [
       await reply('📜 **QUESTS**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n\\n🎁 = ready to claim. `!quests claim <id>`', event.messageID);
     },
   },
+
+  {
+    name: 'topcmds',
+    aliases: ['topcmd', 'cmdstats'],
+    category: 'system',
+    description: '📊 Top 10 most used bot commands',
+    usage: '!topcmds',
+    hint: 'Ranks every command by how many times it has been successfully run since the bot started.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ reply, event }) => guard(reply, event.messageID, 'topcmds', async () => {
+      const usage = global.commandUsage || new Map();
+      const total = [...usage.values()].reduce((a, b) => a + b, 0);
+      const ranked = [...usage.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10);
+      if (!ranked.length) {
+        await reply('📊 **TOP COMMANDS**\n· · · · · · ·\nNo commands have been run yet.', event.messageID);
+        return;
+      }
+      const max = ranked[0][1] || 1;
+      const lines = ranked.map(([name, count], i) => {
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        const bar = '█'.repeat(Math.min(20, Math.round((count / max) * 20)));
+        return `${i + 1}. \`${name}\` — ${count} use${count === 1 ? '' : 's'} (${pct}%) ${bar}`;
+      }).join('\n');
+      await reply(
+        `📊 **TOP 10 MOST USED COMMANDS**\n`
+        + '· · · · · · ·\n'
+        + `Total runs: ${total}\n\n`
+        + lines
+        + '\n\n📊 Counts reset when the bot restarts.',
+        event.messageID,
+      );
+    }),
+  },
 ];
 
 // ───────────────────────────────────────────────────────────
