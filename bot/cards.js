@@ -2604,9 +2604,9 @@ async function petLeaderboardCard(opts) {
     ];
 
     const podiumPanels = [
-      { x: 350, y: 166, w: 300, h: 396, accent: '#5eead4' },
-      { x: 112, y: 214, w: 296, h: 350, accent: '#c7d2fe' },
-      { x: 592, y: 214, w: 296, h: 350, accent: '#fbbf24' },
+      { x: 380, y: 160, w: 240, h: 410, accent: '#5eead4' },   // Champion panel (center)
+      { x: 160, y: 220, w: 200, h: 340, accent: '#c7d2fe' },   // Runner-up panel (left)
+      { x: 640, y: 220, w: 200, h: 340, accent: '#fbbf24' },   // Bronze panel (right)
     ];
     podiumPanels.forEach((p) => glassPanel(ctx, p.x, p.y, p.w, p.h, 24, {
       fill: 'rgba(7,20,39,0.54)', stroke: `${p.accent}55`, glow: `${p.accent}24`,
@@ -2667,7 +2667,7 @@ async function petLeaderboardCard(opts) {
 
     // ========== RANKS 4-10 - LIST ROWS ==========
     const ranks = o.rows.slice(3, 10);
-    let rowY = 580;
+    let rowY = 600;
     const rowHeight = 76;
     const rowGap = 16;
 
