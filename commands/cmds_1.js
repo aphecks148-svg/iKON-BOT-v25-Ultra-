@@ -310,59 +310,6 @@ module.exports = [
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // 7$
-  // ─────────────────────────────────────────────────────────
-  
-
-  // ─────────────────────────────────────────────────────────
-  // 8$
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'threadinfo',
-    // Not aliased to `groupinfo`: cmds_6 owns a command by that name, and the
-    // loader resolves a real command before any alias, so the alias could never
-    // fire. It looked reachable and was not.
-    aliases: ['threaddetails'],
-    category: 'system',
-    description: '👥 Show this group name, member count and admin list',
-    usage: '!threadinfo',
-    hint: 'This chat\'s id, name and admin list. Moderation commands take an id, so this is where you get one.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ api, event, reply, react }) => guard(reply, event.messageID, 'threadinfo', async () => {
-      if (!event.isGroup) {
-        await reply('💬 This is a private chat — no group info available.', event.messageID);
-        return;
-      }
-      await react('👥');
-
-      let info = null;
-      try {
-        info = await api.getThreadInfo(event.threadID);
-      } catch (err) {
-        await reply(`⚠️ Could not read this group just now. Try again in a moment.`, event.messageID);
-        return;
-      }
-
-      const members = Array.isArray(info.participantIDs) ? info.participantIDs : [];
-      const admins = Array.isArray(info.adminIDs) ? info.adminIDs : [];
-      const group = await toggles.findGroup(event.threadID);
-
-      await reply(
-        `👥 Group info\n`
-        + '· · · · · · ·\n'
-        + `Name: ${info.threadTitle || info.name || 'Unknown'}\n`
-        + `Members: ${members.length}\n`
-        + `Admins: ${admins.length}\n`
-        + `Thread ID: ${event.threadID}\n`
-        + `🔧 Bot enabled: ${group ? (group.isEnabled ? 'yes' : 'no') : 'auto'}\n`
-        + `🛠 Maintenance: ${group ? (group.maintenance ? 'yes' : 'no') : 'no'}`,
-        event.messageID,
-      );
-    }),
-  },
-// ─────────────────────────────────────────────────────────
   // 10$
   // ─────────────────────────────────────────────────────────
   {

@@ -1920,7 +1920,8 @@ const commands = [];
       const group = await liveGroup(event);
       const roster = await safeMembers(api, event);
       const members = roster.length;
-      const admins = (await threadAdmins(api, event)).length;
+      const adminUids = await threadAdmins(api, event);
+      const admins = adminUids.length;
       const tid = String(event.threadID || 'private chat');
       // "0 members" in a chat that has people in it is a lie the database did
       // not tell, so the line says which of the two happened.
@@ -1928,11 +1929,25 @@ const commands = [];
         ? `👥 ${num(members)} members · 🛡️ ${num(admins)} admins`
         : `👥 not readable on this build · 🛡️ ${num(admins)} admins`;
 
+      // Resolve admin names so the list shows who they are, not just uids.
+      const botId = await botUid(api, event);
+      const mine = String(event.senderID);
+      const toName = adminUids.filter((uid) => String(uid) !== mine && String(uid) !== botId);
+      const adminDocs = await User.find({ uid: { $in: toName } }).lean().catch(() => []);
+      const adminNames = await Promise.all(toName.map((uid) => cards.realName({
+        uid,
+        name: ((adminDocs || []).find((x) => String(x.uid) === String(uid)) || {}).name,
+      }, api)));
+      const adminList = adminNames.length
+        ? adminNames.map((n, i) => `• ${n} (\`${toName[i]}\`)`).join('\n')
+        : '—';
+
       if (!group) {
         await reply(
           `📋 **CHAT RECORD**\n· · · · · · ·\n`
           + `🆔 ${tid}\n`
           + `${memberLine}\n`
+          + `🛡️ Admins:\n${adminList}\n`
           + '❌ No database record, and the city grid is offline.',
           event.messageID,
         );
@@ -1945,6 +1960,7 @@ const commands = [];
         + '· · · · · · ·\n'
         + `🆔 ${tid}\n`
         + `${memberLine}\n`
+        + `🛡️ Admins (${admins}):\n${adminList}\n`
         + `📈 Level ${cfg.level} · 💬 ${num(cfg.msgs)} messages\n`
         + `✅ Enabled: ${yesNo(!!group.isEnabled)}\n`
         + `🎖️ Approved: ${yesNo(!!group.isApproved)}\n`
