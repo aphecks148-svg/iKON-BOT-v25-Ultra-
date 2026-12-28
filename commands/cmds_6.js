@@ -2254,15 +2254,31 @@ const commands = [];
     aliases: ['gcdead', 'cleandead'],
     category: 'group',
     description: '🧹 Kick dead accounts out of every group',
-    usage: '!gccleanup [dry]',
-    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. The bot and bot admins are never touched.',
+    usage: '!gccleanup [dry|no-pfp|disabled|all] [number]',
+    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. Add no-pfp to also remove accounts with no profile picture, disabled to also remove suspended accounts, or all for both. Put a number last to cap how many are removed this run (default 25). The bot and bot admins are never touched.',
     cooldown: 60,
     permission: 'owner',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'gccleanup', async () => {
       await react('🧹');
-      const dryRun = /^(dry|check|list)$/i.test(String(args[0] || '').trim());
 
-      const report = await gcs.cleanup(api, { dryRun });
+      let dryRun = false;
+      let noPfp = false;
+      let disabled = false;
+      let maxRemovals = null;
+
+      for (const arg of args) {
+        const a = String(arg || '').trim().toLowerCase();
+        if (/^(dry|check|list)$/i.test(a)) dryRun = true;
+        else if (a === 'no-pfp' || a === 'nopfp') noPfp = true;
+        else if (a === 'disabled') disabled = true;
+        else if (a === 'all') { noPfp = true; disabled = true; }
+        else if (/^\d+$/.test(a)) {
+          const n = parseInt(a, 10);
+          if (n > 0) maxRemovals = n;
+        }
+      }
+
+      const report = await gcs.cleanup(api, { dryRun, noPfp, disabled, maxRemovals });
 
       if (!report.dead.length) {
         await reply(
@@ -2279,13 +2295,16 @@ const commands = [];
       // half its work is a cleanup you have to run again tomorrow wondering why
       // the count never falls.
       const stuck = report.stuck.length ? report.stuck : [];
-      const listed = report.dead.slice(0, 20).map((d) => `• \`${d.uid}\` in \`${d.threadID}\` — ${d.name}`);
+      const listed = report.dead.slice(0, 20).map((d) => `• \`${d.uid}\` in \`${d.threadID}\` — ${d.name} (${d.kind})`);
+
+      const byKind = report.byKind || {};
+      const kindLine = `🧟 Dead: ${report.dead.length} (placeholder:${byKind.placeholder || 0}, no-avatar:${byKind.noAvatar || 0}, disabled:${byKind.disabled || 0})`;
 
       await reply(
         `🧹 **GC CLEANUP${dryRun ? ' (dry run)' : ''}**\n`
         + '· · · · · · ·\n'
         + `📡 ${report.scanned} chat(s) checked\n`
-        + `🧟 Dead accounts: ${report.dead.length}\n`
+        + `${kindLine}\n`
         + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length}`}\n`
         + (stuck.length ? `⚠️ Could not remove: ${stuck.length} (Facebook refused; they are listed below)\n` : '')
         + (report.skipped ? `⏭️ Left for the next run: ${report.skipped} — one run removes a capped number, so the account is never doing a bulk edit across every group at once.\n` : '')

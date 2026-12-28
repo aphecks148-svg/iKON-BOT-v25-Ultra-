@@ -4727,15 +4727,17 @@ const PIKACHU = dex.find('pikachu');
   await step('a dead account is recognised, and a live one is not', async () => {
     const gcs = require('./gcs');
     // ws3-fca's placeholder name, and a stock avatar, are the two signals.
-    assert.strictEqual(gcs.isDeadAccount({ id: '1', name: 'Facebook User', thumbSrc: 'https://cdn/a.jpg' }), true);
-    assert.strictEqual(gcs.isDeadAccount({ id: '1', name: '', thumbSrc: '' }), true);
-    assert.strictEqual(gcs.isDeadAccount({ id: '1', name: 'Alice', thumbSrc: 'https://cdn/default_profile_pic.png' }), true);
-    // A live person with no photo has a real name — they must survive.
-    assert.strictEqual(gcs.isDeadAccount({ id: '1', name: 'Alice Oko', thumbSrc: '' }), false);
-    assert.strictEqual(gcs.isDeadAccount({ id: '1', name: 'Bob Men', thumbSrc: 'https://cdn/b.jpg' }), false);
+    assert.strictEqual(gcs.isDeadAccountKind({ id: '1', name: 'Facebook User', thumbSrc: 'https://cdn/a.jpg' }), 'placeholder');
+    assert.strictEqual(gcs.isDeadAccountKind({ id: '1', name: '', thumbSrc: '' }), 'placeholder');
+    assert.strictEqual(gcs.isDeadAccountKind({ id: '1', name: 'Alice', thumbSrc: 'https://cdn/default_profile_pic.png' }), 'placeholder');
+    // A live person with no photo has a real name — they must survive (unless noPfp is set).
+    assert.strictEqual(gcs.isDeadAccountKind({ id: '1', name: 'Alice Oko', thumbSrc: '' }), null);
+    assert.strictEqual(gcs.isDeadAccountKind({ id: '1', name: 'Bob Men', thumbSrc: 'https://cdn/b.jpg' }), null);
     // membersOf() normalises rows to `uid`, and only checking `id` here would
     // have reported zero dead accounts forever.
-    assert.strictEqual(gcs.isDeadAccount({ uid: '1', name: 'Facebook User', thumbSrc: 'x' }), true);
+    assert.strictEqual(gcs.isDeadAccountKind({ uid: '1', name: 'Facebook User', thumbSrc: 'x' }), 'placeholder');
+    // noPfp flags a live-looking person with no profile picture.
+    assert.strictEqual(gcs.isDeadAccountKind({ id: '1', name: 'Alice Oko', thumbSrc: '' }, { noPfp: true }), 'noAvatar');
     return 'placeholder name or stock avatar only — a real name is never removed';
   });
 
@@ -4792,8 +4794,8 @@ const PIKACHU = dex.find('pikachu');
     assert.ok(!asked.includes('fine'), 'a member with a name and an avatar is never re-asked');
     assert.strictEqual(byId.placeholder.name, 'Facebook User', 'a second "Facebook User" is still dead');
     assert.strictEqual(byId.nameless.name, 'Bob Men', 'a nameless member is rescued by getUserInfo');
-    assert.strictEqual(gcs.isDeadAccount(byId.placeholder), true);
-    assert.strictEqual(gcs.isDeadAccount(byId.nameless), false);
+    assert.ok(gcs.isDeadAccountKind(byId.placeholder), 'a second "Facebook User" is still dead');
+    assert.ok(!gcs.isDeadAccountKind(byId.nameless), 'a nameless member rescued by getUserInfo is not dead');
     return 'getUserInfo confirms the doubtful two, one request each';
   });
 

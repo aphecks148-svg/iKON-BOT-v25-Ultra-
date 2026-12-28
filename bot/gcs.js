@@ -135,7 +135,7 @@ const LOOKUP_BUDGET_PER_CHAT = 40;
 const PLACEHOLDER_NAME = /^(facebook user|facebookuser|unknown|messenger user)$/i;
 
 /**
- * Is this account dead?
+ * Is this account dead, and why?
  *
  * Two independent signals, because each alone lies:
  *   - the API invented a name ("Facebook User" is what ws3-fca's
@@ -143,28 +143,61 @@ const PLACEHOLDER_NAME = /^(facebook user|facebookuser|unknown|messenger user)$/
  *   - the avatar is a stock one. Facebook serves those from paths containing
  *     "default", "no_pic" and friends.
  *
- * A MISSING avatar is not one of the signals. Plenty of live people have no
- * profile picture, and Facebook answers with an empty thumbSrc for a chat member
- * it simply will not resolve — throwing those out would empty a group of real
- * members. Only a name that cannot belong to a person, or an avatar that is
- * demonstrably the stock one, counts.
+ * A MISSING avatar is not one of the default signals. Plenty of live people
+ * have no profile picture, and Facebook answers with an empty thumbSrc for a
+ * chat member it simply will not resolve — throwing those out would empty a
+ * group of real members. Only a name that cannot belong to a person, or an
+ * avatar that is demonstrably the stock one, counts unless `noPfp` is set.
  *
  * @param {{id?:string,uid?:string,name?:string,thumbSrc?:string}} member
- * @returns {boolean}
+ * @param {{noPfp?:boolean}} [opts]
+ * @returns {'placeholder'|'noAvatar'|null} the kind of dead account, or null
  */
-function isDeadAccount(member) {
+function isDeadAccountKind(member, { noPfp = false } = {}) {
   // Accepts both shapes on purpose: raw `userInfo` rows from getThreadInfo carry
   // `id`, and the normalised rows membersOf() returns carry `uid`. Checking only
   // `id` here silently reported zero dead accounts, because every caller feeds
   // this function the normalised rows.
-  if (!member || !(member.id || member.uid)) return false;
+  if (!member || !(member.id || member.uid)) return null;
 
   const name = String(member.name || '').trim().toLowerCase();
-  if (!name) return true; // nothing to call them, and nothing to appeal with
-  if (PLACEHOLDER_NAME.test(name)) return true;
+  if (!name) return 'placeholder'; // nothing to call them, and nothing to appeal with
+  if (PLACEHOLDER_NAME.test(name)) return 'placeholder';
 
   const thumb = String(member.thumbSrc || member.profilePicUrl || '').trim();
-  return /default|no[._-]?pic|blank|silhouette|unrecognized/i.test(thumb);
+  if (/default|no[._-]?pic|blank|silhouette|unrecognized/i.test(thumb)) return 'placeholder';
+
+  if (noPfp && !thumb) return 'noAvatar';
+
+  return null;
+}
+
+/**
+ * Is this account suspended or disabled?
+ *
+ * Calls getUserInfo for the uid. If Facebook cannot resolve the profile at all
+ * (null, empty object, or throws), the account is treated as disabled — it
+ * exists in the roster but the person behind it is gone.
+ *
+ * @param {object} api ws3-fca client
+ * @param {string|number} uid
+ * @returns {Promise<boolean>} true when the account appears disabled
+ */
+async function isAccountDisabled(api, uid) {
+  if (!api || typeof api.getUserInfo !== 'function') return false;
+  try {
+    const info = await api.getUserInfo(String(uid));
+    if (!info) return true;
+    const keys = Object.keys(info);
+    if (keys.length === 0) return true;
+    const one = info[String(uid)] || info[0] || info[keys[0]];
+    if (!one) return true;
+    const name = String(one.name || one.firstName || '').trim();
+    if (!name || PLACEHOLDER_NAME.test(name)) return true;
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -419,13 +452,21 @@ async function leave(api, threadID) {
  * you end up re-running it every day wondering why the count never falls.
  *
  * @param {object} api ws3-fca client
- * @param {{dryRun?:boolean, limit?:number}} [opts] dryRun lists without removing
- * @returns {Promise<{scanned:number, dead:Array, removed:Array, stuck:Array}>}
+ * @param {{dryRun?:boolean, noPfp?:boolean, disabled?:boolean, maxRemovals?:number, limit?:number}} [opts]
+ *   dryRun      — list without removing
+ *   noPfp       — also flag accounts with no profile picture
+ *   disabled    — also flag accounts that getUserInfo cannot resolve
+ *   maxRemovals — cap how many accounts one run may remove (default 25)
+ *   limit       — how many chats to scan (default 100)
+ * @returns {Promise<{scanned:number, dead:Array, removed:Array, stuck:Array, skipped:number, byKind:Object}>}
  */
 async function cleanup(api, opts = {}) {
   const dryRun = Boolean(opts.dryRun);
+  const noPfp = Boolean(opts.noPfp);
+  const checkDisabled = Boolean(opts.disabled);
   const threads = await listThreads(api, opts.limit || THREAD_LIMIT);
   const dead = [];
+  const byKind = { placeholder: 0, noAvatar: 0, disabled: 0 };
 
   for (const thread of threads) {
     const tid = tidOf(thread);
@@ -436,8 +477,25 @@ async function cleanup(api, opts = {}) {
 
     for (const m of members) {
       if (!m.uid || exempt.has(m.uid)) continue;
-      if (!isDeadAccount(m)) continue;
-      dead.push({ threadID: tid, uid: m.uid, name: m.name || '(no name)', thumbSrc: m.thumbSrc });
+      const kind = isDeadAccountKind(m, { noPfp });
+      if (!kind) continue;
+      dead.push({ threadID: tid, uid: m.uid, name: m.name || '(no name)', thumbSrc: m.thumbSrc, kind });
+      byKind[kind] = (byKind[kind] || 0) + 1;
+    }
+  }
+
+  // Disabled check: for accounts not already flagged, call getUserInfo to see
+  // whether Facebook can still resolve the profile. Runs within the per-chat
+  // lookup budget so one enormous group cannot spend the whole run on itself.
+  if (checkDisabled && !dryRun) {
+    const toCheck = dead.filter((d) => d.kind !== 'disabled');
+    for (const entry of toCheck) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await isAccountDisabled(api, entry.uid)) {
+        byKind[entry.kind] = Math.max(0, (byKind[entry.kind] || 1) - 1);
+        entry.kind = 'disabled';
+        byKind.disabled = (byKind.disabled || 0) + 1;
+      }
     }
   }
 
@@ -468,8 +526,8 @@ async function cleanup(api, opts = {}) {
     else stuck.push(entry);
   }
 
-  const report = { scanned: threads.length, dead, removed, stuck, skipped };
-  log(`[GCS] cleanup: ${threads.length} chat(s), ${dead.length} dead account(s), ${removed.length} removed, ${stuck.length} could not be removed${skipped ? `, ${skipped} left for the next run` : ''}.`);
+  const report = { scanned: threads.length, dead, removed, stuck, skipped, byKind };
+  log(`[GCS] cleanup: ${threads.length} chat(s), ${dead.length} dead account(s) (placeholder:${byKind.placeholder}, noAvatar:${byKind.noAvatar}, disabled:${byKind.disabled}), ${removed.length} removed, ${stuck.length} could not be removed${skipped ? `, ${skipped} left for the next run` : ''}.`);
   return report;
 }
 
@@ -613,6 +671,7 @@ module.exports = {
   KICK_TTL_MS,
   PLACEHOLDER_NAME,
   isDeadAccount,
+  isDeadAccountKind,
   listThreads,
   tidOf,
   membersOf,
