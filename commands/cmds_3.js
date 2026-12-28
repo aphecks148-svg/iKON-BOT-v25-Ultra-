@@ -3543,6 +3543,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
     name: 'catch',
     aliases: ['pokecatch'],
     category: 'rpg',
+    hiddenFromMenu: true,
     description: '🎯 Catch the Pokemon currently spawned in this group — name it first to claim it',
     usage: '!catch <name>',
     hint: 'Names the Pokemon spawned by `!pokemon` in this chat. First hunter to name it correctly wins it for their `!pokedex`, plus coins and XP. Reply to its message or use the command. The loop: `!pokemon spawn` → `!catch` → `!pokedex`.',
