@@ -4390,6 +4390,7 @@ module.exports = [
     name: 'petequip',
     aliases: ['petactive'],
     category: 'pets',
+    hiddenFromMenu: true,
     description: '🎯 Equip one of your living pets as your active battle pet',
     usage: '!petequip <name>',
     hint: 'Chooses which pet fights for you. One active pet at a time, and it is the one `!petfight` uses.',
