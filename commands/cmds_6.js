@@ -2274,13 +2274,18 @@ const commands = [];
     name: 'gccleanup',
     aliases: ['gcdead', 'cleandead'],
     category: 'group',
-    description: '🧹 Kick dead accounts out of every group',
+    description: '🧹 Kick dead accounts out of this group',
     usage: '!gccleanup [dry|no-pfp|disabled|all] [number]',
-    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. Add no-pfp to also remove accounts with no profile picture, disabled to also remove suspended accounts, or all for both. Put a number last to cap how many are removed this run (default 25). The bot and bot admins are never touched.',
+    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. Add no-pfp to also remove accounts with no profile picture, disabled to also remove suspended accounts, or all for both. Put a number last to cap how many are removed this run (default 25). The bot and bot admins are never touched. Works in groups only.',
     cooldown: 60,
     permission: 'owner',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'gccleanup', async () => {
       await react('🧹');
+
+      if (!event.isGroup) {
+        await reply('🧹 This command only works in a group chat.', event.messageID);
+        return;
+      }
 
       let dryRun = false;
       let noPfp = false;
@@ -2299,13 +2304,13 @@ const commands = [];
         }
       }
 
-      const report = await gcs.cleanup(api, { dryRun, noPfp, disabled, maxRemovals });
+      const report = await gcs.cleanup(api, { dryRun, noPfp, disabled, maxRemovals, threadID: event.threadID });
 
       if (!report.dead.length) {
         await reply(
           `🧹 **NOTHING TO CLEAN.**\n`
           + '· · · · · · ·\n'
-          + `📡 ${report.scanned} group chat(s) checked.\n`
+          + `📡 1 group chat checked.\n`
           + '🧟 Every profile resolved. Not one dead account.',
           event.messageID,
         );
@@ -2316,7 +2321,7 @@ const commands = [];
       // half its work is a cleanup you have to run again tomorrow wondering why
       // the count never falls.
       const stuck = report.stuck.length ? report.stuck : [];
-      const listed = report.dead.slice(0, 20).map((d) => `• \`${d.uid}\` in \`${d.threadID}\` — ${d.name} (${d.kind})`);
+      const listed = report.dead.slice(0, 20).map((d) => `• \`${d.uid}\` — ${d.name} (${d.kind})`);
 
       const byKind = report.byKind || {};
       const kindLine = `🧟 Dead: ${report.dead.length} (placeholder:${byKind.placeholder || 0}, no-avatar:${byKind.noAvatar || 0}, disabled:${byKind.disabled || 0})`;
@@ -2324,7 +2329,7 @@ const commands = [];
       await reply(
         `🧹 **GC CLEANUP${dryRun ? ' (dry run)' : ''}**\n`
         + '· · · · · · ·\n'
-        + `📡 ${report.scanned} chat(s) checked\n`
+        + `📡 1 chat checked\n`
         + `${kindLine}\n`
         + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length}`}\n`
         + (stuck.length ? `⚠️ Could not remove: ${stuck.length} (Facebook refused; they are listed below)\n` : '')

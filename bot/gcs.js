@@ -445,26 +445,34 @@ async function leave(api, threadID) {
 }
 
 /**
- * Find dead accounts across every chat, and try to remove them.
+ * Find dead accounts across chats, and try to remove them.
+ *
+ * When `threadID` is set, only that one chat is scanned — so `!gccleanup`
+ * run inside a group cleans only that group instead of sweeping every chat
+ * the bot is in.
  *
  * NEVER removes the bot or a bot admin. When Facebook refuses the removal the
  * member is still REPORTED — a cleanup that silently drops half its work is how
  * you end up re-running it every day wondering why the count never falls.
  *
  * @param {object} api ws3-fca client
- * @param {{dryRun?:boolean, noPfp?:boolean, disabled?:boolean, maxRemovals?:number, limit?:number}} [opts]
+ * @param {{dryRun?:boolean, noPfp?:boolean, disabled?:boolean, maxRemovals?:number, limit?:number, threadID?:string|number}} [opts]
  *   dryRun      — list without removing
  *   noPfp       — also flag accounts with no profile picture
  *   disabled    — also flag accounts that getUserInfo cannot resolve
  *   maxRemovals — cap how many accounts one run may remove (default 25)
- *   limit       — how many chats to scan (default 100)
+ *   limit       — how many chats to scan (default 100), ignored when threadID is set
+ *   threadID    — when set, only this one chat is cleaned
  * @returns {Promise<{scanned:number, dead:Array, removed:Array, stuck:Array, skipped:number, byKind:Object}>}
  */
 async function cleanup(api, opts = {}) {
   const dryRun = Boolean(opts.dryRun);
   const noPfp = Boolean(opts.noPfp);
   const checkDisabled = Boolean(opts.disabled);
-  const threads = await listThreads(api, opts.limit || THREAD_LIMIT);
+  const targetThread = opts.threadID ? String(opts.threadID) : null;
+  const threads = targetThread
+    ? [{ threadID: targetThread, tid: targetThread, isGroup: true }]
+    : await listThreads(api, opts.limit || THREAD_LIMIT);
   const dead = [];
   const byKind = { placeholder: 0, noAvatar: 0, disabled: 0 };
 
@@ -527,7 +535,8 @@ async function cleanup(api, opts = {}) {
   }
 
   const report = { scanned: threads.length, dead, removed, stuck, skipped, byKind };
-  log(`[GCS] cleanup: ${threads.length} chat(s), ${dead.length} dead account(s) (placeholder:${byKind.placeholder}, noAvatar:${byKind.noAvatar}, disabled:${byKind.disabled}), ${removed.length} removed, ${stuck.length} could not be removed${skipped ? `, ${skipped} left for the next run` : ''}.`);
+  const scope = targetThread ? `chat ${targetThread}` : `${threads.length} chat(s)`;
+  log(`[GCS] cleanup: ${scope}, ${dead.length} dead account(s) (placeholder:${byKind.placeholder}, noAvatar:${byKind.noAvatar}, disabled:${byKind.disabled}), ${removed.length} removed, ${stuck.length} could not be removed${skipped ? `, ${skipped} left for the next run` : ''}.`);
   return report;
 }
 
