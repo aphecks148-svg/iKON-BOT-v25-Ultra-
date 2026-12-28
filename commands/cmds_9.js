@@ -2962,7 +2962,7 @@ commands.push(  {
 
 commands.push(  {
     name: 'unsave',
-    aliases: ['remove', 'delete'],
+    aliases: ['forget', 'delete'],
     category: 'fun',
     description: '🗑️ Remove a saved item',
     usage: '!unsave <name>',
