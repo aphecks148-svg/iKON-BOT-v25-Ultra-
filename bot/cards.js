@@ -1353,8 +1353,8 @@ async function arrivalCard({ kind, uid, name, threadName, threadID, picUrl = '',
     ctx.fillStyle = leaving ? '#ffb4c8' : '#9fe8c8';
     ctx.fillText(
       leaving
-        ? '😢 We will miss you'
-        : fit(ctx, `${threadName || `Thread ${threadID == null ? '' : threadID}`} | Member #${Number(count) || '—'}`, ARRIVAL_W - 160),
+        ? '😢 We will miss you around here.'
+        : fit(ctx, threadName || `Thread ${threadID == null ? '' : threadID}`, ARRIVAL_W - 160),
       ARRIVAL_W / 2,
       526,
     );
@@ -1887,6 +1887,16 @@ async function welcomeCard(opts) {
     ctx.fillText('👑', cx, cy - ar - 34);
     ctx.shadowBlur = 0;
 
+    const count = Number(o.memberCount) || 0;
+    const ord = (n) => {
+      const s = String(n);
+      if (s.endsWith('11') || s.endsWith('12') || s.endsWith('13')) return s + 'th';
+      if (s.endsWith('1')) return s + 'st';
+      if (s.endsWith('2')) return s + 'nd';
+      if (s.endsWith('3')) return s + 'rd';
+      return s + 'th';
+    };
+
     // ========== NAME + MEMBER INFO ==========
     const name = o.name || 'New Member';
     ctx.font = 'bold 40px sans-serif'; ctx.fillStyle = '#FFF3E0';
@@ -1896,7 +1906,7 @@ async function welcomeCard(opts) {
     ctx.shadowBlur = 0;
 
     ctx.font = '22px sans-serif'; ctx.fillStyle = '#FFE0B2';
-    ctx.fillText('You are our ' + (o.memberCount || '1,250') + 'th member! ✨', cx, cy + ar + 86);
+    ctx.fillText(count ? 'You are our ' + ord(count) + ' member! ✨' : 'Welcome to the crew! ✨', cx, cy + ar + 86);
 
     // ========== FOOTER ==========
     const fy = H - 34;

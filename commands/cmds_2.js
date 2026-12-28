@@ -1456,67 +1456,25 @@ ${lines.join('\n')}`, event.messageID);
       if (!group) { try { group = await Group.create({ tid: String(event.threadID) }); } catch (e) { await reply('No group record.', event.messageID); return; } }
       if (!group.autoReact) group.autoReact = { enabled: false, emojis: [] };
       const sub = (args[0] || '').toLowerCase();
-      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('Auto-react ON.', event.messageID); return; }
-      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('Auto-react OFF.', event.messageID); return; }
+      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('😀 Auto-react is ON. I will react to every message with the emojis on the list.', event.messageID); return; }
+      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('😀 Auto-react is OFF. No more reactions.', event.messageID); return; }
       if (sub === 'add') {
         const e = args[1];
         if (!e) { await reply('Usage: !autoreact add <emoji>', event.messageID); return; }
         if (!group.autoReact.emojis.includes(e)) group.autoReact.emojis.push(e);
         await group.save();
-        await reply('Added ' + e + '. List: ' + group.autoReact.emojis.join(' '), event.messageID);
+        await reply('😀 Added ' + e + ' to the react list. Current: ' + group.autoReact.emojis.join(' '), event.messageID);
         return;
       }
       if (sub === 'remove') {
         const e = args[1];
         group.autoReact.emojis = (group.autoReact.emojis || []).filter((x) => x !== e);
         await group.save();
-        await reply('Removed. List: ' + (group.autoReact.emojis.join(' ') || '(empty)'), event.messageID);
+        await reply('😀 Removed ' + e + '. Current: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
         return;
       }
       if (sub === 'list') {
-        await reply('Auto-react: ' + (group.autoReact.enabled ? 'ON' : 'OFF') + '\nEmojis: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
-        return;
-      }
-      await reply('Usage: !autoreact <on|off|add|remove|list> [emoji]', event.messageID);
-    }),
-  },
-
-  // autoreact (owner only)
-  {
-    name: 'autoreact',
-    aliases: ['ar'],
-    category: 'owner',
-    description: 'Owner-only: control auto reactions.',
-    usage: '!autoreact <on|off|add|remove|list> [emoji]',
-    hint: 'Owner only. Toggle auto-reactions and manage emoji list.',
-    cooldown: 2,
-    permission: 'owner',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'autoreact', async () => {
-      await react('😀');
-      if (!mongo.isReady()) { await reply('DB down.', event.messageID); return; }
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) { try { group = await Group.create({ tid: String(event.threadID) }); } catch (e) { await reply('No group record.', event.messageID); return; } }
-      if (!group.autoReact) group.autoReact = { enabled: false, emojis: [] };
-      const sub = (args[0] || '').toLowerCase();
-      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('Auto-react ON.', event.messageID); return; }
-      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('Auto-react OFF.', event.messageID); return; }
-      if (sub === 'add') {
-        const e = args[1];
-        if (!e) { await reply('Usage: !autoreact add <emoji>', event.messageID); return; }
-        if (!group.autoReact.emojis.includes(e)) group.autoReact.emojis.push(e);
-        await group.save();
-        await reply('Added ' + e + '. List: ' + group.autoReact.emojis.join(' '), event.messageID);
-        return;
-      }
-      if (sub === 'remove') {
-        const e = args[1];
-        group.autoReact.emojis = (group.autoReact.emojis || []).filter((x) => x !== e);
-        await group.save();
-        await reply('Removed. List: ' + (group.autoReact.emojis.join(' ') || '(empty)'), event.messageID);
-        return;
-      }
-      if (sub === 'list') {
-        await reply('Auto-react: ' + (group.autoReact.enabled ? 'ON' : 'OFF') + '\nEmojis: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
+        await reply('😀 Auto-react: ' + (group.autoReact.enabled ? 'ON' : 'OFF') + '\nEmojis: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
         return;
       }
       await reply('Usage: !autoreact <on|off|add|remove|list> [emoji]', event.messageID);
@@ -1533,16 +1491,19 @@ ${lines.join('\n')}`, event.messageID);
     hint: 'Group admin only. Mutes a user for N minutes (default 10).',
     cooldown: 5,
     permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mute', async () => {
+    execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mute', async () => {
       await react('🔇');
       const target = args[0];
       if (!target) { await reply('Usage: !mute @user [minutes]', event.messageID); return; }
       const mins = Number(args[1]) || 10;
+      const resolved = await userTarget.resolve(target, event, api);
+      if (!resolved) { await reply('❌ Could not find that user. Tag them or use their ID.', event.messageID); return; }
+      const uid = String(resolved.uid);
       let group = await Group.findOne({ tid: String(event.threadID) });
       if (!group) group = await Group.create({ tid: String(event.threadID) });
-      if (!group.muted.includes(target)) group.muted.push(target);
+      if (!group.muted.includes(uid)) group.muted.push(uid);
       await group.save();
-      await reply('🔇 Muted ' + target + ' for ' + mins + ' minutes.', event.messageID);
+      await reply('🔇 ' + (resolved.name || uid) + ' is muted for ' + mins + ' minutes. No more noise from them.', event.messageID);
     }),
   },
   {
@@ -1554,15 +1515,18 @@ ${lines.join('\n')}`, event.messageID);
     hint: 'Group admin only.',
     cooldown: 5,
     permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unmute', async () => {
+    execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unmute', async () => {
       await react('🔊');
       const target = args[0];
       if (!target) { await reply('Usage: !unmute @user', event.messageID); return; }
+      const resolved = await userTarget.resolve(target, event, api);
+      if (!resolved) { await reply('❌ Could not find that user. Tag them or use their ID.', event.messageID); return; }
+      const uid = String(resolved.uid);
       let group = await Group.findOne({ tid: String(event.threadID) });
       if (!group) { await reply('No group record.', event.messageID); return; }
-      group.muted = (group.muted || []).filter((u) => u !== target);
+      group.muted = (group.muted || []).filter((u) => u !== uid);
       await group.save();
-      await reply('🔊 Unmuted ' + target + '.', event.messageID);
+      await reply('🔊 ' + (resolved.name || uid) + ' can talk again. Mute lifted.', event.messageID);
     }),
   },
   {
@@ -1578,7 +1542,7 @@ ${lines.join('\n')}`, event.messageID);
       await react('💤');
       userDoc.afk = args.join(' ') || 'AFK';
       await userDoc.save();
-      await reply('💤 You are now AFK: ' + userDoc.afk, event.messageID);
+      await reply('💤 ' + userDoc.name + ' is stepping away: ' + userDoc.afk + '. I will let the city know.', event.messageID);
     }),
   },
   {
@@ -1594,7 +1558,7 @@ ${lines.join('\n')}`, event.messageID);
       await react('👋');
       userDoc.afk = '';
       await userDoc.save();
-      await reply('👋 Welcome back!', event.messageID);
+      await reply('👋 Welcome back, ' + userDoc.name + '. The city missed you.', event.messageID);
     }),
   },
   {
@@ -1611,11 +1575,11 @@ ${lines.join('\n')}`, event.messageID);
       let group = await Group.findOne({ tid: String(event.threadID) });
       if (!group) group = await Group.create({ tid: String(event.threadID) });
       const sub = (args[0] || '').toLowerCase();
-      if (sub === 'off') { group.welcome = ''; await group.save(); await reply('Welcome message disabled.', event.messageID); return; }
+      if (sub === 'off') { group.welcome = ''; await group.save(); await reply('👋 Welcome messages are off now. No more join cards.', event.messageID); return; }
       if (sub === 'set') {
         group.welcome = args.slice(1).join(' ');
         await group.save();
-        await reply('Welcome message set.', event.messageID);
+        await reply('👋 Welcome message set. New arrivals will get your line.', event.messageID);
         return;
       }
       await reply('Usage: !welcome set <msg> | !welcome off', event.messageID);
@@ -1635,134 +1599,11 @@ ${lines.join('\n')}`, event.messageID);
       let group = await Group.findOne({ tid: String(event.threadID) });
       if (!group) group = await Group.create({ tid: String(event.threadID) });
       const sub = (args[0] || '').toLowerCase();
-      if (sub === 'off') { group.goodbye = ''; await group.save(); await reply('Goodbye message disabled.', event.messageID); return; }
+      if (sub === 'off') { group.goodbye = ''; await group.save(); await reply('👋 Goodbye messages are off now. No more leave cards.', event.messageID); return; }
       if (sub === 'set') {
         group.goodbye = args.slice(1).join(' ');
         await group.save();
-        await reply('Goodbye message set.', event.messageID);
-        return;
-      }
-      await reply('Usage: !goodbye set <msg> | !goodbye off', event.messageID);
-    }),
-  },
-
-  // moderation & afk & welcome
-  {
-    name: 'mute',
-    aliases: [],
-    category: 'moderation',
-    description: 'Mute a user (group admin).',
-    usage: '!mute @user [minutes]',
-    hint: 'Group admin only. Mutes a user for N minutes (default 10).',
-    cooldown: 5,
-    permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mute', async () => {
-      await react('🔇');
-      const target = args[0];
-      if (!target) { await reply('Usage: !mute @user [minutes]', event.messageID); return; }
-      const mins = Number(args[1]) || 10;
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) group = await Group.create({ tid: String(event.threadID) });
-      if (!group.muted.includes(target)) group.muted.push(target);
-      await group.save();
-      await reply('🔇 Muted ' + target + ' for ' + mins + ' minutes.', event.messageID);
-    }),
-  },
-  {
-    name: 'unmute',
-    aliases: [],
-    category: 'moderation',
-    description: 'Unmute a user (group admin).',
-    usage: '!unmute @user',
-    hint: 'Group admin only.',
-    cooldown: 5,
-    permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unmute', async () => {
-      await react('🔊');
-      const target = args[0];
-      if (!target) { await reply('Usage: !unmute @user', event.messageID); return; }
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) { await reply('No group record.', event.messageID); return; }
-      group.muted = (group.muted || []).filter((u) => u !== target);
-      await group.save();
-      await reply('🔊 Unmuted ' + target + '.', event.messageID);
-    }),
-  },
-  {
-    name: 'afk',
-    aliases: [],
-    category: 'social',
-    description: 'Mark yourself AFK.',
-    usage: '!afk [reason]',
-    hint: 'Sets your AFK status. Use !back to clear.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
-      await react('💤');
-      userDoc.afk = args.join(' ') || 'AFK';
-      await userDoc.save();
-      await reply('💤 You are now AFK: ' + userDoc.afk, event.messageID);
-    }),
-  },
-  {
-    name: 'back',
-    aliases: ['unafk'],
-    category: 'social',
-    description: 'Clear your AFK status.',
-    usage: '!back',
-    hint: 'Clears AFK.',
-    cooldown: 3,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'back', async () => {
-      await react('👋');
-      userDoc.afk = '';
-      await userDoc.save();
-      await reply('👋 Welcome back!', event.messageID);
-    }),
-  },
-  {
-    name: 'welcome',
-    aliases: [],
-    category: 'moderation',
-    description: 'Set welcome message (group admin).',
-    usage: '!welcome set <msg> | !welcome off',
-    hint: 'Group admin only.',
-    cooldown: 5,
-    permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'welcome', async () => {
-      await react('👋');
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) group = await Group.create({ tid: String(event.threadID) });
-      const sub = (args[0] || '').toLowerCase();
-      if (sub === 'off') { group.welcome = ''; await group.save(); await reply('Welcome message disabled.', event.messageID); return; }
-      if (sub === 'set') {
-        group.welcome = args.slice(1).join(' ');
-        await group.save();
-        await reply('Welcome message set.', event.messageID);
-        return;
-      }
-      await reply('Usage: !welcome set <msg> | !welcome off', event.messageID);
-    }),
-  },
-  {
-    name: 'goodbye',
-    aliases: ['farewell'],
-    category: 'moderation',
-    description: 'Set goodbye message (group admin).',
-    usage: '!goodbye set <msg> | !goodbye off',
-    hint: 'Group admin only.',
-    cooldown: 5,
-    permission: 'groupAdmin',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'goodbye', async () => {
-      await react('👋');
-      let group = await Group.findOne({ tid: String(event.threadID) });
-      if (!group) group = await Group.create({ tid: String(event.threadID) });
-      const sub = (args[0] || '').toLowerCase();
-      if (sub === 'off') { group.goodbye = ''; await group.save(); await reply('Goodbye message disabled.', event.messageID); return; }
-      if (sub === 'set') {
-        group.goodbye = args.slice(1).join(' ');
-        await group.save();
-        await reply('Goodbye message set.', event.messageID);
+        await reply('👋 Goodbye message set. Leavers will get your line.', event.messageID);
         return;
       }
       await reply('Usage: !goodbye set <msg> | !goodbye off', event.messageID);
@@ -5242,49 +5083,6 @@ Withdraw early = 20% penalty`, event.messageID);
           event.messageID,
         );
       }
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // Social — AFK
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'afk',
-    aliases: [],
-    category: 'fun',
-    description: '😴 Set AFK status — let the city know you are away',
-    usage: '!afk [reason]',
-    hint: 'Mark yourself as away with an optional reason. Use `!afk` with no reason to clear it.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
-      await react('😴');
-      const reason = (args && args.length ? args.join(' ') : '').trim();
-
-      if (!reason) {
-        // Clearing AFK
-        userDoc.afk = { since: null, reason: '' };
-        await save(userDoc);
-        await reply(
-          `😴 **AFK CLEARED**\n`
-          + '· · · · · · ·\n'
-          + `Welcome back, ${userDoc.name}. The city missed you.\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      userDoc.afk = { since: new Date(), reason };
-      await save(userDoc);
-      await reply(
-        `😴 **AFK SET**\n`
-        + '· · · · · · ·\n'
-        + `🏷️ ${userDoc.name} is away: ${reason}\n`
-        + `🕐 Since: just now\n`
-        + `📖 Use \`!afk\` with no message to return.`,
-        event.messageID,
-      );
     }),
   },
 

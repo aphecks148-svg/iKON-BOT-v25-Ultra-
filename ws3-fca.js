@@ -1428,8 +1428,8 @@ async function announce(api, threadID, kind, who, info, template, isGroup) {
       realName ? `@${realName}` : display,
     )
     : leaving
-      ? `${display} left ${threadName} 😢`
-      : `Hello ${realName ? `@${realName}` : display} 👋 Welcome to ${threadName} 💚`;
+      ? `${display} just left ${threadName} 😢`
+      : `Hey ${realName ? `@${realName}` : display} 👋 Welcome to ${threadName}! Glad you're here.`;
 
   const payload = { body };
 
