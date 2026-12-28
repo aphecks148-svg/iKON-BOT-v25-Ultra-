@@ -254,7 +254,10 @@ const STONES = {
   eclipse: { name: 'Eclipse Stone', emoji: '🌓', price: 115000, rarity: 'epic', desc: 'Darker on the side nobody looks at.' },
   void: { name: 'Void Stone', emoji: '🌌', price: 180000, rarity: 'epic', desc: 'Cold, black, and slightly quiet.' },
   ascendant: { name: 'Ascendant Stone', emoji: '👑', price: 320000, rarity: 'legendary', desc: 'Found exactly once. Ask no questions.' },
+  celestial: { name: 'Celestial Stone', emoji: '☀️', price: 500000, rarity: 'divine', desc: 'Radiates pure solar energy. For the final tier.' },
+  abyss:     { name: 'Abyss Stone',     emoji: '🕳️', price: 750000, rarity: 'divine', desc: 'From the bottom of everything. Nothing returns.' },
   revive: { name: 'Revive Crystal', emoji: '💠', price: 25000, rarity: 'rare', desc: 'Pulls a dead pet back. Halves the resurrection bill.' },
+  phoenix:   { name: 'Phoenix Down',    emoji: '🐦', price: 45000, rarity: 'epic',   desc: 'Revives a pet instantly with full hunger and thirst.' },
 };
 
 // ── PET FOOD — hunger restoration, priced by quality ──
@@ -264,6 +267,7 @@ const PET_FOOD = {
   premium:   { emoji: '🍗', name: 'Premium Kibble',  price: 400,  restore: 75,  desc: '+75 hunger. Vet-approved nutrition.' },
   stew:      { emoji: '🍲', name: "Hunter's Stew",   price: 800,  restore: 100, desc: 'Fills hunger completely. Hearty meal.' },
   feast:     { emoji: '🍷', name: "Feast of Champions", price: 1500, restore: 100, stam: 5, desc: 'Full hunger + stamina boost.' },
+  ambrosia:  { emoji: '🍇', name: 'Ambrosia',           price: 3000, restore: 100, stam: 10, desc: 'Food of the gods. Full hunger + big stamina boost.' },
 };
 
 // ── PET WATER — thirst restoration ──
@@ -271,6 +275,7 @@ const PET_WATER = {
   water:     { emoji: '💧', name: 'Water',           price: 50,   restore: 50,  desc: '+50 thirst. Fresh from the tap.' },
   electrolyte: { emoji: '🧃', name: 'Electrolyte Water', price: 150, restore: 100, desc: 'Fills thirst completely.' },
   spring:    { emoji: '⛲', name: 'Mineral Spring',  price: 300,  restore: 100, stam: 2, desc: 'Full thirst + stamina.' },
+  nectar:    { emoji: '🍯', name: 'Nectar of Life',   price: 600,  restore: 100, stam: 5, desc: 'Full thirst + major stamina boost.' },
 };
 
 // ── PET CUSTOMS — cosmetic gear equipped on the pet ──
@@ -278,6 +283,8 @@ const PET_CUSTOMS = {
   hat:    { emoji: '🎩', name: 'Pet Hat',    price: 500,  desc: 'Cosmetic. Makes your pet look fancy.' },
   bowtie: { emoji: '🎀', name: 'Pet Bowtie', price: 750,  desc: 'Cosmetic. Classy.' },
   crown:  { emoji: '👑', name: 'Pet Crown',  price: 2000, desc: 'Cosmetic. Royal treatment.' },
+  cloak:  { emoji: '🧥', name: 'Pet Cloak',  price: 3500, desc: 'Cosmetic. Mysterious and shadowy.' },
+  mask:   { emoji: '🎭', name: 'Pet Mask',   price: 5000, desc: 'Cosmetic. Hides the pet\'s true face.' },
 };
 
 // ── PET BATTLE ITEMS — consumed before/during pet battles ──
@@ -285,6 +292,8 @@ const PET_BATTLE = {
   elixir:  { emoji: '⚡', name: 'Pet Battle Elixir',  price: 3000, desc: '+10% pet battle win chance next fight.' },
   armor:   { emoji: '🛡️', name: 'Pet Armor',         price: 5000, desc: '-10% damage taken in next pet battle.' },
   tonic:   { emoji: '💪', name: 'Pet Strength Tonic', price: 2000, desc: '+5 power in next pet battle.' },
+  charm:   { emoji: '🍀', name: 'Pet Lucky Charm',   price: 4000, desc: '+15% catch chance on next pet hunt.' },
+  ward:    { emoji: '🔮', name: 'Pet Ward Stone',    price: 6000, desc: 'Pet takes no damage from one attack.' },
 };
 
 /**
@@ -2151,6 +2160,16 @@ module.exports = [
             await inv.save();
             return '💪 ' + item.name + ' active (+5 power).';
           }
+          if (id === 'charm') {
+            petDoc.statuses.catchBonus = 0.15;
+            await inv.save();
+            return '🍀 ' + item.name + ' active (+15% catch chance on next hunt).';
+          }
+          if (id === 'ward') {
+            petDoc.statuses.ward = 1;
+            await inv.save();
+            return '🔮 ' + item.name + ' active (no damage from one attack).';
+          }
         }
         await inv.save();
         return '';
@@ -2446,29 +2465,40 @@ module.exports = [
       }
 
       const hasCrystal = clamp(pet.stones.revive) > 0;
-      const cost = hasCrystal ? 20000 : 50000;
-      if ((userDoc.coins || 0) < cost) {
+      const hasPhoenix = clamp(pet.stones.phoenix) > 0;
+      let cost = hasCrystal ? 20000 : 50000;
+      let crystalUsed = false;
+      let phoenixUsed = false;
+
+      if (hasPhoenix) {
+        // Phoenix Down: instant revive with full hunger/thirst, no coin cost.
+        cost = 0;
+        phoenixUsed = true;
+      } else if ((userDoc.coins || 0) < cost) {
         await reply(
           `💸 Resurrection costs ${kc(cost)}${hasCrystal ? ' (Crystal discount applied)' : ' — buy a Revive Crystal to pay 20,000'}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🛒 Crystals: \`!petshop revive_crystal\`\n`
+          + `🛒 Crystals: \`!petshop revive_crystal\` · Phoenix Down: \`!petshop phoenix\`\n`
           + `⏳ ${pet.name} has ${fmt.dur(Math.max(0, 72 * 3600 * 1000 - (Date.now() - new Date(pet.diedAt).getTime())) / 1000)} left before it is deleted forever.`,
           event.messageID,
         );
         return;
       }
 
-      await spend(userDoc, cost, 'pet:revive', { pet: pet.name, crystal: hasCrystal });
-      if (hasCrystal) takeStone(pet, 'revive', 1);
+      await spend(userDoc, cost, 'pet:revive', { pet: pet.name, crystal: crystalUsed, phoenix: phoenixUsed });
+      if (crystalUsed) takeStone(pet, 'revive', 1);
+      if (phoenixUsed) takeStone(pet, 'phoenix', 1);
       // Fully restore the pet so it is not instantly re-killed by the decay
       // pass (which treats hunger OR thirst at 0 as death). Without resetting
       // thirst/lastDrink a pet that died of thirst would be dead again on the
       // very next lookup.
-      const now = new Date();
-      pet.isDead = false;
-      pet.diedAt = null;
-      pet.hunger = 40;
-      pet.thirst = 100;
+      if (phoenixUsed) {
+        pet.hunger = 100;
+        pet.thirst = 100;
+      } else {
+        pet.hunger = 40;
+        pet.thirst = 100;
+      }
       pet.lastFeed = now;
       pet.lastDrink = now;
       await save(pet);
@@ -2476,9 +2506,9 @@ module.exports = [
       await reply(
         `💀 **${pet.name} IS BACK.** · CHAPTER 6: DEATH & LEGENDS\n`
         + '· · · · · · ·\n'
-        + `💸 Cost: ${kc(cost)}${hasCrystal ? ' (1x 💠 Revive Crystal used)' : ' — no crystal, full price'}\n`
+        + `💸 Cost: ${kc(cost)}${phoenixUsed ? ' (1x 🐦 Phoenix Down used — free)' : hasCrystal ? ' (1x 💠 Revive Crystal used)' : ' — no crystal, full price'}\n`
         + `⚡ Power: ${num(powerOf(pet))}\n`
-        + `🍖 Hunger: 40/100 — feed it before someone finds it\n`
+        + `🍖 Hunger: ${clamp(pet.hunger)}/100 — feed it before someone finds it\n`
         + `🛡️ Safe mode: ${pet.isSafe ? 'ON' : 'OFF ⚠️ still exposed'}\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
@@ -3234,7 +3264,11 @@ module.exports = [
       if (result.winner === 'a') {
         // Victory — try to catch the wild pet.
         const baseChance = pb.catchChance(pet, wild);
-        const chance = Math.min(0.95, baseChance + (mode === 'rare' ? 0.2 : mode === 'expedition' ? 0.05 : 0));
+        const charmBonus = Number((pet.statuses && pet.statuses.catchBonus) || 0);
+        if (charmBonus > 0) {
+          pet.statuses.catchBonus = 0;
+        }
+        const chance = Math.min(0.95, baseChance + charmBonus + (mode === 'rare' ? 0.2 : mode === 'expedition' ? 0.05 : 0));
         const didCatch = Math.random() < chance;
 
         pet.stats = pet.stats || {};
@@ -5331,6 +5365,64 @@ module.exports = [
     await reply(
       `❌ Unknown item \`${wantId}\`.\n`
       + `🛒 \`!petshop\` lists everything: food, water, customs, battle items, stones.\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+// ─────────────────────────────────────────────────────────
+// PET STONES — view all evolution stones and crystals across pets
+// ─────────────────────────────────────────────────────────
+{
+  name: 'petstones',
+  aliases: ['stones', 'petgems'],
+  category: 'pets',
+  description: 'View all evolution stones and crystals across your pets.',
+  usage: '!petstones',
+  hint: 'Shows every stone and crystal held by each of your pets, plus the revive crystal and phoenix down counts.',
+  cooldown: 3,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petstones', async () => {
+    await react('💎');
+    const pets = await Pet.find({ ownerUid: String(userDoc.uid), isDead: false }).sort({ level: -1, basePower: -1 });
+    if (!pets || pets.length === 0) {
+      await reply('🐾 You have no pets. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+
+    const lines = [];
+    let totalStones = 0;
+    let totalCrystals = 0;
+    let totalPhoenix = 0;
+
+    for (const pet of pets) {
+      const petStones = Object.entries(STONES)
+        .filter(([id]) => id !== 'revive' && id !== 'phoenix')
+        .filter(([id]) => clamp(pet.stones[id]) > 0)
+        .map(([id]) => `${STONES[id].emoji} ${STONES[id].name}: ${clamp(pet.stones[id])}`)
+        .join(', ') || 'none';
+
+      const crystals = clamp(pet.stones.revive);
+      const phoenix = clamp(pet.stones.phoenix);
+      totalStones += Object.values(pet.stones || {}).reduce((a, b) => a + b, 0);
+      totalCrystals += crystals;
+      totalPhoenix += phoenix;
+
+      lines.push(
+        `🐾 ${pet.emoji || '🐉'} **${pet.name}** (Lv ${pet.level})\n`
+        + `   Stones: ${petStones}\n`
+        + `   💠 Revive: ${crystals} · 🐦 Phoenix: ${phoenix}`
+      );
+    }
+
+    await reply(
+      `💎 **EVOLUTION STONES & CRYSTALS**\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n`
+      + '· · · · · · ·\n'
+      + `📊 Totals: ${totalStones} stones · ${totalCrystals} 💠 Revive Crystals · ${totalPhoenix} 🐦 Phoenix Downs\n`
+      + `🛒 Buy more: \`!petshop\`\n`
       + `📖 ${story()}`,
       event.messageID,
     );

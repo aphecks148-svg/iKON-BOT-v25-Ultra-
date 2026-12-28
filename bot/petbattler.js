@@ -541,6 +541,12 @@ function resolveAttack(attacker, defender) {
   const armorReduction = Number((defender.status && defender.status.lossReduction) || 0);
   damage *= (1 - armorReduction);
 
+  // Pet Ward Stone: no damage from one attack, then consumed.
+  if (defender.status && defender.status.ward) {
+    damage = 0;
+    defender.status.ward = 0;
+  }
+
   const isCrit = Math.random() < attacker.stats.crit;
   if (isCrit) damage *= CRIT_MULT;
   damage = Math.max(1, Math.round(damage));

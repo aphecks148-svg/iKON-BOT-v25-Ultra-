@@ -1385,19 +1385,19 @@ ${lines.join('\n')}`, event.messageID);
     name: 'invslot',
     aliases: ['invslots', 'bagslot'],
     category: 'economy',
-    description: 'Buy more inventory slots (3 free, up to 10).',
+    description: 'Buy more inventory slots (5 free, up to 20).',
     usage: '!invslot',
-    hint: 'Expand your pack. 3 free, up to 10 total.',
+    hint: 'Expand your pack. 5 free, up to 20 total.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invslot', async () => {
       await react('🎒');
-      const current = Math.min(Math.max(Number(userDoc.invSlots || 3), 3), 10);
-      if (current >= 10) {
-        await reply('Your pack is already at max (10 slots).', event.messageID);
+      const current = Math.min(Math.max(Number(userDoc.invSlots || 5), 5), 20);
+      if (current >= 20) {
+        await reply('Your pack is already at max (20 slots).', event.messageID);
         return;
       }
-      const cost = 5000 * (current - 2);
+      const cost = 10000 * (current - 4);
       if ((userDoc.coins || 0) < cost) {
         await reply('Need ' + cost + ' K-Cash. You have ' + (userDoc.coins || 0) + '.', event.messageID);
         return;

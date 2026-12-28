@@ -63,10 +63,19 @@ const PetSchema = new mongoose.Schema(
     // Evolution stone stock, keyed by stone id.
     stones: {
       fire: { type: Number, default: 0 },
+      frost: { type: Number, default: 0 },
+      storm: { type: Number, default: 0 },
       inferno: { type: Number, default: 0 },
+      tide: { type: Number, default: 0 },
       titan: { type: Number, default: 0 },
+      serpent: { type: Number, default: 0 },
+      eclipse: { type: Number, default: 0 },
       void: { type: Number, default: 0 },
+      ascendant: { type: Number, default: 0 },
+      celestial: { type: Number, default: 0 },
+      abyss: { type: Number, default: 0 },
       revive: { type: Number, default: 0 },
+      phoenix: { type: Number, default: 0 },
     },
 
     // ── pet listings ────────────────────────────────────────────
