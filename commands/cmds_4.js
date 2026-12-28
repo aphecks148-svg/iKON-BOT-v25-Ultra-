@@ -257,6 +257,36 @@ const STONES = {
   revive: { name: 'Revive Crystal', emoji: '💠', price: 25000, rarity: 'rare', desc: 'Pulls a dead pet back. Halves the resurrection bill.' },
 };
 
+// ── PET FOOD — hunger restoration, priced by quality ──
+const PET_FOOD = {
+  raw_feed:  { emoji: '🍖', name: 'Raw Feed',         price: 100,  restore: 25,  desc: '+25 hunger. The reason pets stay alive.' },
+  kibble:    { emoji: '🦴', name: 'Kibble',          price: 200,  restore: 50,  desc: '+50 hunger. Crunchy and filling.' },
+  premium:   { emoji: '🍗', name: 'Premium Kibble',  price: 400,  restore: 75,  desc: '+75 hunger. Vet-approved nutrition.' },
+  stew:      { emoji: '🍲', name: "Hunter's Stew",   price: 800,  restore: 100, desc: 'Fills hunger completely. Hearty meal.' },
+  feast:     { emoji: '🍷', name: "Feast of Champions", price: 1500, restore: 100, stam: 5, desc: 'Full hunger + stamina boost.' },
+};
+
+// ── PET WATER — thirst restoration ──
+const PET_WATER = {
+  water:     { emoji: '💧', name: 'Water',           price: 50,   restore: 50,  desc: '+50 thirst. Fresh from the tap.' },
+  electrolyte: { emoji: '🧃', name: 'Electrolyte Water', price: 150, restore: 100, desc: 'Fills thirst completely.' },
+  spring:    { emoji: '⛲', name: 'Mineral Spring',  price: 300,  restore: 100, stam: 2, desc: 'Full thirst + stamina.' },
+};
+
+// ── PET CUSTOMS — cosmetic gear equipped on the pet ──
+const PET_CUSTOMS = {
+  hat:    { emoji: '🎩', name: 'Pet Hat',    price: 500,  desc: 'Cosmetic. Makes your pet look fancy.' },
+  bowtie: { emoji: '🎀', name: 'Pet Bowtie', price: 750,  desc: 'Cosmetic. Classy.' },
+  crown:  { emoji: '👑', name: 'Pet Crown',  price: 2000, desc: 'Cosmetic. Royal treatment.' },
+};
+
+// ── PET BATTLE ITEMS — consumed before/during pet battles ──
+const PET_BATTLE = {
+  elixir:  { emoji: '⚡', name: 'Pet Battle Elixir',  price: 3000, desc: '+10% pet battle win chance next fight.' },
+  armor:   { emoji: '🛡️', name: 'Pet Armor',         price: 5000, desc: '-10% damage taken in next pet battle.' },
+  tonic:   { emoji: '💪', name: 'Pet Strength Tonic', price: 2000, desc: '+5 power in next pet battle.' },
+};
+
 /**
  * What an explore run can actually drop, cheapest stone first.
  *
@@ -1341,6 +1371,14 @@ function petReplay(pet) {
   return (pet.battleLog || []).slice(0, 10);
 }
 
+// Resolve first arg as item id or pet name for petfeed/petwater.
+function resolveItemAndPet(args, catalogue) {
+  const first = String(args[0] || '').toLowerCase();
+  const item = catalogue[first];
+  const petName = item ? args.slice(1).join(' ') : args.join(' ');
+  return { item, petName };
+}
+
 module.exports = [
   // ─────────────────────────────────────────────────────────
   // 1
@@ -1907,6 +1945,15 @@ module.exports = [
         skipCooldown();
         return;
       }
+      if (clamp(pet.thirst) < 20) {
+        await reply(
+          `💧 ${pet.name} is too thirsty to travel (${clamp(pet.thirst)}/100 thirst).\n`
+          + `🛒 Water it: \`!petshop water\``,
+          event.messageID,
+        );
+        skipCooldown();
+        return;
+      }
 
       const zone = pick(ZONES);
       pet.lastExplore = new Date();
@@ -2078,6 +2125,44 @@ module.exports = [
         await reply('🛡️ Your pet just went safe. The challenger backs off.', event.messageID);
         return;
       }
+
+      // ── Battle items: consume from inventory, apply temporary status ──
+      async function applyBattleItem(ownerUid, petDoc) {
+        let inv = await Inventory.findOne({ uid: String(ownerUid) });
+        if (!inv) return '';
+        for (const [id, item] of Object.entries(PET_BATTLE)) {
+          const stack = inv.items.find((i) => i.itemId === id && i.kind === 'battle_item');
+          if (!stack || stack.qty <= 0) continue;
+          stack.qty -= 1;
+          if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== id);
+          if (!petDoc.statuses) petDoc.statuses = {};
+          if (id === 'elixir') {
+            petDoc.statuses.battleBonus = 0.10;
+            await inv.save();
+            return '⚡ ' + item.name + ' active (+10% win chance).';
+          }
+          if (id === 'armor') {
+            petDoc.statuses.lossReduction = 0.10;
+            await inv.save();
+            return '🛡️ ' + item.name + ' active (-10% damage taken).';
+          }
+          if (id === 'tonic') {
+            petDoc.statuses.powerBonus = 5;
+            await inv.save();
+            return '💪 ' + item.name + ' active (+5 power).';
+          }
+        }
+        await inv.save();
+        return '';
+      }
+
+      const challengerItemMsg = await applyBattleItem(challenger.uid, theirPet);
+      const defenderItemMsg = await applyBattleItem(userDoc.uid, myPet);
+      await save(theirPet);
+      await save(myPet);
+
+      const itemLine = [challengerItemMsg, defenderItemMsg].filter(Boolean).join(' · ');
+      if (itemLine) await reply(itemLine + '\n📖 ' + story(), event.messageID);
 
       await runBattle(reply, {
         attacker: { user: challenger, pet: theirPet },
@@ -2405,127 +2490,274 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 14
   // ─────────────────────────────────────────────────────────
+
+
   {
     name: 'petfeed',
     aliases: [],
     category: 'pets',
-     description: '🍖 Feed your pet — +25 hunger for 100 coins, or free scraps if desperate. Also refills 1 stamina.',
-     usage: '!petfeed [name]',
-     hint: '+25 hunger for 100 coins, or free scraps when you are broke. It also refills one point of your stamina.',
-     cooldown: 60,
-     permission: 'all',
-     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petfeed', async () => {
-       await react('🍖');
-       const pet = await getPet(userDoc.uid, args);
-       if (!pet) {
-         await reply('🐾 No pet to feed. Adopt one with `!adopt`.', event.messageID);
-         skipCooldown();
-         return;
-       }
-       if (Array.isArray(pet)) {
-         await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
-         skipCooldown();
-         return;
-       }
-        if (pet.isPokemon) {
-          await reply(`🐾 **${pet.name}** is a Pokemon — it does not need feeding! Pokemon are self-sufficient.`, event.messageID);
+    description: 'Feed your pet — food from !petshop refills hunger by type.',
+    usage: '!petfeed [food] [name]',
+    hint: 'Food types: raw_feed (+25), kibble (+50), premium (+75), stew (+100/full), feast (+100/full + stamina). Default: raw_feed. Buy with !petshop.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petfeed', async () => {
+      await react('🍖');
+      const { item, petName } = resolveItemAndPet(args, PET_FOOD);
+      const food = item || PET_FOOD.raw_feed;
+
+      const pet = await getPet(userDoc.uid, petName);
+      if (!pet) {
+        await reply('No pet to feed. Adopt one with !adopt.', event.messageID);
+        skipCooldown();
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, petName), event.messageID);
+        skipCooldown();
+        return;
+      }
+      if (pet.isPokemon) {
+        await reply('**' + pet.name + '** is a Pokemon — it does not need feeding! Pokemon are self-sufficient.', event.messageID);
+        skipCooldown();
+        return;
+      }
+      if (clamp(pet.hunger) >= 100) {
+        await reply(pet.name + ' is stuffed. Full bar, no appetite.', event.messageID);
+        skipCooldown();
+        return;
+      }
+
+      // Consume from inventory; fall back to buying raw_feed for 100 coins.
+      let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
+      inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      const stack = inv.items.find((i) => i.itemId === food.id);
+
+      let cost = 0;
+      let usedInv = false;
+      if (stack && stack.qty > 0) {
+        usedInv = true;
+        stack.qty -= 1;
+        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== food.id);
+      } else if (food.id === 'raw_feed') {
+        cost = 100;
+        if ((userDoc.coins || 0) < cost) {
+          await reply('Raw Feed costs ' + kc(cost) + '. You have ' + kc(userDoc.coins) + '. Buy more with !petshop raw_feed.', event.messageID);
           skipCooldown();
           return;
         }
-      if (clamp(pet.hunger) >= 100) {
-         await reply(`🍖 ${pet.name} is stuffed. Full bar, no appetite.`, event.messageID);
-         skipCooldown();
-         return;
+        await spend(userDoc, cost, 'pet:feed', { pet: pet.name, food: 'raw_feed' });
+      } else {
+        await reply("You don't own any " + food.name + '. Buy it with !petshop ' + food.id + '.', event.messageID);
+        skipCooldown();
+        return;
       }
 
-      const broke = (userDoc.coins || 0) < 100;
-      const cost = broke ? 0 : 100;
-      if (cost) await spend(userDoc, cost, 'pet:feed', { pet: pet.name });
-
-      pet.hunger = Math.min(100, clamp(pet.hunger) + 25);
+      const before = clamp(pet.hunger);
+      pet.hunger = Math.min(100, clamp(pet.hunger) + food.restore);
       pet.lastFeed = new Date();
 
-      // Feed bonus: +1 stamina (capped at STAMINA_MAX).
-      const beforeStam = pb.staminaOf(pet);
-      pb.restoreStamina(pet, 1);
-      const afterStam = pb.staminaOf(pet);
-      const stamLine = afterStam > beforeStam
-        ? `⚡ Stamina: ${beforeStam} → ${afterStam}/${pb.STAMINA_MAX}\n`
-        : '';
+      let stamLine = '';
+      if (food.stam) {
+        const beforeStam = pb.staminaOf(pet);
+        pb.restoreStamina(pet, food.stam);
+        const afterStam = pb.staminaOf(pet);
+        stamLine = afterStam > beforeStam
+          ? '⚡ Stamina: ' + beforeStam + ' → ' + afterStam + '/' + pb.STAMINA_MAX + '\n'
+          : '';
+      }
 
+      await inv.save();
       await save(pet);
 
-      const line = cost
-        ? `🍖 You bought a slab of raw feed for ${kc(cost)}. ${pet.name} inhaled it.`
-        : `🗑️ You cannot afford feed. You scraped scraps off the alley floor for free.`;
+      const line = usedInv
+        ? pet.name + ' ate ' + food.emoji + ' ' + food.name + '.'
+        : 'You bought a slab of raw feed for ' + kc(cost) + '. ' + pet.name + ' inhaled it.';
 
       await reply(
-        `${line} · CHAPTER 2: GRIND\n`
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
+        line + ' · CHAPTER 2: GRIND\n'
+        + '🍖 Hunger: ' + before + '/100 → **' + clamp(pet.hunger) + '/100**\n'
         + stamLine
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + '👛 Wallet: ' + kc(userDoc.coins) + '\n'
+        + '📖 ' + story(),
         event.messageID,
       );
     }),
   },
 
   // ─────────────────────────────────────────────────────────
-  // 14b — petwater (fill the unused thirst stat)
+  // 14b — petwater (thirst from !petshop)
   // ─────────────────────────────────────────────────────────
   {
     name: 'petwater',
     aliases: ['drink'],
     category: 'pets',
-    description: '💧 Water your pet — refills its thirst bar',
-    usage: '!petwater [name]',
-    hint: 'Refills thirst. Thirst decays over time and a pet that runs dry dies, so water it before it gets parched. Free.',
+    description: 'Water your pet — water from !petshop refills thirst by type.',
+    usage: '!petwater [water] [name]',
+    hint: 'Water types: water (+50), electrolyte (+100/full), spring (+100/full + stamina). Default: water. Buy with !petshop.',
     cooldown: 60,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petwater', async () => {
       await react('💧');
-      const pet = await getPet(userDoc.uid, args);
+      const { item, petName } = resolveItemAndPet(args, PET_WATER);
+      const water = item || PET_WATER.water;
+
+      const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
-        await reply('🐾 No pet to water. Adopt one with `!adopt`.', event.messageID);
+        await reply('No pet to water. Adopt one with !adopt.', event.messageID);
         skipCooldown();
         return;
       }
       if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
-        skipCooldown();
-        return;
-      if (pet.isPokemon) {
-        await reply(`🐾 **${pet.name}** is a Pokemon — it does not need watering! Pokemon are self-sufficient.`, event.messageID);
+        await reply(ambiguousPetList(pet, petName), event.messageID);
         skipCooldown();
         return;
       }
+      if (pet.isPokemon) {
+        await reply('**' + pet.name + '** is a Pokemon — it does not need watering! Pokemon are self-sufficient.', event.messageID);
+        skipCooldown();
+        return;
       }
       if (pet.isDead) {
-        await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\`.`, event.messageID);
+        await reply(pet.name + ' is dead. Revive it with !petrevive.', event.messageID);
         skipCooldown();
         return;
       }
 
       const before = clamp(pet.thirst);
       if (before >= 100) {
-        await reply(`💧 ${pet.name} is already fully watered (${before}/100).`, event.messageID);
+        await reply(pet.name + ' is already fully watered (' + before + '/100).', event.messageID);
         skipCooldown();
         return;
       }
 
-      pet.thirst = 100;
+      // Consume from inventory; fall back to free water.
+      let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
+      inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      const stack = inv.items.find((i) => i.itemId === water.id);
+
+      if (stack && stack.qty > 0) {
+        stack.qty -= 1;
+        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== water.id);
+      } else if (water.id !== 'water') {
+        await reply("You don't own any " + water.name + '. Buy it with !petshop ' + water.id + '.', event.messageID);
+        skipCooldown();
+        return;
+      }
+
+      pet.thirst = Math.min(100, clamp(pet.thirst) + water.restore);
       pet.lastDrink = new Date();
+
+      let stamLine = '';
+      if (water.stam) {
+        const beforeStam = pb.staminaOf(pet);
+        pb.restoreStamina(pet, water.stam);
+        const afterStam = pb.staminaOf(pet);
+        stamLine = afterStam > beforeStam
+          ? '⚡ Stamina: ' + beforeStam + ' → ' + afterStam + '/' + pb.STAMINA_MAX + '\n'
+          : '';
+      }
+
+      await inv.save();
       await save(pet);
 
       await reply(
-        `💧 **${pet.name} drank deeply.** CHAPTER 2: GRIND\n`
+        '**' + pet.name + '** drank ' + water.emoji + ' ' + water.name + '.** CHAPTER 2: GRIND\n'
         + '· · · · · · ·\n'
-        + `💦 Thirst: ${before}/100 → **100/100**\n`
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`,
+        + '💦 Thirst: ' + before + '/100 → **' + clamp(pet.thirst) + '/100**\n'
+        + stamLine
+        + '🍖 Hunger: ' + clamp(pet.hunger) + '/100\n'
+        + '👛 Wallet: ' + kc(userDoc.coins) + '\n'
+        + '📖 ' + story(),
         event.messageID,
       );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // 14c — petcustom (equip cosmetic customs on pet)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'petcustom',
+    aliases: ['pcustom'],
+    category: 'pets',
+    description: '🎩 Equip cosmetic customs on your pet.',
+    usage: '!petcustom [list|equip <item>|unequip]',
+    hint: 'Customs: hat, bowtie, crown. Buy with !petshop, then equip here.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petcustom', async () => {
+      await react('🎩');
+      const pet = await mainPet(userDoc.uid);
+      if (!pet) {
+        await reply('🐾 No active pet. Adopt one with !adopt.', event.messageID);
+        return;
+      }
+      const sub = String(args[0] || '').toLowerCase();
+
+      if (sub === 'list') {
+        let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+        if (!inv) inv = await Inventory.create({ uid: String(userDoc.uid), items: [] });
+        const customs = (inv.items || []).filter((i) => i.kind === 'custom' && (i.qty || 0) > 0);
+        const equipped = pet.equipment && pet.equipment.custom ? pet.equipment.custom : 'none';
+        const lines = customs.length
+          ? customs.map((i) => '  ' + (PET_CUSTOMS[i.itemId]?.emoji || '🎁') + ' ' + (PET_CUSTOMS[i.itemId]?.name || i.itemId) + ' x' + i.qty + (i.itemId === equipped ? ' (equipped)' : ''))
+          : ['  (none owned — buy with !petshop)'];
+        await reply(
+          '🎩 **PET CUSTOMS**\n' + '· · · · · · ·\n' + lines.join('\n') + '\nEquipped: ' + equipped + '\n📖 ' + story(),
+          event.messageID,
+        );
+        return;
+      }
+
+      if (sub === 'equip') {
+        const itemId = String(args[1] || '').toLowerCase();
+        const custom = PET_CUSTOMS[itemId];
+        if (!custom) {
+          await reply('❌ Unknown custom. Stock: ' + Object.keys(PET_CUSTOMS).join(', '), event.messageID);
+          return;
+        }
+        let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+        if (!inv) inv = await Inventory.create({ uid: String(userDoc.uid), items: [] });
+        inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+        const stack = inv.items.find((i) => i.itemId === itemId && i.kind === 'custom');
+        if (!stack || stack.qty <= 0) {
+          await reply("You don't own a " + custom.name + '. Buy it with !petshop ' + itemId + '.', event.messageID);
+          return;
+        }
+        if (!pet.equipment) pet.equipment = {};
+        pet.equipment.custom = itemId;
+        stack.qty -= 1;
+        if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== itemId);
+        await inv.save();
+        await save(pet);
+        await reply('🎩 Equipped ' + custom.emoji + ' ' + custom.name + ' on ' + pet.name + '.\n📖 ' + story(), event.messageID);
+        return;
+      }
+
+      if (sub === 'unequip') {
+        if (!pet.equipment || !pet.equipment.custom) {
+          await reply('🎩 ' + pet.name + ' has no custom equipped.', event.messageID);
+          return;
+        }
+        const oldId = pet.equipment.custom;
+        const oldCustom = PET_CUSTOMS[oldId];
+        let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+        if (!inv) inv = await Inventory.create({ uid: String(userDoc.uid), items: [] });
+        inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+        const stack = inv.items.find((i) => i.itemId === oldId && i.kind === 'custom');
+        if (stack) stack.qty = clamp(stack.qty) + 1;
+        else inv.items.push({ itemId: oldId, qty: 1, durable: false, kind: 'custom' });
+        pet.equipment.custom = null;
+        await inv.save();
+        await save(pet);
+        await reply('🎩 Unequipped ' + (oldCustom?.emoji || '🎁') + ' ' + (oldCustom?.name || oldId) + ' from ' + pet.name + '.\n📖 ' + story(), event.messageID);
+        return;
+      }
+
+      await reply('Usage: !petcustom [list|equip <item>|unequip]\nItems: ' + Object.keys(PET_CUSTOMS).join(', '), event.messageID);
     }),
   },
 
@@ -2556,6 +2788,14 @@ module.exports = [
         await reply(
           `🍖 ${pet.name} is too hungry to train (${clamp(pet.hunger)}/100).\n`
           + `🛒 \`!petshop feed\` first.`,
+          event.messageID,
+        );
+        return;
+      }
+      if (clamp(pet.thirst) < 20) {
+        await reply(
+          `💧 ${pet.name} is too thirsty to train (${clamp(pet.thirst)}/100 thirst).\n`
+          + `🛒 \`!petshop water\` first.`,
           event.messageID,
         );
         return;
@@ -2944,6 +3184,15 @@ module.exports = [
         await reply(
           `⚡ ${pet.name} has no stamina — you must feed it first.\n`
           + `🍖 \`!petfeed\` refills stamina faster.`,
+          event.messageID,
+        );
+        skipCooldown();
+        return;
+      }
+      if (clamp(pet.thirst) < 20) {
+        await reply(
+          `💧 ${pet.name} is too thirsty to hunt (${clamp(pet.thirst)}/100 thirst).\n`
+          + `🛒 \`!petshop water\` first.`,
           event.messageID,
         );
         skipCooldown();
@@ -4950,86 +5199,139 @@ module.exports = [
 
 
 // ─────────────────────────────────────────────────────────
-// PET SHOP — feed, evolution stones and revive crystals
+// PET SHOP — feed, water, customs, battle items, stones
 // ─────────────────────────────────────────────────────────
 {
   name: 'petshop',
   aliases: [],
   category: 'pets',
-  description: '🛒 Feed, evolution stones and Revive Crystals — the whole dangerous supply table',
+  description: '🛒 Pet supply: food, water, customs, battle items and evolution stones',
   usage: '!petshop [item] [qty]',
-  hint: 'Feed, evolution stones and Revive Crystals. The whole dangerous supply table, and the prices that come with it.',
+  hint: 'Food refills hunger, water refills thirst, customs dress up your pet, battle items boost fights, stones unlock evolution.',
   cooldown: 10,
   permission: 'all',
   execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petshop', async () => {
     await react('🛒');
-    const catalogue = [
-      { id: 'feed', name: 'Raw Feed', emoji: '🍖', price: 100, desc: '+25 hunger. The reason pets stay alive.' },
-      ...Object.keys(STONES).map((id) => ({ id, ...STONES[id] })),
-    ];
     const wantId = String(args[0] || '').toLowerCase();
 
     if (!wantId) {
-      const lines = catalogue.map((i) => `${i.emoji} **${i.name}** — ${kc(i.price)}\n   \`!petshop ${i.id} [qty]\``);
+      const lines = [
+        '── 🍖 FOOD ──',
+        ...Object.entries(PET_FOOD).map(([id, i]) => `${i.emoji} **${i.name}** — ${kc(i.price)} (+${i.restore} hunger)\n   \`!petshop ${id} [qty]\``),
+        '',
+        '── 💧 WATER ──',
+        ...Object.entries(PET_WATER).map(([id, i]) => `${i.emoji} **${i.name}** — ${kc(i.price)} (+${i.restore} thirst${i.stam ? ` + stam` : ''})\n   \`!petshop ${id} [qty]\``),
+        '',
+        '── 🎩 CUSTOMS ──',
+        ...Object.entries(PET_CUSTOMS).map(([id, i]) => `${i.emoji} **${i.name}** — ${kc(i.price)}\n   \`!petshop ${id} [qty]\``),
+        '',
+        '── ⚔️ BATTLE ──',
+        ...Object.entries(PET_BATTLE).map(([id, i]) => `${i.emoji} **${i.name}** — ${kc(i.price)}\n   \`!petshop ${id} [qty]\``),
+        '',
+        '── 💎 STONES ──',
+        ...Object.entries(STONES).map(([id, i]) => `${i.emoji || '💎'} **${i.name}** — ${kc(i.price)}\n   \`!petshop ${id} [qty]\``),
+      ];
       await reply(
         `🛒 **iKON PET SUPPLY**\n`
         + '· · · · · · ·\n'
         + `${lines.join('\n')}\n`
-        + `💎 Stones unlock evolution. Crystals bring back the dead.\n`
+        + `🍖 Food: \`!petfeed <food> [name]\` · 💧 Water: \`!petwater <water> [name]\`\n`
+        + `🎩 Customs: \`!petcustom equip <item>\` · ⚔️ Battle: consumed in \`!petbattle\`\n`
+        + `💎 Stones: attach to active pet for evolution.\n`
         + `📖 ${story()}`,
         event.messageID,
       );
       return;
     }
 
-    const item = catalogue.find((i) => i.id === wantId);
-    if (!item) {
-      await reply(
-        `❌ Unknown item \`${wantId}\`. Stock: ${catalogue.map((i) => `\`${i.id}\``).join(', ')}`,
-        event.messageID,
-      );
-      return;
-    }
-
-    const qty = Math.max(1, Number.parseInt(args[1], 10) || 1);
-    const cost = item.price * qty;
-    if (clamp(userDoc.coins || 0) < cost) {
-      await reply(`💸 ${item.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
-      return;
-    }
-
-    if (item.id === 'feed') {
-      // Feed is a consumable in General Inventory, not a pet field.
-      let inv = await Inventory.findOne({ uid: String(userDoc.uid) }).lean();
+    // ── FOOD / WATER → General Inventory ──
+    const food = PET_FOOD[wantId];
+    const water = PET_WATER[wantId];
+    if (food || water) {
+      const item = food || water;
+      const kind = food ? 'food' : 'water';
+      const qty = Math.max(1, Number.parseInt(args[1], 10) || 1);
+      const cost = item.price * qty;
+      if (clamp(userDoc.coins || 0) < cost) {
+        await reply(`💸 ${item.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      await spend(userDoc, cost, `pet:shop_${kind}`, { item: item.id, qty });
+      let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
       if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
-      const before = clamp((inv.items || []).find((i) => i.itemId === 'feed')?.qty || 0);
-      await spend(userDoc, cost, 'pet:shop_feed', { item: 'feed', qty });
-      const saved = await Inventory.findOne({ uid: String(userDoc.uid) });
-      if (!saved) await Inventory.create({ uid: String(userDoc.uid), items: [] });
-      const stack = saved.items.find((i) => i.itemId === 'feed');
+      inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      const stack = inv.items.find((i) => i.itemId === item.id);
       if (stack) stack.qty = clamp(stack.qty) + qty;
-      else saved.items.push({ itemId: 'feed', qty, durable: false, kind: 'consumable' });
-      await saved.save();
+      else inv.items.push({ itemId: item.id, qty, durable: false, kind: 'consumable' });
+      await inv.save();
       await reply(
-        `🍖 Bought **${num(qty)}x Raw Feed** for ${kc(cost)}.\n`
-        + `🥫 In your inventory: ${num(clamp((await Inventory.findOne({ uid: String(userDoc.uid) })).items.find((i) => i.itemId === 'feed')?.qty || 0))}x feed.`,
+        `🛒 Bought **${num(qty)}x ${item.emoji} ${item.name}** for ${kc(cost)}.\n`
+        + `🥫 In your inventory: ${num(stack ? stack.qty : qty)}x.\n`
+        + `📖 ${story()}`,
         event.messageID,
       );
       return;
     }
 
-    // Stones and crystals attach to the active pet's stone bag.
-    const pet = await mainPet(userDoc.uid);
-    if (!pet) {
-      await reply('🐾 You have no active pet. Adopt one first with `!adopt`.', event.messageID);
+    // ── CUSTOMS / BATTLE → General Inventory ──
+    const custom = PET_CUSTOMS[wantId];
+    const battle = PET_BATTLE[wantId];
+    if (custom || battle) {
+      const item = custom || battle;
+      const qty = Math.max(1, Number.parseInt(args[1], 10) || 1);
+      const cost = item.price * qty;
+      if (clamp(userDoc.coins || 0) < cost) {
+        await reply(`💸 ${item.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      await spend(userDoc, cost, `pet:shop_${custom ? 'custom' : 'battle'}`, { item: item.id, qty });
+      let inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      if (!inv) await Inventory.create({ uid: String(userDoc.uid), items: [] });
+      inv = await Inventory.findOne({ uid: String(userDoc.uid) });
+      const stack = inv.items.find((i) => i.itemId === item.id);
+      if (stack) stack.qty = clamp(stack.qty) + qty;
+      else inv.items.push({ itemId: item.id, qty, durable: false, kind: custom ? 'custom' : 'battle_item' });
+      await inv.save();
+      await reply(
+        `🛒 Bought **${num(qty)}x ${item.emoji} ${item.name}** for ${kc(cost)}.\n`
+        + `🥫 In your inventory: ${num(stack ? stack.qty : qty)}x.\n`
+        + `${custom ? 'Equip with `!petcustom equip ' + item.id + '`' : 'Consumed in `!petbattle`.'}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
       return;
     }
-    await spend(userDoc, cost, 'pet:shop_item', { item: item.id, qty });
-    giveStone(pet, item.id, qty);
-    await save(pet);
+
+    // ── STONES → active pet's stone bag ──
+    const stone = STONES[wantId];
+    if (stone) {
+      const qty = Math.max(1, Number.parseInt(args[1], 10) || 1);
+      const cost = stone.price * qty;
+      if (clamp(userDoc.coins || 0) < cost) {
+        await reply(`💸 ${stone.name} x${qty} costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      const pet = await mainPet(userDoc.uid);
+      if (!pet) {
+        await reply('🐾 You have no active pet. Adopt one first with `!adopt`.', event.messageID);
+        return;
+      }
+      await spend(userDoc, cost, 'pet:shop_item', { item: stone.id, qty });
+      giveStone(pet, stone.id, qty);
+      await save(pet);
+      await reply(
+        `🛒 Bought **${num(qty)}x ${stone.emoji || '💎'} ${stone.name}** for ${kc(cost)}.\n`
+        + `🐾 ${pet.name} now holds ${num(clamp(pet.stones[stone.id] || 0))}x ${stone.id}.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
     await reply(
-      `🛒 Bought **${num(qty)}x ${item.emoji || '💎'} ${item.name}** for ${kc(cost)}.\n`
-      + `🐾 ${pet.name} now holds ${num(clamp(pet.stones[item.id]) + qty)}x ${item.id}.`,
+      `❌ Unknown item \`${wantId}\`.\n`
+      + `🛒 \`!petshop\` lists everything: food, water, customs, battle items, stones.\n`
+      + `📖 ${story()}`,
       event.messageID,
     );
   }),
