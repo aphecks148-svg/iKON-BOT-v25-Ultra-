@@ -1995,7 +1995,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'reseteco',
     aliases: [],
-    category: 'economy',
+    category: 'settings',
     description: "🔄 [OWNER] Wipe a hunter back to the 1,000,000-coin starter state.",
     usage: '!reseteco <user>',
     hint: 'Owner only: zeroes wallet and vault, clears all claim clocks. The nuclear option for cheating hunters.',
@@ -2039,7 +2039,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'addmoney',
     aliases: ['addbal', 'selfmoney', 'adminmoney', 'addtome', 'addself'],
-    category: 'economy',
+    category: 'settings',
     description: '💸 [OWNER] Bless a hunter with K-Cash - Aphecks gift',
     usage: '!addmoney <user> <amount>  (or !addmoney <amount> for yourself)',
     hint: 'Owner only. It creates the coins rather than moving them, so the city total rises with the gift. With one numeric argument it credits the caller.',
@@ -2086,7 +2086,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'removemoney',
     aliases: ['rmbal'],
-    category: 'economy',
+    category: 'settings',
     description: '💀 [OWNER] Punish - Take coins from cheaters',
     usage: '!removemoney <user> <amount>',
     hint: 'Owner only. Takes coins off a cheater. The money leaves the wallet, so the total drops with it.',
