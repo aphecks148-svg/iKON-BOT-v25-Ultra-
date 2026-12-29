@@ -1239,9 +1239,9 @@ function petNeeds(pet) {
   const stress = clamp(pet.stress);
   if (hunger < 70) needs.push(`🍖 Hunger ${hunger}/100 — \`!petfeed\` (+25)`);
   if (thirst < 70) needs.push(`💧 Thirst ${thirst}/100 — \`!petwater\` (full)`);
-  if (clean < 70) needs.push(`🧼 Cleanliness ${clean}/100 — \`!petgroom\` (+30)`);
-  if (stress > 40) needs.push(`😣 Stress ${stress}/100 — \`!pettherapy\` (-30)`);
-  if (clamp(pet.stamina) < 5) needs.push(`⚡ Stamina ${clamp(pet.stamina)}/${pb.STAMINA_MAX} — rest, feed or \`!petdaycare\``);
+  if (clean < 70) needs.push(`🧼 Cleanliness ${clean}/100 — \`!petplay\` (+10, also relieves stress)`);
+  if (stress > 40) needs.push(`😣 Stress ${stress}/100 — \`!petplay\` (-10, also raises cleanliness)`);
+  if (clamp(pet.stamina) < 5) needs.push(`⚡ Stamina ${clamp(pet.stamina)}/${pb.STAMINA_MAX} — \`!petsleep\` to rest or \`!petfeed\` to feed`);
   if (pet.isDead) needs.push('💀 Dead — \`!petrevive\`');
   return needs;
 }
@@ -3950,8 +3950,9 @@ module.exports = [
       pet.stress = Math.max(0, clamp(pet.stress) - 10);
       const bondBefore = clamp(pet.bond);
       if (bondMiracle) pet.bond = Math.min(10, bondBefore + 1);
+      const masteryBefore = clamp(pet.mastery);
       const masteryGain = Math.random() < 0.3 ? 1 : 0;
-      if (masteryGain) pet.mastery = Math.min(100, (Number(pet.mastery) || 0) + masteryGain);
+      if (masteryGain) pet.mastery = Math.min(100, masteryBefore + masteryGain);
       const before = effectivePower(pet);
       const levels = await petXp(pet, xp);
       await save(pet);
@@ -3969,7 +3970,7 @@ module.exports = [
         + `⚡ Power: ${num(before)} → ${num(effectivePower(pet))}\n`
         + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 🧼 Cleanliness: ${clamp(pet.cleanliness)}/100 · 😣 Stress: ${clamp(pet.stress)}/100\n`
         + (bondMiracle ? `💘 Bond: ${bondBefore} → **${clamp(pet.bond)}** (play bonded)\n` : '')
-        + (masteryGain ? `🧠 Mastery: ${Math.max(0, (Number(pet.mastery) || 0) - masteryGain)} → **${pet.mastery}/100**\n` : '')
+        + (masteryGain ? `🧠 Mastery: ${masteryBefore} → **${pet.mastery}/100**\n` : '')
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -5975,7 +5976,7 @@ module.exports = [
       + '· · · · · · ·\n'
       + `The experiment came back stable. The pet is unchanged (⚡ ${num(effectivePower(pet))}).\n`
       + `💸 Experiment fee: ${kc(cost)} · 👛 Wallet: ${kc(userDoc.coins)}\n`
-      + `🔁 Try again after the cooldown, or use \`!petpotential\` to plan a build.\n`
+      + `🔁 Try again after the cooldown, or use \`!petmastery\` / \`!petevolution\` to plan a build.\n`
       + `📖 ${story()}`,
       event.messageID,
     );
