@@ -150,6 +150,15 @@ const CATEGORIES = [
     hint: 'The loop: `!plant` → `!water` → `!harvest` → `!farmsell`, then `!farmanimals buy cow`, `!farmcontract list` and `!farmmachine`. `!loops` shows the full chain.',
     lookfor: ['farming', 'farm', 'farms', 'agriculture', 'crops', 'harvest', 'livestock', 'farm animals'],
   },
+  {
+    key: 'admin',
+    label: 'Admin',
+    emoji: '🛡️',
+    symbol: '⚙',
+    blurb: 'Owner-only economy administration and audit tools.',
+    hint: '`!econstatus`, `!econstats`, `!econuser`, `!econaudit`, `!econsuspicious`, `!econconfig`.',
+    lookfor: ['admin', 'economy', 'audit', 'status', 'stats', 'config'],
+  },
 ];
 
 const BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));
