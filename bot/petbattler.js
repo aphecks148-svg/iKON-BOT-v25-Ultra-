@@ -326,6 +326,10 @@ function battlePower(pet) {
   if (pet.awakened) power *= 1.25;
   power += Math.floor((Number(pet.mastery) || 0) * 2) + (Number(pet.habitatBonus) || 0);
 
+  // Temporary battle-item bonus (Strength Tonic).
+  const statusBonus = Number((pet.statuses && pet.statuses.powerBonus) || 0);
+  power += statusBonus;
+
   // Overtime abilities from the overhaul: one battle each, then they expire.
   const now = Date.now();
   if (pet.comboUntil && now < new Date(pet.comboUntil).getTime()) power *= 1.25;
@@ -526,9 +530,22 @@ function resolveAttack(attacker, defender) {
   const elem = resolveElement(attacker.stats.element, defender.stats.element);
   const base = attacker.stats.atk * skill.mult * tierMult * elem.mult;
 
+  // Battle Elixir: +10% damage.
+  const elixirBonus = Number((attacker.status && attacker.status.battleBonus) || 0);
+
   // Defender might be guarding (from earth skills) or frozen.
-  let damage = base * ATTACK_POWER;
+  let damage = base * ATTACK_POWER * (1 + elixirBonus);
   if (defender.status && defender.status.guard) damage *= GUARD_MULT;
+
+  // Pet Armor: -10% damage taken.
+  const armorReduction = Number((defender.status && defender.status.lossReduction) || 0);
+  damage *= (1 - armorReduction);
+
+  // Pet Ward Stone: no damage from one attack, then consumed.
+  if (defender.status && defender.status.ward) {
+    damage = 0;
+    defender.status.ward = 0;
+  }
 
   const isCrit = Math.random() < attacker.stats.crit;
   if (isCrit) damage *= CRIT_MULT;
@@ -560,9 +577,13 @@ function simulateBattle(a, b, opts = {}) {
   const aStats = battleStats(a.pet);
   const bStats = battleStats(b.pet);
 
+  // Copy pet statuses into battle state (battle items, etc.).
+  const aStatus = { ...(a.pet.statuses || {}) };
+  const bStatus = { ...(b.pet.statuses || {}) };
+
   const state = {
-    a: { pet: a.pet, stats: aStats, hp: aStats.hp, status: {}, skill: null },
-    b: { pet: b.pet, stats: bStats, hp: bStats.hp, status: {}, skill: null },
+    a: { pet: a.pet, stats: aStats, hp: aStats.hp, status: aStatus, skill: null },
+    b: { pet: b.pet, stats: bStats, hp: bStats.hp, status: bStatus, skill: null },
   };
 
   const log = [];
@@ -709,8 +730,8 @@ function catchChance(hunterPet, wild) {
   const hunterPower = battlePower(hunterPet);
   const wildPower = Math.max(1, (Number(wild.basePower) || 50) + (Number(wild.level) || 1) * 10);
   const ratio = Math.min(3, hunterPower / wildPower);
-  // ratio 1× → 40%, ratio 3× → 85%
-  return Math.min(0.9, 0.3 + (ratio - 1) * 0.275);
+  // ratio 1× → 20%, ratio 3× → 60%
+  return Math.min(0.75, 0.2 + (ratio - 1) * 0.2);
 }
 
 // ───────────────────────────────────────────────────────────

@@ -25,7 +25,7 @@
  * with cmds_11, and the `market` category was empty anyway — so both the fold
  * and the category it pointed at are gone.
  *
- * The `kingdom` and `football` keys were folded in the past; those decks and
+ * The `football` keys were folded in the past; those decks and
  * their commands were both removed (commit 29ae8ed), so the keys are gone too.
  * A category key that exists in no command does not need an entry.
  *
@@ -149,33 +149,6 @@ const CATEGORIES = [
     blurb: 'Plots, crops, livestock, machines and the contracts that turn a harvest into coin.',
     hint: 'The loop: `!plant` → `!water` → `!harvest` → `!farmsell`, then `!farmanimals buy cow`, `!farmcontract list` and `!farmmachine`. `!loops` shows the full chain.',
     lookfor: ['farming', 'farm', 'farms', 'agriculture', 'crops', 'harvest', 'livestock', 'farm animals'],
-  },
-  {
-    key: 'hunting',
-    label: 'Hunting',
-    emoji: '🏹',
-    symbol: '❖',
-    blurb: 'Meat, skins, traps, companions and the rare beasts that pay out the best.',
-    hint: 'The loop: `!huntstart` → `!huntshop` → `!hunting` → `!huntsell`. Add `!hunttrap`, `!huntcompanion` and `!huntcollection` for the full loop.',
-    lookfor: ['hunting', 'hunt', 'hunts', 'game', 'wild', 'tracking', 'traps', 'companion'],
-  },
-  {
-    key: 'fishing',
-    label: 'Fishing',
-    emoji: '🎣',
-    symbol: '❖',
-    blurb: 'The cooler, the rods, bait, boats, aquaculture and the rare catches.',
-    hint: 'The loop: `!fishstart` → `!fishshop` → `!fishing` → `!fishsell`. Add `!fishbait`, `!fishboat` and `!fishcontract` for the full loop.',
-    lookfor: ['fishing', 'fish', 'fishes', 'rod', 'cooler', 'bait', 'aquaculture'],
-  },
-  {
-    key: 'mining',
-    label: 'Mining',
-    emoji: '⛏️',
-    symbol: '❖',
-    blurb: 'Stones and ore, pickaxes, upgrades, expeditions and the guardian below.',
-    hint: 'The loop: `!minebuy wooden_pick` → `!m` → `!minesell`. Add `!mineexplore`, `!mineupgrade` and `!mineboss` for the full loop.',
-    lookfor: ['mining', 'mine', 'mines', 'ore', 'pickaxe', 'pickaxes', 'dig', 'stones'],
   },
 ];
 

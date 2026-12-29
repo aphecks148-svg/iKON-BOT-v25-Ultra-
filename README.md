@@ -340,3 +340,22 @@ the bot is actually in that chat, calls `api.leaveThread`, and drops the Group
 record regardless of the result. It refuses to leave the chat the caller is
 standing in, and refuses to leave a chat the bot is not in, so a typo cannot
 silently remove the bot from the wrong place.
+
+## RPG Shop & Progression
+
+The `!shop` catalog is RPG-focused: every item is usable in combat, healing, or crafting.
+Six tiers (common → divine) with weapons (+battle win chance), armor (-damage taken),
+consumables (heal/revive/damage boost), and crafting materials. Gear has 3 durability
+("lives") and breaks after use; repair or replace. `!equip`/`!unequip` apply bonuses
+to `!battle`/`!duel`. `!craft` upgrades gear using materials.
+
+## Quests
+
+`!quests` shows daily/weekly/monthly quest boards across all categories: economy, farming,
+fun, games, gta, life, pets, rpg. Claim rewards with `!quests claim <id>`.
+
+## Inventory
+
+`!inventory` shows your pack. `!buy <item>` purchases from `!shop`; `!sell <item>` returns
+60% of cost; `!remove <item>` discards. Pack starts at 3 slots, expandable to 10 via
+`!invslot`.

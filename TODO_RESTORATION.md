@@ -731,3 +731,309 @@ economy 35/35, pets 36/36, registry 509/771/14/0 conflicts.
 `!crime` vs the GTA crime commands are complementary loops/fields, not
 duplicates. They stay separate until a designer decides to fold one into the
 other.
+
+## RPG fix/merge pass — remove duplicates, merge overlapping commands
+
+### Removed (were their own commands, now dead or absorbed)
+
+- `!dailyquest` — duplicate of `!quest` (daily loop lives there).
+- `!bossseed` — no engine, no response, never referenced; `!boss` owns boss
+  hunting.
+- `!tournament` — the real tournaments live in `!raid` / `!expedition` /
+  `!huntboss` and in `commands/cmds_10.js`; the RPG stub duplicated them
+  without a world.
+- `!reputation` — a counters-only view with no action; `!profile` reports the
+  same numbers on the ID card.
+
+### Merged into their keepers (old names now aliases, so no regression)
+
+| Old command | Keeper | What the keeper now does |
+|---|---|---|
+| `!attack`, `!at` | `!battle` | `!battle quick` / quick mode: 70% strike, 1 stamina, crits, no monster. `!battle` aliases `fight`, `attack`, `at`. |
+| `!title`, `!titles` | `!profile` | `!profile title` (no arg) lists the full title table with ownership/next unlock; `!profile title <name>` equips; aliases `title`/`titles`. |
+| `!stamina`, `!sta` | `!profile` | `!profile stamina` shows the energy bar and refill countdown; aliases `stamina`/`sta`. |
+| `!stats`, `!mystats` | `!profile` | `!profile stats` shows the fight record; aliases `stats`/`mystats`. |
+
+`!profile` now branches on `entered` (alias name) before its subcommands, and
+`!profile title` with no argument renders the full table instead of the old
+one-liner, because the removed `!title` block supplied it.
+
+### Bug fixes found by reading the merged code
+
+- `!rankup` checked only level/XP before setting `examRank`, so it could skip
+  an exam. It now requires the matching exam for the *current* rank
+  (`rank === 0 || rank < next.rank - 1` is blocked) and still advances
+  D → C after the matching exam; the message names the exam to take.
+- `!duel` staked 100,000 each against documented 1,000. Now `const stake =
+  1000`; the pot is 2,000 and the payout is halved, matching `!battle`.
+- `!simulate` paid 500–2,000 while `!battle` paid 1,000–4,000. Now
+  `coinReward(userDoc, 1000)` / `(…, 4000)` so the simulated band matches the
+  real battle payout.
+- `!craft` wrote `equipped[id] = { emoji, name }` (object) while `!equip`
+  wrote `equipped[id] = true` (boolean), and `!craft` never checked inventory
+  for materials it was supposed to consume. Craft now writes the same object
+  shape as `!equip`, adds the result to the pack, and its hint says
+  "`!unequip` to stow it". `!equip` also returns the replaced item to the
+  pack instead of silently dropping it.
+- `!equip` read `meta` before declaring it (a temporal-dead-zone throw) and
+  had no swap path. It now declares `meta` first, replies "ALREADY EQUIPPED"
+  for the same item, and deletes the previous slot while returning that piece
+  to the pack when swapping gear.
+- `!unequip` deleted the equipped entry without returning the item to
+  `!inventory`. It now ensures the item is in the pack (`addItem` if missing)
+  and clears `data.equipped`.
+- `!rpg` printed `⚙️ undefined` for boolean-equipped entries (and would print
+  `undefined` for any legacy value). It now normalises booleans through a gear
+  label table and reads any `entries()`-style map, so `!rpg` renders
+  `⚔️ iKON Sword` for both `true` and `{ emoji, name }`.
+- `!dungeon` docs said three stages and "1 stamina per stage". Code is 2–5
+  stages scaled by level and costs 1 stamina for the whole run; description
+  and hint now say that.
+- `!train attr` deducted stamina before checking for unspent points, then
+  printed "TRAINING COMPLETE (ATTR)" with no reward. The guard now runs
+  before the deduction, leaves stamina untouched, and still returns a clear
+  message when there is nothing to spend on.
+- `!rpg` next-step said "Buy a sword with `!buy potion`"; it now suggests
+  crafting (or buying) a sword and equipping it.
+
+### Harness additions
+
+`/tmp/test_all_commands.js` now also checks:
+
+- Every merged alias resolves to its keeper and executes a non-empty answer
+  (`attack`/`at` → `!battle`, `title`/`titles` → `!profile`, `stamina`/`sta`
+  and `stats`/`mystats` → `!profile`).
+- Targeted regressions: rankup blocked without the exam and allowed with the
+  matching exam; simulate shows the 100,000–400,000 band; `!rpg` renders
+  boolean/object gear without `undefined`; `!unequip` stows and returns the
+  item; equipping a second item swaps the first out and returns it to the
+  pack; craft guards missing materials; `!duel` pot is 2,000; `!train attr`
+  with no points does not spend stamina; `!profile stats`/`!profile stamina`
+  subcommands work.
+
+### Final verification
+
+- Full harness: **484/484** commands answered, 0 silent, 0 throws, 0
+  metadata gaps; RPG-only run: **45/45** answered, 0 silent, 0 throws,
+  wiring 45/45, referenced 27/45 (the rest are entry points).
+- Business cohesion 120/120, payday 20/20, economy audit 35/35, pets
+  27/27 (7 checks skipped for commands removed by a later upstream cleanup),
+  global registry **484 commands / 754 aliases / 14 categories / 0 conflicts**.
+- All merged old names still work, and the tree has no duplicate command
+  definitions or alias conflicts.
+
+The final counts reflect the rebase onto the remote commits
+(`5dcb321` farm reclassification, `6166506` petfight/petbattle alias fixes,
+`652393d` pet cleanup removing 13 pet commands, `71dda45` payday lock,
+`e7ce241` duplicate `!coinflipcall` removal), which landed after the
+501-command count in the notes above. `!petpotential`,
+`!petawakening`, `!petstatus`, `!petduelrank`, `!petgroom`, `!pettherapy` and
+`!petdaycare` no longer exist; the pet harness skips their checks and keeps
+covering the remaining pet commands. `!coinflipcall` is also gone, so the
+`!coinflip` vs `!coinflipcall` note above is now moot.
+
+## Pending investment system fix
+
+- Bug: `!invest` treated an investment whose 24h had already matured as
+  "no active investment" and overwrote the record, silently discarding the
+  matured payout (1,000,000 at 1.5x became 0 when the user reinvested).
+- Fix: before placing a new investment, `!invest` pays out a matured but
+  unclaimed investment (coins + payout, `economy:invest_claim` ledger entry
+  with `auto: 'on reinvest'`) and says so in the reply. This happens before
+  the wallet check so a matured payout can cover the new investment. A
+  still-pending investment still blocks reinvestment with the time remaining,
+  and an incomplete record with no maturity time is refused instead of
+  overwritten. `!investclaim` still refuses early, pays exactly once, and a
+  second claim refuses.
+- `/tmp/test_pending_invest.js` (28 checks) covers: payday leaving a pending
+  investment alone with no collector lock, expired investment auto-claimed
+  on reinvest with the payout preserved, a matured payout covering an
+  otherwise unaffordable new investment, pending blocking reinvest, early
+  claim refusal, single payout, and no double pay.
+- Full suite still green: 484/484 commands, payday 20/20, business 120/120,
+  economy 35/35, registry 484/754/14/0.
+
+## Pet command fixes (trainpet, petgym, petrevive, petrename, petoutfit/petunequip and others)
+
+- Systematic reply bug across cmds_4.js: 49 pet commands ended their reply with
+  `, + \`🔫 ...\`,\n      event.messageID,`, so `say(text, replyTo, label)` was
+  called with `replyTo = NaN` (unary plus on a string) and the real
+  `event.messageID` was silently dropped as the label. ws3-fca then stringified
+  NaN as the reply-to id and Facebook rejected the send — these commands
+  reacted but never delivered their message. Removed the stray argument from
+  all 49 sites: trainpet, petrevive, petrename, pettrade, petboost, petbond,
+  petevolution, petfusion, petbreed, petaccept, petfight, pethunt, petmood,
+  petoutfit, petultimate, petrebirth/prestige paths and the rest of the pet
+  category. Verified by execution: every one of the 484 commands now answers
+  with output and 0 throws.
+- `!trainpet`: deducts 15 hunger, grants XP, levels up and reports power
+  change; refuses hungry pets. Previously replied with NaN reply-to (silent).
+- `!petrename`: costs 500, renames 1–30 chars, refuses dead pets. Previously
+  silent on success; also calls `skipCooldown()` on the no-pet path like the
+  other pet commands.
+- `!petrevive`: 20,000 + 1 Revive Crystal, or 50,000 alone; refuses the poor,
+  restores hunger/thirst and clears isDead, and does not overwrite a pending
+  (not-yet-expired) dead record. Crystal discount path verified.
+- `!petoutfit` (equip pet): equips costumes and weapon/armor/shield/accessory/
+  skillbook slots from General Inventory without consuming or duplicating
+  items; `off <pet> [slot|costume]` stows them back. Previously silent.
+- `!petunequip`: clears the equipped battle pet slot, or reports none equipped.
+  Previously silent on the clear path.
+- `!petgym`: daily guild boss volley — spends stamina, deals damage, pays coins
+  + XP, evolves, clears the boss when killed; reports "No guild hall" when the
+  chat has no Group record. No-guild path verified.
+- Harness `/tmp/test_pet_fix.js` (20 checks) covers trainpet, petrename,
+  petrevive (poor / full price / crystal / no dead pet), petoutfit (list,
+  equip costume, equip slot, off slot, off costume), petunequip (none, clear)
+  and petgym (no guild hall): 20/20.
+
+Full suite unchanged and green: 484/484 commands answered, payday 20/20,
+business 120/120, economy 35/35, registry 484/754/14/0.
+
+## Pet command verification: adopt and petsafe
+
+Verified both commands work correctly after the reply-to fix (commit 6052d9c):
+
+- `!adopt starter`: costs 1,000, creates a Tiny Dragon with isSafe ON, power 110.
+- `!adopt` when poor: refuses with the 1,000 cost message.
+- `!adopt` at 5-pet zoning limit: refuses and points at `!petrelease`.
+- `!adopt <unknown id>`: refuses with "Unknown pet" and points at `!petlist`.
+- `!adopt titanprime` at level 1: refused by the rarity gate (Level 100 required, divine).
+- `!petsafe` with no pet: refuses with "no pet to protect".
+- `!petsafe` status (no arg): shows current ON/OFF mode.
+- `!petsafe on`: charges 500/day rent, locks pet down.
+- `!petsafe on` same day: "already paid today", no second charge.
+- `!petsafe on` when poor: refuses, pet stays EXPOSED.
+- `!petsafe off`: exposes pet, waives rent.
+- `!petsafe off` when already off: refuses with "already UNSAFE".
+
+Harness `/tmp/test_adopt_petsafe.js`: 15/15 passed. Full suite unchanged: 484/484 commands answered, 0 silent, 0 throws, 0 metadata gaps; payday 20/20, business 120/120, economy 35/35, registry 484 commands / 754 aliases / 0 conflicts.
+
+## Reply-to (messageID) bug fix across all command modules
+
+- Systematic bug: 21 command reply() calls ended with a stray
+  `, + \`🔫 _In iKON City, a pet is family — and family fights back.\`,\n`
+  argument before `event.messageID`. The `say(text, replyTo, label)` helper
+  received `replyTo = NaN` (unary `+` on a string), so Facebook rejected the
+  send — commands reacted but never delivered their message.
+- Fixed in: cmds_2.js (beg), cmds_3.js (profile), cmds_4.js (49 pet commands
+  including trainpet, petrevive, petrename, petoutfit, petgym), cmds_6.js
+  (group/pending commands), cmds_7.js (gtamission overview, gtastart,
+  gtastats, and other GTA commands).
+- gtamission specifically: `!gtamission` with no args (overview showing all
+  missions) now delivers its message. `!gtamission list`, `info`, `status`,
+  `abandon`, `history`, `rewards` all respond correctly.
+- All regression suites green: 484/484 commands answered, 0 silent, 0 throws,
+  0 metadata gaps; payday 20/20, business 120/120, economy 35/35, pets 27/27,
+  adopt/petsafe 15/15, pending-invest 28/28, gtamission 11/11.
+- Registry: 484 commands / 754 aliases / 11 categories / 0 conflicts.
+
+## GTA mission payout rebalance (×100) — GTA stays the highest-paying category
+
+- Goal: GTA missions must remain the highest-paying category across all commands.
+- Change: added two zeros (×100) to every GTA mission payout in `MISSIONS_15`
+  (`commands/cmds_7.js`, 16 missions). Each `reward: [k(min), k(max)]` authored
+  minimum and maximum was multiplied by 100, e.g. Getaway `k(12000)–k(30000)`
+  → `k(1200000)–k(3000000)` and Vault Prep `k(14000)–k(30000)` →
+  `k(1400000)–k(3000000)`.
+- Scale note: the economy reads `k()` at `ECONOMY_SCALE = 1000`
+  (`bot/content.js`), so the new GTA maximum is `k(3,000,000)` =
+  **3,000,000,000 K-Cash** (Getaway and Vault Prep both cap at 3B).
+- Scan: every other category's authored payout was checked against the new
+  3B GTA maximum. None exceeds it:
+  - `claim monthly` = `k(400000)` = 400M
+  - business income (max, Luxury Hotel Chain) = `k(2000000)` = 2B/cycle
+  - property income (max) = `k(1000000)` = 1B/day
+  - `coinReward`-based RPG payouts (max authored base 100,000) = 10M × mult
+  - HARD_MISSION max = `k(200000)` = 200M
+  - All `k()` args above 3,000,000 are item/shop prices (money spent), not payouts.
+- Result: **no other-category payout exceeds the GTA maximum, so no reduction
+  was required.** GTA missions (3B max) are now the highest-paying category,
+  ahead of business income (2B/cycle) and claim monthly (400M).
+- Verification: `node --check commands/cmds_7.js` OK; all regression suites
+  green — 484/484 commands answered (0 silent, 0 throws), gtamission 11/11,
+  payday 20/20, business 120/120, economy 35/35, pets 27/27, adopt/petsafe
+  15/15, pending-invest 28/28, registry 484 commands / 754 aliases / 11
+  categories / 0 conflicts.
+
+## Business/property requirements enforcement + investment commands + cooldown rebalance
+
+### Business/property level gates (level + requires)
+- `commands/bizcommon.js` now imports and re-exports `meetsRequirements` from
+  `bizdata.js` so buy commands can enforce requirements.
+- `commands/cmds_2.js`:
+  - `!bizbuy` calls `meetsRequirements(userDoc, key, ownedBizIds)` before the
+    purchase and refuses with the requirement reason if unmet.
+  - `!propbuy` calls `meetsRequirements(userDoc, key, [...ownedBizIds, ...ownedPropIds])`
+    before the purchase and refuses with the requirement reason if unmet.
+  - `bizdata.js` already defines `level` and `requires` on every BUSINESS and
+    PROPERTY catalog entry (diner L1 → luxury hotel chain L100 with chain
+    requires; apartment L1 → private island chain L100), with incomes increased
+    proportionally, and exports `meetsRequirements()`.
+
+### New investment commands (`commands/cmds_2.js`)
+- `INVESTMENT_TYPES` table added at module scope: `safe` (bonds, 24h, 2–8%),
+  `balanced` (fund, 24h, 5–18%), `aggressive` (growth, 48h, 10–35%). min/max
+  are raw coin amounts; `loss` is the total-loss probability tier.
+- `!investlist` (aliases: `investtypes`, `investments`): lists tiers with
+  min/max, lock hours, avg return and description; shows active investment
+  status if one exists. Cooldown 10s.
+- `!invest <amount> [safe|balanced|aggressive]` (default: balanced): places an
+  investment with type-specific min/max, auto-claims a matured previous
+  investment before placing a new one, rolls outcome by type probabilities,
+  sets `expiresAt` by type hours. Cooldown 86400s (24h).
+- `!investcancel`: cancels an active investment with a 25% early-exit fee,
+  refunding 75% of principal. Cooldown 300s.
+- `!investclaim` reply updated to show investment type.
+
+### GTA mission cooldown rebalance (`commands/cmds_7.js`)
+- Every `MISSIONS_15` entry now has a `cooldownHours` field:
+  - Easy missions (taxi, newscart, dougrun): 4h cooldown, increased payouts.
+  - Medium missions (drugrun, streetrace, cargodelivery, smuggling, carsteal,
+    forgery): 12h cooldown, increased payouts.
+  - Hard/Extreme missions (bankheist, vehicleast, assassination, policeescape,
+    getaway, hostage, heistprep): 24h cooldown, increased payouts.
+- `g()` initializes `t.missionCooldowns = {}` for per-mission tracking.
+- `!gtamission start` checks `t.missionCooldowns[m.id]` before starting and
+  sets `t.missionCooldowns[m.id] = Date.now()` on completion/failure.
+- `HARD_MISSION` (The Vault Coup): `cooldownHours: 24`, command cooldown
+  `86400s`, increased reward `[k(45000), k(60000)]`, and sets
+  `t.missionCooldowns['coup']` on completion/failure.
+
+### Hard missions elsewhere (`commands/cmds_2.js`, `commands/cmds_3.js`)
+- `!heist`: cooldown `86400s` (24h), payout `k(75000)–k(225000)`,
+  loss `k(45000)`, hint updated.
+- `!weeklyquest`: cooldown `86400s` (24h).
+- `!exam`: cooldown `86400s` (24h).
+- `!rankup`: cooldown `86400s` (24h).
+
+### Pet command cooldown rebalance (`commands/cmds_4.js`)
+- `!pethunt`: cooldown `21600000ms` (6h), base catch payout `2000` (+`8000`
+  rare), loot `rand(1000,4000)` scaled.
+- `!petheist`: cooldown `21600000ms` (6h), haul `rand(60000,240000)`.
+- `!petexplore`: cooldown `7200000ms` (2h), internal `lastExplore` gate
+  `7200000ms`, coins `rand(3000,12000)`, xp `rand(200,1500)`.
+- Other pet commands reduced: `petbattle`/`petrevive`/`trainpet` to 180s,
+  `petrescue` to 300s, various 300s→180s and 1800s→900s and 86400s→43200s
+  reductions across the pet category.
+
+### Money increases
+- All GTA mission reward ranges increased proportionally to cooldown and
+  difficulty; GTA maximum remains `k(3,000,000)` = 3B K-Cash, still the
+  highest-paying category (business max income = `k(2000000)` = 2B/cycle).
+- Investment tiers scaled by lock time and risk tier.
+
+### Verification
+- `node --check` passes on all six modified modules:
+  `commands/bizdata.js`, `commands/bizcommon.js`, `commands/cmds_2.js`,
+  `commands/cmds_3.js`, `commands/cmds_4.js`, `commands/cmds_7.js`.
+- All regression suites green:
+  - `test_all_commands.js`: 486 commands, 0 silent, 0 threw
+  - `test_gtamission.js`: 11/11
+  - `test_payday.js`: 20/20
+  - `test_economy_audit.js`: 35/35
+  - `test_business_cohesion.js`: 122/122
+  - `test_pets.js`: 27/27
+  - `test_adopt_petsafe.js`: 15/15
+  - `test_pending_invest.js`: 28/28
+  - `global_registry.js`: 0 conflicts

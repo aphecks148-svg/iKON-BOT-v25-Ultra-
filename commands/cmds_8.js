@@ -1693,11 +1693,11 @@ const commands = [];
 
   commands.push({
     name: 'ai',
-    aliases: ['aimode', 'aipro', 'ask'],
+    aliases: ['aimode', 'aipro'],
     category: 'downloader',
-    description: '⚡ Same mind as !ask but it plans first and answers harder',
+    description: '⚡ Pro AI mode — plans first, answers harder than !ask',
     usage: '!ai <prompt>',
-    hint: 'The same mind as `!ask`, except that it plans the answer first and then hits harder. Fifty thousand coins.',
+    hint: 'Like !ask but plans the answer first and hits harder. Fifty thousand coins.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'ai', async () => {
@@ -1722,8 +1722,30 @@ const commands = [];
       });
       if (!answer) return;
       await xp.grantXp(userDoc, 5);
+      await save(userDoc);
       const body = `⚡ **PRO MODE**\n· · · · · · ·\n${answer}\n💸 ${kc(FEES.ai)}`;
       await reply(body, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'ask',
+    aliases: ['question'],
+    category: 'downloader',
+    description: '💬 Ask the AI anything — free, quick answer',
+    usage: '!ask <question>',
+    hint: 'Free AI answer. Mention @ikon or reply to its messages to continue a thread.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'ask', async () => {
+      await react('💬');
+      const q = args.join(' ').trim();
+      if (!q) {
+        await reply('Usage: `!ask <question>`\nAsk anything.', event.messageID);
+        return;
+      }
+      const answer = await askGroq(q, 'Style: Be helpful, witty, concise, and natural. Sound like a person talking, not an assistant. No self-introduction, no branding, no "I am an AI" talk — just answer.', userDoc.lang || 'en');
+      await reply(answer, event.messageID);
     }),
   });
 

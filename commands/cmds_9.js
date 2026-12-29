@@ -2860,20 +2860,10 @@ commands.push(    // ───────────────────�
           { msg: '🤖 **DEPLOYING RANSOMWARE...**\n> Encrypting family photos...\n> Demand: 0.000001 BTC\n> Timer: 00:00:10', delay: 1000 },
         ];
   
-        // Send initial message
-        let sentMsg = await reply(stages[0].msg, event.messageID);
-  
-        // Animate through stages by editing the same message
-        // Note: fbchat doesn't support editMessage, so we send new messages
-        // But we'll simulate it with rapid replies
-        for (let i = 1; i < stages.length; i++) {
-          await new Promise(r => setTimeout(r, stages[i].delay));
-          sentMsg = await reply(stages[i].msg, event.messageID);
-        }
+        // Consolidate all stages into a single message.
+        const allStages = stages.map((s) => s.msg).join('\\n· · · · · · ·\\n');
   
         // The punchline
-        await new Promise(r => setTimeout(r, 800));
-        
         const punchlines = [
           `🎉 **JUST KIDDING!** ${targetName} is safe... for now.`,
           `😂 **GOTTEM!** No passwords were stolen. ${targetName}, you can breathe.`,
@@ -2886,6 +2876,7 @@ commands.push(    // ───────────────────�
         const punchline = punchlines[Math.floor(Math.random() * punchlines.length)];
         
         await reply(
+          `${allStages}\n\n` +
           `${punchline}\n\n` +
           `· · · · · · ·\n` +
           `💡 **Pro tip:** Real hackers don't use chat bots. ` +
@@ -2971,7 +2962,7 @@ commands.push(  {
 
 commands.push(  {
     name: 'unsave',
-    aliases: ['remove', 'delete'],
+    aliases: ['forget', 'delete'],
     category: 'fun',
     description: '🗑️ Remove a saved item',
     usage: '!unsave <name>',

@@ -24,6 +24,10 @@ const PetSchema = new mongoose.Schema(
     // Base power from the species table. Total power is
     // basePower + (level * 10) + (prestige * 50).
     basePower: { type: Number, default: 100, min: 0 },
+    // ── Pokemon-as-pet fields ────────────────────────────────
+    isPokemon: { type: Boolean, default: false },
+    pokemonId: { type: Number, default: 0, min: 0 },
+    pokemonRarity: { type: String, default: '' },
     isTitanPrime: { type: Boolean, default: false },
     // Cosmetic + evolution metadata.
     emoji: { type: String, default: '' },
@@ -59,13 +63,22 @@ const PetSchema = new mongoose.Schema(
     // Evolution stone stock, keyed by stone id.
     stones: {
       fire: { type: Number, default: 0 },
+      frost: { type: Number, default: 0 },
+      storm: { type: Number, default: 0 },
       inferno: { type: Number, default: 0 },
+      tide: { type: Number, default: 0 },
       titan: { type: Number, default: 0 },
+      serpent: { type: Number, default: 0 },
+      eclipse: { type: Number, default: 0 },
       void: { type: Number, default: 0 },
+      ascendant: { type: Number, default: 0 },
+      celestial: { type: Number, default: 0 },
+      abyss: { type: Number, default: 0 },
       revive: { type: Number, default: 0 },
+      phoenix: { type: Number, default: 0 },
     },
 
-    // ── pet market ────────────────────────────────────────────
+    // ── pet listings ────────────────────────────────────────────
     // When true, the pet is listed for sale in the city pet market.
     forSale: { type: Boolean, default: false },
     // Price in K-Cash (coins) for the pet.

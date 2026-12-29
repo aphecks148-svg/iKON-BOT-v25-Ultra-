@@ -227,6 +227,101 @@ module.exports = [
   },
 
   // ─────────────────────────────────────────────────────────
+  // BOT STORY / RULES (paginated)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'botstory',
+    aliases: ['story', 'rules', 'aboutbot', 'botrules'],
+    category: 'system',
+    description: '📖 Bot story, how to use, spam info and rules (paginated)',
+    usage: '!botstory [1-4]',
+    hint: 'Pages: 1=story, 2=how to use, 3=spam info, 4=rules. Use `!botstory 2` etc.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ config, reply, react, event, args }) => guard(reply, event.messageID, 'botstory', async () => {
+      await react('📖');
+      const pages = [
+        // PAGE 1 — SHORT STORY
+        `📖 **iKON BOT — SHORT STORY**\n`
+        + '· · · · · · ·\n'
+        + `iKON BOT v25 Ultra is a Facebook group bot built to keep chats alive, fun and organized.\n`
+        + `It started as a simple command bot and grew into a full platform:\n`
+        + `• 💰 Economy — earn, spend, gamble, trade coins\n`
+        + `• 🐾 Pets — adopt, feed, train, battle, evolve pets\n`
+        + `• 🎮 Games — trivia, blackjack, slots, and more\n`
+        + `• 🏠 GTA — properties, vehicles, heists\n`
+        + `• 🌾 Farming — plant, harvest, sell crops\n`
+        + `• 👥 Group tools — welcome/goodbye cards, anti-spam, moderation\n`
+        + `• 📥 Downloaders — media, stickers, etc.\n`
+        + `\n`
+        + `The bot runs 24/7 on Render and responds to commands prefixed with \`${config.PREFIX}\`.\n`
+        + `Owner: ${config.OWNER} · Version: v${config.VERSION}\n`
+        + `📖 Next: \`!botstory 2\` (how to use)`,
+
+        // PAGE 2 — HOW TO USE
+        `📖 **HOW TO USE iKON BOT**\n`
+        + '· · · · · · ·\n'
+        + `1. Prefix: \`${config.PREFIX}\` — every command starts with it.\n`
+        + `2. Help: \`!help\` lists categories; \`!help <name>\` shows one command.\n`
+        + `3. Catalog: \`!allcmds\` shows every command paginated.\n`
+        + `4. Info: \`!botinfo\` shows uptime, version, DB status.\n`
+        + `5. Top commands: \`!topcmds\` shows most-used commands.\n`
+        + `6. Register: \`!register\` creates your profile.\n`
+        + `7. Daily: \`!daily\` claims daily coins.\n`
+        + `8. Pets: \`!adopt\` → \`!petfeed\` → \`!trainpet\` → \`!petbattle\`.\n`
+        + `9. Economy: \`!work\`, \`!gamble\`, \`!shop\`, \`!inventory\`.\n`
+        + `10. Group admins: \`!pause\`, \`!unpause\`, \`!gcpause\`, \`!gccleanup\`.\n`
+        + `\n`
+        + `Most commands work in DMs and groups. Some are group-only or owner-only.\n`
+        + `📖 Next: \`!botstory 3\` (spam info)`,
+
+        // PAGE 3 — SPAMMING INFO
+        `📖 **SPAMMING & ANTI-SPAM INFO**\n`
+        + '· · · · · · ·\n'
+        + `• Every command has a cooldown (shown in \`!help <name>\`).\n`
+        + `• Repeated spam triggers auto-mute / temporary block.\n`
+        + `• Flooding commands in a group may get you muted by admins.\n`
+        + `• The bot ignores messages that exceed rate limits.\n`
+        + `• \`!gccleanup\` removes dead/disabled accounts from groups.\n`
+        + `• \`!autoreact\` can be toggled by admins per group.\n`
+        + `• Commands like \`!gamble\` have daily/weekly caps.\n`
+        + `• Do NOT send the same command hundreds of times — you will be muted.\n`
+        + `• Bot admins can pause the bot in a chat with \`!pause\`.\n`
+        + `• Owner can pause any chat remotely with \`!gcpause <tid>\`.\n`
+        + `\n`
+        + `If you get muted, wait for the cooldown to expire or contact an admin.\n`
+        + `📖 Next: \`!botstory 4\` (rules)`,
+
+        // PAGE 4 — RULES
+        `📖 **BOT RULES**\n`
+        + '· · · · · · ·\n'
+        + `1. No spamming commands or messages.\n`
+        + `2. No exploiting bugs or glitches — report them.\n`
+        + `3. No abusing admin/owner commands.\n`
+        + `4. Respect cooldowns and rate limits.\n`
+        + `5. No NSFW content outside NSFW-marked chats.\n`
+        + `6. No harassment, hate speech, or threats.\n`
+        + `7. Do not impersonate the bot or its owner.\n`
+        + `8. Group admins have final say in their chats.\n`
+        + `9. The owner can remove anyone from any group at any time.\n`
+        + `10. Have fun and be kind — this is a community bot.\n`
+        + `\n`
+        + `Violation may result in mute, kick, or ban.\n`
+        + `📖 \`!botstory 1\` to restart | \`!help\` for commands`,
+      ];
+
+      const total = pages.length;
+      let page = parseInt(args[0], 10);
+      if (!page || page < 1 || page > total) page = 1;
+
+      await reply(
+        pages[page - 1] + `\n\n📄 Page ${page}/${total}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
   // 4$
   // ─────────────────────────────────────────────────────────
   {
@@ -310,59 +405,6 @@ module.exports = [
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // 7$
-  // ─────────────────────────────────────────────────────────
-  
-
-  // ─────────────────────────────────────────────────────────
-  // 8$
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'threadinfo',
-    // Not aliased to `groupinfo`: cmds_6 owns a command by that name, and the
-    // loader resolves a real command before any alias, so the alias could never
-    // fire. It looked reachable and was not.
-    aliases: ['threaddetails'],
-    category: 'system',
-    description: '👥 Show this group name, member count and admin list',
-    usage: '!threadinfo',
-    hint: 'This chat\'s id, name and admin list. Moderation commands take an id, so this is where you get one.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ api, event, reply, react }) => guard(reply, event.messageID, 'threadinfo', async () => {
-      if (!event.isGroup) {
-        await reply('💬 This is a private chat — no group info available.', event.messageID);
-        return;
-      }
-      await react('👥');
-
-      let info = null;
-      try {
-        info = await api.getThreadInfo(event.threadID);
-      } catch (err) {
-        await reply(`⚠️ Could not read this group just now. Try again in a moment.`, event.messageID);
-        return;
-      }
-
-      const members = Array.isArray(info.participantIDs) ? info.participantIDs : [];
-      const admins = Array.isArray(info.adminIDs) ? info.adminIDs : [];
-      const group = await toggles.findGroup(event.threadID);
-
-      await reply(
-        `👥 Group info\n`
-        + '· · · · · · ·\n'
-        + `Name: ${info.threadTitle || info.name || 'Unknown'}\n`
-        + `Members: ${members.length}\n`
-        + `Admins: ${admins.length}\n`
-        + `Thread ID: ${event.threadID}\n`
-        + `🔧 Bot enabled: ${group ? (group.isEnabled ? 'yes' : 'no') : 'auto'}\n`
-        + `🛠 Maintenance: ${group ? (group.maintenance ? 'yes' : 'no') : 'no'}`,
-        event.messageID,
-      );
-    }),
-  },
-// ─────────────────────────────────────────────────────────
   // 10$
   // ─────────────────────────────────────────────────────────
   {
@@ -564,8 +606,7 @@ module.exports = [
         await reply(`❌ Usage: \`!enablemod system\`\nModules: ${moduleList(registry)}`, event.messageID);
         return;
       }
-      const known = registry.size && [...registry.values()].some((c) => c.module === name)
-        || [...registry.values()].some((c) => c.category === name);
+      const known = [...registry.values()].some((c) => c.category === name);
       if (!known && !/^cmds_\d+$/.test(name)) {
         await reply(`❌ \`${name}\` is not a known module or category.\nUse \`!listmods\` to see them.`, event.messageID);
         return;
@@ -598,8 +639,7 @@ module.exports = [
         await reply(`❌ Usage: \`!disablemod system\`\nModules: ${moduleList(registry)}`, event.messageID);
         return;
       }
-      const known = [...registry.values()].some((c) => c.module === name)
-        || [...registry.values()].some((c) => c.category === name);
+      const known = [...registry.values()].some((c) => c.category === name);
       if (!known && !/^cmds_\d+$/.test(name)) {
         await reply(`❌ \`${name}\` is not a known module or category.\nUse \`!listmods\` to see them.`, event.messageID);
         return;
@@ -1681,7 +1721,6 @@ module.exports = [
       }
 
       const profileName = profileData.name || uid;
-      const chatName = profileName; // fallback to profile name
 
       // Also get chat nickname from thread info if available
       let chatNickname = null;
@@ -1700,8 +1739,7 @@ module.exports = [
       lines.push('· · · · · · ·');
       lines.push(`🆔 UID: \`${uid}\``);
       lines.push(`👤 Profile Name: ${profileName}`);
-      if (chatName && chatName !== profileName) lines.push(`💬 Chat Name: ${chatName}`);
-      if (chatNickname && (!chatName || chatNickname !== chatName) && chatNickname !== profileName) lines.push(`🏷️ Chat Nickname: ${chatNickname}`);
+      if (chatNickname && chatNickname !== profileName) lines.push(`🏷️ Chat Nickname: ${chatNickname}`);
       if (profileData.firstName) lines.push(`📛 First Name: ${profileData.firstName}`);
       if (profileData.lastName) lines.push(`📛 Last Name: ${profileData.lastName}`);
       if (profileData.vanity) lines.push(`🔗 Vanity URL: https://facebook.com/${profileData.vanity}`);
@@ -1832,8 +1870,7 @@ module.exports = [
     permission: 'all',
     execute: async ({ config, reply, react, event }) => guard(reply, event.messageID, 'loops', async () => {
       await react('🔁');
-      const chunks = splitMessage(menu.workflowsPage({ prefix: config.PREFIX }));
-      for (const chunk of chunks) await reply(chunk, event.messageID);
+      await reply(menu.workflowsPage({ prefix: config.PREFIX }), event.messageID);
     }),
   },
   {
@@ -1885,6 +1922,42 @@ module.exports = [
       }
       await reply('📜 **QUESTS**\\n· · · · · · ·\\n' + lines.join('\\n') + '\\n\\n🎁 = ready to claim. `!quests claim <id>`', event.messageID);
     },
+  },
+
+  {
+    name: 'topcmds',
+    aliases: ['topcmd', 'cmdstats'],
+    category: 'system',
+    description: '📊 Top 10 most used bot commands',
+    usage: '!topcmds',
+    hint: 'Ranks every command by how many times it has been successfully run since the bot started.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ reply, event }) => guard(reply, event.messageID, 'topcmds', async () => {
+      const usage = global.commandUsage || new Map();
+      const total = [...usage.values()].reduce((a, b) => a + b, 0);
+      const ranked = [...usage.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10);
+      if (!ranked.length) {
+        await reply('📊 **TOP COMMANDS**\n· · · · · · ·\nNo commands have been run yet.', event.messageID);
+        return;
+      }
+      const max = ranked[0][1] || 1;
+      const lines = ranked.map(([name, count], i) => {
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        const bar = '█'.repeat(Math.min(20, Math.round((count / max) * 20)));
+        return `${i + 1}. \`${name}\` — ${count} use${count === 1 ? '' : 's'} (${pct}%) ${bar}`;
+      }).join('\n');
+      await reply(
+        `📊 **TOP 10 MOST USED COMMANDS**\n`
+        + '· · · · · · ·\n'
+        + `Total runs: ${total}\n\n`
+        + lines
+        + '\n\n📊 Counts reset when the bot restarts.',
+        event.messageID,
+      );
+    }),
   },
 ];
 
@@ -1962,17 +2035,14 @@ async function measure(fn) {
   return Date.now() - started;
 }
 
-/** Name the modules a group can switch, from the registry itself. */
+/** Name the categories a group can switch, from the registry itself. */
 function moduleList(registry) {
-  const modules = [...new Set([...registry.values()].map((c) => c.module).filter(Boolean))].sort();
-  // One example command per module, so the admin knows which word to try.
-  return modules.map((m) => `${m} (${registry.get(m)?.aliases?.[0] || m})`).join(', ');
-}
-
-function moduleList(registry) {
-  const modules = [...new Set([...registry.values()].map((c) => c.module).filter(Boolean))].sort();
-  // One example command per module, so the admin knows which word to try.
-  return modules.map((m) => `${m} (${registry.get(m)?.aliases?.[0] || m})`).join(', ');
+  const categories = [...new Set([...registry.values()].map((c) => c.category).filter(Boolean))].sort();
+  // One example command per category, so the admin knows which word to try.
+  return categories.map((cat) => {
+    const example = [...registry.values()].find((c) => c.category === cat);
+    return `${cat} (${example ? example.name : cat})`;
+  }).join(', ');
 }
 
 /** Hide the credentials inside a Mongo URI: mongodb+srv://host/db */

@@ -275,17 +275,38 @@ const GroupSchema = new mongoose.Schema(
     // still be running.
     lottery: {
       pot: { type: Number, default: 0, min: 0 },
+      jackpot: { type: Number, default: 0, min: 0 },
+      mode: { type: String, default: 'instant', enum: ['instant', 'scheduled'] },
       tickets: {
         type: [{
           uid: { type: String, default: '' },
           name: { type: String, default: '' },
           count: { type: Number, default: 0, min: 0 },
+          numbers: { type: [Number], default: [] },
         }],
         default: [],
       },
       endsAt: { type: Date, default: null },
       lastDrawAt: { type: Date, default: null },
       lastWinner: { uid: { type: String, default: '' }, name: { type: String, default: '' }, amount: { type: Number, default: 0 } },
+      history: {
+        type: [{
+          uid: { type: String, default: '' },
+          name: { type: String, default: '' },
+          amount: { type: Number, default: 0 },
+          at: { type: Date, default: null },
+        }],
+        default: [],
+      },
+    },
+    muted: { type: [String], default: [] },
+    welcome: { type: String, default: '' },
+    goodbye: { type: String, default: '' },
+    // Auto-reactions: when enabled, the bot reacts to every non-bot message
+    // in the chat with each emoji in the list (set with !autoreact).
+    autoReact: {
+      enabled: { type: Boolean, default: false },
+      emojis: { type: [String], default: [] },
     },
   },
   { timestamps: true },

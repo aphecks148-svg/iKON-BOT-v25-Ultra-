@@ -855,7 +855,7 @@ async function duoCard({
     ctx.textBaseline = 'middle';
     ctx.font = `bold 15px ${text}`;
     ctx.fillStyle = d.accent2;
-    ctx.fillText(fit(ctx, footer || 'REAL FACES. QUESTIONABLE GROUP-CHAT CONTEXT.', W2 - 260), 48, footerY);
+    ctx.fillText(fit(ctx, footer || 'Real faces. Real moments.', W2 - 260), 48, footerY);
 
     // The chat's NAME, not its id. This corner used to read "chat t_9xKq2mZ";
     // the picture already carries two real faces and two real names, and an
@@ -905,85 +905,130 @@ async function pokemonCard(pokemon) {
   const id = Number(pokemon && pokemon.id);
   if (!Number.isInteger(id) || id < 1 || !canvasKit.available()) return null;
 
-  const height = 560;
   const tier = dex.tier(pokemon);
-  const accents = {
-    common: '#b9c2d0',
-    uncommon: '#5dd39e',
-    rare: '#56b0ff',
-    epic: '#c083ff',
-    legendary: '#ffbd59',
-    mythic: '#ff5577',
+  // Rarity palettes — each rarity gets its own unique gradient + accent colour.
+  const palettes = {
+    common:  { grad: ['#E0E0E0', '#BDBDBD', '#9E9E9E'], frame: '#BDBDBD', glow: 'rgba(189,189,189,0.12)', text: '#F5F5F5', muted: '#CFD8DC' },
+    uncommon:{ grad: ['#A5D6A7', '#81C784', '#66BB6A'], frame: '#81C784', glow: 'rgba(129,199,132,0.12)', text: '#E8F5E9', muted: '#C8E6C9' },
+    rare:    { grad: ['#64B5F6', '#42A5F5', '#2196F3'], frame: '#42A5F5', glow: 'rgba(66,165,245,0.12)', text: '#E3F2FD', muted: '#BBDEFB' },
+    epic:    { grad: ['#CE93D8', '#BA68C8', '#AB47BC'], frame: '#BA68C8', glow: 'rgba(186,104,200,0.12)', text: '#F3E5F5', muted: '#E1BEE7' },
+    legendary:{ grad: ['#FFE082', '#FFD54F', '#FFCA28'], frame: '#FFD54F', glow: 'rgba(255,213,79,0.14)', text: '#FFFDE7', muted: '#FFF176' },
+    mythic:  { grad: ['#F48FB1', '#F06292', '#EC407A'], frame: '#F06292', glow: 'rgba(240,98,146,0.14)', text: '#FCE4EC', muted: '#F8BBD0' },
   };
-  const accent = accents[pokemon.rarity] || '#00d4ff';
+  const pal = palettes[pokemon.rarity] || palettes.rare;
+  const accent = pal.frame;
+
+  const W = 800, H = 560;
 
   try {
-    const cv = canvasKit.create(W, height);
+    const cv = canvasKit.create(W, H);
     if (!cv) return null;
     const ctx = cv.ctx;
-    paintBackground(ctx, height);
 
-    // Thin rarity-coloured frame, with enough contrast to survive Messenger's
-    // image compression and the dark background.
-    roundRect(ctx, 16, 16, W - 32, height - 32, 26);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // ── Rarity-based gradient background ──
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, pal.grad[0]);
+    bg.addColorStop(0.5, pal.grad[1]);
+    bg.addColorStop(1, pal.grad[2]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    paintHeader(ctx, '🌿', 'WILD ENCOUNTER', 'A Pokemon appeared in this chat');
-    accentBar(ctx, 24, 148, W - 48);
+    // Radial glow behind centre
+    const glow = ctx.createRadialGradient(W/2, H*0.42, 0, W/2, H*0.42, Math.max(W,H)*0.55);
+    glow.addColorStop(0, pal.glow); glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
 
-    // Keep the official artwork uncropped: the sprite is the point of the card.
-    glassPanel(ctx, 32, 154, 340, 330, 24, { fill: 'rgba(255,255,255,0.045)', stroke: 'rgba(255,255,255,0.06)' });
-    ctx.beginPath();
-    ctx.arc(202, 317, 126, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,77,140,0.09)';
-    ctx.fill();
+    // ── Rarity-coloured outer frame ──
+    ctx.beginPath(); ctx.roundRect(18, 18, W - 36, H - 36, 28);
+    ctx.lineWidth = 5; ctx.strokeStyle = pal.frame; ctx.stroke();
 
+    // Inner thinner frame in lighter rarity tone
+    ctx.beginPath(); ctx.roundRect(26, 26, W - 52, H - 52, 20);
+    ctx.lineWidth = 2; ctx.strokeStyle = pal.frame; ctx.strokeStyle = pal.frame; ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1;
+
+    // ── Header ──
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = pal.frame; ctx.shadowBlur = 20;
+    ctx.font = 'bold 52px sans-serif'; ctx.fillStyle = pal.text;
+    ctx.fillText('🌿 WILD ENCOUNTER 🌿', W / 2, 72);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '20px sans-serif'; ctx.fillStyle = pal.muted;
+    ctx.fillText('A wild ' + (pokemon.name || 'Unknown Pokemon') + ' appeared!', W / 2, 106);
+
+    // Decorative rarity bar under header
+    const hg = ctx.createLinearGradient(180, 128, W - 180, 128);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, pal.frame); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(180, 130); ctx.lineTo(W - 180, 130); ctx.stroke();
+
+    // ── Sprite artwork (left side) ──
+    const sx = W * 0.30, sy = H * 0.56, ar = 138;
     const imageBytes = await thumbBuffer(dex.sprite(id));
     const art = await loadImage(imageBytes);
-    if (!art) return null;
-    const maxArt = 286;
-    const scale = Math.min(maxArt / art.width, maxArt / art.height);
-    const imageWidth = art.width * scale;
-    const imageHeight = art.height * scale;
-    ctx.drawImage(art, 202 - imageWidth / 2, 317 - imageHeight / 2, imageWidth, imageHeight);
 
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 50px sans-serif';
-    ctx.fillStyle = theme.text;
-    ctx.fillText(fit(ctx, pokemon.name || 'Unknown Pokemon', 438), 410, 205);
+    // Glow orb behind sprite
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, ar + 50);
+    sg.addColorStop(0, pal.glow); sg.addColorStop(1, 'transparent');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, ar + 50, 0, Math.PI * 2); ctx.fill();
 
-    ctx.font = '24px sans-serif';
-    ctx.fillStyle = theme.muted;
-    ctx.fillText('#' + String(id).padStart(3, '0') + '  ·  ' + dex.typeLabel(pokemon), 414, 252);
+    // Sprite border ring
+    ctx.save(); ctx.shadowColor = pal.frame; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(sx, sy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = pal.frame; ctx.stroke(); ctx.restore();
 
-    // Glass panel behind tier badge and catch instructions.
-    glassPanel(ctx, 402, 276, 362, 180, 18);
+    ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, ar, 0, Math.PI * 2); ctx.clip();
+    if (art) {
+      const sc = Math.max((ar * 2) / art.width, (ar * 2) / art.height);
+      ctx.drawImage(art, sx - art.width * sc / 2, sy - art.height * sc / 2, art.width * sc, art.height * sc);
+    } else {
+      ctx.fillStyle = '#0d0618'; ctx.fillRect(sx - ar, sy - ar, ar * 2, ar * 2);
+    }
+    ctx.restore();
 
-    roundRect(ctx, 414, 286, 238, 56, 16);
-    ctx.fillStyle = accent;
-    ctx.fill();
-    ctx.font = 'bold 23px sans-serif';
-    ctx.fillStyle = '#0f0f1a';
-    const tierWidth = canvasKit.drawEmoji(ctx, tier.symbol, 434, 315, 24);
+    // ── Right panel: info ──
+    const px = W * 0.62;
+
+    // Name — large, bold
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+    ctx.font = 'bold 46px sans-serif'; ctx.fillStyle = pal.text;
+    ctx.fillText(fit(ctx, pokemon.name || 'Unknown Pokemon', 290), px, 200);
+    ctx.shadowBlur = 0;
+
+    // Pokédex number + type
+    ctx.font = '20px sans-serif'; ctx.fillStyle = pal.muted;
+    ctx.fillText('#' + String(id).padStart(3, '0') + '  ·  ' + dex.typeLabel(pokemon), px, 242);
+
+    // Tier badge (rarity-colored pill)
+    const tierW = 250, tierH = 56;
+    const tx = px, ty = 276;
+    ctx.beginPath(); ctx.roundRect(tx, ty, tierW, tierH, tierH / 2);
+    ctx.fillStyle = pal.frame; ctx.fill();
+    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#0a0a0f';
+    const tw = canvasKit.drawEmoji(ctx, tier.symbol, tx + 20, ty + tierH / 2, 26);
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(tier.label, 434 + tierWidth + 12, 315);
+    ctx.fillText(tier.label, tx + 26 + tw, ty + tierH / 2);
 
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillStyle = theme.text;
-    ctx.fillText('Reply with its name to catch it.', 414, 386);
-    ctx.font = '21px sans-serif';
-    ctx.fillStyle = theme.muted;
-    ctx.fillText('First correct reply wins · disappears after ' + Math.round(dex.DEFAULT_TTL_MS / 60000) + ' min', 414, 426);
+    // Catch instruction
+    ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = pal.text;
+    ctx.fillText('Reply with its name to catch it!', px, 372);
+    ctx.font = '20px sans-serif'; ctx.fillStyle = pal.muted;
+    ctx.fillText('First correct reply wins · disappears after ' + Math.round(dex.DEFAULT_TTL_MS / 60000 / 60) + ' min', px, 406);
 
-    cornerAccents(ctx, 8, 8, W - 16, height - 16, 18, accent);
+    // Rarity sparkles around the card
+    ctx.font = '22px serif'; ctx.textAlign = 'center';
+    const sparkles = ['✦', '✧', '★', '☆'];
+    for (let i = 0; i < 14; i++) {
+      const x = (i * 113 + 40) % (W - 80) + 40;
+      const y = (i * 97 + 140) % (H - 120) + 40;
+      ctx.globalAlpha = 0.35 + (i % 4) * 0.15;
+      ctx.fillStyle = pal.frame;
+      ctx.fillText(sparkles[i % sparkles.length], x, y);
+    }
+    ctx.globalAlpha = 1;
 
-    ctx.font = '19px sans-serif';
-    ctx.fillStyle = theme.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText('iKON-BOT  ·  POKEDEX #' + String(id).padStart(3, '0'), W - 36, height - 38);
+    // Footer
+    ctx.textAlign = 'right'; ctx.font = '16px sans-serif'; ctx.fillStyle = pal.muted;
+    ctx.fillText('iKON-BOT  ·  Pokédex #' + String(id).padStart(3, '0'), W - 34, H - 26);
 
     return await canvasKit.toBuffer(cv.canvas);
   } catch (err) {
@@ -1353,8 +1398,8 @@ async function arrivalCard({ kind, uid, name, threadName, threadID, picUrl = '',
     ctx.fillStyle = leaving ? '#ffb4c8' : '#9fe8c8';
     ctx.fillText(
       leaving
-        ? '😢 We will miss you'
-        : fit(ctx, `${threadName || `Thread ${threadID == null ? '' : threadID}`} | Member #${Number(count) || '—'}`, ARRIVAL_W - 160),
+        ? '😢 We will miss you around here.'
+        : fit(ctx, threadName || `Thread ${threadID == null ? '' : threadID}`, ARRIVAL_W - 160),
       ARRIVAL_W / 2,
       526,
     );
@@ -1725,7 +1770,7 @@ async function slapCard(opts) {
     ctx.textAlign='center';
     ctx.shadowColor='#ff2d00'; ctx.shadowBlur=16;
 	ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#172554';
-	ctx.fillText('PEER REVIEW: PALM EDITION', W/2, 58);
+	ctx.fillText('You got slapped', W/2, 58);
 	ctx.shadowBlur=0;
 
     // Golden divider.
@@ -1733,7 +1778,7 @@ async function slapCard(opts) {
     dg.addColorStop(0,'transparent'); dg.addColorStop(0.3,'#2563eb'); dg.addColorStop(0.5,'#fff3b0'); dg.addColorStop(0.7,'#2563eb'); dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3;
     ctx.beginPath(); ctx.moveTo(140,88); ctx.lineTo(660,88); ctx.stroke();
-    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#1d4ed8'; ctx.fillText('ONE HIT. ZERO USEFUL FEEDBACK.', W/2, 100);
+    ctx.font='bold 14px sans-serif'; ctx.fillStyle='#1d4ed8'; ctx.fillText('That left a mark.', W/2, 100);
 
     // Avatars.
     const cy=260, r=70, leftX=190, rightX=610;
@@ -1785,7 +1830,7 @@ async function slapCard(opts) {
     ctx.beginPath(); ctx.moveTo(120, fy-20); ctx.lineTo(680, fy-20); ctx.stroke();
     ctx.font='bold 15px sans-serif'; ctx.fillStyle='#172554';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('PALM-BASED FEEDBACK. PLEASE FILE NO APPEAL.', W/2, fy);
+    ctx.fillText('Cry about it. We are not your mom.', W/2, fy);
 	ctx.shadowBlur=0;
 
     return cv.canvas.toDataURL('image/png');
@@ -1887,6 +1932,16 @@ async function welcomeCard(opts) {
     ctx.fillText('👑', cx, cy - ar - 34);
     ctx.shadowBlur = 0;
 
+    const count = Number(o.memberCount) || 0;
+    const ord = (n) => {
+      const s = String(n);
+      if (s.endsWith('11') || s.endsWith('12') || s.endsWith('13')) return s + 'th';
+      if (s.endsWith('1')) return s + 'st';
+      if (s.endsWith('2')) return s + 'nd';
+      if (s.endsWith('3')) return s + 'rd';
+      return s + 'th';
+    };
+
     // ========== NAME + MEMBER INFO ==========
     const name = o.name || 'New Member';
     ctx.font = 'bold 40px sans-serif'; ctx.fillStyle = '#FFF3E0';
@@ -1896,7 +1951,7 @@ async function welcomeCard(opts) {
     ctx.shadowBlur = 0;
 
     ctx.font = '22px sans-serif'; ctx.fillStyle = '#FFE0B2';
-    ctx.fillText('You are our ' + (o.memberCount || '1,250') + 'th member! ✨', cx, cy + ar + 86);
+    ctx.fillText(count ? 'You are our ' + ord(count) + ' member! ✨' : 'Welcome to the crew! ✨', cx, cy + ar + 86);
 
     // ========== FOOTER ==========
     const fy = H - 34;
@@ -2549,9 +2604,9 @@ async function petLeaderboardCard(opts) {
     ];
 
     const podiumPanels = [
-      { x: 350, y: 166, w: 300, h: 396, accent: '#5eead4' },
-      { x: 112, y: 214, w: 296, h: 350, accent: '#c7d2fe' },
-      { x: 592, y: 214, w: 296, h: 350, accent: '#fbbf24' },
+      { x: 380, y: 160, w: 240, h: 410, accent: '#5eead4' },   // Champion panel (center)
+      { x: 160, y: 220, w: 200, h: 340, accent: '#c7d2fe' },   // Runner-up panel (left)
+      { x: 640, y: 220, w: 200, h: 340, accent: '#fbbf24' },   // Bronze panel (right)
     ];
     podiumPanels.forEach((p) => glassPanel(ctx, p.x, p.y, p.w, p.h, 24, {
       fill: 'rgba(7,20,39,0.54)', stroke: `${p.accent}55`, glow: `${p.accent}24`,
@@ -2612,7 +2667,7 @@ async function petLeaderboardCard(opts) {
 
     // ========== RANKS 4-10 - LIST ROWS ==========
     const ranks = o.rows.slice(3, 10);
-    let rowY = 580;
+    let rowY = 600;
     const rowHeight = 76;
     const rowGap = 16;
 
@@ -3954,7 +4009,7 @@ async function kissCard(opts) {
     ctx.shadowColor = '#e879f9'; ctx.shadowBlur = 28;
     ctx.font = 'bold 65px Georgia';
     ctx.fillStyle = '#fff1f2';
-    ctx.fillText('SMOOCH INCIDENT REPORT', W / 2, 84);
+    ctx.fillText('A kiss was shared', W / 2, 84);
     ctx.shadowBlur = 0;
 
     // Decorative gold accent bar under header
@@ -4077,7 +4132,7 @@ async function kissCard(opts) {
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#fff1f2';
     ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 3;
-    ctx.fillText('NO RELATIONSHIP STATUS CHANGED. THE SCREENSHOT IS EVIDENCE, THOUGH.', W / 2, fy + 14);
+    ctx.fillText('Love like this makes the whole chat cry.', W / 2, fy + 14);
     ctx.shadowBlur = 0;
 
     return cv.canvas.toDataURL('image/png');
@@ -4113,12 +4168,12 @@ async function hugCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#0f766e'; ctx.shadowBlur=18;
     ctx.font='italic bold 40px Georgia'; ctx.fillStyle='#134e4a';
-    ctx.fillText('CUDDLE SUPPORT DESK', W/2, 58);
+    ctx.fillText('You got a hug', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#0f766e');dg.addColorStop(0.5,'#fef3c7');dg.addColorStop(0.7,'#0f766e');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#0f766e'; ctx.fillText('OPEN 24/7  •  SOCIAL BATTERY NOT INCLUDED', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#0f766e'; ctx.fillText('You are not alone.', W/2, 100);
     // avatars leaning in
     const cy=270, r=85, leftX=240, rightX=560;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
@@ -4156,7 +4211,7 @@ async function hugCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#115e59';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('COMFORT DELIVERED. PERSONAL SPACE IS STILL OPTIONAL.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('This hug is for when the world feels too heavy.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6b35';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -4193,14 +4248,14 @@ async function killCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#22d3ee'; ctx.shadowBlur=20;
     ctx.font='bold 48px Georgia'; ctx.fillStyle='#e0f2fe';
-    ctx.fillText('LOBBY RELOCATION', W/2, 56);
+    ctx.fillText('Eliminated', W/2, 56);
     ctx.shadowBlur=0;
     ctx.font='22px serif'; ctx.fillStyle='#fff';
     ctx.fillText('•', W/2-180, 52); ctx.fillText('•', W/2+180, 52);
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#22d3ee');dg.addColorStop(0.5,'#a3e635');dg.addColorStop(0.7,'#22d3ee');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#67e8f9'; ctx.fillText('DEFEAT SCREEN  •  NO DRAMA DLC', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#67e8f9'; ctx.fillText('You are out.', W/2, 104);
     // avatars
     const cy=270, r=85, leftX=220, rightX=580;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
@@ -4250,7 +4305,7 @@ async function killCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-20);ctx.lineTo(680,fy-20);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('PIXEL DAMAGE ONLY. EGO RESTOCKED SEPARATELY.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Cry harder. We will not.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff0066';
     ctx.fillText('• ──  ── •', W/2, fy+20);
     return cv.canvas.toDataURL('image/png');
@@ -4284,12 +4339,12 @@ async function roastCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#ff0000'; ctx.shadowBlur=20;
     ctx.font='italic bold 46px Georgia'; ctx.fillStyle='#fff7ed';
-    ctx.fillText('COMEDY ROAST: SERVED HOT', W/2, 56);
+    ctx.fillText('You got roasted', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#ff6600');dg.addColorStop(0.5,'#fff3b0');dg.addColorStop(0.7,'#ff6600');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#fdba74'; ctx.fillText('EXTRA CRISPY  •  ZERO FACT-CHECKING', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#fdba74'; ctx.fillText('Served cold.', W/2, 104);
     // avatar center with burning ring
     const cx=W/2, cy=250, r=90;
     ctx.save(); ctx.shadowColor='#ff6600'; ctx.shadowBlur=30;
@@ -4320,7 +4375,7 @@ async function roastCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#ffcc00';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('NO FACTS, JUST COMEDY. STAY TOASTY.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('That burn left a scar. Sucks to be you.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='16px serif'; ctx.fillStyle='#ff6600';
     ctx.fillText('• ──  ── •', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4351,12 +4406,12 @@ async function shipCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#4f46e5'; ctx.shadowBlur=18;
     ctx.font='italic bold 38px Georgia'; ctx.fillStyle='#312e81';
-    ctx.fillText('GROUP CHAT SHIPPING DEPT.', W/2, 58);
+    ctx.fillText('The chat ships it', W/2, 58);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,88,660,88);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#4f46e5');dg.addColorStop(0.5,'#67e8f9');dg.addColorStop(0.7,'#4f46e5');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,88);ctx.lineTo(660,88);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#3730a3'; ctx.fillText('A VIBE CHECK, NOT A LEGAL CONTRACT.', W/2, 100);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#3730a3'; ctx.fillText('It is written in the stars.', W/2, 100);
     // avatars
     const cy=260, r=80, leftX=210, rightX=590;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
@@ -4414,7 +4469,7 @@ async function shipCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#312e81';
     ctx.shadowColor='rgba(255,255,255,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('MATCH SCORE IS A VIBE. DO NOT BOOK THE VENUE.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Everyone knows you belong together.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='bold 12px sans-serif'; ctx.fillStyle='#4f46e5';
     ctx.fillText('AFFECTION SUBJECT TO GROUP-CHAT REVIEW', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4462,7 +4517,7 @@ async function marryCard(opts) {
     ctx.shadowColor = '#15803d'; ctx.shadowBlur = 26;
     ctx.font = 'bold 48px Georgia';
     ctx.fillStyle = '#14532d';
-    ctx.fillText('JUST MARRIED. CHORES PENDING.', W / 2, 74);
+    ctx.fillText('Just married', W / 2, 74);
     ctx.shadowBlur = 0;
 
     if (o.date) {
@@ -4554,7 +4609,7 @@ async function marryCard(opts) {
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#14532d';
-    ctx.fillText('TERMS & CONDITIONS STILL UNREAD. CONGRATULATIONS.', W / 2, fy + 14);
+    ctx.fillText('Love like this is worth tears.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4603,7 +4658,7 @@ async function divorceCard(opts) {
     ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 18;
     ctx.font = 'bold 50px Georgia';
     ctx.fillStyle = '#ecfeff';
-    ctx.fillText('THE EXIT INTERVIEW', W / 2, 72);
+    ctx.fillText('It is over', W / 2, 72);
     ctx.shadowBlur = 0;
 
     // Decorative silver line under header
@@ -4721,7 +4776,7 @@ async function divorceCard(opts) {
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#cffafe';
-    ctx.fillText('UNFOLLOWING IS FREE. THE EXIT FEE IS NOT.', W / 2, fy + 14);
+    ctx.fillText('Good riddance. You are better off without them.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {
@@ -4755,12 +4810,12 @@ async function rizzCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#a3e635'; ctx.shadowBlur=20;
     ctx.font='italic bold 44px Georgia'; ctx.fillStyle='#ecfccb';
-    ctx.fillText('CHARM AUDIT: NO APPEALS', W/2, 56);
+    ctx.fillText('Rizz check', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#a3e635');dg.addColorStop(0.5,'#22d3ee');dg.addColorStop(0.7,'#a3e635');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#a3e635'; ctx.fillText('CONFIDENCE LOADED  •  OPENER STILL BUFFERING', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#a3e635'; ctx.fillText('Charm level: 0', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
     const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(34,211,238,0.3)'); ag.addColorStop(1,'transparent');
@@ -4798,7 +4853,7 @@ async function rizzCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a5f3fc';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('CONFIDENCE DETECTED. EVIDENCE PENDING.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Your crush is laughing. So is everyone else.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='bold 12px sans-serif'; ctx.fillStyle='#a3e635';
     ctx.fillText('COMPLIMENTS ARE A BONUS STAT, NOT A REQUIREMENT', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -4831,12 +4886,12 @@ async function flexCard(opts) {
     // header
     ctx.textAlign='center'; ctx.shadowColor='#34d399'; ctx.shadowBlur=20;
     ctx.font='bold 46px Georgia'; ctx.fillStyle='#d1fae5';
-    ctx.fillText('WALLET REVEAL: NO MODESTY', W/2, 56);
+    ctx.fillText('Flex check', W/2, 56);
     ctx.shadowBlur=0;
     const dg=ctx.createLinearGradient(140,92,660,92);
     dg.addColorStop(0,'transparent');dg.addColorStop(0.3,'#34d399');dg.addColorStop(0.5,'#fde68a');dg.addColorStop(0.7,'#34d399');dg.addColorStop(1,'transparent');
     ctx.strokeStyle=dg; ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(140,92);ctx.lineTo(660,92);ctx.stroke();
-    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#6ee7b7'; ctx.fillText('THE BANK SAW IT FIRST. WE JUST ADDED SPARKLES.', W/2, 104);
+    ctx.font='bold 13px sans-serif'; ctx.fillStyle='#6ee7b7'; ctx.fillText('Balance revealed.', W/2, 104);
     // avatar center
     const cx=W/2, cy=250, r=90;
     const ag=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.8); ag.addColorStop(0,'rgba(52,211,153,0.35)'); ag.addColorStop(1,'transparent');
@@ -4868,7 +4923,7 @@ async function flexCard(opts) {
     ctx.strokeStyle=fdg; ctx.lineWidth=2; ctx.beginPath();ctx.moveTo(120,fy-16);ctx.lineTo(680,fy-16);ctx.stroke();
     ctx.font='bold 14px sans-serif'; ctx.fillStyle='#a7f3d0';
     ctx.shadowColor='rgba(0,0,0,0.6)'; ctx.shadowBlur=2;
-    ctx.fillText('THIS FLEX HAS BEEN FILED WITH THE DEPARTMENT OF DOING THE MOST.', W/2, fy); ctx.shadowBlur=0;
+    ctx.fillText('Your bank account just had a panic attack. Cry about it.', W/2, fy); ctx.shadowBlur=0;
     ctx.font='bold 12px sans-serif'; ctx.fillStyle='#fde68a';
     ctx.fillText('BALANCE CHECKED. MODESTY NOT FOUND.', W/2, fy+18);
     return cv.canvas.toDataURL('image/png');
@@ -5306,7 +5361,7 @@ async function pairCard(opts) {
     ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 24;
     ctx.font = 'bold 48px Georgia';
     ctx.fillStyle = '#f5f3ff';
-    ctx.fillText('PAIRING ALGORITHM: UNCHECKED', W / 2, 78);
+    ctx.fillText('You are a pair', W / 2, 78);
     ctx.shadowBlur = 0;
 
     // Decorative gold line under header
@@ -5416,7 +5471,7 @@ async function pairCard(opts) {
     ctx.strokeStyle = fg; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
     ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#f5f3ff';
-    ctx.fillText('PAIRING BY ALGORITHM. COMPLAINTS GO TO THE VOID.', W / 2, fy + 14);
+    ctx.fillText('The group chat saw it coming. Your hearts did too.', W / 2, fy + 14);
 
     return cv.canvas.toDataURL('image/png');
   } catch (err) {

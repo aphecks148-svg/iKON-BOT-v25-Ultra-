@@ -62,8 +62,8 @@ const PAYOUT = {
   mine: [k(300), k(1650)],        // 300,000–1,650,000      (was 300–1,650)
   crime: [k(750), k(6750)],       // 750,000–6,750,000      (was 750–6,750)
   crimeFine: k(1500),             // 1,500,000              (was 1,500)
-  heist: [k(7500), k(22500)],     // 7,500,000–22,500,000   (was 7,500–22,500)
-  heistLoss: k(4500),             // 4,500,000              (was 4,500)
+  heist: [k(75000), k(225000)],     // 75,000,000–225,000,000   (24h crew heist)
+  heistLoss: k(45000),             // 45,000,000              (24h crew heist)
   rob: [k(750), k(8250)],         // 750,000–8,250,000      (was 750–8,250; legacy mirror)
   robFine: k(750),                // 750,000                (was 750; legacy mirror)
 };
@@ -79,6 +79,14 @@ const HARD_MISSION = {
   bank: [k(30000), k(120000)],      // 30,000,000–120,000,000
   convoy: [k(40000), k(150000)],    // 40,000,000–150,000,000
   dragon: [k(50000), k(200000)],    // 50,000,000–200,000,000
+};
+
+/** Investment types — different risk/reward tiers for `!invest`.
+ * min/max are raw coin amounts (current economy units), not k()-scaled. */
+const INVESTMENT_TYPES = {
+  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.02, gainMax: 0.08, desc: 'Low-risk government bonds. Small but steady return.' },
+  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.05, gainMax: 0.18, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
+  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.10, gainMax: 0.35, desc: 'High-risk venture plays. Big wins, big losses.' },
 };
 
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
@@ -127,44 +135,67 @@ const sk = (n) => Math.round((Number(n) || 0) * SHOP_SCALE);
  * day one, which is the whole reason the money was scaled 10x.
  */
 const SHOP_ITEMS = {
-  // ── common ────────────────────────────────────────────────
-  potion: { emoji: '🧪', name: 'iKON Potion', rarity: 'common', level: 1, price: sk(1000), desc: 'Restores a hunter in the middle of a dungeon run.', use: { rpg: { heal: 40 }, pets: { heal: 20 } } },
-  ration: { emoji: '🍞', name: 'Field Ration', rarity: 'common', level: 1, price: sk(800), desc: 'Tastes like cardboard. Works like gold.', use: { pets: { feed: 20 }, rpg: { stamina: 2 } } },
-  bandage: { emoji: '🩹', name: 'Field Bandage', rarity: 'common', level: 1, price: sk(600), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 15 }, pets: { heal: 10 } } },
-  flare: { emoji: '🧯', name: 'Signal Flare', rarity: 'common', level: 1, price: sk(1200), desc: 'Visible from three districts away. Mostly useful for running away.', use: { hunt: { successBonus: 0.05 }, gta: { escapeBonus: 0.05 } } },
-  lockpick: { emoji: '🗝️', name: 'Lockpick Set', rarity: 'common', level: 3, price: sk(2500), desc: 'Opens doors. Doors do not open themselves.', use: { gta: { crimeBonus: 0.05, fineReduction: 0.2 } } },
+  // ── COMMON ── Lv 1-10: starter combat gear, healing, crafting basics ──
+  iron_sword: { emoji: '⚔️', name: 'Iron Sword', rarity: 'common', level: 1, price: sk(500), desc: 'A blade for your first fight. +5% battle win chance when equipped.', use: { rpg: { battleBonus: 0.05 } }, equippable: true },
+  leather_armor: { emoji: '🛡️', name: 'Leather Armor', rarity: 'common', level: 3, price: sk(800), desc: 'Soft but serviceable. -10% damage taken when equipped.', use: { rpg: { lossReduction: 0.10 } }, equippable: true },
+  healing_potion: { emoji: '🧪', name: 'Healing Potion', rarity: 'common', level: 1, price: sk(300), desc: 'Restores 50 HP in the middle of a dungeon run.', use: { rpg: { heal: 50 }, pets: { heal: 25 } } },
+  bandage: { emoji: '𩸽', name: 'Field Bandage', rarity: 'common', level: 1, price: sk(150), desc: 'Stops the bleeding. Eventually.', use: { rpg: { heal: 20 }, pets: { heal: 10 } } },
+  iron_ore: { emoji: '⛏️', name: 'Iron Ore', rarity: 'common', level: 5, price: sk(200), desc: 'Raw ore for crafting weapons and armor.', use: { rpg: { craftMaterial: true } } },
+  leather_hide: { emoji: '🦯', name: 'Leather Hide', rarity: 'common', level: 5, price: sk(200), desc: 'Tanned hide for crafting light armor.', use: { rpg: { craftMaterial: true } } },
 
-  // ── uncommon ──────────────────────────────────────────────
-  shield: { emoji: '🛡️', name: 'Vault Shield', rarity: 'uncommon', level: 3, price: sk(3000), desc: 'Robbers bounce off this one. Mostly.', use: { rpg: { battleBonus: 0.04 }, gta: { robberyDefense: 0.1 } } },
-  sword: { emoji: '⚔️', name: 'iKON Sword', rarity: 'uncommon', level: 5, price: sk(5000), desc: 'Forged in the factory back room. RPG battles will love it.', use: { rpg: { battleBonus: 0.08 }, gta: { robberyOffense: 0.05 } } },
-  duffelbag: { emoji: '🎒', name: 'Burglar Duffel', rarity: 'uncommon', level: 8, price: sk(9000), desc: 'Everything fits. Evidence does not.', use: { gta: { carryBonus: 0.15, crimeBonus: 0.05 } } },
-  nightvision: { emoji: '🥽', name: 'Night Goggles', rarity: 'uncommon', level: 10, price: sk(12000), desc: 'iKON City is dark because of policy.', use: { gta: { nightBonus: 0.1 }, hunt: { successBonus: 0.05 } } },
-  crowbar: { emoji: '🪓', name: 'Crowbar', rarity: 'uncommon', level: 12, price: sk(15000), desc: 'For prying and for settling arguments.', use: { gta: { crimeBonus: 0.08, robberyOffense: 0.05 }, rpg: { battleBonus: 0.03 } } },
+  // ── UNCOMMON ── Lv 15-30: solid mid-tier gear and stronger consumables ──
+  steel_sword: { emoji: '⚔️', name: 'Steel Sword', rarity: 'uncommon', level: 15, price: sk(5000), desc: 'Forged in the factory back room. +8% battle win chance when equipped.', use: { rpg: { battleBonus: 0.08 } }, equippable: true, requires: ['iron_sword'] },
+  chainmail: { emoji: '🛡️', name: 'Chainmail', rarity: 'uncommon', level: 18, price: sk(7500), desc: 'Interlocked steel links. -15% damage taken when equipped.', use: { rpg: { lossReduction: 0.15 } }, equippable: true, requires: ['leather_armor'] },
+  battle_elixir: { emoji: '⚡', name: 'Battle Elixir', rarity: 'uncommon', level: 20, price: sk(4000), desc: 'Sharpens your edge for one fight. +15% damage on your next battle.', use: { rpg: { battleDamage: 0.15 } } },
+  greater_healing_potion: { emoji: '🧪', name: 'Greater Healing Potion', rarity: 'uncommon', level: 25, price: sk(6000), desc: 'Restores 100 HP. For hunters who take too many hits.', use: { rpg: { heal: 100 }, pets: { heal: 50 } } },
+  steel_ingot: { emoji: '🔩', name: 'Steel Ingot', rarity: 'uncommon', level: 20, price: sk(1000), desc: 'Refined iron for crafting stronger weapons.', use: { rpg: { craftMaterial: true } } },
+  reinforced_leather: { emoji: '🦯', name: 'Reinforced Leather', rarity: 'uncommon', level: 22, price: sk(1200), desc: 'Hardened hide for crafting mid-tier armor.', use: { rpg: { craftMaterial: true } } },
 
-  // ── rare ──────────────────────────────────────────────────
-  diamond: { emoji: '💎', name: 'K-Crystal Diamond', rarity: 'rare', level: 15, price: sk(10000), desc: 'Pure compressed wealth. Glows in the dark alleys.', use: { rpg: { craftMaterial: true }, gta: { fenceBonus: 0.1 } } },
-  medkit: { emoji: '🩺', name: 'Trauma Kit', rarity: 'rare', level: 18, price: sk(28000), desc: 'Everything a hospital would use, in one metal case.', use: { rpg: { heal: 100 }, pets: { heal: 50 }, gta: { robberyDefense: 0.15 } } },
-  incendiary: { emoji: '🔥', name: 'Thermite Charge', rarity: 'rare', level: 22, price: sk(40000), desc: 'Melts one vault door. Loudly.', use: { gta: { heistBonus: 0.15, robberyOffense: 0.1 } } },
-  decrypter: { emoji: '💻', name: 'Ledger Decrypter', rarity: 'rare', level: 26, price: sk(60000), desc: 'Reads the bank\'s books. Nobody asked it to.', use: { gta: { bankBonus: 0.1 }, rpg: { coinBonus: 0.05 } } },
-  vigilstone: { emoji: '💠', name: 'Vigil Stone', rarity: 'rare', level: 30, price: sk(85000), desc: 'Warm. Not psychic. Probably.', use: { rpg: { lossReduction: 0.25 }, hunt: { successBonus: 0.08 } } },
+  // ── RARE ── Lv 35-50: powerful gear and revival tools ──
+  titan_blade: { emoji: '⚔️', name: 'Titan Blade', rarity: 'rare', level: 35, price: sk(25000), desc: 'Heavy and unwieldy, but devastating. +12% battle win chance when equipped.', use: { rpg: { battleBonus: 0.12 } }, equippable: true, requires: ['steel_sword'] },
+  dragon_scale_mail: { emoji: '🛡️', name: 'Dragon Scale Mail', rarity: 'rare', level: 40, price: sk(35000), desc: 'Scales from a fallen dragon. -20% damage taken when equipped.', use: { rpg: { lossReduction: 0.20 } }, equippable: true },
+  phoenix_down: { emoji: '🐦', name: 'Phoenix Down', rarity: 'rare', level: 45, price: sk(15000), desc: 'Brings a fallen pet back from the brink.', use: { rpg: { revivePet: true }, pets: { revive: true } } },
+  dragon_scale: { emoji: '🐉', name: 'Dragon Scale', rarity: 'rare', level: 35, price: sk(3000), desc: 'Imbued with draconic fire. For crafting epic gear.', use: { rpg: { craftMaterial: true } } },
+  battle_standard: { emoji: '🏛️', name: 'Battle Standard', rarity: 'rare', level: 30, price: sk(8000), desc: 'Rally your troops. +10% XP gain on your next battle.', use: { rpg: { xpBonus: 0.10 } } },
 
-  // ── epic ──────────────────────────────────────────────────
-  ghostwire: { emoji: '🕸️', name: 'Ghostwire', rarity: 'epic', level: 35, price: sk(120000), desc: 'Trip a vault alarm without tripping the vault.', use: { gta: { heistBonus: 0.1, fineReduction: 0.5 } } },
-  nullsuit: { emoji: '🥷', name: 'Null Suit', rarity: 'epic', level: 40, price: sk(180000), desc: 'Bends one shadow. Yours, ideally.', use: { gta: { robberyDefense: 0.2, stealthBonus: 0.1 }, rpg: { battleBonus: 0.05 } } },
-  titanplate: { emoji: '🛡️', name: 'Titan Plate', rarity: 'epic', level: 45, price: sk(260000), desc: 'Absorbs a car. Twice.', use: { rpg: { lossReduction: 0.5, battleBonus: 0.06 }, gta: { robberyDefense: 0.15 } } },
-  chronolock: { emoji: '⏳', name: 'Chrono Lock', rarity: 'epic', level: 50, price: sk(340000), desc: 'Slows one thing down by one second. Choose well.', use: { rpg: { cooldownReduction: 0.1 }, gta: { cooldownReduction: 0.1 } } },
+  // ── EPIC ── Lv 55-75: elite gear and hunter revival ──
+  dragon_slayer: { emoji: '⚔️', name: 'Dragon Slayer', rarity: 'epic', level: 55, price: sk(80000), desc: 'Forged to pierce dragonhide. +18% battle win chance when equipped.', use: { rpg: { battleBonus: 0.18 } }, equippable: true },
+  ancient_dragon_armor: { emoji: '🛡️', name: 'Ancient Dragon Armor', rarity: 'epic', level: 65, price: sk(120000), desc: 'Armor from an elder dragon. -30% damage taken when equipped.', use: { rpg: { lossReduction: 0.30 } }, equippable: true },
+  supreme_elixir: { emoji: '⚡', name: 'Supreme Elixir', rarity: 'epic', level: 70, price: sk(45000), desc: 'Potent beyond measure. +25% damage on your next battle.', use: { rpg: { battleDamage: 0.25 } } },
+  ancient_ore: { emoji: '🔺', name: 'Ancient Ore', rarity: 'epic', level: 55, price: sk(7500), desc: 'Ore from the deep mines. For crafting legendary gear.', use: { rpg: { craftMaterial: true } } },
+  resurrection_scroll: { emoji: '📜', name: 'Resurrection Scroll', rarity: 'epic', level: 75, price: sk(60000), desc: 'Returns a fallen hunter from the grave.', use: { rpg: { reviveHunter: true } } },
 
-  // ── legendary ─────────────────────────────────────────────
-  goldpass: { emoji: '🎫', name: 'Gold Pass', rarity: 'legendary', level: 60, price: sk(500000), desc: 'Opens every door in the district. Doors open.', use: { gta: { crimeBonus: 0.2, heistBonus: 0.2 }, rpg: { coinBonus: 0.1 } } },
-  klerkey: { emoji: '🔑', name: "Klerk's Key", rarity: 'legendary', level: 70, price: sk(750000), desc: 'Owner Aphecks lost it. Twice. This is the second.', use: { rpg: { coinBonus: 0.15 }, gta: { shopDiscount: 0.2 } } },
-  blackstar: { emoji: '🌟', name: 'Black Star Shard', rarity: 'legendary', level: 80, price: sk(1200000), desc: 'A piece of something that used to shine.', use: { rpg: { coinBonus: 0.2, xpBonus: 0.1 }, gta: { crimeBonus: 0.15 } } },
+  // ── LEGENDARY ── Lv 80-95: near-mythic weapons and armor ──
+  excalibur: { emoji: '⚔️', name: 'Excalibur', rarity: 'legendary', level: 80, price: sk(250000), desc: 'The sword in the stone, pulled free. +25% battle win chance when equipped.', use: { rpg: { battleBonus: 0.25 } }, equippable: true },
+  armor_of_kings: { emoji: '🛡️', name: 'Armor of Kings', rarity: 'legendary', level: 90, price: sk(400000), desc: 'Worn by rulers of old. -40% damage taken when equipped.', use: { rpg: { lossReduction: 0.40 } }, equippable: true },
+  nectar_of_immortals: { emoji: '🍯', name: 'Nectar of Immortals', rarity: 'legendary', level: 95, price: sk(150000), desc: 'Full restore and revival in one draught.', use: { rpg: { heal: 9999, reviveHunter: true } } },
+  star_forged_ingot: { emoji: '🌟', name: 'Star Forged Ingot', rarity: 'legendary', level: 85, price: sk(25000), desc: 'Ingot fallen from the heavens. For crafting divine gear.', use: { rpg: { craftMaterial: true } } },
 
-  // ── mythic ────────────────────────────────────────────────
-  archiver: { emoji: '🗄️', name: 'The Archiver', rarity: 'mythic', level: 90, price: sk(2000000), desc: 'Remembers every transaction in the city. Including yours.', use: { rpg: { coinBonus: 0.25, xpBonus: 0.15 }, gta: { bankBonus: 0.2 } } },
-  ikonforge: { emoji: '⚒️', name: 'iKON Forge', rarity: 'mythic', level: 95, price: sk(3200000), desc: 'Mints nothing. Forges everything. Do not ask how.', use: { rpg: { coinBonus: 0.3, craftBonus: 0.5 }, gta: { heistBonus: 0.25 } } },
+  // ── DIVINE ── Lv 100: endgame artifacts ──
+  aphecks_wrath: { emoji: '⚔️', name: "Apheck's Wrath", rarity: 'divine', level: 100, price: sk(1000000), desc: 'Owner Aphecks\'s personal blade. +35% battle win chance when equipped.', use: { rpg: { battleBonus: 0.35 } }, equippable: true },
+  godforge_armor: { emoji: '🛡️', name: 'Godforge Armor', rarity: 'divine', level: 100, price: sk(1500000), desc: 'Forged in the fires of the city itself. -50% damage taken when equipped.', use: { rpg: { lossReduction: 0.50 } }, equippable: true },
+  ambrosia: { emoji: '🍇', name: 'Ambrosia', rarity: 'divine', level: 100, price: sk(500000), desc: 'Food of the gods. Full restore and permanent +5 max HP.', use: { rpg: { heal: 9999, maxHpBonus: 5 } } },
 
-  // ── divine ────────────────────────────────────────────────
-  ownerssignet: { emoji: '👑', name: "Owner's Signet", rarity: 'divine', level: 100, price: sk(5000000), desc: 'One exists and it is not for sale. Listed anyway.', use: { rpg: { coinBonus: 0.5, xpBonus: 0.3 }, gta: { crimeBonus: 0.5, heistBonus: 0.5 } } },
+  // ── LIFE ── daily refresh items: buy new ones every day ──
+  extra_life: { emoji: '❤️', name: 'Extra Life', rarity: 'common', level: 1, price: sk(1000), desc: 'One more chance. Revives you instantly in battle.', use: { rpg: { reviveHunter: true } } },
+  life_crystal: { emoji: '💎', name: 'Life Crystal', rarity: 'uncommon', level: 10, price: sk(5000), desc: 'A crystal that holds a spark of life. Grants +1 battle revive.', use: { rpg: { reviveHunter: true, maxHpBonus: 2 } } },
+  phoenix_feather: { emoji: '🪶', name: 'Phoenix Feather', rarity: 'rare', level: 30, price: sk(25000), desc: 'Burns bright and restores a fallen hunter. Grants +1 revive + 10% XP.', use: { rpg: { reviveHunter: true, xpBonus: 0.10 } } },
+  elixir_of_life: { emoji: '🫧', name: 'Elixir of Life', rarity: 'epic', level: 60, price: sk(100000), desc: 'The ultimate life potion. Full restore, revive, +5 max HP.', use: { rpg: { heal: 9999, reviveHunter: true, maxHpBonus: 5 } } },
+
+  // ── VEHICLES ── getaway cars for heists and races ──
+  rustbucket: { emoji: '🚗', name: 'Rustbucket', rarity: 'common', level: 5, price: sk(15000), desc: 'Three getaway cars, one working radio. +5% race win chance.', use: { rpg: { vehicle: true } }, equippable: true },
+  muscle_car: { emoji: '🏎️', name: 'Muscle Car', rarity: 'uncommon', level: 25, price: sk(75000), desc: 'V8 roar, bent frame, no reverse gear. +10% race win chance.', use: { rpg: { vehicle: true, battleBonus: 0.05 } }, equippable: true },
+  armored_van: { emoji: '🚐', name: 'Armored Van', rarity: 'rare', level: 50, price: sk(250000), desc: 'Bulletproof plating, slow as molasses. -15% damage taken in heists.', use: { rpg: { vehicle: true, lossReduction: 0.15 } }, equippable: true },
+  supercar: { emoji: '🏁', name: 'Supercar', rarity: 'epic', level: 75, price: sk(750000), desc: 'Mid-engine, carbon fiber, police scanner jammed. +15% race win chance.', use: { rpg: { vehicle: true, battleBonus: 0.10 } }, equippable: true },
+  limo: { emoji: '🚕', name: 'Stretch Limo', rarity: 'legendary', level: 100, price: sk(2000000), desc: 'Owner Aphecks\'s old ride. +20% race win chance, +10% heist payout.', use: { rpg: { vehicle: true, battleBonus: 0.15, xpBonus: 0.10 } }, equippable: true },
+
+  // ── WEAPONS ── hunter gear for the streets ──
+  combat_knife: { emoji: '🔪', name: 'Combat Knife', rarity: 'common', level: 1, price: sk(300), desc: 'Quiet, cheap, and always sharp. +2% battle win chance.', use: { rpg: { battleBonus: 0.02 } }, equippable: true },
+  baseball_bat: { emoji: '⚾', name: 'Baseball Bat', rarity: 'common', level: 5, price: sk(800), desc: 'Aluminum, dented, and angry. +4% battle win chance.', use: { rpg: { battleBonus: 0.04 } }, equippable: true },
+  crowbar: { emoji: '🦈', name: 'Crowbar', rarity: 'uncommon', level: 15, price: sk(4000), desc: 'Opens doors and heads equally well. +6% battle win chance.', use: { rpg: { battleBonus: 0.06 } }, equippable: true },
+  hunting_rifle: { emoji: '🔫', name: 'Hunting Rifle', rarity: 'rare', level: 40, price: sk(30000), desc: 'Scope sight, hard kick, one clean shot. +10% battle win chance.', use: { rpg: { battleBonus: 0.10 } }, equippable: true },
+  assault_rifle: { emoji: '💥', name: 'Assault Rifle', rarity: 'epic', level: 65, price: sk(120000), desc: 'Full-auto street sweeper. +15% battle win chance.', use: { rpg: { battleBonus: 0.15 } }, equippable: true },
+  railgun: { emoji: '⚡', name: 'Railgun', rarity: 'legendary', level: 90, price: sk(500000), desc: 'Fires a slug at Mach 7. +25% battle win chance.', use: { rpg: { battleBonus: 0.25 } }, equippable: true },
 };
 
 // ───────────────────────────────────────────────────────────
@@ -396,14 +427,31 @@ async function propIncomeOfAll(userDoc) {
   }, 0);
 }
 
-/** Add `qty` of an item, merging into an existing stack. */
+/* Add qty of an item, merging into an existing stack. */
 async function addItem(inv, itemId, qty) {
   const stack = inv.items.find((i) => i.itemId === itemId);
-  if (stack) stack.qty += qty;
-  else inv.items.push({ itemId, qty });
+  const item = SHOP_ITEMS[itemId];
+  const durable = Boolean(item && item.equippable);
+  if (stack) {
+    stack.qty += qty;
+    if (durable && !stack.durable) {
+      stack.durable = true;
+      stack.maxDurability = 3;
+      stack.durability = 3;
+      stack.broken = false;
+    }
+  } else {
+    const entry = { itemId, qty };
+    if (durable) {
+      entry.durable = true;
+      entry.maxDurability = 3;
+      entry.durability = 3;
+      entry.broken = false;
+    }
+    inv.items.push(entry);
+  }
   await inv.save();
 }
-
 /** Remove up to `qty` of an item. @returns {number} how many were removed */
 async function removeItem(inv, itemId, qty) {
   const stack = inv.items.find((i) => i.itemId === itemId);
@@ -484,6 +532,10 @@ async function settleLottery(group) {
   const winUid = String(winner.uid || '');
   const winName = winner.name || 'someone';
   group.lottery.lastWinner = { uid: winUid, name: winName, amount: pot };
+  if (!group.lottery.history) group.lottery.history = [];
+  group.lottery.history.push({ uid: winUid, name: winName, amount: pot, at: new Date() });
+  if (group.lottery.history.length > 5) group.lottery.history = group.lottery.history.slice(-5);
+  group.lottery.jackpot = 0;
   await save(group);
 
   if (pot > 0 && winUid) {
@@ -539,6 +591,7 @@ const {
   bizIncomeOf, currentIncome, initBiz, findBiz, initProp, findProp,
   paydayClaimedToday, planUpgrade, applyUpgrade, collectOwned,
   findCatalogBiz, findCatalogProp,
+  meetsRequirements,
 } = require('./bizcommon');
 
 /** Collect income from all ready businesses. Returns total collected. */
@@ -901,8 +954,7 @@ ${lines.join('\n')}`, event.messageID);
           + '· · · · · · ·\n'
           + 'You held out your hat for an hour. A security guard walked past without looking.\n'
           + '💸 0 K-Cash. The city is cruel tonight.\n'
-          + `📖 ${story()}\n`
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
+          + `📖 ${story()}\n`,
           event.messageID,
         );
         return;
@@ -930,80 +982,6 @@ ${lines.join('\n')}`, event.messageID);
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // 10
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'gamble',
-    aliases: ['bet'],
-    category: 'economy',
-    description: '🎰 iKON Casino wheel — 48% win chance, double or nothing.',
-    usage: '!gamble <amount>',
-    hint: 'You lose more often than you win — the house edge is real. Bet what you can spare after your !claim daily and !work shifts, never your last coin.',
-    cooldown: 15,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gamble', async () => {
-      await react('🎰');
-      const sub = String((args && args[0]) || '').toLowerCase();
-      if (sub === 'stats') {
-        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        const s = userDoc.rpg.stats;
-        const attempts = s.gambleCount || 0;
-        const wins = s.gambleWins || 0;
-        const losses = s.gambleLosses || 0;
-        const rate = attempts ? Math.round((wins / attempts) * 100) : 0;
-        await reply(`🎰 **GAMBLE STATS**\n· · · · · · ·\nGambles: ${attempts}\nWins: ${wins} · Losses: ${losses} (${rate}%)\nWallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-      const bet = amountArg(args, 100);
-      if (bet > (userDoc.coins || 0)) {
-        await reply(`❌ Not enough K-Cash. You have ${kc(userDoc.coins)}.`, event.messageID);
-        return;
-      }
-      if (bet <= 0) {
-        await reply('❌ Usage: `!gamble <amount>`', event.messageID);
-        return;
-      }
-
-      if (Math.random() < 0.48) {
-        const win = bet * 2;
-        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        userDoc.rpg.stats.gambleCount = (userDoc.rpg.stats.gambleCount || 0) + 1;
-        userDoc.rpg.stats.gambleWins = (userDoc.rpg.stats.gambleWins || 0) + 1;
-        await credit(userDoc, win, 'gamble', { bet, win });
-        await xp.grantXp(userDoc, Math.max(1, Math.floor(bet / 100)));
-        await save(userDoc);
-        await reply(
-          `🎰 GAMBLE WON\n`
-          + '· · · · · · ·\n'
-          + `The wheel spun your way. Won ${kc(win)}!\n`
-          + `🎲 Bet: ${kc(bet)} · Payout: ${kc(win)}\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + '📖 The dealer does not look up · ' + story(),
-          event.messageID,
-        );
-        return;
-      }
-
-      await debit(userDoc, bet, 'gamble', { bet, lost: true });
-      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-      userDoc.rpg.stats.gambleCount = (userDoc.rpg.stats.gambleCount || 0) + 1;
-      userDoc.rpg.stats.gambleLosses = (userDoc.rpg.stats.gambleLosses || 0) + 1;
-      await save(userDoc);
-      await reply(
-        `🎰 HOUSE WINS\n`
-        + '· · · · · · ·\n'
-        + `House takes ${kc(bet)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + '📖 The dealer does not look up · ' + story(),
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 13
-  // ─────────────────────────────────────────────────────────
   {
     name: 'leaderboard',
     aliases: ['top', 'richest', 'lb'],
@@ -1299,6 +1277,21 @@ ${lines.join('\n')}`, event.messageID);
 
       await debit(userDoc, cost, 'buy', { itemId, qty, cost });
       const inv = await getInv(userDoc.uid);
+      const slots = Math.min(Math.max(Number(userDoc.invSlots || 5), 5), 20);
+      const alreadyOwns = (inv.items || []).some((i) => i.itemId === itemId);
+      const distinctCount = (inv.items || []).length;
+      if (!alreadyOwns && distinctCount >= slots) {
+        // Refund — the pack is full and this is a new item.
+        await credit(userDoc, cost, 'buy_refund', { itemId, qty, cost });
+        await reply(
+          `❌ Your pack is full (${distinctCount}/${slots} slots).\n`
+          + `💸 Refunded ${kc(cost)}.\n`
+          + `🎒 Buy more slots with \`!invslot\`, or discard items with \`!remove <item>\`.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
       await addItem(inv, itemId, qty);
 
       await reply(
@@ -1310,6 +1303,188 @@ ${lines.join('\n')}`, event.messageID);
         + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
+    }),
+  },
+
+  // 17b remove
+  {
+    name: 'remove',
+    aliases: ['rm', 'discard'],
+    category: 'economy',
+    description: 'Remove an item from your inventory without selling.',
+    usage: '!remove <item> [qty]',
+    hint: 'Discard items you no longer need. No refund.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'remove', async () => {
+      await react('🗑️');
+      const rawName = args.slice(0).join(' ').toLowerCase().trim();
+      const inv = await getInv(userDoc.uid);
+      let itemId = (inv.items || []).map((i) => i.itemId).find((id) => id === rawName);
+      if (!itemId) itemId = (inv.items || []).map((i) => i.itemId).find((id) => id.includes(rawName));
+      if (!itemId) {
+        await reply('You do not own that item. Check !inventory.', event.messageID);
+        return;
+      }
+      const qty = Number(args[args.length - 1]) || 1;
+      const stack = inv.items.find((i) => i.itemId === itemId);
+      const removed = Math.min(qty, stack.qty || 0);
+      stack.qty -= removed;
+      if (stack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== itemId);
+      await inv.save();
+      await reply('Removed ' + removed + 'x ' + itemId + ' from your pack.', event.messageID);
+    }),
+  },
+
+  // invslot
+  {
+    name: 'invslot',
+    aliases: ['invslots', 'bagslot'],
+    category: 'economy',
+    description: 'Buy more inventory slots (5 free, up to 20).',
+    usage: '!invslot',
+    hint: 'Expand your pack. 5 free, up to 20 total.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invslot', async () => {
+      await react('🎒');
+      const current = Math.min(Math.max(Number(userDoc.invSlots || 5), 5), 20);
+      if (current >= 20) {
+        await reply('Your pack is already at max (20 slots).', event.messageID);
+        return;
+      }
+      const cost = 10000 * (current - 4);
+      if ((userDoc.coins || 0) < cost) {
+        await reply('Need ' + cost + ' K-Cash. You have ' + (userDoc.coins || 0) + '.', event.messageID);
+        return;
+      }
+      userDoc.coins -= cost;
+      userDoc.invSlots = current + 1;
+      await userDoc.save();
+      await reply('Pack expanded to ' + (current + 1) + ' slots. (cost ' + cost + ')', event.messageID);
+    }),
+  },
+
+  // autoreact (owner only)
+  {
+    name: 'autoreact',
+    aliases: ['ar'],
+    category: 'system',
+    description: '🤖 Control auto reactions for this chat.',
+    usage: '!autoreact <on|off|add|remove|list> [emoji]',
+    hint: 'Owner only. Toggle auto-reactions and manage emoji list.',
+    cooldown: 2,
+    permission: 'owner',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'autoreact', async () => {
+      await react('😀');
+      if (!mongo.isReady()) { await reply('DB down.', event.messageID); return; }
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) { try { group = await Group.create({ tid: String(event.threadID) }); } catch (e) { await reply('No group record.', event.messageID); return; } }
+      if (!group.autoReact) group.autoReact = { enabled: false, emojis: [] };
+      const sub = (args[0] || '').toLowerCase();
+      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('😀 Auto-react is ON. I will react to every message with the emojis on the list.', event.messageID); return; }
+      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('😀 Auto-react is OFF. No more reactions.', event.messageID); return; }
+      if (sub === 'add') {
+        const e = args[1];
+        if (!e) { await reply('Usage: !autoreact add <emoji>', event.messageID); return; }
+        if (!group.autoReact.emojis.includes(e)) group.autoReact.emojis.push(e);
+        await group.save();
+        await reply('😀 Added ' + e + ' to the react list. Current: ' + group.autoReact.emojis.join(' '), event.messageID);
+        return;
+      }
+      if (sub === 'remove') {
+        const e = args[1];
+        group.autoReact.emojis = (group.autoReact.emojis || []).filter((x) => x !== e);
+        await group.save();
+        await reply('😀 Removed ' + e + '. Current: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
+        return;
+      }
+      if (sub === 'list') {
+        await reply('😀 Auto-react: ' + (group.autoReact.enabled ? 'ON' : 'OFF') + '\nEmojis: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
+        return;
+      }
+      await reply('Usage: !autoreact <on|off|add|remove|list> [emoji]', event.messageID);
+    }),
+  },
+
+  // moderation & afk & welcome
+  {
+    name: 'mute',
+    aliases: [],
+    category: 'group',
+    description: 'Mute a user (group admin).',
+    usage: '!mute @user [minutes]',
+    hint: 'Group admin only. Mutes a user for N minutes (default 10).',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mute', async () => {
+      await react('🔇');
+      const target = args[0];
+      if (!target) { await reply('Usage: !mute @user [minutes]', event.messageID); return; }
+      const mins = Number(args[1]) || 10;
+      const resolved = await userTarget.resolve(target, event, api);
+      if (!resolved) { await reply('❌ Could not find that user. Tag them or use their ID.', event.messageID); return; }
+      const uid = String(resolved.uid);
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) group = await Group.create({ tid: String(event.threadID) });
+      if (!group.muted.includes(uid)) group.muted.push(uid);
+      await group.save();
+      await reply('🔇 ' + (resolved.name || uid) + ' is muted for ' + mins + ' minutes. No more noise from them.', event.messageID);
+    }),
+  },
+  {
+    name: 'unmute',
+    aliases: [],
+    category: 'group',
+    description: 'Unmute a user (group admin).',
+    usage: '!unmute @user',
+    hint: 'Group admin only.',
+    cooldown: 5,
+    permission: 'groupAdmin',
+    execute: async ({ args, api, userDoc, reply, react, event }) => guard(reply, event.messageID, 'unmute', async () => {
+      await react('🔊');
+      const target = args[0];
+      if (!target) { await reply('Usage: !unmute @user', event.messageID); return; }
+      const resolved = await userTarget.resolve(target, event, api);
+      if (!resolved) { await reply('❌ Could not find that user. Tag them or use their ID.', event.messageID); return; }
+      const uid = String(resolved.uid);
+      let group = await Group.findOne({ tid: String(event.threadID) });
+      if (!group) { await reply('No group record.', event.messageID); return; }
+      group.muted = (group.muted || []).filter((u) => u !== uid);
+      await group.save();
+      await reply('🔊 ' + (resolved.name || uid) + ' can talk again. Mute lifted.', event.messageID);
+    }),
+  },
+  {
+    name: 'afk',
+    aliases: [],
+    category: 'fun',
+    description: 'Mark yourself AFK.',
+    usage: '!afk [reason]',
+    hint: 'Sets your AFK status. Use !back to clear.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
+      await react('💤');
+      userDoc.afk = args.join(' ') || 'AFK';
+      await userDoc.save();
+      await reply('💤 ' + userDoc.name + ' is stepping away: ' + userDoc.afk + '. I will let the city know.', event.messageID);
+    }),
+  },
+  {
+    name: 'back',
+    aliases: ['unafk'],
+    category: 'fun',
+    description: 'Clear your AFK status.',
+    usage: '!back',
+    hint: 'Clears AFK.',
+    cooldown: 3,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'back', async () => {
+      await react('👋');
+      userDoc.afk = '';
+      await userDoc.save();
+      await reply('👋 Welcome back, ' + userDoc.name + '. The city missed you.', event.messageID);
     }),
   },
 
@@ -1494,8 +1669,8 @@ ${lines.join('\n')}`, event.messageID);
     category: 'economy',
     description: '💣 Crew bank heist — start one, tag allies with !heist join, split the haul.',
     usage: '!heist [user...]',
-    hint: '40% shot at 7,500,000–22,500,000 split among the crew; 60% costs the leader 4,500,000. Tag hunters you trust, and bring money you can afford to lose.',
-    cooldown: 3600,
+    hint: '40% shot at 75,000,000–225,000,000 split among the crew; 60% costs the leader 45,000,000. Tag hunters you trust, and bring money you can afford to lose. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'heist', async () => {
       await react('💣');
@@ -1757,129 +1932,6 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   },
 
   // ─────────────────────────────────────────────────────────
-  // 27
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'double',
-    aliases: ['doubleor'],
-    category: 'economy',
-    description: '🔥 Double or Nothing — flip your whole wallet or lose it.',
-    usage: '!double <amount | all>',
-    hint: '50/50 on your bet: win doubles it, lose wipes it. The fastest way to build — or empty — a wallet.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'double', async () => {
-      await react('🔥');
-      const sub = String((args && args[0]) || '').toLowerCase();
-      if (sub === 'stats') {
-        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
-        await reply(`🔥 **DOUBLE STATS**
-· · · · · · ·
-Doubles: ${userDoc.rpg.stats.doubleCount || 0}
-Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-      const wallet = userDoc.coins || 0;
-      if (wallet <= 0) {
-        await reply('❌ Nothing to double. Your wallet is a rumour.', event.messageID);
-        return;
-      }
-      const bet = String(args[0] || '').toLowerCase() === 'all' ? wallet : amountArg(args, 0);
-      if (bet <= 0) {
-        await reply('❌ Usage: `!double <amount>` or `!double all`', event.messageID);
-        return;
-      }
-      if (bet > wallet) {
-        await reply(`❌ You only have ${kc(wallet)}. Bold, but broke.`, event.messageID);
-        return;
-      }
-
-      if (Math.random() < 0.5) {
-        await credit(userDoc, bet, 'double', { bet, won: true });
-        await reply(
-          `🔥 **DOUBLED!** ${kc(bet)} → ${kc(bet * 2)} in your pocket.\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + `🎉 Owner Aphecks would call that a good decision.\n`
-        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
-      }
-
-      await debit(userDoc, bet, 'double', { bet, lost: true });
-      await reply(
-        `🔥 **GONE.** Lost ${kc(bet)}. Fortune flipped.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🕯️ The candle on your desk burns lower.\n`
-        + `📖 ${story()}\n🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 29
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'dice',
-    aliases: [],
-    category: 'economy',
-    description: '🎲 Roll two bones — nine or more wins, short of nine loses.',
-    usage: '!dice <amount>',
-    hint: 'Your stake is placed before the roll lands, so a win returns it with winnings. The oldest game in iKON City.',
-    cooldown: 10,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dice', async () => {
-      await react('🎲');
-      const bet = amountArg(args, 100);
-      if (bet <= 0) {
-        await reply('❌ Usage: `!dice <amount>`', event.messageID);
-        return;
-      }
-      if (bet > (userDoc.coins || 0)) {
-        await reply(`❌ Not enough K-Cash. Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-
-      const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-      const d1 = rand(1, 6);
-      const d2 = rand(1, 6);
-      const sum = d1 + d2;
-
-      // The stake is called before the bones land, so a win pays
-      // winnings on top of a placed bet, not a returned one.
-      await debit(userDoc, bet, 'dice', { bet, d1, d2, sum, stake: true });
-
-      if (sum >= 9) {
-        const win = bet * 2;
-        await credit(userDoc, win, 'dice', { bet, d1, d2, sum, win });
-        await reply(
-          `🎲 DICE — ${faces[d1 - 1]} ${faces[d2 - 1]}\n`
-          + '· · · · · · ·\n'
-          + `${d1} + ${d2} = **${sum}**\n`
-          + `✅ Nine or more. You win ${kc(win)} (stake ${kc(bet)} back with it).\n`
-          + `👛 Wallet: ${kc(userDoc.coins)}\n`
-          + '📖 The old bones knock twice for luck.',
-          event.messageID,
-        );
-        return;
-      }
-
-      // The stake was already called before the bones
-      // landed, so a loss only needs the report.
-      await reply(
-        `🎲 DICE — ${faces[d1 - 1]} ${faces[d2 - 1]}\n`
-        + '· · · · · · ·\n'
-        + `${d1} + ${d2} = **${sum}**\n`
-        + `❌ Short of nine. Lost ${kc(bet)}.\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + '📖 The bones are old and they remember grudges.',
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
   // 30
   // ─────────────────────────────────────────────────────────
   {
@@ -1937,8 +1989,8 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'reseteco',
     aliases: [],
-    category: 'economy',
-    description: "🔄 [OWNER] Wipe a hunter back to the 1,000,000-coin starter state.",
+    category: 'system',
+    description: "🔄 [OWNER] Wipe a hunter back to the 10,000-coin starter state.",
     usage: '!reseteco <user>',
     hint: 'Owner only: zeroes wallet and vault, clears all claim clocks. The nuclear option for cheating hunters.',
     cooldown: 10,
@@ -1981,7 +2033,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'addmoney',
     aliases: ['addbal', 'selfmoney', 'adminmoney', 'addtome', 'addself'],
-    category: 'economy',
+    category: 'system',
     description: '💸 [OWNER] Bless a hunter with K-Cash - Aphecks gift',
     usage: '!addmoney <user> <amount>  (or !addmoney <amount> for yourself)',
     hint: 'Owner only. It creates the coins rather than moving them, so the city total rises with the gift. With one numeric argument it credits the caller.',
@@ -2028,7 +2080,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'removemoney',
     aliases: ['rmbal'],
-    category: 'economy',
+    category: 'system',
     description: '💀 [OWNER] Punish - Take coins from cheaters',
     usage: '!removemoney <user> <amount>',
     hint: 'Owner only. Takes coins off a cheater. The money leaves the wallet, so the total drops with it.',
@@ -2172,9 +2224,9 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     name: 'lottery',
     aliases: ['lotto'],
     category: 'economy',
-    description: '🎫 iKON Lottery — instant draw, winner takes the whole pot',
-    usage: '!lottery [buy <count> | check]',
-    hint: 'Tickets are 500 each and every ticket is one chance. Buy tickets and the draw happens instantly — no waiting. `!lottery check` shows your tickets and recent rewards.',
+    description: '🎫 iKON Lottery — instant or 2-hour scheduled draw',
+    usage: '!lottery [buy <count> | check | history | jackpot | mode <instant|scheduled> | draw]',
+    hint: 'Tickets are 500 each. Instant mode draws on every buy; scheduled mode draws every 2 hours. `!lottery check/history/jackpot/mode/draw` for more.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, config, api }) => guard(reply, event.messageID, 'lottery', async () => {
@@ -2290,6 +2342,94 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
 
+
+      // ── history ──────────────────────────────────────
+      if (sub === 'history') {
+        const lot = group.lottery;
+        const hist = (lot.history || []).slice(-5).reverse();
+        const lines = ['🎫 **LOTTERY HISTORY**', '· · · · · · ·'];
+        if (!hist.length) lines.push('No draws yet.');
+        for (const h of hist) lines.push('🏆 ' + (h.name || '?') + ' won ' + kc(h.amount) + ' K-Cash');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+      // ── jackpot ──────────────────────────────────────
+      if (sub === 'jackpot') {
+        const lot = group.lottery;
+        const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
+        await reply('🎫 **JACKPOT**\n· · · · · · ·\n💰 Pot: ' + kc(lot.pot || 0) + '\n🎫 Tickets: ' + total + '\nMode: ' + (lot.mode || 'instant'), event.messageID);
+        return;
+      }
+
+      // ── mode toggle ──────────────────────────────────
+      if (sub === 'mode') {
+        const m = (args[1] || '').toLowerCase();
+        if (m !== 'instant' && m !== 'scheduled') {
+          await reply('❌ Usage: !lottery mode <instant|scheduled>', event.messageID);
+          return;
+        }
+        group.lottery.mode = m;
+        await save(group);
+        await reply('🎫 Lottery mode set to ' + m + '.', event.messageID);
+        return;
+      }
+
+      // ── force draw ───────────────────────────────────
+      if (sub === 'draw') {
+        const result = await settleLottery(group);
+        if (!result) {
+          await reply('🎫 No tickets sold — nothing to draw.', event.messageID);
+          return;
+        }
+        await reply('🎫 **DRAW**\n· · · · · · ·\n🏆 ' + result.winName + ' won ' + kc(result.pot) + ' K-Cash!', event.messageID);
+        return;
+      }
+
+
+      // ── history ──────────────────────────────────────
+      if (sub === 'history') {
+        const lot = group.lottery;
+        const hist = (lot.history || []).slice(-5).reverse();
+        const lines = ['🎫 **LOTTERY HISTORY**', '· · · · · · ·'];
+        if (!hist.length) lines.push('No draws yet.');
+        for (const h of hist) lines.push('🏆 ' + (h.name || '?') + ' won ' + kc(h.amount) + ' K-Cash');
+        await reply(lines.join('\n'), event.messageID);
+        return;
+      }
+
+      // ── jackpot ──────────────────────────────────────
+      if (sub === 'jackpot') {
+        const lot = group.lottery;
+        const total = (lot.tickets || []).reduce((s, t) => s + (t.count || 0), 0);
+        await reply('🎫 **JACKPOT**\n· · · · · · ·\n💰 Pot: ' + kc(lot.pot || 0) + '\n🎫 Tickets: ' + total + '\nMode: ' + (lot.mode || 'instant'), event.messageID);
+        return;
+      }
+
+      // ── mode toggle ──────────────────────────────────
+      if (sub === 'mode') {
+        const m = (args[1] || '').toLowerCase();
+        if (m !== 'instant' && m !== 'scheduled') {
+          await reply('❌ Usage: !lottery mode <instant|scheduled>', event.messageID);
+          return;
+        }
+        group.lottery.mode = m;
+        await save(group);
+        await reply('🎫 Lottery mode set to ' + m + '.', event.messageID);
+        return;
+      }
+
+      // ── force draw ───────────────────────────────────
+      if (sub === 'draw') {
+        const result = await settleLottery(group);
+        if (!result) {
+          await reply('🎫 No tickets sold — nothing to draw.', event.messageID);
+          return;
+        }
+        await reply('🎫 **DRAW**\n· · · · · · ·\n🏆 ' + result.winName + ' won ' + kc(result.pot) + ' K-Cash!', event.messageID);
+        return;
+      }
+
       // ── unknown subcommand ───────────────────────────
       await reply(
         `❌ Unknown lottery command \`${sub}\`.\n`
@@ -2344,6 +2484,20 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         const [itemId, item] = shelf[rand(0, shelf.length - 1)];
 
         const inv = await getInv(userDoc.uid);
+        const slots = Math.min(Math.max(Number(userDoc.invSlots || 5), 5), 20);
+        const alreadyOwns = (inv.items || []).some((i) => i.itemId === itemId);
+        const distinctCount = (inv.items || []).length;
+        if (!alreadyOwns && distinctCount >= slots) {
+          await credit(userDoc, crate.price, 'crate_refund', { type, price: crate.price });
+          await reply(
+            `❌ Your pack is full (${distinctCount}/${slots} slots).\n`
+            + `💸 Refunded ${kc(crate.price)}.\n`
+            + `🎒 Buy more slots with \`!invslot\`, or discard items with \`!remove <item>\`.\n`
+            + `📖 ${story()}`,
+            event.messageID,
+          );
+          return;
+        }
         await addItem(inv, itemId, 1);
 
         await reply(
@@ -2662,6 +2816,12 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`❌ You need ${kc(price)} to buy the ${biz.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
+      const owned = initBiz(userDoc).owned.map((b) => b.id);
+      const req = meetsRequirements(userDoc, key, owned);
+      if (!req.ok) {
+        await reply(`❌ ${req.reason}`, event.messageID);
+        return;
+      }
       await debit(userDoc, price, 'biz_buy', { biz: key, name: biz.name });
       initBiz(userDoc).owned.push({
         id: key, level: 1, income: biz.income, lastCollect: new Date(), upgrades: [], employees: 0,
@@ -2856,6 +3016,13 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       const price = clamp(prop.price);
       if ((userDoc.coins || 0) < price) {
         await reply(`❌ You need ${kc(price)} to buy the ${prop.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      const bizOwned = initBiz(userDoc).owned.map((b) => b.id);
+      const propOwned = initProp(userDoc).owned.map((p) => p.id);
+      const req = meetsRequirements(userDoc, key, [...bizOwned, ...propOwned]);
+      if (!req.ok) {
+        await reply(`❌ ${req.reason}`, event.messageID);
         return;
       }
       await debit(userDoc, price, 'prop_buy', { prop: key, name: prop.name });
@@ -3081,7 +3248,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   },
 
   {
-    name: 'stock',    aliases: ['stocks', 'market'],
+    name: 'stock',    aliases: ['stocks'],
     category: 'business',
     description: '📈 Buy and sell stocks — prices move every hour',
     usage: '!stock [buy|sell] <ticker> <qty>',
@@ -3777,272 +3944,6 @@ Ends in: ${left}s`, event.messageID);
       }
     }),
   },
-
-
-  {
-    name: 'coinflip',
-    aliases: ['flip'],
-    category: 'economy',
-    description: '🪙 Coinflip — double or nothing on K-Cash',
-    usage: '!coinflip <amount>',
-    hint: '50/50 chance to double your bet. Lose it all on tails.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
-      await react('🪙');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      const win = Math.random() < 0.5;
-      if (win) {
-        const winAmount = amount * 2;
-        await payout(userDoc, winAmount, 'casino:coinflip_win');
-        await reply(
-          `🪙 **COINFLIP — YOU WON!**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:coinflip_loss', amount);
-        await reply(
-          `🪙 **COINFLIP — YOU LOST**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-  {
-    name: 'slots',
-    aliases: ['slotmachine'],
-    category: 'economy',
-    description: '🎰 Slot machine — tiered payouts on K-Cash',
-    usage: '!slots <amount>',
-    hint: 'Spin the reels. Three sevens pay 50x, three bars pay 20x, three fruits pay 5x.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
-      await react('🎰');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:slots');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      const symbols = ['🍒', '🍋', '🍊', '🍇', '🔔', '⭐', '7️⃣'];
-      const r1 = symbols[Math.floor(Math.random() * symbols.length)];
-      const r2 = symbols[Math.floor(Math.random() * symbols.length)];
-      const r3 = symbols[Math.floor(Math.random() * symbols.length)];
-
-      let mult = 0;
-      if (r1 === r2 && r2 === r3) {
-        if (r1 === '7️⃣') mult = 50;
-        else if (r1 === '⭐') mult = 20;
-        else if (r1 === '🔔') mult = 10;
-        else mult = 5;
-      } else if (r1 === r2 || r2 === r3 || r1 === r3) {
-        mult = 2;
-      }
-
-      const win = mult > 0;
-      const winAmount = win ? Math.floor(amount * mult) : 0;
-
-      if (win) {
-        await payout(userDoc, winAmount, 'casino:slots_win');
-        await reply(
-          `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Multiplier: ×${mult}\n`
-          + `🎉 Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:slots_loss', amount);
-        await reply(
-          `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-  {
-    name: 'roulette',
-    aliases: [],
-    category: 'economy',
-    description: '🎡 Roulette — bet on red/black or a number',
-    usage: '!roulette <amount> <red|black|number>',
-    hint: 'Red/black pays 2x, a single number pays 35x. 0 is green and loses all color bets.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
-      await react('🎡');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const bet = String(args[1] || '').toLowerCase();
-      if (!bet) {
-        await reply('❌ Usage: `!roulette <amount> <red|black|number>`', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:roulette');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      const roll = Math.floor(Math.random() * 37); // 0-36
-      const redNumbers = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
-      const isRed = redNumbers.includes(roll);
-      const isBlack = roll !== 0 && !isRed;
-
-      let win = false;
-      let mult = 0;
-      if (bet === 'red' && isRed) { win = true; mult = 2; }
-      else if (bet === 'black' && isBlack) { win = true; mult = 2; }
-      else if (!isNaN(Number(bet)) && Number(bet) === roll) { win = true; mult = 35; }
-
-      const color = roll === 0 ? '🟢' : (isRed ? '🔴' : '⚫');
-      const winAmount = win ? Math.floor(amount * mult) : 0;
-
-      if (win) {
-        await payout(userDoc, winAmount, 'casino:roulette_win');
-        await reply(
-          `🎡 **ROULETTE — ${color} ${roll}**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)} on ${bet}\n`
-          + `💸 Multiplier: ×${mult}\n`
-          + `🎉 Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:roulette_loss', amount);
-        await reply(
-          `🎡 **ROULETTE — ${color} ${roll}**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)} on ${bet}\n`
-          + `💸 Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-  {
-    name: 'blackjack',
-    aliases: ['bj', '21'],
-    category: 'economy',
-    description: '🃏 Blackjack — beat the dealer to 21',
-    usage: '!blackjack <amount>',
-    hint: 'You get two cards. Hit or stand. Beat the dealer without busting. Blackjack pays 3:2.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
-      await react('🃏');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:blackjack');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      const draw = () => Math.floor(Math.random() * 11) + 1; // 1-11
-      let player = draw() + draw();
-      let dealer = draw() + draw();
-
-      // Simple auto-play: player stands on 17+, dealer stands on 17+
-      while (player < 17) player += draw();
-      while (dealer < 17) dealer += draw();
-
-      let win = false;
-      let mult = 1;
-      if (player > 21) {
-        win = false; // bust
-      } else if (dealer > 21) {
-        win = true; mult = 2; // dealer busts
-      } else if (player > dealer) {
-        win = true; mult = 2;
-      } else if (player === dealer) {
-        win = false; mult = 1; // tie = house wins
-      } else {
-        win = false; // dealer wins
-      }
-
-      const winAmount = win ? Math.floor(amount * mult) : 0;
-      const blackjack = player === 21 && (draw() + draw()) === 21; // simplified
-
-      if (win) {
-        await payout(userDoc, winAmount, 'casino:blackjack_win');
-        await reply(
-          `🃏 **BLACKJACK — YOU ${player > 21 ? 'BUSTED' : 'WON'}**\n`
-          + '· · · · · · ·\n'
-          + `🃏 Your hand: ${player}\n`
-          + `🃏 Dealer: ${dealer}\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:blackjack_loss', amount);
-        await reply(
-          `🃏 **BLACKJACK — YOU LOST**\n`
-          + '· · · · · · ·\n'
-          + `🃏 Your hand: ${player}\n`
-          + `🃏 Dealer: ${dealer}\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-
-  // ─────────────────────────────────────────────────────────
   // Street crime — armored truck
   // ─────────────────────────────────────────────────────────
   {
@@ -4262,23 +4163,58 @@ Withdraw early = 20% penalty`, event.messageID);
     name: 'invest',    aliases: ['investment', 'cityinvest'],
     category: 'business',
     description: '📊 Invest in city projects — passive returns with risk',
-    usage: '!invest <amount>',
-    hint: 'Invest K-Cash in city projects. Returns after 24 hours with 0-15% profit (or loss). Minimum 1,000,000. Claim a matured investment with `!investclaim`.',
+    usage: '!invest <amount> [safe|balanced|aggressive]',
+    hint: 'Invest K-Cash in city projects. `!investlist` shows the tiers. Default is balanced (min 1,000,000). Claim a matured investment with `!investclaim`. Cancel early with `!investcancel` (25% fee).',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
       await react('📊');
       const amount = parseAmount(args[0]);
-      if (!amount || amount < 1000000) {
-        await reply('❌ Minimum investment is 1,000,000 K-Cash.', event.messageID);
+      const typeKey = String((args && args[1]) || 'balanced').toLowerCase();
+      const type = INVESTMENT_TYPES[typeKey];
+      if (!type) {
+        await reply(`❌ Unknown investment type \`${typeKey}\`. \`!investlist\` shows safe, balanced, aggressive.`, event.messageID);
         return;
       }
+      if (!amount || amount < type.min) {
+        await reply(`❌ Minimum ${type.name} investment is ${kc(type.min)}.`, event.messageID);
+        return;
+      }
+      if (amount > type.max) {
+        await reply(`❌ Maximum ${type.name} investment is ${kc(type.max)}.`, event.messageID);
+        return;
+      }
+      // An investment that matured while the user was away must not be lost by
+      // overwriting the record with the new one. Pay it out first, then place
+      // the new investment; a still-pending one stays pending and still blocks
+      // a new investment until it matures. This runs before the wallet check so
+      // a matured payout can cover the new investment.
+      const previous = userDoc.investment;
+      let autoClaimed = null;
+      if (previous && previous.active) {
+        const expiresAt = Number(previous.expiresAt) || 0;
+        if (expiresAt > 0 && Date.now() < expiresAt) {
+          await reply(`❌ You already have an active investment. It matures in ${Math.ceil((expiresAt - Date.now()) / 3600000)} hour(s).`, event.messageID);
+          return;
+        }
+        if (expiresAt > 0 && Date.now() >= expiresAt) {
+          userDoc.coins = clamp((userDoc.coins || 0) + Number(previous.payout || 0));
+          previous.active = false;
+          await save(userDoc);
+          await ledger(userDoc.uid, 'economy:invest_claim', Number(previous.payout || 0), clamp(userDoc.coins), {
+            originalAmount: previous.amount,
+            result: previous.result,
+            auto: 'on reinvest',
+          });
+          autoClaimed = previous;
+        } else {
+          await reply('❌ Your investment record is incomplete (no maturity time). Contact bot support before investing again.', event.messageID);
+          return;
+        }
+      }
+
       if (clamp(userDoc.coins || 0) < amount) {
         await reply(`❌ You only have ${kc(clamp(userDoc.coins || 0))} in your wallet.`, event.messageID);
-        return;
-      }
-      if (userDoc.investment && userDoc.investment.active && Date.now() < userDoc.investment.expiresAt) {
-        await reply(`❌ You already have an active investment. It matures in ${Math.ceil((userDoc.investment.expiresAt - Date.now()) / 3600000)} hour(s).`, event.messageID);
         return;
       }
 
@@ -4286,22 +4222,24 @@ Withdraw early = 20% penalty`, event.messageID);
       const roll = Math.random();
       let mult = 1;
       let outcome = 'broke even';
-      if (roll < 0.20) mult = 0.5; // 20% loss
+      if (roll < type.loss) mult = 1 - type.loss; // loss tier
       else if (roll < 0.50) mult = 0.8; // 30% partial loss
-      else if (roll < 0.80) mult = 1.10; // 30% small gain
-      else if (roll < 0.95) mult = 1.25; // 15% good gain
-      else mult = 1.50; // 5% great gain
+      else if (roll < 0.80) mult = 1 + type.gainMin; // small gain
+      else if (roll < 0.95) mult = 1 + ((type.gainMin + type.gainMax) / 2); // good gain
+      else mult = 1 + type.gainMax; // great gain
 
       const payout = Math.floor(amount * mult);
       if (mult < 1) outcome = `lost ${kc(Math.floor(amount - payout))}`;
       else if (mult === 1) outcome = 'broke even';
       else outcome = `gained ${kc(payout - amount)}`;
 
+      const hours = type.hours;
       userDoc.investment = {
         active: true,
         amount,
         payout,
-        expiresAt: Date.now() + 86400000,
+        type: typeKey,
+        expiresAt: Date.now() + hours * 3600000,
         result: outcome,
       };
       await save(userDoc);
@@ -4310,6 +4248,7 @@ Withdraw early = 20% penalty`, event.messageID);
       await reply(
         `📊 **INVESTMENT PLACED**\n`
         + '· · · · · · ·\n'
+        + (autoClaimed ? `ℹ️ Your previous investment had matured, so it was claimed first: +${kc(autoClaimed.payout)}\n` : '')
         + `💰 Invested: ${kc(amount)}\n`
         + `⏳ Matures: 24 hours\n`
         + `📖 Check back with \`!investclaim\` to collect.`,
@@ -4352,276 +4291,68 @@ Withdraw early = 20% penalty`, event.messageID);
     }),
   },
 
-  // ─────────────────────────────────────────────────────────
-  // Casino — solo coin flip (call your side)
-  // Kept separate from the plain `coinflip` so both are reachable:
-  //   !coinflip <amount>              (double-or-nothing)
-  //   !coinflipcall <amount> heads|tails
-  // ─────────────────────────────────────────────────────────
-  // ─────────────────────────────────────────────────────────
-  // Casino — crash
-  // ─────────────────────────────────────────────────────────
   {
-    name: 'crash',
-    aliases: [],
-    category: 'economy',
-    description: '📈 Crash — cash out before the multiplier crashes, or lose it all',
-    usage: '!crash <amount> <cashout_x>',
-    hint: 'Bet an amount and pick a cashout multiplier (e.g. 2.0). The crash point is random — if it reaches your target, you win bet × cashout. If it crashes first, you lose everything. Minimum 500.',
-    cooldown: 5,
+    name: 'investlist',    aliases: ['investtypes', 'investments'],
+    category: 'business',
+    description: '📊 List available investment types — safe, balanced, aggressive',
+    usage: '!investlist',
+    hint: 'See the investment tiers, minimums, lock periods and expected returns before placing money with !invest.',
+    cooldown: 10,
     permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crash', async () => {
-      await react('📈');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const target = Number(args[1]);
-      if (!target || target < 1.1 || target > 100) {
-        await reply('❌ Cashout must be between 1.1× and 100×. Usage: `!crash <amount> <cashout_x>`', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:crash');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      // Crash point: weighted toward low multipliers (typical crash distribution).
-      // Median around 2.0×, long tail to 100×.
-      const crash = Math.round((1 + Math.random() * Math.random() * Math.random() * 99) * 100) / 100;
-      const won = crash >= target;
-      const winAmount = won ? Math.floor(amount * target) : 0;
-
-      if (won) {
-        await payout(userDoc, winAmount, 'casino:crash_win');
-        await reply(
-          `📈 **CRASH — CASHED OUT AT ${target.toFixed(2)}×**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `📉 Crash point: ${crash.toFixed(2)}×\n`
-          + `🎉 You cashed out before the crash! Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 Greed is the house's favorite player.`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:crash_loss', amount);
-        await reply(
-          `📉 **CRASH — CRASHED AT ${crash.toFixed(2)}×**\n`
-          + '· · · · · · ·\n'
-          + `🎯 Your target: ${target.toFixed(2)}×\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💸 Crashed before you could cash out. Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 The house always crashes last.`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // Casino — mines
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'mines',
-    aliases: ['minefield'],
-    category: 'economy',
-    description: '💣 Mines — pick safe cells, avoid mines, cash out before you blow up',
-    usage: '!mines <amount> <mine_count>',
-    hint: 'Bet and choose how many mines (1-24). Three cells are revealed. If all are safe, you win based on difficulty. Hit a mine and you lose everything. Minimum 500.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mines', async () => {
-      await react('💣');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const mineCount = Number(args[1]);
-      if (!mineCount || mineCount < 1 || mineCount > 24) {
-        await reply('❌ Mine count must be between 1 and 24. Usage: `!mines <amount> <mine_count>`', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:mines');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      // 5x5 grid = 25 cells. Place mines, reveal 3.
-      const totalCells = 25;
-      const revealed = 3;
-      const mines = new Set();
-      while (mines.size < mineCount) mines.add(Math.floor(Math.random() * totalCells));
-      const revealedCells = new Set();
-      while (revealedCells.size < revealed) revealedCells.add(Math.floor(Math.random() * totalCells));
-
-      let hitMine = false;
-      for (const cell of revealedCells) {
-        if (mines.has(cell)) { hitMine = true; break; }
-      }
-
-      const safeCells = revealed - (hitMine ? 1 : 0);
-      // Multiplier: more mines = bigger payout. 3 safe cells revealed.
-      const baseMult = 1 + (mineCount / 25);
-      const mult = hitMine ? 0 : Math.round(baseMult * safeCells * 100) / 100;
-      const winAmount = hitMine ? 0 : Math.floor(amount * mult);
-
-      if (hitMine) {
-        await recordLoss(userDoc, 'casino:mines_loss', amount);
-        await reply(
-          `💣 **MINES — BOOM!**\n`
-          + '· · · · · · ·\n'
-          + `💣 Mines: ${mineCount}\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `💥 You hit a mine. Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 One wrong step and it's over.`,
-          event.messageID,
-        );
-      } else {
-        await payout(userDoc, winAmount, 'casino:mines_win');
-        await reply(
-          `💎 **MINES — ALL CLEAR**\n`
-          + '· · · · · · ·\n'
-          + `💣 Mines: ${mineCount}\n`
-          + `💰 Bet: ${kc(amount)}\n`
-          + `✅ Safe cells revealed: ${revealed}\n`
-          + `🎉 Multiplier: ×${mult}\n`
-          + `💸 Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 ${story()}`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // Casino — wheel of fortune
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'wheel',
-    aliases: ['wheeloffortune', 'spin'],
-    category: 'economy',
-    description: '🎡 Wheel of Fortune — spin for multipliers from 0.5× to 100×',
-    usage: '!wheel <amount>',
-    hint: 'Spin the wheel. Segments: lose, 0.5×, 1×, 1.5×, 2×, 5×, 10×, 25×, 50×, 100×. Weighted so big wins are rare. Minimum 500.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'wheel', async () => {
-      await react('🎡');
-      const amount = parseAmount(args[0]);
-      if (!amount || amount < 50000) {
-        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
-        return;
-      }
-      const wagerResult = await wager(userDoc, amount, 'casino:wheel');
-      if (!wagerResult.ok) {
-        await reply(wagerResult.reason, event.messageID);
-        return;
-      }
-
-      // Wheel segments: [multiplier, weight]
-      // Weights sum to 1000. Lower multipliers are more common.
-      const segments = [
-        { mult: 0,   label: '💀 LOSE', weight: 400 },
-        { mult: 0.5, label: '0.5×',   weight: 250 },
-        { mult: 1,   label: '1×',     weight: 150 },
-        { mult: 1.5, label: '1.5×',   weight: 100 },
-        { mult: 2,   label: '2×',     weight: 60 },
-        { mult: 5,   label: '5×',     weight: 25 },
-        { mult: 10,  label: '10×',    weight: 10 },
-        { mult: 25,  label: '25×',    weight: 3 },
-        { mult: 50,  label: '50×',    weight: 1.5 },
-        { mult: 100, label: '100×',   weight: 0.5 },
-      ];
-      const totalWeight = segments.reduce((s, seg) => s + seg.weight, 0);
-      let roll = Math.random() * totalWeight;
-      let segment = segments[0];
-      for (const seg of segments) {
-        roll -= seg.weight;
-        if (roll <= 0) { segment = seg; break; }
-      }
-
-      const won = segment.mult > 0;
-      const winAmount = won ? Math.floor(amount * segment.mult) : 0;
-
-      if (won) {
-        await payout(userDoc, winAmount, 'casino:wheel_win');
-        await reply(
-          `🎡 **WHEEL OF FORTUNE — ${segment.label}**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `🎯 Landed: ${segment.label} (×${segment.mult})\n`
-          + `🎉 Payout: ${kc(winAmount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 Lady Luck spun in your favor.`,
-          event.messageID,
-        );
-      } else {
-        await recordLoss(userDoc, 'casino:wheel_loss', amount);
-        await reply(
-          `🎡 **WHEEL OF FORTUNE — 💀 LOSE**\n`
-          + '· · · · · · ·\n'
-          + `💰 Bet: ${kc(amount)}\n`
-          + `🎯 Landed: 💀 LOSE\n`
-          + `💸 Lost: ${kc(amount)}\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
-          + `📖 The wheel does not spin twice for the same hunter.`,
-          event.messageID,
-        );
-      }
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // Social — AFK
-  // ─────────────────────────────────────────────────────────
-  {
-    name: 'afk',
-    aliases: ['away', 'brb'],
-    category: 'fun',
-    description: '😴 Set AFK status — let the city know you are away',
-    usage: '!afk [reason]',
-    hint: 'Mark yourself as away with an optional reason. Use `!afk` with no reason to clear it.',
-    cooldown: 5,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'afk', async () => {
-      await react('😴');
-      const reason = (args && args.length ? args.join(' ') : '').trim();
-
-      if (!reason) {
-        // Clearing AFK
-        userDoc.afk = { since: null, reason: '' };
-        await save(userDoc);
-        await reply(
-          `😴 **AFK CLEARED**\n`
-          + '· · · · · · ·\n'
-          + `Welcome back, ${userDoc.name}. The city missed you.\n`
-          + `👛 Wallet: ${kc(clamp(userDoc.coins))}`,
-          event.messageID,
-        );
-        return;
-      }
-
-      userDoc.afk = { since: new Date(), reason };
-      await save(userDoc);
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'investlist', async () => {
+      await react('📊');
+      const lines = Object.entries(INVESTMENT_TYPES).map(([key, t]) =>
+        `• ${t.name} — ${kc(t.min)}–${kc(t.max)} · ${t.hours}h lock · ${Math.round((t.gainMin + t.gainMax) / 2 * 100)}% avg return · ${t.desc}`
+      ).join('\n');
+      const inv = userDoc.investment;
+      const status = inv && inv.active
+        ? `⏳ Active: ${inv.amount} invested, matures in ${Math.ceil((inv.expiresAt - Date.now()) / 3600000)}h`
+        : '✅ No active investment';
       await reply(
-        `😴 **AFK SET**\n`
-        + '· · · · · · ·\n'
-        + `🏷️ ${userDoc.name} is away: ${reason}\n`
-        + `🕐 Since: just now\n`
-        + `📖 Use \`!afk\` with no message to return.`,
+        `📊 **INVESTMENT TYPES**\n· · · · · · ·\n${lines}\n\n${status}\n📖 Use \`!invest <amount> <type>\` (default: balanced). Claim with \`!investclaim\`. Cancel with \`!investcancel\` (25% fee).`,
         event.messageID,
       );
     }),
   },
 
+  {
+    name: 'investcancel',    aliases: ['cancelinvest', 'withdrawinvest'],
+    category: 'business',
+    description: '📊 Cancel a pending investment — 25% early-withdrawal fee',
+    usage: '!investcancel',
+    hint: 'Pull your money out before maturity. You keep 75% of the principal; the rest is lost to the early-exit fee.',
+    cooldown: 300,
+    permission: 'all',
+    execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'investcancel', async () => {
+      await react('📊');
+      const inv = userDoc.investment;
+      if (!inv || !inv.active) {
+        await reply('❌ No active investment to cancel.', event.messageID);
+        return;
+      }
+      if (Date.now() >= inv.expiresAt) {
+        await reply('✅ Your investment has already matured. Claim it with \`!investclaim\` instead.', event.messageID);
+        return;
+      }
+      const fee = Math.floor(inv.amount * 0.25);
+      const refund = inv.amount - fee;
+      userDoc.coins = clamp((userDoc.coins || 0) + refund);
+      userDoc.investment.active = false;
+      userDoc.investment = null;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'economy:invest_cancel', -fee, clamp(userDoc.coins), { originalAmount: inv.amount, refund });
+      await reply(
+        `📊 **INVESTMENT CANCELLED**\n· · · · · · ·\n💰 Principal: ${kc(inv.amount)}\n💸 Early-exit fee (25%): ${kc(fee)}\n💵 Refunded: ${kc(refund)}\n👛 Wallet: ${kc(clamp(userDoc.coins))}\n📖 The remaining 75% is back in your wallet.`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // Casino — solo coin flip (call your side)
+  // Kept separate from the plain `coinflip` so both are reachable:
+  //   !coinflip <amount>              (double-or-nothing)
+  //   !coinflipcall <amount> heads|tails
   // ─────────────────────────────────────────────────────────
   // MULTIPLAYER CAR RACE LOBBY (economy)
   // ─────────────────────────────────────────────────────────
@@ -4743,7 +4474,6 @@ Withdraw early = 20% penalty`, event.messageID);
     await react('🎒');
     const sub = String(args[0] || '').toLowerCase();
     const inv = require('../bot/inventoryService');
-    const MarketItem = require('../models/MarketItem');
 
     const filter = sub && !['all'].includes(sub) ? sub : 'all';
 
@@ -4767,17 +4497,12 @@ Withdraw early = 20% penalty`, event.messageID);
       await reply(
         `🎒 **INVENTORY — EMPTY**\n`
         + '· · · · · · ·\n'
-        + 'Nothing here yet. Buy gear with `!shop buy <item>` or `!market browse`.\n'
+        + 'Nothing here yet. Buy gear with `!shop buy <item>`.\n'
         + '🔧 `!inventory repair <item>` fixes broken tools.',
         event.messageID,
       );
       return;
     }
-
-    // Resolve display names/emoji from the catalog.
-    const ids = [...new Set(lines.map((l) => l.itemId))];
-    const catalog = await MarketItem.find({ itemId: { $in: ids } }).lean();
-    const byId = new Map(catalog.map((c) => [c.itemId, c]));
 
     if (sub === 'details') {
       const target = String(args[1] || '').trim().toLowerCase();
@@ -4785,21 +4510,18 @@ Withdraw early = 20% penalty`, event.messageID);
         await reply('❌ Usage: `!inventory details <item>`', event.messageID);
         return;
       }
-      const line = lines.find((l) => String(l.itemId).toLowerCase() === target)
-        || lines.find((l) => String(byId.get(l.itemId)?.name || '').toLowerCase() === target);
+      const line = lines.find((l) => String(l.itemId).toLowerCase() === target);
       if (!line) {
         await reply(`❌ You do not own \`${target}\`.`, event.messageID);
         return;
       }
-      const meta = byId.get(line.itemId);
       await reply(
         `📦 **${line.itemId}**\n`
         + '· · · · · · ·\n'
-        + `${(meta && meta.emoji) || '📦'} ${meta ? meta.name : line.itemId}\n`
+        + `📦 ${line.itemId}\n`
         + `qty: x${line.qty}\n`
         + `${line.durable ? `dur ${clamp(line.durability)}/${clamp(line.maxDurability) || 3}` : 'consumable'}\n`
-        + (line.fuel != null ? `fuel ${clamp(line.fuel)}/${clamp(line.maxFuel) || 3}\n` : '')
-        + (meta?.description ? `\n📝 ${meta.description}\n` : ''),
+        + (line.fuel != null ? `fuel ${clamp(line.fuel)}/${clamp(line.maxFuel) || 3}\n` : ''),
         event.messageID,
       );
       return;
@@ -4811,8 +4533,7 @@ Withdraw early = 20% penalty`, event.messageID);
         await reply(`❌ Usage: \`!inventory ${sub} <item>\``, event.messageID);
         return;
       }
-      const line = lines.find((l) => String(l.itemId).toLowerCase() === target)
-        || lines.find((l) => String(byId.get(l.itemId)?.name || '').toLowerCase() === target);
+      const line = lines.find((l) => String(l.itemId).toLowerCase() === target);
       if (!line) {
         await reply(`❌ You do not own \`${target}\`.`, event.messageID);
         return;
@@ -4845,9 +4566,8 @@ Withdraw early = 20% penalty`, event.messageID);
 
     // Default: list the bag.
     const shown = lines.map((l) => {
-      const meta = byId.get(l.itemId);
-      const icon = (meta && meta.emoji) || '📦';
-      const name = (meta && meta.name) || l.itemId;
+      const icon = '📦';
+      const name = l.itemId;
       const bits = [`x${l.qty || 0}`];
       if (l.durable) bits.push(`dur ${clamp(l.durability)}/${clamp(l.maxDurability) || 3}${l.broken ? ' 💥BROKEN' : ''}`);
       if (l.fuel != null) bits.push(`fuel ${clamp(l.fuel)}/${clamp(l.maxFuel) || 3}`);

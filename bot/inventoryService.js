@@ -3,14 +3,12 @@
 /**
  * Central inventory service — the one place the bot reads and writes items.
  *
- * Everything (market, shop, RPG, GTA, farming) should go through here so there
+ * Everything (shop, RPG, GTA, farming) should go through here so there
  * is a single ownership check, a single rule for durability, and no negative
  * quantities or duplicated records.
  *
  * The Inventory document is `{ uid, items: [{ itemId, qty, ...meta }] }`.
- * Meta is optional and back-filled from the MarketItem catalog on acquire when
- * the catalog knows it; old rows without meta still work (they are treated as
- * non-durable consumables of unknown kind).
+ * Meta is stored inline on each line; there is no separate catalog.
  *
  * All mutating functions save the document and never let qty or durability go
  * negative. They are deliberately not wrapped in transactions: the bot runs one
@@ -22,7 +20,6 @@
 
 const mongoose = require('mongoose');
 const Inventory = require('../models/Inventory');
-const MarketItem = require('../models/MarketItem');
 
 const THREE = 3;
 
@@ -31,13 +28,9 @@ function isBroken(line) {
   return Boolean(line && line.durable && Number(line.durability) <= 0);
 }
 
-/** Default durability for a catalog item: reusable tools/weapons/vehicles start full. */
-function durabilityFor(item) {
-  if (!item) return { durable: false, maxDurability: 0, durability: 0 };
-  const reusable = item.equippable || item.weapon || item.vehicle
-    || ['mining', 'farming', 'fishing', 'hunting', 'weapons', 'armor', 'tools', 'vehicles'].includes(item.category);
-  if (!reusable) return { durable: false, maxDurability: 0, durability: 0 };
-  return { durable: true, maxDurability: THREE, durability: THREE };
+/** Default durability: without a catalog, everything is a non-durable consumable. */
+function durabilityFor() {
+  return { durable: false, maxDurability: 0, durability: 0 };
 }
 
 /**
@@ -51,35 +44,20 @@ async function load(uid) {
   return inv;
 }
 
-/**
- * Look up a catalog item and fill in meta defaults for a new line.
- * @param {object} item MarketItem doc (lean or doc)
- */
-function metaFor(item) {
-  if (!item) return {};
-  const d = durabilityFor(item);
-  return {
-    category: item.category || '',
-    kind: item.kind || '',
-    durable: d.durable,
-    maxDurability: d.maxDurability,
-    durability: d.durability,
-    fuel: item.vehicle ? THREE : null,
-    maxFuel: item.vehicle ? THREE : null,
-  };
+/** Default meta: without a catalog, nothing is known about the item. */
+function metaFor() {
+  return {};
 }
 
 /**
- * Add `qty` of an item. When `item` (a MarketItem) is supplied, missing meta
- * is back-filled. Merging keeps a single stack per itemId.
+ * Add `qty` of an item. Meta is supplied by the caller. Merging keeps a single stack per itemId.
  * @returns {Promise<object>} the line
  */
 async function add(uid, itemId, qty = 1, itemMeta = null) {
   const inv = await load(uid);
   const stack = inv.items.find((i) => i.itemId === itemId);
-  const meta = itemMeta || (await MarketItem.findOne({ itemId }).lean());
-  const fill = metaFor(meta);
-
+  const fill = itemMeta || {};
+  
   if (stack) {
     stack.qty = (stack.qty || 0) + qty;
     // Back-fill meta on old rows without clobbering existing durability.
@@ -236,15 +214,9 @@ async function list(uid, filter) {
     });
 }
 
-/** Total resale value using catalog sellPrice (0 when unknown). */
+/** Total resale value: no catalog, so everything has 0 resale value. */
 async function value(uid) {
-  const items = await list(uid);
-  let total = 0;
-  for (const i of items) {
-    const it = await MarketItem.findOne({ itemId: i.itemId }).lean();
-    total += (it ? (it.sellPrice || 0) : 0) * (i.qty || 0);
-  }
-  return total;
+  return 0;
 }
 
 module.exports = {

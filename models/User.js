@@ -55,6 +55,14 @@ const UserSchema = new mongoose.Schema(
 
     reputation: { type: Number, default: 0 },
     prestige: { type: Number, default: 0, min: 0 },
+    // Pet slots: every hunter starts with 3 free slots and can buy up to 10 total.
+    petSlots: { type: Number, default: 3, min: 1, max: 10 },
+    invSlots: { type: Number, default: 5, min: 1, max: 20 },
+
+    // Set by `!petcurse`. While this date is in the future the hunter's hunt
+    // earnings are reduced by 10% — the "backlash" the curse command promises.
+    // Without it the curse reply claimed a mechanic that never existed.
+    curseBacklashUntil: { type: Date, default: null },
 
     // Equipped display title from `!profile title <name>`. Lives top-level so
     // the profile command can persist it and `!title` can show it.

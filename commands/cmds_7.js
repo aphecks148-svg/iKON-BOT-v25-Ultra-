@@ -34,24 +34,6 @@ async function mainPet(uid) {
 const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
 const invService = require('../bot/inventoryService');
-const {
-  Kingdom,
-  FOUND_COST,
-  KNIGHT_DONATION,
-  MAX_MEMBERS,
-  WAR_MIN,
-  WAR_STAKE,
-  WAR_COOLDOWN,
-  levelOf,
-  addXp,
-  memberRow,
-  rankOf,
-  cardLines,
-  myKingdom,
-  kingdomOf,
-  fee,
-  resolvePerson,
-} = require('./kingdomcommon');
 const Pet = require('../models/Pet');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
@@ -249,7 +231,7 @@ function findWeapon(ref) {
 // THE SOLO MISSIONS — the central gtamission system
 // ───────────────────────────────────────────────────────────
 const HARD_MISSION = {
-  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(18000), k(24000)], wanted: 5,
+  id: 'coup', name: 'The Vault Coup', risk: 0.60, reward: [k(45000), k(60000)], wanted: 5, cooldownHours: 24,
   steps: ['Cutting the power...', 'Inside the vault...', 'The alarm. All of it...', 'Running.'],
 };
 
@@ -257,52 +239,52 @@ const HARD_MISSION = {
 // THE SOLO MISSIONS — the central gtamission system
 // ───────────────────────────────────────────────────────────
 const MISSIONS_15 = [
-  { id: 'bankheist', name: 'Bank Heist', difficulty: 'Extreme', level: 1, cost: 0, risk: 0.60, reward: [k(10000), k(25000)], wanted: 3, xp: 500,
+  { id: 'bankheist', name: 'Bank Heist', difficulty: 'Extreme', level: 1, cost: 0, risk: 0.60, reward: [k(1500000), k(3500000)], wanted: 3, xp: 750, cooldownHours: 24,
     steps: ['Case the branch...', 'Cut the alarm...', 'Inside the vault...', 'Out before the sweep.'],
     events: ['A guard rounds the corner early.', 'A security camera catches you on tape.', 'The vault door is stuck.'] },
-  { id: 'drugrun', name: 'Drug Run', difficulty: 'Medium', level: 2, cost: 0, risk: 0.35, reward: [k(2000), k(6000)], wanted: 1, xp: 150,
+  { id: 'drugrun', name: 'Drug Run', difficulty: 'Medium', level: 2, cost: 0, risk: 0.35, reward: [k(400000), k(1200000)], wanted: 1, xp: 250, cooldownHours: 12,
     steps: ['Picking up the load...', 'Driving the long route...', 'Handing it over.'],
     events: ['A checkpoint appears.', 'The load gets hot. Someone follows.', 'The route closes behind you.'] },
-  { id: 'streetrace', name: 'Street Race', difficulty: 'Medium', level: 2, cost: 0, risk: 0.40, reward: [k(2500), k(8000)], wanted: 1, xp: 180,
+  { id: 'streetrace', name: 'Street Race', difficulty: 'Medium', level: 2, cost: 0, risk: 0.40, reward: [k(500000), k(1400000)], wanted: 1, xp: 300, cooldownHours: 12,
     steps: ['Gearing up...', 'The start...', 'Third corner...', 'Crossing the line.'],
     events: ['A rival brakes late.', 'A car cuts you off.', 'The race gets messy.'] },
-  { id: 'taxi', name: 'Taxi Driver', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(500), k(1500)], wanted: 0, xp: 80,
+  { id: 'taxi', name: 'Taxi Driver', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(150000), k(400000)], wanted: 0, xp: 150, cooldownHours: 4,
     steps: ['Picking up the passenger...', 'Driving the route...', 'Dropping them off.'],
     events: ['The passenger changes the destination.', 'A bike bumps you.', 'A fare doubles the tip.'] },
-  { id: 'vehicleast', name: 'Vehicle Theft', difficulty: 'Hard', level: 3, cost: 0, risk: 0.45, reward: [k(4000), k(12000)], wanted: 2, xp: 300,
+  { id: 'vehicleast', name: 'Vehicle Theft', difficulty: 'Hard', level: 3, cost: 0, risk: 0.45, reward: [k(700000), k(1800000)], wanted: 2, xp: 450, cooldownHours: 24,
     steps: ['Finding the target...', 'Getting in...', 'Driving out clean.', 'Cutting the trail.'],
     events: ['A parking guard notices you.', 'The car alarm sounds.', 'You get spotted by a plate reader.'] },
-  { id: 'cargodelivery', name: 'Cargo Delivery', difficulty: 'Medium', level: 1, cost: 0, risk: 0.25, reward: [k(1500), k(4500)], wanted: 0, xp: 120,
+  { id: 'cargodelivery', name: 'Cargo Delivery', difficulty: 'Medium', level: 1, cost: 0, risk: 0.25, reward: [k(350000), k(900000)], wanted: 0, xp: 220, cooldownHours: 12,
     steps: ['Loading the cargo...', 'The timed route...', 'Unloading on time.'],
     events: ['Roadwork closes the route.', 'A crate shifts and leaks.', 'You are late and the boss is not happy.'] },
-  { id: 'assassination', name: 'Assassination Contract', difficulty: 'Hard', level: 4, cost: 0, risk: 0.55, reward: [k(6000), k(15000)], wanted: 3, xp: 400,
+  { id: 'assassination', name: 'Assassination Contract', difficulty: 'Hard', level: 4, cost: 0, risk: 0.55, reward: [k(900000), k(2100000)], wanted: 3, xp: 600, cooldownHours: 24,
     steps: ['Surveilling the target...', 'Closing in...', 'The shot.', 'Getting off the street.'],
     events: ['The target is not alone.', 'A witness spots you.', 'The contract is fake.'] },
-  { id: 'policeescape', name: 'Police Escape', difficulty: 'Extreme', level: 5, cost: 0, risk: 0.50, reward: [k(5000), k(14000)], wanted: 4, xp: 450,
+  { id: 'policeescape', name: 'Police Escape', difficulty: 'Extreme', level: 5, cost: 0, risk: 0.50, reward: [k(800000), k(2000000)], wanted: 4, xp: 650, cooldownHours: 24,
     steps: ['Shaking the tail...', 'The first chase...', 'The bottleneck...', 'Getting clear.'],
     events: ['A patrol car pulls alongside you.', 'The road closes.', 'Your car breaks down.'] },
-  { id: 'smuggling', name: 'Smuggling Run', difficulty: 'Medium', level: 3, cost: 0, risk: 0.38, reward: [k(3500), k(10000)], wanted: 2, xp: 220,
+  { id: 'smuggling', name: 'Smuggling Run', difficulty: 'Medium', level: 3, cost: 0, risk: 0.38, reward: [k(600000), k(1500000)], wanted: 2, xp: 350, cooldownHours: 12,
     steps: ['Loading the secret cargo...', 'Crossing the checkpoint...', 'Dropping it off.'],
     events: ['The scanner beeps.', 'A bag is heavier than it looks.', 'You get pulled aside.'] },
-  { id: 'getaway', name: 'High-Risk Getaway', difficulty: 'Extreme', level: 6, cost: 0, risk: 0.65, reward: [k(12000), k(30000)], wanted: 5, xp: 600,
+  { id: 'getaway', name: 'High-Risk Getaway', difficulty: 'Extreme', level: 6, cost: 0, risk: 0.65, reward: [k(1800000), k(4000000)], wanted: 5, xp: 900, cooldownHours: 24,
     steps: ['The last job of the night...', 'The escape route...', 'The final dash.', 'Gone before the dawn.'],
     events: ['The whole city is looking.', 'Your car is blocked.', 'Something follows you.'] },
-  { id: 'newscart', name: 'News Cart Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(400), k(1200)], wanted: 0, xp: 60,
+  { id: 'newscart', name: 'News Cart Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.10, reward: [k(120000), k(300000)], wanted: 0, xp: 120, cooldownHours: 4,
     steps: ['Pushing the cart...', 'Half the papers are still wet...', 'Home before the block turns.'],
     events: ['A paper bomb.', 'The cart breaks down.'] },
-  { id: 'dougrun', name: 'Courier Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.15, reward: [k(800), k(2000)], wanted: 0, xp: 100,
+  { id: 'dougrun', name: 'Courier Run', difficulty: 'Easy', level: 1, cost: 0, risk: 0.15, reward: [k(200000), k(500000)], wanted: 0, xp: 180, cooldownHours: 4,
     steps: ['Package in the satchel...', 'Taking the long way...', 'Delivered, unsealed, unbothered.'],
     events: ['The customer is late.', 'You take a wrong turn.'] },
-  { id: 'carsteal', name: 'Car Steal', difficulty: 'Medium', level: 4, cost: 0, risk: 0.35, reward: [k(2000), k(5500)], wanted: 1, xp: 200,
+  { id: 'carsteal', name: 'Car Steal', difficulty: 'Medium', level: 4, cost: 0, risk: 0.35, reward: [k(400000), k(1000000)], wanted: 1, xp: 300, cooldownHours: 12,
     steps: ['Breaking into the lock...', 'Ignition. Go...', 'Losing the tail.'],
     events: ['A security guard.', 'The alarm.'] },
-  { id: 'forgery', name: 'Forgery Job', difficulty: 'Medium', level: 5, cost: 0, risk: 0.33, reward: [k(5000), k(11000)], wanted: 2, xp: 240,
+  { id: 'forgery', name: 'Forgery Job', difficulty: 'Medium', level: 5, cost: 0, risk: 0.33, reward: [k(700000), k(1600000)], wanted: 2, xp: 380, cooldownHours: 12,
     steps: ['The stamp is wrong...', 'Nobody has noticed the stamp is wrong...', 'Filed under plausible.'],
     events: ['Someone asks to see it again.', 'The paper is wrong.'] },
-  { id: 'hostage', name: 'Hostage Negotiation', difficulty: 'Hard', level: 6, cost: 0, risk: 0.50, reward: [k(8000), k(18000)], wanted: 3, xp: 350,
+  { id: 'hostage', name: 'Hostage Negotiation', difficulty: 'Hard', level: 6, cost: 0, risk: 0.50, reward: [k(1200000), k(2400000)], wanted: 3, xp: 550, cooldownHours: 24,
     steps: ['Talking them down...', 'They want something...', 'Nobody was supposed to pay that.'],
     events: ['The hostage moves.', 'Someone brings a gun.'] },
-  { id: 'heistprep', name: 'Vault Prep', difficulty: 'Hard', level: 8, cost: 0, risk: 0.42, reward: [k(14000), k(30000)], wanted: 4, xp: 480,
+  { id: 'heistprep', name: 'Vault Prep', difficulty: 'Hard', level: 8, cost: 0, risk: 0.42, reward: [k(2000000), k(4000000)], wanted: 4, xp: 700, cooldownHours: 24,
     steps: ['Reading the plans...', 'The plans are wrong...', 'Redrawing them in the car.'],
     events: ['A second team is on the site.', 'The plans change overnight.'] },
 ];
@@ -378,6 +360,7 @@ function g(userDoc) {
   // Solo mission state (the gtamission system).
   if (!t.activeMission || typeof t.activeMission !== 'object') t.activeMission = null;
   if (!Array.isArray(t.missionHistory)) t.missionHistory = [];
+  if (!t.missionCooldowns || typeof t.missionCooldowns !== 'object') t.missionCooldowns = {};
   // Cars and weapons have 5 lives each (5 hits before they are crushed).
   for (const c of (t.cars || [])) normalizeGear(c);
   for (const w of (t.weapons || [])) normalizeGear(w);
@@ -890,7 +873,6 @@ const commands = [];
         + `💵 Wallet: ${kc(userDoc.coins)}\n\n`
         + 'Missions pay. Cars cost. Fuel costs. The maths is the game.\n'
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -932,7 +914,6 @@ const commands = [];
         + `🔫 Armoury: ${t.weapons.length} weapon(s) — ${t.activeWeapon || 'none equipped'}\n`
         + `🏁 Races ${num(t.racesWon)}W/${num(t.racesLost)}L · Missions ${num(t.missions)}\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -978,7 +959,6 @@ const commands = [];
           + MISSIONS_15.map((m) => `• ${m.emoji || '🎯'} **${m.name}** — ${m.difficulty}${m.level > (t.level || 1) ? ` 🔒Lv${m.level}` : ''} · ${num(m.reward[0])}–${num(m.reward[1])} K-Cash`).join('\n')
           + `\n\n📖 Subcommands: \`!gtamission list\` · \`!gtamission info <mission>\` · \`!gtamission start <mission>\` · \`!gtamission status\` · \`!gtamission abandon\` · \`!gtamission history\` · \`!gtamission leaderboard\` · \`!gtamission rewards\`\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1084,6 +1064,16 @@ const commands = [];
           skipCooldown();
           return;
         }
+        // Per-mission cooldown — each mission has its own timer based on difficulty.
+        const cdHours = m.cooldownHours || 24;
+        const lastRun = Number(t.missionCooldowns[m.id] || 0);
+        const cdMs = cdHours * 3600000;
+        if (Date.now() - lastRun < cdMs) {
+          const left = Math.ceil((cdMs - (Date.now() - lastRun)) / 3600000);
+          await reply(`⏳ **${m.name}** is on cooldown. Available again in ~${left} hour(s).`, event.messageID);
+          skipCooldown();
+          return;
+        }
         // Entry cost
         if (m.cost > 0) {
           const paid = await spend(userDoc, m.cost, 'gta:mission_entry', { mission: m.id });
@@ -1102,17 +1092,19 @@ const commands = [];
           + `📍 Risk ~${Math.round(m.risk * 100)}% · Reward ${num(m.reward[0])}–${num(m.reward[1])} K-Cash · ⭐+${m.wanted} · 🎖️ ${num(m.xp)} XP\n`,
           event.messageID,
         );
-        // Run the steps.
-        for (const step of m.steps) {
-          await sleep(500);
-          await reply(`▸ ${step}`, event.messageID);
-        }
-        // Randomized events.
-        for (const ev of (m.events || [])) {
-          if (Math.random() < 0.5) {
-            await reply(`⚠️ ${ev}`, event.messageID);
-          }
-        }
+        // Run the steps — collected into a single message.
+        const stepLines = m.steps.map((s) => `▸ ${s}`).join('\\n');
+        const eventLines = (m.events || [])
+          .filter(() => Math.random() < 0.5)
+          .map((ev) => `⚠️ ${ev}`)
+          .join('\\n');
+        await reply(
+          `📋 **${m.name.toUpperCase()} — STEPS**\\n`
+          + '· · · · · · ·\\n'
+          + stepLines
+          + (eventLines ? '\\n' + eventLines : ''),
+          event.messageID,
+        );
         // Resolve.
         const power = carPower(userDoc);
         // A mission burns one fuel use from the car's tank.
@@ -1137,6 +1129,7 @@ const commands = [];
         const failed = Math.random() < risk;
 
         t.missions = clamp(t.missions) + 1;
+        t.missionCooldowns[m.id] = Date.now();
         if (failed) {
           t.busts = clamp(t.busts) + 1;
           // Failure adds five stars and ten minutes in the cell.
@@ -1761,7 +1754,6 @@ const commands = [];
           + `⭐ They are now wanted ${stars(target.gta.wanted)} (${target.gta.wanted}/5)\n`
           + `⭐ You are wanted ${stars(stars2)} (${stars2}/5)\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1990,7 +1982,6 @@ const commands = [];
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `🚨 The hunt is called off. Car intact.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
       }
@@ -2116,7 +2107,6 @@ const commands = [];
         + `🏦 Vault: ${kc(group.cartel.vault)}\n`
         + `💸 Your 10% mission tax now goes to the cartel vault.\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2342,7 +2332,6 @@ const commands = [];
         + `👥 ${members.length} people are in this chat.\n`
         + `🎯 Any member can score with \`!gtarace\` or \`!gtabankrob\`. First side to the higher score takes the vault.\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2407,7 +2396,6 @@ const commands = [];
         + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
         + `🚙 ${car ? CAR_BY_ID.get(car.id).name : 'no car'} · ${num(carPower(userDoc))} pwr\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3208,14 +3196,23 @@ commands.push({
     category: 'gta',
     description: '💀 The vault coup — 400 power car and a real gun required, 60% bust rate',
     usage: '!gtamissionhard',
-    hint: 'The vault coup. It wants a 400-power car and a real gun, and it busts 60% of the time.',
-    cooldown: 600,
+    hint: 'The vault coup. It wants a 400-power car and a real gun, and it busts 60% of the time. 24-hour cooldown.',
+    cooldown: 86400,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gtamissionhard', async () => {
       await react('💀');
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
+        return;
+      }
+      // Per-mission cooldown — 24 hours for the vault coup.
+      const cdHours = HARD_MISSION.cooldownHours || 24;
+      const lastRun = Number(t.missionCooldowns['coup'] || 0);
+      const cdMs = cdHours * 3600000;
+      if (Date.now() - lastRun < cdMs) {
+        const left = Math.ceil((cdMs - (Date.now() - lastRun)) / 3600000);
+        await reply(`⏳ **The Vault Coup** is on cooldown. Available again in ~${left} hour(s).`, event.messageID);
         return;
       }
       if (await jailBlocksGta(userDoc, 'gtacartel', reply, event.threadID)) return;
@@ -3244,13 +3241,14 @@ commands.push({
         return;
       }
 
-      await reply('💀 **THE VAULT COUP**\n· · · · · · ·\n📍 60% bust rate\n📖 Somebody in here is definitely watching.', event.messageID);
-      for (const step of HARD_MISSION.steps) {
-        await sleep(700);
-        await reply(`▸ ${step}`);
-      }
+      await reply(
+        '💀 **THE VAULT COUP**\n· · · · · · ·\n📍 60% bust rate\n📖 Somebody in here is definitely watching.\n'
+        + HARD_MISSION.steps.map((s) => `▸ ${s}`).join('\n'),
+        event.messageID,
+      );
 
       t.missions = clamp(t.missions) + 1;
+      t.missionCooldowns['coup'] = Date.now();
       await save(userDoc);
 
       if (Math.random() < HARD_MISSION.risk) {
@@ -3268,7 +3266,6 @@ commands.push({
           + `📉 Confiscated: car + weapon.\n`
           + `👮 They will take half your coins unless you bribe or run.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -3295,7 +3292,6 @@ commands.push({
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + (pet.note ? `${pet.note}\n` : '')
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3620,11 +3616,12 @@ commands.push({
 
       const pwr = carPower(userDoc);
       const risk = Math.max(0.20, Math.min(0.80, 0.40 - pwr / 6000));
-      await reply(`🎩 **THE BIG JOB**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}%\n📖 Everyone gets one good idea a year.`, event.messageID);
-      for (const step of ['The plan takes four minutes...', 'The van is loaded...', 'The whole job is on one minute...', 'And it is now that minute.']) {
-        await sleep(700);
-        await reply(`▸ ${step}`);
-      }
+      await reply(
+        `🎩 **THE BIG JOB**\n· · · · · · ·\n📍 Risk ${Math.round(risk * 100)}%\n📖 Everyone gets one good idea a year.\n`
+        + ['The plan takes four minutes...', 'The van is loaded...', 'The whole job is on one minute...', 'And it is now that minute.']
+          .map((s) => `▸ ${s}`).join('\n'),
+        event.messageID,
+      );
 
       t.lastHeist = new Date();
       await save(userDoc);
@@ -3644,7 +3641,6 @@ commands.push({
           + `📉 Confiscated: car + weapon.\n`
           + `⭐ Wanted ${stars(t.wanted)} (${t.wanted}/5)\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -3670,7 +3666,6 @@ commands.push({
         + `📅 The van is a write-off. Another one will do.\n`
         + (pet.note ? `${pet.note}\n` : '')
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -3844,7 +3839,6 @@ commands.push({
         + `💰 +${kc(scrap)} scrap\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),

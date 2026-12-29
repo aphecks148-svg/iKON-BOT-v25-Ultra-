@@ -193,6 +193,16 @@ async function credit(userDoc, amount, action, metadata = {}) {
   return userDoc.coins;
 }
 
+/** Remove coins (a loss or fine). Mirrors credit but subtracts. */
+async function debit(userDoc, amount, action, metadata = {}) {
+  userDoc.coins = clamp((userDoc.coins || 0) - amount);
+  const rec = g(userDoc);
+  rec.lastPlayed = new Date();
+  await save(userDoc);
+  await ledger(userDoc.uid, action, -amount, userDoc.coins, metadata);
+  return userDoc.coins;
+}
+
 /** Persist a document, tolerating offline mode. */
 async function save(doc) {
   if (!doc || doc.transient) return;
@@ -466,7 +476,7 @@ const commands = [];
       if (await bannedCheck(reply, userDoc, event)) return;
       await react('🔤');
 
-      const bet = betArg(args, 200);
+      const bet = betArg(args, 20000);
       const staked = await wager(userDoc, bet, 'game:hangman');
       if (!staked.ok) {
         await reply(staked.reason, event.messageID);
@@ -497,6 +507,7 @@ const commands = [];
     name: 'hangletter',
     aliases: ['hl'],
     category: 'games',
+    hiddenFromMenu: true,
     description: '🔤 Guess one letter of your open hangman word',
     usage: '!hangletter <a-z>',
     hint: 'One letter at a time, a-z only. Six ropes total: solve the word and the pot (2x your `!hangmanbet` stake) pays out; run out of ropes and the stake is lost. Opens a fresh game with `!hangmanbet`.',
@@ -881,6 +892,7 @@ const commands = [];
     name: 'passbomb',
     aliases: ['pb'],
     category: 'games',
+    hiddenFromMenu: true,
     description: '💣 Pass the lit bomb to somebody else in this chat',
     usage: '!passbomb @user',
     hint: 'Hand the lit bomb to a tagged hunter; the fuse ticks down and zero passes means it blows in their hands — the pot then goes to the passer. Top up with `!passbomb @user [amount]` before you hand it over. Cross: `!bombgame`.',
@@ -1290,464 +1302,9 @@ const commands = [];
     }),
   });
 
-  commands.push({
-    name: 'chessmini',
-    aliases: ['cm'],
-    category: 'games',
-    description: '♟️ Four-square chess duel @user — one message per move, no clock',
-    usage: '!chessmini <user> <amount>',
-    hint: 'Four squares a side, one message a move, no clock. Simple enough to learn in a single duel. The target answers with `!chessaccept` to take it, or `!chessaccept no` to duck. Move with `!chessplay <square>`.',
-    cooldown: 300,
-    permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'chessmini', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('♟️');
-
-      const { target, consumed } = await targetArgsOr(reply, event.messageID, args, event, 'chessmini', api);
-      if (!target) return;
-      const bet = betArg(args.slice(consumed), 2000);
-      if (String(target.uid) === String(event.senderID)) {
-        await reply('❌ Chess requires an opponent.', event.messageID);
-        return;
-      }
-      if ((target.coins || 0) < bet) {
-        await reply(`💸 ${target.name} only has ${kc(target.coins)}.`, event.messageID);
-        return;
-      }
-
-      const parked = cache.setPendingGame('chess', event.threadID, String(target.uid), {
-        fromUid: String(event.senderID), fromName: userDoc.name, bet,
-      });
-      if (!parked) {
-        await reply(`⏳ ${target.name} already has a chess board.`, event.messageID);
-        return;
-      }
-      const chessMsg = await sendCard(reply, event, api, userDoc, {
-        title: '♟️ CHESS DUEL', emoji: '♟️',
-        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: reply \`accept\` to take the duel, or \`no\` to duck.`,
-        footer: story(),
-        accent: '#8b5cf6',
-      });
-      if (chessMsg && chessMsg.messageID) {
-        cache.setChallengeHandler(chessMsg.messageID, {
-          game: 'chess', challengerUid: String(event.senderID), targetUid: String(target.uid),
-          threadID: event.threadID, bet,
-        });
-      }
-    }),
-  });
-
-  commands.push({
-    name: 'chessaccept',
-    aliases: ['ca'],
-    category: 'games',
-    description: '♟️ Take a chess duel — white moves first',
-    usage: '!chessaccept',
-    hint: 'Both sides stake before the 4x4 board appears; white (the challenger) moves first with `!chessplay a1a2`. Capture the king to take the doubled pot; eight moves without a capture returns both stakes. Cross: `!chessmini`.',
-    cooldown: 60,
-    permission: 'all',
-    hiddenFromMenu: true,
-    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'chessaccept', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('♟️');
-
-      if (await duck('chess', args, userDoc, reply, event)) return;
-      const challenge = cache.takePendingGame('chess', event.threadID, String(event.senderID));
-      if (!challenge) {
-        await reply('📭 No chess challenge waiting.', event.messageID);
-        return;
-      }
-      const challenger = await User.findOne({ uid: challenge.fromUid });
-      if (!challenger) {
-        await reply('❌ Challenger left the city.', event.messageID);
-        return;
-      }
-
-      const bet = challenge.bet;
-      if ((userDoc.coins || 0) < bet || (challenger.coins || 0) < bet) {
-        await reply('❌ Pot uncovered. Void.', event.messageID);
-        return;
-      }
-      const a = await wager(challenger, bet, 'game:chess_challenger');
-      if (!a.ok) { await reply(a.reason, event.messageID); return; }
-      const b = await wager(userDoc, bet, 'game:chess_accept');
-      if (!b.ok) {
-        await wager(challenger, bet, 'game:chess_refund');
-        await reply(b.reason, event.messageID);
-        return;
-      }
-
-      // 4x4 board: each side has a king and a knight.
-      const board = { wK: [0, 0], wN: [1, 0], bK: [3, 3], bN: [2, 3] };
-      cache.putPendingGame('chessplay', event.threadID, String(challenge.fromUid), {
-        board, bet,
-        wUid: String(challenge.fromUid), wName: challenger.name,
-        bUid: String(event.senderID), bName: userDoc.name,
-        turn: 'w', moves: 0,
-      });
-
-      await sendCard(reply, event, api, userDoc, {
-        title: '♟️ WHITE MOVES FIRST', emoji: '♟️',
-        body: `${chessBoard(board)}\n♔ ${challenger.name} (white) vs ♚ ${userDoc.name} (black)\n💵 Pot: ${kc(bet * 2)}\n📋 Move format: \`!chessplay a1a2\` — capture the king to win.\n📖 ${story()}`,
-        footer: story(),
-        accent: '#8b5cf6',
-      });
-    }),
-  });
-
-  commands.push({
-    name: 'chessplay',
-    aliases: ['cp'],
-    category: 'games',
-    description: '♟️ Move the chess board, e.g. !chessplay a1a2 — 8 moves max',
-    usage: '!chessplay <e.g. a1a2>',
-    hint: 'Move as `!chessplay a1a2` — file, rank, file, rank on the 4x4 board. Kings move one square, knights in an L; capture the king and take the pot. Eight moves with no capture is a draw, stakes returned. Cross: `!chessaccept`.',
-    cooldown: 30,
-    permission: 'all',
-    hiddenFromMenu: true,
-    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'chessplay', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('♟️');
-
-      const state = cache.takePendingGame('chessplay', event.threadID, String(event.senderID));
-      if (!state) {
-        await reply('📭 No chess board is waiting for you.', event.messageID);
-        return;
-      }
-      // Every rejection path hands the board straight back, so a typo or an
-      // out-of-turn tap never costs the player their game.
-      const giveBack = () => cache.setPendingGame('chessplay', event.threadID, String(event.senderID), state);
-
-      const move = String(args[0] || '').toLowerCase();
-      const m = /^([a-d])([1-4])([a-d])([1-4])$/.exec(move);
-      if (!m) {
-        giveBack();
-        await reply('❌ Move format: `!chessplay a1a2` — file letter + rank + file + rank.', event.messageID);
-        return;
-      }
-
-      const [f1, r1, f2, r2] = [m[1], Number(m[2]), m[3], Number(m[4])];
-      const board = state.board;
-      const isWhite = state.turn === 'w';
-      const mine = isWhite
-        ? state.wUid === String(event.senderID)
-        : state.bUid === String(event.senderID);
-      if (!mine) {
-        giveBack();
-        await reply(`⏳ It is ${isWhite ? 'WHITE' : 'BLACK'} to move.`, event.messageID);
-        return;
-      }
-
-      const FILES = ['a', 'b', 'c', 'd'];
-      const side = isWhite ? 'w' : 'b';
-      // Address the pieces by their key on the board itself. Wrapping them in
-      // a fresh { K, N } object would silently break the alias back to the
-      // board, and the move would render as if it never happened.
-      const OWN = { K: `${side}K`, N: `${side}N` };
-      const FOE_KEYS = { K: `${side === 'w' ? 'b' : 'w'}K`, N: `${side === 'w' ? 'b' : 'w'}N` };
-      const pos = [FILES.indexOf(f1), r1 - 1];
-      const dest = [FILES.indexOf(f2), r2 - 1];
-
-      let moving = null;
-      for (const kind of ['K', 'N']) {
-        const p = board[OWN[kind]];
-        if (p && p[0] === pos[0] && p[1] === pos[1]) moving = kind;
-      }
-      if (!moving) {
-        giveBack();
-        await reply('❌ No piece of yours stands there.', event.messageID);
-        return;
-      }
-
-      const dx = Math.abs(dest[0] - pos[0]);
-      const dy = Math.abs(dest[1] - pos[1]);
-      const legal = moving === 'K' ? Math.max(dx, dy) === 1 : ((dx === 1 && dy === 2) || (dx === 2 && dy === 1));
-      if (!legal) {
-        giveBack();
-        await reply(`❌ ${moving === 'K' ? 'A king moves one square' : 'A knight moves in an L (1+2)'}. Try again.`, event.messageID);
-        return;
-      }
-      if (pos[0] === dest[0] && pos[1] === dest[1]) {
-        giveBack();
-        await reply('❌ That is not a move.', event.messageID);
-        return;
-      }
-
-      let captured = null;
-      for (const kind of ['K', 'N']) {
-        const p = board[FOE_KEYS[kind]];
-        if (p && p[0] === dest[0] && p[1] === dest[1]) {
-          board[FOE_KEYS[kind]] = null;
-          captured = kind;
-        }
-      }
-
-      board[OWN[moving]] = dest;
-      const bet = state.bet;
-      state.moves = clamp(state.moves) + 1;
-
-      const crown = `${moving === 'K' ? (side === 'w' ? '♔' : '♚') : (side === 'w' ? '♘' : '♞')}`;
-      const winText = (who) => (
-        `🏆 **${who} WINS** — the king is taken.\n`
-        + '· · · · · · ·\n'
-        + `${chessBoard(board)}\n`
-        + `📖 ${story()}`
-      );
-
-      if (captured === 'K') {
-        const loserUid = isWhite ? state.bUid : state.wUid;
-        await payout(userDoc, bet * 2, 'game:chess_win', { bet, moves: state.moves });
-        await sendCard(reply, event, api, userDoc, {
-          title: '♟️ KING TAKEN', emoji: '♟️',
-          body: `${userDoc.name} plays **${f1}${r1} → ${f2}${r2}** — KING TAKEN!\n${chessBoard(board)}\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#4dff4d',
-        });
-        if (loserUid !== String(event.senderID)) {
-          const loserDoc = await User.findOne({ uid: loserUid });
-          if (loserDoc) await recordLoss(loserDoc, 'game:chess_loss');
-        }
-        return;
-      }
-
-      // Eight moves without a capture is a draw; neither side is robbed.
-      if (state.moves >= 8) {
-        await payout(userDoc, bet, 'game:chess_draw', { bet });
-        const other = await User.findOne({ uid: isWhite ? state.bUid : state.wUid });
-        if (other) await payout(other, bet, 'game:chess_draw', { bet });
-        await sendCard(reply, event, api, userDoc, {
-          title: '♟️ DRAW', emoji: '♟️',
-          body: `Draw after ${state.moves} moves.\n${chessBoard(board)}\n🤝 Stakes returned.\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
-        return;
-      }
-
-      state.turn = isWhite ? 'b' : 'w';
-      const nextUid = isWhite ? state.bUid : state.wUid;
-      cache.setPendingGame('chessplay', event.threadID, nextUid, state);
-
-      await sendCard(reply, event, api, userDoc, {
-        title: `♟️ Move ${state.moves}`, emoji: '♟️',
-        body: `${userDoc.name} plays **${f1}${r1} → ${f2}${r2}**${captured ? ` — captured a ${captured === 'K' ? 'KING' : 'knight'}!` : ''}\n${chessBoard(board)}\n⏳ Next: ${isWhite ? state.bName : state.wName} (\`!chessplay <move>\`)\n📖 ${story()}`,
-        footer: story(),
-        accent: '#8b5cf6',
-      });
-    }),
-  });
-
 // ───────────────────────────────────────────────────────────
 // HEAD-TO-HEAD DUELS — challenge, accept (or duck), settle
 // ───────────────────────────────────────────────────────────
-
-  commands.push({
-    name: 'coinflipduel',
-    aliases: ['cfduel'],
-    category: 'games',
-    description: '🪙 Coin flip duel @user — winner takes the doubled pot',
-    usage: '!coinflipduel <user> <amount>',
-    hint: 'A coin, a pot and a winner. The pot is doubled and the flip is not rigged. The target answers with `!cfaccept` to take it, or `!cfaccept no` to duck.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'coinflipduel', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('🪙');
-
-      const { target, consumed } = await targetArgsOr(reply, event.messageID, args, event, 'coinflipduel', api);
-      if (!target) return;
-      const bet = betArg(args.slice(consumed), 1000);
-      if (String(target.uid) === String(event.senderID)) {
-        await reply('❌ Flipping against yourself is not a duel.', event.messageID);
-        return;
-      }
-      if ((target.coins || 0) < bet) {
-        await reply(`💸 ${target.name} only has ${kc(target.coins)}.`, event.messageID);
-        return;
-      }
-
-      const parked = cache.setPendingGame('cfduel', event.threadID, String(target.uid), {
-        fromUid: String(event.senderID), fromName: userDoc.name, bet,
-      });
-      if (!parked) {
-        await reply(`⏳ ${target.name} already has a flip waiting.`, event.messageID);
-        return;
-      }
-
-      await sendCard(reply, event, api, userDoc, {
-        title: '🪙 FLIP CHALLENGE', emoji: '🪙',
-        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!cfaccept\` — add \`no\` to duck.`,
-        footer: story(),
-        accent: '#fbbf24',
-      });
-    }),
-  });
-
-  commands.push({
-    name: 'cfaccept',
-    aliases: ['cfa'],
-    category: 'games',
-    description: '🪙 Take a coin flip duel — winner takes all',
-    usage: '!cfaccept',
-    hint: 'Both sides stake before the 1200ms spin, so the doubled pot is real coins on both sides. HEADS or TAILS — winner takes all, loser pays the bet. Cross: `!coinflipduel`.',
-    cooldown: 30,
-    permission: 'all',
-    hiddenFromMenu: true,
-    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'cfaccept', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('🪙');
-
-      if (await duck('cfduel', args, userDoc, reply, event)) return;
-      const challenge = cache.takePendingGame('cfduel', event.threadID, String(event.senderID));
-      if (!challenge) {
-        await reply('📭 No flip challenge for you.', event.messageID);
-        return;
-      }
-      const challenger = await User.findOne({ uid: challenge.fromUid });
-      if (!challenger) {
-        await reply('❌ Challenger left the city. Pot void.', event.messageID);
-        return;
-      }
-
-      const bet = challenge.bet;
-      if ((userDoc.coins || 0) < bet || (challenger.coins || 0) < bet) {
-        await reply('❌ Pot is no longer covered. Void.', event.messageID);
-        return;
-      }
-
-      // Both sides stake before the flip, so the pot is real money on both
-      // sides rather than a number that only exists in the reply text.
-      const a = await wager(challenger, bet, 'game:cf_challenger');
-      if (!a.ok) { await reply(a.reason, event.messageID); return; }
-      const b = await wager(userDoc, bet, 'game:cf_accept');
-      if (!b.ok) {
-        await wager(challenger, bet, 'game:cf_refund');
-        await reply(b.reason, event.messageID);
-        return;
-      }
-
-      const pot = bet * 2;
-      await reply(`🪙 Both sides staked ${kc(bet)}. Spinning…`, event.messageID);
-      await sleep(1200);
-
-      const landed = pick(['HEADS', 'TAILS']);
-      const mine = landed === 'HEADS';
-      const winner = mine ? userDoc : challenger;
-      const loser = mine ? challenger : userDoc;
-
-      await payout(winner, pot, 'game:cf_win', { bet, landed });
-      if (!mine) await recordLoss(loser, 'game:cf_loss');
-
-      await sendCard(reply, event, api, userDoc, {
-        title: `🪙 IT CAME UP ${landed}`, emoji: '🪙',
-        body: `🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: mine ? '#4dff4d' : '#ff4444',
-      });
-    }),
-  });
-
-  commands.push({
-    name: 'dicewar',
-    aliases: ['dw'],
-    category: 'games',
-    description: '🎲 Dice war @user — highest roll wins the pot',
-    usage: '!dicewar <user> <amount>',
-    hint: 'Both roll and the higher number takes the pot. A tie goes back to the roll. The target answers with `!dicewaraccept` to take it, or `!dicewaraccept no` to duck.',
-    cooldown: 60,
-    permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'dicewar', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('🎲');
-
-      const { target, consumed } = await targetArgsOr(reply, event.messageID, args, event, 'dicewar', api);
-      if (!target) return;
-      const bet = betArg(args.slice(consumed), 1000);
-      if (String(target.uid) === String(event.senderID)) {
-        await reply('❌ You cannot war yourself.', event.messageID);
-        return;
-      }
-      if ((target.coins || 0) < bet) {
-        await reply(`💸 ${target.name} only has ${kc(target.coins)}.`, event.messageID);
-        return;
-      }
-
-      const parked = cache.setPendingGame('dicewar', event.threadID, String(target.uid), {
-        fromUid: String(event.senderID), fromName: userDoc.name, bet,
-      });
-      if (!parked) {
-        await reply(`⏳ ${target.name} already has a dice war waiting.`, event.messageID);
-        return;
-      }
-      await sendCard(reply, event, api, userDoc, {
-        title: '🎲 DICE WAR', emoji: '🎲',
-        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!dicewaraccept\` — add \`no\` to duck.`,
-        footer: story(),
-        accent: '#06b6d4',
-      });
-    }),
-  });
-
-  commands.push({
-    name: 'dicewaraccept',
-    aliases: ['dwa'],
-    category: 'games',
-    description: '🎲 Take a dice war — highest roll wins',
-    usage: '!dicewaraccept',
-    hint: 'Both sides stake before the d20 rolls. Higher number takes the doubled pot; a tie re-rolls with the pot still covered. The loser pays their bet. Cross: `!dicewar`.',
-    cooldown: 30,
-    permission: 'all',
-    hiddenFromMenu: true,
-    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'dicewaraccept', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('🎲');
-
-      if (await duck('dicewar', args, userDoc, reply, event)) return;
-      const challenge = cache.takePendingGame('dicewar', event.threadID, String(event.senderID));
-      if (!challenge) {
-        await reply('📭 No dice war waiting for you.', event.messageID);
-        return;
-      }
-      const challenger = await User.findOne({ uid: challenge.fromUid });
-      if (!challenger) {
-        await reply('❌ Challenger left. Pot void.', event.messageID);
-        return;
-      }
-
-      const bet = challenge.bet;
-      if ((userDoc.coins || 0) < bet || (challenger.coins || 0) < bet) {
-        await reply('❌ Pot no longer covered. Void.', event.messageID);
-        return;
-      }
-      const a = await wager(challenger, bet, 'game:dice_challenger');
-      if (!a.ok) { await reply(a.reason, event.messageID); return; }
-      const b = await wager(userDoc, bet, 'game:dice_accept');
-      if (!b.ok) {
-        await wager(challenger, bet, 'game:dice_refund');
-        await reply(b.reason, event.messageID);
-        return;
-      }
-
-      await reply('🎲 Rolling…', event.messageID);
-      await sleep(1200);
-
-      const mine = rand(1, 20);
-      const theirs = rand(1, 20);
-      const pot = bet * 2;
-      const winner = mine >= theirs ? userDoc : challenger;
-      const loser = mine >= theirs ? challenger : userDoc;
-
-      await payout(winner, pot, 'game:dice_win', { bet, mine, theirs });
-      if (mine < theirs) await recordLoss(loser, 'game:dice_loss');
-
-      await sendCard(reply, event, api, userDoc, {
-        title: '🎲 DICE WAR RESULT', emoji: '🎲',
-        body: `${userDoc.name}: ${mine} · ${challenger.name}: ${theirs}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: winner === userDoc ? '#4dff4d' : '#ff4444',
-      });
-    }),
-  });
 
   commands.push({
     name: 'rpsduel',
@@ -1873,145 +1430,6 @@ const commands = [];
       await sendCard(reply, event, api, userDoc, {
         title: '✊ RESULT', emoji: '✊',
         body: `${mine} vs ${theirs}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: winner === userDoc ? '#4dff4d' : '#ff4444',
-      });
-    }),
-  });
-
-  commands.push({
-    name: 'pokerduel',
-    aliases: ['pd'],
-    category: 'games',
-    description: '🃏 Five card draw duel @user — best hand takes the pot',
-    usage: '!pokerduel <user> <amount>',
-    hint: 'Five cards, best hand wins. The usual rules, and none of the usual shame. The target answers with `!pokeraccept` to take it, or `!pokeraccept no` to duck.',
-    cooldown: 120,
-    permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pokerduel', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('🃏');
-
-      const { target, consumed } = await targetArgsOr(reply, event.messageID, args, event, 'pokerduel', api);
-      if (!target) return;
-      const bet = betArg(args.slice(consumed), 2500);
-      if (String(target.uid) === String(event.senderID)) {
-        await reply('❌ You cannot bluff yourself.', event.messageID);
-        return;
-      }
-      if ((target.coins || 0) < bet) {
-        await reply(`💸 ${target.name} only has ${kc(target.coins)}.`, event.messageID);
-        return;
-      }
-
-      const parked = cache.setPendingGame('poker', event.threadID, String(target.uid), {
-        fromUid: String(event.senderID), fromName: userDoc.name, bet,
-      });
-      if (!parked) {
-        await reply(`⏳ ${target.name} already has a table waiting.`, event.messageID);
-        return;
-      }
-      await sendCard(reply, event, api, userDoc, {
-        title: '🃏 POKER DUEL', emoji: '🃏',
-        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!pokeraccept\` — add \`no\` to duck.`,
-        footer: story(),
-        accent: '#c083ff',
-      });
-    }),
-  });
-
-  commands.push({
-    name: 'pokeraccept',
-    aliases: ['pa'],
-    category: 'games',
-    description: '🃏 Sit down at a poker duel — best five card hand wins',
-    usage: '!pokeraccept',
-    hint: 'Both sides stake, then five cards are dealt to each (values 2-14). Best hand — pair through four of a kind — takes the doubled pot; a tie splits it and returns the stakes. Cross: `!pokerduel`.',
-    cooldown: 60,
-    permission: 'all',
-    hiddenFromMenu: true,
-    execute: async ({ args, event, userDoc, reply, react, api }) => guard(reply, event.messageID, 'pokeraccept', async () => {
-      if (await bannedCheck(reply, userDoc, event)) return;
-      await react('🃏');
-
-      if (await duck('poker', args, userDoc, reply, event)) return;
-      const challenge = cache.takePendingGame('poker', event.threadID, String(event.senderID));
-      if (!challenge) {
-        await reply('📭 No poker table waiting for you.', event.messageID);
-        return;
-      }
-      const challenger = await User.findOne({ uid: challenge.fromUid });
-      if (!challenger) {
-        await reply('❌ Challenger left. Pot void.', event.messageID);
-        return;
-      }
-
-      const bet = challenge.bet;
-      if ((userDoc.coins || 0) < bet || (challenger.coins || 0) < bet) {
-        await reply('❌ Pot no longer covered. Void.', event.messageID);
-        return;
-      }
-      const a = await wager(challenger, bet, 'game:poker_challenger');
-      if (!a.ok) { await reply(a.reason, event.messageID); return; }
-      const b = await wager(userDoc, bet, 'game:poker_accept');
-      if (!b.ok) {
-        await wager(challenger, bet, 'game:poker_refund');
-        await reply(b.reason, event.messageID);
-        return;
-      }
-
-      const deal = () => Array.from({ length: 5 }, () => rand(2, 14));
-      const handName = (h) => {
-        const s = [...h].sort((a, b) => b - a);
-        if (s[0] === s[4]) return `four ${s[0]}s`;
-        if (new Set(s).size === 3 && s.slice(0, 3).every((v) => v === s[0])) return `three ${s[0]}s`;
-        if (new Set(s).size === 3) return 'two pair';
-        if (new Set(s).size === 4) return `pair of ${s[0]}s`;
-        if (s[0] - s[4] === 4) return 'straight';
-        if (s.some((v) => v === 14)) return 'ace high';
-        return `high ${s[0]}`;
-      };
-      const strength = (h) => {
-        const s = [...h].sort((a, b) => b - a);
-        if (s[0] === s[4]) return [7, s[0]];
-        if (new Set(s).size === 3 && s.slice(0, 3).every((v) => v === s[0])) return [5, s[0]];
-        if (new Set(s).size === 3) return [4, s[0], s[2]];
-        if (new Set(s).size === 4) return [3, s[0]];
-        if (s[0] - s[4] === 4) return [6, s[0]];
-        return [2, s[0]];
-      };
-
-      const mine = deal();
-      const theirs = deal();
-      const pot = bet * 2;
-
-      await reply('🃏 Dealing…', event.messageID);
-      await sleep(1500);
-
-      const mineStr = strength(mine);
-      const theirsStr = strength(theirs);
-      const cmp = (a, b) => (a[0] !== b[0] ? a[0] - b[0] : a.slice(1).reduce((x, y, i) => x + y * (i + 1), 0) - b.slice(1).reduce((x, y, i) => x + y * (i + 1), 0));
-      const delta = cmp(mineStr, theirsStr);
-
-      if (delta === 0) {
-        await payout(userDoc, bet, 'game:poker_draw', { bet });
-        await payout(challenger, bet, 'game:poker_draw', { bet });
-        await sendCard(reply, event, api, userDoc, {
-          title: '🃏 SPLIT POT', emoji: '🃏',
-          body: `Both drew ${handName(mine)}.\n🃏 ${userDoc.name}: ${handName(mine)}\n🃏 ${challenger.name}: ${handName(theirs)}\nStakes returned.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
-        });
-        return;
-      }
-
-      const winner = delta > 0 ? userDoc : challenger;
-      const loser = delta > 0 ? challenger : userDoc;
-      await payout(winner, pot, 'game:poker_win', { bet });
-      await recordLoss(loser, 'game:poker_loss');
-      await sendCard(reply, event, api, userDoc, {
-        title: '🃏 POKER RESULT', emoji: '🃏',
-        body: `🃏 ${userDoc.name}: ${handName(mine)}\n🃏 ${challenger.name}: ${handName(theirs)}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
         footer: story(),
         accent: winner === userDoc ? '#4dff4d' : '#ff4444',
       });
@@ -2305,6 +1723,7 @@ const commands = [];
     name: 'quoteanswer',
     aliases: ['qa'],
     category: 'games',
+    hiddenFromMenu: true,
     description: '✅ Name the author of an open quote',
     usage: '!quoteanswer <author>',
     hint: 'Answer an open quote inside its 90-second window. Right: you take the doubled pot from `!quoteultra`. Wrong: the bet is lost and the quote closes. Partial author names match. Cross: `!quoteultra`.',
@@ -2394,6 +1813,7 @@ const commands = [];
     name: 'riddleanswer',
     aliases: ['ra'],
     category: 'games',
+    hiddenFromMenu: true,
     description: '✅ Answer an open riddle',
     usage: '!riddleanswer <answer>',
     hint: 'Your one-shot answer to the open riddle. Right: doubled pot from `!riddleultra`. Wrong: bet lost, riddle closes. AI word matching accepts variants like "a keyboard" for "keyboard". Cross: `!riddleultra`.',
@@ -2485,6 +1905,7 @@ const commands = [];
     name: 'triviaanswer',
     aliases: [],
     category: 'games',
+    hiddenFromMenu: true,
     description: '✅ Answer an open trivia question',
     usage: '!triviaanswer <answer>',
     hint: 'Answer inside the 30-second sprint opened by `!triviaultra`. Correct: doubled pot plus 10 XP. Wrong: the bet is lost and the question closes. First correct answer wins. Cross: `!triviaultra`.',
@@ -2713,4 +2134,928 @@ const commands = [];
       });
     }),
   });
+
+  // ───────────────────────────────────────────────────────────
+  // HILO — higher or lower card guess
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'hilo',
+    aliases: ['higherlower'],
+    category: 'games',
+    description: '⬆️⬇️ Higher or lower — guess if the next card is higher or lower',
+    usage: '!hilo <amount> <higher|lower>',
+    hint: 'Stake an amount and a card is shown. Guess if the next card will be higher or lower. Correct: double your stake. Wrong: lose your stake. Equal: push (stake returned). Cross: `!gstats`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'hilo', async () => {
+      if (await bannedCheck(reply, userDoc, event)) return;
+      await react('⬆️');
+
+      const bet = betArg(args, 1000);
+      const guess = String(args[1] || '').toLowerCase();
+      if (guess !== 'higher' && guess !== 'lower') {
+        await reply('❌ Usage: `!hilo <amount> <higher|lower>`', event.messageID);
+        return;
+      }
+
+      const staked = await wager(userDoc, bet, 'game:hilo');
+      if (!staked.ok) {
+        await reply(staked.reason, event.messageID);
+        return;
+      }
+
+      const drawCard = () => ({ v: rand(1, 13), s: pick(['♠', '♥', '♦', '♣']) });
+      const cardName = (c) => {
+        const face = c.v === 1 ? 'A' : c.v === 11 ? 'J' : c.v === 12 ? 'Q' : c.v === 13 ? 'K' : String(c.v);
+        return `${face}${c.s}`;
+      };
+
+      const card1 = drawCard();
+      const card2 = drawCard();
+      const correct = (guess === 'higher' && card2.v > card1.v)
+        || (guess === 'lower' && card2.v < card1.v);
+      const tie = card1.v === card2.v;
+
+      cache.clearGameState(event.senderID);
+
+      if (tie) {
+        await payout(userDoc, bet, 'game:hilo_draw', { bet });
+        await sendCard(reply, event, api, userDoc, {
+          title: '⬆️⬇️ HILO — TIE', emoji: '🃏',
+          body: `💵 Stake: ${kc(bet)}\n🃏 ${cardName(card1)} → ${cardName(card2)}\n🤝 Equal — stake returned.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#c0a8d0',
+        });
+        return;
+      }
+
+      if (correct) {
+        await payout(userDoc, bet * 2, 'game:hilo_win', { bet });
+        await sendCard(reply, event, api, userDoc, {
+          title: '⬆️⬇️ HILO — WIN', emoji: '🃏',
+          body: `💵 Stake: ${kc(bet)}\n🃏 ${cardName(card1)} → ${cardName(card2)}\n✅ You guessed ${guess} — correct!\n💰 +${kc(bet * 2)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#4dff4d',
+        });
+      } else {
+        await recordLoss(userDoc, 'game:hilo_loss');
+        await sendCard(reply, event, api, userDoc, {
+          title: '⬆️⬇️ HILO — LOSE', emoji: '🃏',
+          body: `💵 Stake: ${kc(bet)}\n🃏 ${cardName(card1)} → ${cardName(card2)}\n❌ You guessed ${guess} — wrong.\n💸 -${kc(bet)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
+      }
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
+  // WORD CHAIN — up to 5 players join, take turns extending the chain
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'wordchain',
+    aliases: ['wc'],
+    category: 'games',
+    description: '⛓️ Word chain — join with up to 4 others, last letter starts the next word',
+    usage: '!wordchain join | start | list | leave | <word>',
+    hint: 'Join a word chain game with `!wordchain join` (max 5 players per chat). Once started, players take turns in join order — each word must start with the last letter of the previous word. A wrong word or out-of-turn play eliminates you. Last player standing takes the pot. Cross: `!gstats`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'wordchain', async () => {
+      if (await bannedCheck(reply, userDoc, event)) return;
+      await react('⛓️');
+
+      const sub = String(args[0] || '').toLowerCase();
+      const key = `chain:${event.threadID}`;
+      const state = cache.getGameState(key);
+
+      // ── Join ──
+      if (sub === 'join') {
+        if (state && state.game === 'wordchain' && state.payload.started) {
+          await reply('❌ A word chain is already in progress in this chat. Wait for it to end.', event.messageID);
+          return;
+        }
+        const payload = state && state.game === 'wordchain' ? state.payload : { players: [], words: [], turn: 0, last: '', started: false, pot: 0 };
+        const already = payload.players.find((p) => p.uid === String(event.senderID));
+        if (already) {
+          await reply('❌ You are already in this chain.', event.messageID);
+          return;
+        }
+        if (payload.players.length >= 5) {
+          await reply('❌ The chain is full — 5 players maximum.', event.messageID);
+          return;
+        }
+        payload.players.push({ uid: String(event.senderID), name: userDoc.name, out: false });
+        payload.pot += 5000;
+        cache.setGameState(key, 'wordchain', payload, 30 * 60 * 1000);
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ WORD CHAIN — JOINED', emoji: '⛓️',
+          body: `👤 ${userDoc.name} joined.\n👥 Players: ${payload.players.length}/5\n💵 Pot: ${kc(payload.pot)}\n💡 Start with \`!wordchain start\` once everyone has joined.\n📖 ${story()}`,
+          footer: story(),
+          accent: '#a855f7',
+        });
+        return;
+      }
+
+      // ── Leave ──
+      if (sub === 'leave') {
+        if (!state || state.game !== 'wordchain') {
+          await reply('📭 No word chain in this chat.', event.messageID);
+          return;
+        }
+        const payload = state.payload;
+        const idx = payload.players.findIndex((p) => p.uid === String(event.senderID));
+        if (idx < 0) {
+          await reply('❌ You are not in this chain.', event.messageID);
+          return;
+        }
+        payload.players.splice(idx, 1);
+        payload.pot -= 5000;
+        if (payload.players.length === 0) {
+          cache.clearGameState(key);
+          await reply('⛓️ The chain is empty and has been disbanded.', event.messageID);
+          return;
+        }
+        cache.setGameState(key, 'wordchain', payload, 30 * 60 * 1000);
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ WORD CHAIN — LEFT', emoji: '⛓️',
+          body: `👤 ${userDoc.name} left.\n👥 Players: ${payload.players.length}/5\n💵 Pot: ${kc(payload.pot)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#a855f7',
+        });
+        return;
+      }
+
+      // ── List ──
+      if (sub === 'list') {
+        if (!state || state.game !== 'wordchain') {
+          await reply('📭 No word chain in this chat. Start one with `!wordchain join`.', event.messageID);
+          return;
+        }
+        const payload = state.payload;
+        const list = payload.players.map((p, i) => `${i + 1}. ${p.name}${p.out ? ' (out)' : ''}${i === payload.turn ? ' ◀ your turn' : ''}`).join('\n');
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ WORD CHAIN — PLAYERS', emoji: '⛓️',
+          body: `👥 ${payload.players.length}/5\n${list}\n🔤 Chain: ${payload.words.join(' → ') || '(not started)'}\n▶️ Next letter: ${payload.last || '—'}\n💵 Pot: ${kc(payload.pot)}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#a855f7',
+        });
+        return;
+      }
+
+      // ── Start ──
+      if (sub === 'start') {
+        if (!state || state.game !== 'wordchain') {
+          await reply('📭 No word chain in this chat. Join with `!wordchain join`.', event.messageID);
+          return;
+        }
+        const payload = state.payload;
+        if (payload.started) {
+          await reply('❌ The chain has already started.', event.messageID);
+          return;
+        }
+        if (payload.players.length < 2) {
+          await reply('❌ Need at least 2 players to start.', event.messageID);
+          return;
+        }
+        payload.started = true;
+        payload.turn = 0;
+        cache.setGameState(key, 'wordchain', payload, 30 * 60 * 1000);
+        const current = payload.players[payload.turn];
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ WORD CHAIN — STARTED', emoji: '⛓️',
+          body: `🎮 The chain begins!\n👥 ${payload.players.length} players\n💵 Pot: ${kc(payload.pot)}\n👤 ${current.name}, you go first — play any word: \`!wordchain <word>\`\n📖 ${story()}`,
+          footer: story(),
+          accent: '#a855f7',
+        });
+        return;
+      }
+
+      // ── Play a word ──
+      if (!state || state.game !== 'wordchain' || !state.payload.started) {
+        await reply('📭 No active word chain. Join with `!wordchain join` and start with `!wordchain start`.', event.messageID);
+        return;
+      }
+
+      const payload = state.payload;
+      const word = String(args[0] || '').toLowerCase().trim();
+      if (!/^[a-z]{3,20}$/.test(word)) {
+        await reply('❌ Word must be 3 to 20 letters, a-z only.', event.messageID);
+        return;
+      }
+
+      const current = payload.players[payload.turn];
+      if (!current || String(current.uid) !== String(event.senderID)) {
+        await reply(`⏳ It is ${current ? current.name : 'someone'}\'s turn, not yours.`, event.messageID);
+        return;
+      }
+      if (current.out) {
+        await reply('❌ You are out of this chain.', event.messageID);
+        return;
+      }
+
+      if (payload.last && word[0] !== payload.last) {
+        // Wrong letter — eliminate this player
+        current.out = true;
+        payload.pot -= 5000;
+        const active = payload.players.filter((p) => !p.out);
+        if (active.length <= 1) {
+          const winner = active[0];
+          if (winner) {
+            const winnerDoc = await User.findOne({ uid: winner.uid });
+            if (winnerDoc) await payout(winnerDoc, payload.pot, 'game:wordchain_win', { pot: payload.pot });
+          }
+          cache.clearGameState(key);
+          await sendCard(reply, event, api, userDoc, {
+            title: '⛓️ WORD CHAIN — OVER', emoji: '⛓️',
+            body: `❌ "${word}" starts with ${word[0]}, not ${payload.last}.\n👤 ${current.name} is out.\n🏆 ${winner ? winner.name : 'Nobody'} takes ${kc(payload.pot)}.\n📖 ${story()}`,
+            footer: story(),
+            accent: '#ff4444',
+          });
+          return;
+        }
+        cache.setGameState(key, 'wordchain', payload, 30 * 60 * 1000);
+        await advanceTurn(payload);
+        await sendCard(reply, event, api, userDoc, {
+          title: '⛓️ WORD CHAIN — OUT', emoji: '⛓️',
+          body: `❌ "${word}" starts with ${word[0]}, not ${payload.last}.\n👤 ${current.name} is out.\n👥 ${active.length} players left.\n▶️ ${payload.players[payload.turn].name}, your turn — last letter: ${payload.last}\n📖 ${story()}`,
+          footer: story(),
+          accent: '#ff4444',
+        });
+        return;
+      }
+
+      // Valid word — extend chain
+      payload.last = word.slice(-1);
+      payload.words.push(word);
+      cache.setGameState(key, 'wordchain', payload, 30 * 60 * 1000);
+      await advanceTurn(payload);
+      const next = payload.players[payload.turn];
+      await sendCard(reply, event, api, userDoc, {
+        title: '⛓️ WORD CHAIN — CHAIN EXTENDED', emoji: '⛓️',
+        body: `✅ "${word}"\n🔗 ${payload.words.join(' → ')}\n▶️ Next letter: ${payload.last}\n👤 ${next.name}, your turn: \`!wordchain <word>\`\n📖 ${story()}`,
+        footer: story(),
+        accent: '#a855f7',
+      });
+    }),
+  });
+
+  async function advanceTurn(payload) {
+    let next = (payload.turn + 1) % payload.players.length;
+    while (payload.players[next].out) {
+      next = (next + 1) % payload.players.length;
+    }
+    payload.turn = next;
+  }
+
+  // ───────────────────────────────────────────────────────────
+  // CASINO GAMES — moved from economy category
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'gamble',
+    aliases: ['bet'],
+    category: 'games',
+    description: '🎰 iKON Casino wheel — 48% win chance, double or nothing.',
+    usage: '!gamble <amount>',
+    hint: 'You lose more often than you win — the house edge is real. Bet what you can spare after your daily and work shifts, never your last coin.',
+    cooldown: 15,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'gamble', async () => {
+      await react('🎰');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        const s = userDoc.rpg.stats;
+        const attempts = s.gambleCount || 0;
+        const wins = s.gambleWins || 0;
+        const losses = s.gambleLosses || 0;
+        const rate = attempts ? Math.round((wins / attempts) * 100) : 0;
+        await reply(`🎰 **GAMBLE STATS**\n· · · · · · ·\nGambles: ${attempts}\nWins: ${wins} · Losses: ${losses} (${rate}%)\nWallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      const bet = amountArg(args, 100);
+      if (bet > (userDoc.coins || 0)) {
+        await reply(`❌ Not enough K-Cash. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      if (bet <= 0) {
+        await reply('❌ Usage: `!gamble <amount>`', event.messageID);
+        return;
+      }
+
+      if (Math.random() < 0.48) {
+        const win = bet * 2;
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        userDoc.rpg.stats.gambleCount = (userDoc.rpg.stats.gambleCount || 0) + 1;
+        userDoc.rpg.stats.gambleWins = (userDoc.rpg.stats.gambleWins || 0) + 1;
+        await credit(userDoc, win, 'gamble', { bet, win });
+        await xp.grantXp(userDoc, Math.max(1, Math.floor(bet / 100)));
+        await save(userDoc);
+        await reply(
+          `🎰 GAMBLE WON\n`
+          + '· · · · · · ·\n'
+          + `The wheel spun your way. Won ${kc(win)}!\n`
+          + `🎲 Bet: ${kc(bet)} · Payout: ${kc(win)}\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + '📖 The dealer does not look up · ' + story(),
+          event.messageID,
+        );
+        return;
+      }
+
+      await debit(userDoc, bet, 'gamble', { bet, lost: true });
+      if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+      userDoc.rpg.stats.gambleCount = (userDoc.rpg.stats.gambleCount || 0) + 1;
+      userDoc.rpg.stats.gambleLosses = (userDoc.rpg.stats.gambleLosses || 0) + 1;
+      await save(userDoc);
+      await reply(
+        `🎰 HOUSE WINS\n`
+        + '· · · · · · ·\n'
+        + `House takes ${kc(bet)}.\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + '📖 The dealer does not look up · ' + story(),
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'dice',
+    aliases: [],
+    category: 'games',
+    description: '🎲 Roll two bones — nine or more wins, short of nine loses.',
+    usage: '!dice <amount>',
+    hint: 'Your stake is placed before the roll lands, so a win returns it with winnings. The oldest game in iKON City.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'dice', async () => {
+      await react('🎲');
+      const bet = amountArg(args, 100);
+      if (bet <= 0) {
+        await reply('❌ Usage: `!dice <amount>`', event.messageID);
+        return;
+      }
+      if (bet > (userDoc.coins || 0)) {
+        await reply(`❌ Not enough K-Cash. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+
+      const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+      const d1 = rand(1, 6);
+      const d2 = rand(1, 6);
+      const sum = d1 + d2;
+
+      await debit(userDoc, bet, 'dice', { bet, d1, d2, sum, stake: true });
+
+      if (sum >= 9) {
+        const win = bet * 2;
+        await credit(userDoc, win, 'dice', { bet, d1, d2, sum, win });
+        await reply(
+          `🎲 DICE — ${faces[d1 - 1]} ${faces[d2 - 1]}\n`
+          + '· · · · · · ·\n'
+          + `${d1} + ${d2} = **${sum}**\n`
+          + `✅ Nine or more. You win ${kc(win)} (stake ${kc(bet)} back with it).\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + '📖 The old bones knock twice for luck.',
+          event.messageID,
+        );
+        return;
+      }
+
+      await reply(
+        `🎲 DICE — ${faces[d1 - 1]} ${faces[d2 - 1]}\n`
+        + '· · · · · · ·\n'
+        + `${d1} + ${d2} = **${sum}**\n`
+        + `❌ Short of nine. Lost ${kc(bet)}.\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + '📖 The bones are old and they remember grudges.',
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'double',
+    aliases: ['doubleor'],
+    category: 'games',
+    description: '🔥 Double or Nothing — flip your whole wallet or lose it.',
+    usage: '!double <amount | all>',
+    hint: '50/50 on your bet: win doubles it, lose wipes it. The fastest way to build — or empty — a wallet.',
+    cooldown: 30,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'double', async () => {
+      await react('🔥');
+      const sub = String((args && args[0]) || '').toLowerCase();
+      if (sub === 'stats') {
+        if (!userDoc.rpg) userDoc.rpg = {}; if (!userDoc.rpg.stats) userDoc.rpg.stats = {};
+        await reply(`🔥 **DOUBLE STATS**
+· · · · · · ·
+Doubles: ${userDoc.rpg.stats.doubleCount || 0}
+Wallet: ${kc(userDoc.coins)}`, event.messageID);
+        return;
+      }
+      const wallet = userDoc.coins || 0;
+      if (wallet <= 0) {
+        await reply('❌ Nothing to double. Your wallet is a rumour.', event.messageID);
+        return;
+      }
+      const bet = String(args[0] || '').toLowerCase() === 'all' ? wallet : amountArg(args, 0);
+      if (bet <= 0) {
+        await reply('❌ Usage: `!double <amount>` or `!double all`', event.messageID);
+        return;
+      }
+      if (bet > wallet) {
+        await reply(`❌ You only have ${kc(wallet)}. Bold, but broke.`, event.messageID);
+        return;
+      }
+
+      if (Math.random() < 0.5) {
+        await credit(userDoc, bet, 'double', { bet, won: true });
+        await reply(
+          `🔥 **DOUBLED!** ${kc(bet)} → ${kc(bet * 2)} in your pocket.\n`
+          + `👛 Wallet: ${kc(userDoc.coins)}\n`
+          + `🎉 Owner Aphecks would call that a good decision.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+
+      await debit(userDoc, bet, 'double', { bet, lost: true });
+      await reply(
+        `🔥 **GONE.** Lost ${kc(bet)}. Fortune flipped.\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `🕯️ The candle on your desk burns lower.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'coinflip',
+    aliases: ['flip'],
+    category: 'games',
+    description: '🪙 Coinflip — double or nothing on K-Cash',
+    usage: '!coinflip <amount>',
+    hint: '50/50 chance to double your bet. Lose it all on tails. Minimum bet 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'coinflip', async () => {
+      await react('🪙');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:coinflip');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const win = Math.random() < 0.5;
+      if (win) {
+        const winAmount = amount * 2;
+        await payout(userDoc, winAmount, 'casino:coinflip_win');
+        await reply(
+          `🪙 **COINFLIP — YOU WON!**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:coinflip_loss', amount);
+        await reply(
+          `🪙 **COINFLIP — YOU LOST**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'slots',
+    aliases: ['slotmachine'],
+    category: 'games',
+    description: '🎰 Slot machine — tiered payouts on K-Cash',
+    usage: '!slots <amount>',
+    hint: 'Spin the reels. Three sevens pay 50x, three stars pay 20x, three bells pay 10x, three fruits pay 5x. Minimum bet 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'slots', async () => {
+      await react('🎰');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:slots');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const symbols = ['🍒', '🍋', '🍊', '🍇', '🔔', '⭐', '7️⃣'];
+      const r1 = symbols[Math.floor(Math.random() * symbols.length)];
+      const r2 = symbols[Math.floor(Math.random() * symbols.length)];
+      const r3 = symbols[Math.floor(Math.random() * symbols.length)];
+
+      let mult = 0;
+      if (r1 === r2 && r2 === r3) {
+        if (r1 === '7️⃣') mult = 50;
+        else if (r1 === '⭐') mult = 20;
+        else if (r1 === '🔔') mult = 10;
+        else mult = 5;
+      } else if (r1 === r2 || r2 === r3 || r1 === r3) {
+        mult = 2;
+      }
+
+      const win = mult > 0;
+      const winAmount = win ? Math.floor(amount * mult) : 0;
+
+      if (win) {
+        await payout(userDoc, winAmount, 'casino:slots_win');
+        await reply(
+          `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Multiplier: ×${mult}\n`
+          + `🎉 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:slots_loss', amount);
+        await reply(
+          `🎰 **SLOTS — ${r1} ${r2} ${r3}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'roulette',
+    aliases: [],
+    category: 'games',
+    description: '🎡 Roulette — bet on red/black or a number',
+    usage: '!roulette <amount> <red|black|number>',
+    hint: 'Red/black pays 2x, a single number pays 35x. 0 is green and loses all color bets. Minimum bet 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'roulette', async () => {
+      await react('🎡');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const bet = String(args[1] || '').toLowerCase();
+      if (!bet) {
+        await reply('❌ Usage: `!roulette <amount> <red|black|number>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:roulette');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const roll = Math.floor(Math.random() * 37); // 0-36
+      const redNumbers = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
+      const isRed = redNumbers.includes(roll);
+      const isBlack = roll !== 0 && !isRed;
+
+      let win = false;
+      let mult = 0;
+      if (bet === 'red' && isRed) { win = true; mult = 2; }
+      else if (bet === 'black' && isBlack) { win = true; mult = 2; }
+      else if (!isNaN(Number(bet)) && Number(bet) === roll) { win = true; mult = 35; }
+
+      const color = roll === 0 ? '🟢' : (isRed ? '🔴' : '⚫');
+      const winAmount = win ? Math.floor(amount * mult) : 0;
+
+      if (win) {
+        await payout(userDoc, winAmount, 'casino:roulette_win');
+        await reply(
+          `🎡 **ROULETTE — ${color} ${roll}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)} on ${bet}\n`
+          + `💸 Multiplier: ×${mult}\n`
+          + `🎉 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:roulette_loss', amount);
+        await reply(
+          `🎡 **ROULETTE — ${color} ${roll}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)} on ${bet}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'blackjack',
+    aliases: ['bj', '21'],
+    category: 'games',
+    description: '🃏 Blackjack — beat the dealer to 21',
+    usage: '!blackjack <amount>',
+    hint: 'You get two cards. Hit or stand. Beat the dealer without busting. Blackjack pays 3:2. Minimum bet 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'blackjack', async () => {
+      await react('🃏');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:blackjack');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const draw = () => Math.floor(Math.random() * 11) + 1; // 1-11
+      let player = draw() + draw();
+      let dealer = draw() + draw();
+
+      while (player < 17) player += draw();
+      while (dealer < 17) dealer += draw();
+
+      let win = false;
+      let mult = 1;
+      if (player > 21) {
+        win = false;
+      } else if (dealer > 21) {
+        win = true; mult = 2;
+      } else if (player > dealer) {
+        win = true; mult = 2;
+      } else if (player === dealer) {
+        win = false; mult = 1;
+      } else {
+        win = false;
+      }
+
+      const winAmount = win ? Math.floor(amount * mult) : 0;
+
+      if (win) {
+        await payout(userDoc, winAmount, 'casino:blackjack_win');
+        await reply(
+          `🃏 **BLACKJACK — YOU ${player > 21 ? 'BUSTED' : 'WON'}**\n`
+          + '· · · · · · ·\n'
+          + `🃏 Your hand: ${player}\n`
+          + `🃏 Dealer: ${dealer}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:blackjack_loss', amount);
+        await reply(
+          `🃏 **BLACKJACK — YOU LOST**\n`
+          + '· · · · · · ·\n'
+          + `🃏 Your hand: ${player}\n`
+          + `🃏 Dealer: ${dealer}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'crash',
+    aliases: [],
+    category: 'games',
+    description: '📈 Crash — cash out before the multiplier crashes, or lose it all',
+    usage: '!crash <amount> <cashout_x>',
+    hint: 'Bet an amount and pick a cashout multiplier (e.g. 2.0). The crash point is random — if it reaches your target, you win bet × cashout. If it crashes first, you lose everything. Minimum 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'crash', async () => {
+      await react('📈');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const target = Number(args[1]);
+      if (!target || target < 1.1 || target > 100) {
+        await reply('❌ Cashout must be between 1.1× and 100×. Usage: `!crash <amount> <cashout_x>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:crash');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const crash = Math.round((1 + Math.random() * Math.random() * Math.random() * 99) * 100) / 100;
+      const won = crash >= target;
+      const winAmount = won ? Math.floor(amount * target) : 0;
+
+      if (won) {
+        await payout(userDoc, winAmount, 'casino:crash_win');
+        await reply(
+          `📈 **CRASH — CASHED OUT AT ${target.toFixed(2)}×**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `📉 Crash point: ${crash.toFixed(2)}×\n`
+          + `🎉 You cashed out before the crash! Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 Greed is the house's favorite player.`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:crash_loss', amount);
+        await reply(
+          `📉 **CRASH — CRASHED AT ${crash.toFixed(2)}×**\n`
+          + '· · · · · · ·\n'
+          + `🎯 Your target: ${target.toFixed(2)}×\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💸 Crashed before you could cash out. Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 The house always crashes last.`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'mines',
+    aliases: ['minefield'],
+    category: 'games',
+    description: '💣 Mines — pick safe cells, avoid mines, cash out before you blow up',
+    usage: '!mines <amount> <mine_count>',
+    hint: 'Bet and choose how many mines (1-24). Three cells are revealed. If all are safe, you win based on difficulty. Hit a mine and you lose everything. Minimum bet 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'mines', async () => {
+      await react('💣');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const mineCount = Number(args[1]);
+      if (!mineCount || mineCount < 1 || mineCount > 24) {
+        await reply('❌ Mine count must be between 1 and 24. Usage: `!mines <amount> <mine_count>`', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:mines');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const totalCells = 25;
+      const revealed = 3;
+      const mines = new Set();
+      while (mines.size < mineCount) mines.add(Math.floor(Math.random() * totalCells));
+      const revealedCells = new Set();
+      while (revealedCells.size < revealed) revealedCells.add(Math.floor(Math.random() * totalCells));
+
+      let hitMine = false;
+      for (const cell of revealedCells) {
+        if (mines.has(cell)) { hitMine = true; break; }
+      }
+
+      const safeCells = revealed - (hitMine ? 1 : 0);
+      const baseMult = 1 + (mineCount / 25);
+      const mult = hitMine ? 0 : Math.round(baseMult * safeCells * 100) / 100;
+      const winAmount = hitMine ? 0 : Math.floor(amount * mult);
+
+      if (hitMine) {
+        await recordLoss(userDoc, 'casino:mines_loss', amount);
+        await reply(
+          `💣 **MINES — BOOM!**\n`
+          + '· · · · · · ·\n'
+          + `💣 Mines: ${mineCount}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `💥 You hit a mine. Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 One wrong step and it's over.`,
+          event.messageID,
+        );
+      } else {
+        await payout(userDoc, winAmount, 'casino:mines_win');
+        await reply(
+          `💎 **MINES — ALL CLEAR**\n`
+          + '· · · · · · ·\n'
+          + `💣 Mines: ${mineCount}\n`
+          + `💰 Bet: ${kc(amount)}\n`
+          + `✅ Safe cells revealed: ${revealed}\n`
+          + `🎉 Multiplier: ×${mult}\n`
+          + `💸 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'wheel',
+    aliases: ['wheeloffortune', 'spin'],
+    category: 'games',
+    description: '🎡 Wheel of Fortune — spin for multipliers from 0.5× to 100×',
+    usage: '!wheel <amount>',
+    hint: 'Spin the wheel. Segments: lose, 0.5×, 1×, 1.5×, 2×, 5×, 10×, 25×, 50×, 100×. Weighted so big wins are rare. Minimum bet 50,000 K-Cash.',
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'wheel', async () => {
+      await react('🎡');
+      const amount = parseAmount(args[0]);
+      if (!amount || amount < 50000) {
+        await reply('❌ Minimum bet is 50,000 K-Cash.', event.messageID);
+        return;
+      }
+      const wagerResult = await wager(userDoc, amount, 'casino:wheel');
+      if (!wagerResult.ok) {
+        await reply(wagerResult.reason, event.messageID);
+        return;
+      }
+
+      const segments = [
+        { mult: 0,   label: '💀 LOSE', weight: 400 },
+        { mult: 0.5, label: '0.5×',   weight: 250 },
+        { mult: 1,   label: '1×',     weight: 150 },
+        { mult: 1.5, label: '1.5×',   weight: 100 },
+        { mult: 2,   label: '2×',     weight: 60 },
+        { mult: 5,   label: '5×',     weight: 25 },
+        { mult: 10,  label: '10×',    weight: 10 },
+        { mult: 25,  label: '25×',    weight: 3 },
+        { mult: 50,  label: '50×',    weight: 1.5 },
+        { mult: 100, label: '100×',   weight: 0.5 },
+      ];
+      const totalWeight = segments.reduce((s, seg) => s + seg.weight, 0);
+      let roll = Math.random() * totalWeight;
+      let segment = segments[0];
+      for (const seg of segments) {
+        roll -= seg.weight;
+        if (roll <= 0) { segment = seg; break; }
+      }
+
+      const won = segment.mult > 0;
+      const winAmount = won ? Math.floor(amount * segment.mult) : 0;
+
+      if (won) {
+        await payout(userDoc, winAmount, 'casino:wheel_win');
+        await reply(
+          `🎡 **WHEEL OF FORTUNE — ${segment.label}**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `🎯 Landed: ${segment.label} (×${segment.mult})\n`
+          + `🎉 Payout: ${kc(winAmount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 Lady Luck spun in your favor.`,
+          event.messageID,
+        );
+      } else {
+        await recordLoss(userDoc, 'casino:wheel_loss', amount);
+        await reply(
+          `🎡 **WHEEL OF FORTUNE — 💀 LOSE**\n`
+          + '· · · · · · ·\n'
+          + `💰 Bet: ${kc(amount)}\n`
+          + `🎯 Landed: 💀 LOSE\n`
+          + `💸 Lost: ${kc(amount)}\n`
+          + `👛 Wallet: ${kc(clamp(userDoc.coins))}\n`
+          + `📖 The wheel does not spin twice for the same hunter.`,
+          event.messageID,
+        );
+      }
+    }),
+  });
+
 module.exports = commands;

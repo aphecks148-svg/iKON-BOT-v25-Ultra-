@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * MODULE 6 — GROUP ADMINISTRATION (50 commands)
+ * MODULE 6 — GROUP ADMINISTRATION (45 commands)
  *
  * iKON-BOT v2 Ultra. This is the module that makes a group admin fight to keep
  * the bot: welcome cards, anti-raid locks, a warzone that taxes the wealthy,
@@ -27,6 +27,7 @@
 
 const Group = require('../models/Group');
 const User = require('../models/User');
+const categories = require('../bot/categories');
 const Economy = require('../models/Economy');
 const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
@@ -531,22 +532,18 @@ const commands = [];
         await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
         return;
       }
-      // A group saved before this field existed has no `settings` object at all,
-      // and `group.settings.welcome` on that is a TypeError — the toggle throws
-      // instead of reporting, which reads as "the command is broken".
-      const settings = ensureSettings(group);
 
       const on = onOff(args);
       if (on === null) {
         const now = await groupName(api, event);
         const preview = fill(
-          settings.welcomeMsg || DEFAULT_WELCOME,
+          group.welcome || DEFAULT_WELCOME,
           { name: 'Newcomer', uid: '0000' },
           event,
           { groupName: now },
         );
         await reply(
-          `👋 Welcome messages are **${yesNo(!!settings.welcome)}** here.\n`
+          `👋 Welcome messages are **${yesNo(!!group.welcome)}** here.\n`
           + '· · · · · · ·\n'
           + `Text: ${preview}\n`
           + 'Change it with `!setwelcome <message>`. Turn it on with `!welcome on`.',
@@ -555,13 +552,11 @@ const commands = [];
         return;
       }
 
-      settings.welcome = on;
-      if (on && !settings.welcomeMsg) settings.welcomeMsg = DEFAULT_WELCOME;
-      group.markModified('settings');
+      group.welcome = on ? (group.welcome || DEFAULT_WELCOME) : '';
       const saved = await save(group);
       await reply(
         on
-          ? `👋 **WELCOME IS ON.**\nNew arrivals get: "${settings.welcomeMsg}"\n${saved}`
+          ? `👋 **WELCOME IS ON.**\nNew arrivals get: "${group.welcome}"\n${saved}`
           : '👋 Welcome messages are off. The door stays quiet.',
         event.messageID,
       );
@@ -584,19 +579,18 @@ const commands = [];
         await reply('❌ The city grid is offline. Try again shortly.', event.messageID);
         return;
       }
-      const settings = ensureSettings(group);
 
       const on = onOff(args);
       if (on === null) {
         const now = await groupName(api, event);
         const preview = fill(
-          settings.goodbyeMsg || DEFAULT_GOODBYE,
+          group.goodbye || DEFAULT_GOODBYE,
           { name: 'Leaver', uid: '0000' },
           event,
           { groupName: now },
         );
         await reply(
-          `🚪 Goodbye messages are **${yesNo(!!settings.goodbye)}** here.\n`
+          `🚪 Goodbye messages are **${yesNo(!!group.goodbye)}** here.\n`
           + '· · · · · · ·\n'
           + `Text: ${preview}\n`
           + 'Change it with `!setgoodbye <message>`. Turn it on with `!goodbye on`.',
@@ -605,13 +599,11 @@ const commands = [];
         return;
       }
 
-      settings.goodbye = on;
-      if (on && !settings.goodbyeMsg) settings.goodbyeMsg = DEFAULT_GOODBYE;
-      group.markModified('settings');
+      group.goodbye = on ? (group.goodbye || DEFAULT_GOODBYE) : '';
       const saved = await save(group);
       await reply(
         on
-          ? `🚪 **GOODBYE IS ON.**\nDepartures get: "${settings.goodbyeMsg}"\n${saved}`
+          ? `🚪 **GOODBYE IS ON.**\nDepartures get: "${group.goodbye}"\n${saved}`
           : '🚪 Goodbye messages are off. Nobody is mourned now.',
         event.messageID,
       );
@@ -639,7 +631,7 @@ const commands = [];
       if (!msg) {
         const now = await groupName(api, event);
         await reply(
-          `❌ Usage: \`!setwelcome <message>\`\nCurrent: "${fill(group.settings.welcomeMsg || DEFAULT_WELCOME, { name: 'Newcomer' }, event, { groupName: now })}"`,
+          `❌ Usage: \`!setwelcome <message>\`\nCurrent: "${fill(group.welcome || DEFAULT_WELCOME, { name: 'Newcomer' }, event, { groupName: now })}"`,
           event.messageID,
         );
         return;
@@ -649,9 +641,7 @@ const commands = [];
         return;
       }
 
-      group.settings.welcomeMsg = msg;
-      group.settings.welcome = true;
-      group.markModified('settings');
+      group.welcome = msg;
       await save(group);
       // Preview with the real chat name, so what the admin reads here is what
       // the next arrival actually sees.
@@ -685,7 +675,7 @@ const commands = [];
       if (!msg) {
         const now = await groupName(api, event);
         await reply(
-          `❌ Usage: \`!setgoodbye <message>\`\nCurrent: "${fill(group.settings.goodbyeMsg || DEFAULT_GOODBYE, { name: 'Leaver' }, event, { groupName: now })}"`,
+          `❌ Usage: \`!setgoodbye <message>\`\nCurrent: "${fill(group.goodbye || DEFAULT_GOODBYE, { name: 'Leaver' }, event, { groupName: now })}"`,
           event.messageID,
         );
         return;
@@ -695,9 +685,7 @@ const commands = [];
         return;
       }
 
-      group.settings.goodbyeMsg = msg;
-      group.settings.goodbye = true;
-      group.markModified('settings');
+      group.goodbye = msg;
       await save(group);
       const name = await groupName(api, event);
       await reply(
@@ -1287,7 +1275,6 @@ const commands = [];
         + `🚪 Lockdown: off\n⚔️ Warzone: off\n🛡️ Anti-raid: off\n👑 Domination: revoked\n`
         + `🔇 Mutes cleared: ${num(mutes)}\n🚫 Bans cleared: ${num(bans)}\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1677,7 +1664,6 @@ const commands = [];
           + `🏆 Most invites wins ${kc(PRIZE)}.\n`
           + `📮 Join with \`!invitewar join\` after you add somebody.\n`
           + `📖 ${story()}`,
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
           event.messageID,
         );
         return;
@@ -1752,7 +1738,6 @@ const commands = [];
         + `💬 Lifetime messages: ${num(cfg.msgs)}\n`
         + (nextAt ? `🎯 Level ${cfg.level + 1} at ${num(nextAt)} messages\n` : '👑 Maximum level. The chat has peaked.\n')
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1850,7 +1835,6 @@ const commands = [];
         + `💸 Fines paid\n${top(5)}\n\n`
         + `📈 Chat level ${cfg.level} · ${num(cfg.msgs)} messages\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -1936,7 +1920,10 @@ const commands = [];
       const group = await liveGroup(event);
       const roster = await safeMembers(api, event);
       const members = roster.length;
-      const admins = (await threadAdmins(api, event)).length;
+      const threadInfo = await safeThreadInfo(api, event);
+      const gcName = threadInfo ? (threadInfo.threadTitle || threadInfo.name || 'Unknown') : 'Unknown';
+      const adminUids = await threadAdmins(api, event);
+      const admins = adminUids.length;
       const tid = String(event.threadID || 'private chat');
       // "0 members" in a chat that has people in it is a lie the database did
       // not tell, so the line says which of the two happened.
@@ -1944,44 +1931,57 @@ const commands = [];
         ? `👥 ${num(members)} members · 🛡️ ${num(admins)} admins`
         : `👥 not readable on this build · 🛡️ ${num(admins)} admins`;
 
+      // Resolve admin names — show up to 10, count the rest.
+      const botId = await botUid(api, event);
+      const mine = String(event.senderID);
+      const toName = adminUids.filter((uid) => String(uid) !== mine && String(uid) !== botId);
+      const adminDocs = await User.find({ uid: { $in: toName } }).lean().catch(() => []);
+      const adminNames = await Promise.all(toName.map((uid) => cards.realName({
+        uid,
+        name: ((adminDocs || []).find((x) => String(x.uid) === String(uid)) || {}).name,
+      }, api)));
+      const showFirst = adminNames.slice(0, 10);
+      const extra = adminNames.length - 10;
+      const adminList = showFirst.length
+        ? showFirst.map((n, i) => `• ${n} (\`${toName[i]}\`)`).join('\n') + (extra > 0 ? `\n…and ${extra} more admin(s)` : '')
+        : '—';
+
       if (!group) {
         await reply(
-          `📋 **CHAT RECORD**\n· · · · · · ·\n`
+          `📋 **GROUP INFO**\n· · · · · · ·\n`
+          + `🏷️ Name: ${gcName}\n`
           + `🆔 ${tid}\n`
           + `${memberLine}\n`
+          + `🛡️ Admins:\n${adminList}\n`
           + '❌ No database record, and the city grid is offline.',
           event.messageID,
         );
         return;
       }
       const cfg = gcfg(group);
-      // A document written before `settings` existed has no welcome/goodbye
-      // flags; reading them off undefined threw and took the whole record down
-      // with it. The toggles default to off, which is what a missing flag means.
-      const settings = group.settings || {};
 
       await reply(
-        `📋 **CHAT RECORD**\n`
+        `📋 **GROUP INFO — ${gcName}**\n`
         + '· · · · · · ·\n'
-        + `🆔 ${tid}\n`
+        + `🆔 Thread ID: ${tid}\n`
         + `${memberLine}\n`
+        + `🛡️ Admins (${admins}):\n${adminList}\n`
         + `📈 Level ${cfg.level} · 💬 ${num(cfg.msgs)} messages\n`
         + `✅ Enabled: ${yesNo(!!group.isEnabled)}\n`
         + `🎖️ Approved: ${yesNo(!!group.isApproved)}\n`
         + `⏳ Pending approval: ${yesNo(!!group.pendingApproval)}\n`
         + `🔧 Maintenance: ${yesNo(!!group.maintenance)}\n`
         + `⬇️ Prefix: ${group.prefix ? `\`${group.prefix}\`` : 'default'}\n\n`
-        + `👋 Welcome ${yesNo(!!settings.welcome)} · 🚪 Goodbye ${yesNo(!!settings.goodbye)}\n`
-        + `🔗 Ant-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
+        + `👋 Welcome ${yesNo(!!group.welcome)} · 🚪 Goodbye ${yesNo(!!group.goodbye)}\n`
+        + `🔗 Anti-link ${yesNo(!!cfg.antiLink.on)} · 🛡️ Anti-raid ${yesNo(!!cfg.antiRaid.on)}\n`
         + `⚔️ Warzone ${yesNo(!!cfg.warzone.on)} · 🔒 Lockdown ${yesNo(!!cfg.lockdown.on)}\n`
         + `👑 Dominated: ${yesNo(!!cfg.dominated)}\n`
-        + `🔧 Full switches: flood ${cfg.flood.on ? 'ON' : 'off'} ${cfg.flood.maxPerUser}/${cfg.flood.userWindowSec}s per user · ${cfg.flood.maxPerThread}/${cfg.flood.threadWindowSec}s per chat · dup ${cfg.flood.duplicateSec}s · mute ${cfg.flood.muteSec}s\n`
-        + `🔗 Anti-link fine ${kc(cfg.antiLink.fine)} · 🧹 Words ${cfg.words.length ? cfg.words.length : 'off'} · 🛡️ Anti-raid ${cfg.antiRaid.burst} joins / ${Math.round(cfg.antiRaid.windowMs / 1000)}s\n`
-        + `💸 Warzone ${cfg.warzone.on ? 'ON' : 'off'} ${kc(cfg.warzone.tax)} above ${kc(cfg.warzone.floor)} · 🚨 Lockdown ${cfg.lockdown.on ? 'ON' : 'off'} only \`${cfg.lockdown.emoji}\`\n`
+        + `🔧 Flood: ${cfg.flood.on ? 'ON' : 'off'} ${cfg.flood.maxPerUser}/${cfg.flood.userWindowSec}s per user · ${cfg.flood.maxPerThread}/${cfg.flood.threadWindowSec}s per chat · dup ${cfg.flood.duplicateSec}s · mute ${cfg.flood.muteSec}s\n`
+        + `🔗 Anti-link fine ${kc(cfg.antiLink.fine)} · 🧹 Words ${cfg.words.length ? cfg.words.length : 'off'} · 🛡️ Anti-raid burst ${cfg.antiRaid.burst} / ${Math.round(cfg.antiRaid.windowMs / 1000)}s\n`
+        + `💸 Warzone tax ${kc(cfg.warzone.tax)} above ${kc(cfg.warzone.floor)} · 🚨 Lockdown emoji \`${cfg.lockdown.emoji}\`\n`
         + `⬇️ Auto-download ${cfg.autoDownload.on ? 'ON' : 'off'} · 📬 Broadcasts ${cfg.broadcasts.on ? 'ON' : 'off'} · 🐾 Wild Pokemon ${group.pokemon && group.pokemon.enabled ? 'on' : 'off'}\n`
         + `🚫 Disabled: ${num((group.disabledCommands || []).length)} command(s), ${num((group.disabledModules || []).length)} module(s)\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2023,7 +2023,6 @@ const commands = [];
         + `${question}\n\n`
         + `${userDoc.name}, you were handed it. There is no appeal.\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2065,7 +2064,6 @@ const commands = [];
         + `> ${text}\n\n`
         + `— anonymous, ${cfg.confessions.length} on the wall\n`
         + `📖 ${story()}`,
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
         event.messageID,
       );
     }),
@@ -2136,10 +2134,8 @@ const commands = [];
       }
 
       group.gc = { dominated: false, msgs: 0, level: 1 };
-      group.settings.welcome = false;
-      group.settings.goodbye = false;
-      group.settings.welcomeMsg = '';
-      group.settings.goodbyeMsg = '';
+      group.welcome = '';
+      group.goodbye = '';
       group.prefix = null;
       gcfg(group);
       await save(group);
@@ -2278,44 +2274,62 @@ const commands = [];
     name: 'gccleanup',
     aliases: ['gcdead', 'cleandead'],
     category: 'group',
-    description: '🧹 Kick dead accounts out of every group',
-    usage: '!gccleanup [dry]',
-    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. The bot and bot admins are never touched.',
+    description: '🧹 Kick dead accounts out of this group',
+    usage: '!gccleanup [dry|no-pfp|disabled|all] [number]',
+    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. Add no-pfp to also remove accounts with no profile picture, disabled to also remove suspended accounts, or all for both. Put a number last to cap how many are removed this run (default 25). The bot and bot admins are never touched. Works in groups only.',
     cooldown: 60,
     permission: 'owner',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'gccleanup', async () => {
       await react('🧹');
-      const dryRun = /^(dry|check|list)$/i.test(String(args[0] || '').trim());
 
-      const report = await gcs.cleanup(api, { dryRun });
+      if (!event.isGroup) {
+        await reply('🧹 This command only works in a group chat.', event.messageID);
+        return;
+      }
+
+      let dryRun = false;
+      let noPfp = false;
+      let disabled = false;
+      let maxRemovals = null;
+
+      for (const arg of args) {
+        const a = String(arg || '').trim().toLowerCase();
+        if (/^(dry|check|list)$/i.test(a)) dryRun = true;
+        else if (a === 'no-pfp' || a === 'nopfp') noPfp = true;
+        else if (a === 'disabled') disabled = true;
+        else if (a === 'all') { noPfp = true; disabled = true; }
+        else if (/^\d+$/.test(a)) {
+          const n = parseInt(a, 10);
+          if (n > 0) maxRemovals = n;
+        }
+      }
+
+      const report = await gcs.cleanup(api, { dryRun, noPfp, disabled, maxRemovals, threadID: event.threadID });
 
       if (!report.dead.length) {
         await reply(
           `🧹 **NOTHING TO CLEAN.**\n`
           + '· · · · · · ·\n'
-          + `📡 ${report.scanned} group chat(s) checked.\n`
+          + `📡 1 group chat checked.\n`
           + '🧟 Every profile resolved. Not one dead account.',
           event.messageID,
         );
         return;
       }
 
-      // Listed whether or not the removal worked. A cleanup that silently drops
-      // half its work is a cleanup you have to run again tomorrow wondering why
-      // the count never falls.
-      const stuck = report.stuck.length ? report.stuck : [];
-      const listed = report.dead.slice(0, 20).map((d) => `• \`${d.uid}\` in \`${d.threadID}\` — ${d.name}`);
+      const byKind = report.byKind || {};
+      const kindLine = `🧟 Dead: ${report.dead.length} (placeholder:${byKind.placeholder || 0}, no-avatar:${byKind.noAvatar || 0}, disabled:${byKind.disabled || 0})`;
+      const left = report.dead.length - report.removed.length;
 
       await reply(
         `🧹 **GC CLEANUP${dryRun ? ' (dry run)' : ''}**\n`
         + '· · · · · · ·\n'
-        + `📡 ${report.scanned} chat(s) checked\n`
-        + `🧟 Dead accounts: ${report.dead.length}\n`
-        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length}`}\n`
-        + (stuck.length ? `⚠️ Could not remove: ${stuck.length} (Facebook refused; they are listed below)\n` : '')
-        + (report.skipped ? `⏭️ Left for the next run: ${report.skipped} — one run removes a capped number, so the account is never doing a bulk edit across every group at once.\n` : '')
-        + `\n${listed.join('\n')}${report.dead.length > listed.length ? `\n…and ${report.dead.length - listed.length} more.` : ''}\n`
-        + '📖 The bot and bot admins are never on this list.',
+        + `📡 1 chat checked\n`
+        + `${kindLine}\n`
+        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length} dead account(s). Left: ${left}.`}\n`
+        + (report.stuck.length ? `⚠️ Could not remove: ${report.stuck.length} (Facebook refused.)\n` : '')
+        + (report.skipped ? `⏭️ Not processed this run: ${report.skipped} — run again to clear the rest.\n` : '')
+        + '📖 The bot and bot admins are never touched.',
         event.messageID,
       );
     }),
@@ -2327,7 +2341,7 @@ const commands = [];
   // The names are short because the lock message has to fit next to them, and
   // the aliases exist because the person typing them is, by definition, someone
   // who has not used this bot before.
-  const pendingAge = (ms) => fmt.dur(Math.max(0, Math.round((Date.now() - ms) / 1000)));
+  const pendingAge = (ms) => fmt.dur(Math.max(0, Math.round(ms / 1000)));
 
   /**
    * The label `!pending` prints for a row, with every gap filled in.
@@ -2467,7 +2481,16 @@ const commands = [];
           return { tid, name: live.name, ok, why };
         };
 
-        const wanted = String(args[0] || '').trim().toLowerCase();
+        let wanted = String(args[0] || '').trim().toLowerCase();
+
+        // Allow approving/denying by the number shown in !pending.
+        if (/^\d+$/.test(wanted) && wanted !== '0') {
+          const rows = [...pending.snapshot()];
+          const extra = Object.keys(pending.readFile()).filter((t) => !rows.some((r) => r.tid === t));
+          extra.forEach((t) => rows.push({ tid: t }));
+          const idx = Number(wanted) - 1;
+          if (idx >= 0 && idx < rows.length) wanted = String(rows[idx].tid).toLowerCase();
+        }
 
         // `!approve all` never asks whether each chat is pending. The whole
         // point of the word is that the owner is answering for every row at
@@ -2741,6 +2764,92 @@ const commands = [];
         + `${lines.join('\n')}\n`
         + `📖 \`${config.PREFIX}unpause <tid>\` to switch one on, \`${config.PREFIX}unpauseall\` for all of them.`,
         event.messageID,
+      );
+    }),
+  });
+
+  // ── REMOTE PAUSE — owner pauses any chat by id, even if not in it ──
+  // `!pause` only works on the chat you are standing in and needs groupAdmin.
+  // `!gcpause` is owner-only and takes a thread id, so the owner can switch
+  // the bot off in any chat the bot is in without being a member of it.
+  commands.push({
+    name: 'gcpause',
+    aliases: ['remotepause', 'rpause'],
+    category: 'group',
+    description: '⏸️ Owner: pause any chat by id, even if you are not in it',
+    usage: '!gcpause <tid> [reason]',
+    hint: 'Sets isEnabled off for the given chat id. Works from a DM or any other group. Five commands keep working while paused so you are never locked out. Cross: `!gcunpause <tid>`, `!pausedlist`.',
+    cooldown: 10,
+    permission: 'owner',
+    execute: async ({ args, reply, react, config }) => guard(reply, 0, 'gcpause', async () => {
+      await react('⏸️');
+      const tid = String(args[0] || '').trim();
+      if (!tid) {
+        await reply('❌ Give me a chat id: `!gcpause <tid> [reason]`.', 0);
+        return;
+      }
+      const group = await toggles.getGroup(tid);
+      if (!group) {
+        await reply(`❌ No record for \`${tid}\`. Nothing was paused there.`, 0);
+        return;
+      }
+      if (group.isEnabled === false) {
+        await reply(`⏸️ \`${tid}\` is already paused.`, 0);
+        return;
+      }
+      const reason = args.slice(1).join(' ').trim();
+      group.isEnabled = false;
+      const warn = await save(group);
+      if (warn) {
+        await reply(warn, 0);
+        return;
+      }
+      await reply(
+        `⏸️ **BOT PAUSED IN \`${tid}\`.**\n`
+        + '· · · · · · ·\n'
+        + `${reason ? `📖 ${reason}\n` : ''}`
+        + `Resume with \`${config.PREFIX}gcunpause ${tid}\` — or \`${config.PREFIX}unpauseall\` from any chat.`,
+        0,
+      );
+    }),
+  });
+
+  commands.push({
+    name: 'gcunpause',
+    aliases: ['remoteunpause', 'runpause'],
+    category: 'group',
+    description: '▶️ Owner: unpause any chat by id, even if you are not in it',
+    usage: '!gcunpause <tid>',
+    hint: 'Switches isEnabled back on for the given chat id. Works from a DM or any other group. Cross: `!gcpause <tid>`, `!pausedlist`.',
+    cooldown: 10,
+    permission: 'owner',
+    execute: async ({ args, reply, react }) => guard(reply, 0, 'gcunpause', async () => {
+      await react('▶️');
+      const tid = String(args[0] || '').trim();
+      if (!tid) {
+        await reply('❌ Give me a chat id: `!gcunpause <tid>`.', 0);
+        return;
+      }
+      const group = await toggles.getGroup(tid);
+      if (!group) {
+        await reply(`❌ No record for \`${tid}\`. Nothing was paused there.`, 0);
+        return;
+      }
+      if (group.isEnabled !== false) {
+        await reply(`✅ \`${tid}\` is already running. Nothing to do.`, 0);
+        return;
+      }
+      group.isEnabled = true;
+      const warn = await save(group);
+      if (warn) {
+        await reply(warn, 0);
+        return;
+      }
+      await reply(
+        `▶️ **BOT RUNNING AGAIN IN \`${tid}\`.**\n`
+        + '· · · · · · ·\n'
+        + `📖 \`${tid}\` is back online.`,
+        0,
       );
     }),
   });
@@ -3031,6 +3140,159 @@ const commands = [];
         `🧹 \`${word}\` is on the list.\n`
         + '· · · · · · ·\n'
         + `📖 ${num(cfg.words.length)} word(s) filtered now. \`!gcword\` lists them.`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
+  // ALL COMMANDS — every command, by category, with aliases and meaning
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'allcmds',
+    aliases: ['fullcmds', 'cmddex'],
+    category: 'group',
+    description: '📚 Every command the bot knows, by category, with aliases and meaning',
+    usage: '!allcmds [page]',
+    hint: 'Browse every command grouped by deck, each with its aliases and one-line meaning. Use `!allcmds 2` for the next page. Hidden subcommands stay out of menus but still work via `!help <name>`.',
+    cooldown: 10,
+    permission: 'all',
+    execute: async ({ args, registry, reply, react, event }) => guard(reply, event.messageID, 'allcmds', async () => {
+      await react('📚');
+
+      // All visible commands (hiddenFromMenu subcommands stay out)
+      const all = [...registry.values()].filter((c) => !c.hiddenFromMenu);
+
+      // Group by category, in presentation order
+      const byCat = new Map();
+      for (const cmd of all) {
+        const key = categories.resolve(cmd.category);
+        if (!byCat.has(key)) byCat.set(key, []);
+        byCat.get(key).push(cmd);
+      }
+
+      // Build one section per category
+      const sections = [];
+      for (const key of categories.ORDER) {
+        const cmds = byCat.get(key);
+        if (!cmds || !cmds.length) continue;
+        const cat = categories.get(key);
+        const lines = [`\n${cat.emoji} **${cat.label}**  ·  ${cmds.length}`];
+        for (const cmd of cmds) {
+          const aliasPart = cmd.aliases && cmd.aliases.length ? ` (${cmd.aliases.join(', ')})` : '';
+          lines.push(`  !${cmd.name}${aliasPart} — ${cmd.description || 'No description'}`);
+        }
+        sections.push(lines.join('\n'));
+      }
+
+      // Paginate sections so no single message overflows
+      const PAGE_LIMIT = 2400;
+      const pages = [];
+      let current = [];
+      let currentLen = 0;
+      for (const section of sections) {
+        if (currentLen + section.length > PAGE_LIMIT && current.length > 0) {
+          pages.push(current.join('\n'));
+          current = [];
+          currentLen = 0;
+        }
+        current.push(section);
+        currentLen += section.length;
+      }
+      if (current.length > 0) pages.push(current.join('\n'));
+
+      const page = Math.min(Math.max(1, Number.parseInt(args[0], 10) || 1), pages.length || 1);
+
+      await reply(
+        `📚 **ALL COMMANDS** — Page ${page}/${pages.length}\n`
+        + '· · · · · · ·\n'
+        + pages[page - 1]
+        + '\n· · · · · · ·\n'
+        + `📖 ${all.length} commands · !allcmds <page> for more · !help <cmd> for details`,
+        event.messageID,
+      );
+    }),
+  });
+
+  // ───────────────────────────────────────────────────────────
+  // ADD FRIENDS — owner adds N random friends to this group chat
+  // ───────────────────────────────────────────────────────────
+  commands.push({
+    name: 'addfriends',
+    aliases: ['addpeople', 'invitefriends'],
+    category: 'group',
+    description: '👥 Owner: add N random friends to this group chat',
+    usage: '!addfriends <count>',
+    hint: 'Adds that many of your Facebook friends to this group (picked at random). Owner only. The bot must be a group admin to add people.',
+    cooldown: 10,
+    permission: 'owner',
+    execute: async ({ args, event, api, reply, react }) => guard(reply, event.messageID, 'addfriends', async () => {
+      await react('👥');
+
+      if (!event.isGroup) {
+        await reply('❌ This command only works in a group chat.', event.messageID);
+        return;
+      }
+
+      const count = Number.parseInt(args[0], 10);
+      if (!count || count < 1 || count > 50) {
+        await reply('❌ Usage: `!addfriends <1-50>`', event.messageID);
+        return;
+      }
+
+      if (!api.gcmember || typeof api.gcmember !== 'function') {
+        await reply('❌ This client cannot add users to groups.', event.messageID);
+        return;
+      }
+
+      if (!api.getFriendsList || typeof api.getFriendsList !== 'function') {
+        await reply('❌ This client cannot fetch your friends list.', event.messageID);
+        return;
+      }
+
+      let friends;
+      try {
+        friends = await api.getFriendsList();
+      } catch (err) {
+        await reply(`❌ Could not fetch friends list: ${err.message}`, event.messageID);
+        return;
+      }
+
+      if (!friends || !Array.isArray(friends) || friends.length === 0) {
+        await reply('❌ You have no friends to add.', event.messageID);
+        return;
+      }
+
+      // Shuffle and pick N random friends
+      const shuffled = [...friends].sort(() => 0.5 - Math.random());
+      const toAdd = shuffled.slice(0, count);
+
+      let added = 0;
+      let failed = 0;
+      const errors = [];
+
+      for (const friend of toAdd) {
+        const uid = friend.uid || friend.userID || friend.id;
+        if (!uid) { failed += 1; continue; }
+
+        try {
+          await api.gcmember('add', String(uid), event.threadID);
+          added += 1;
+        } catch (err) {
+          failed += 1;
+          errors.push(`${uid}: ${err.message}`);
+        }
+      }
+
+      await reply(
+        `👥 **ADD FRIENDS**\n`
+        + '· · · · · · ·\n'
+        + `Requested: ${count}\n`
+        + `Added: ${added}\n`
+        + `Failed: ${failed}\n`
+        + (errors.length ? `\nErrors: ${errors.slice(0, 3).join(', ')}` : '')
+        + '\n'
+        + '📖 The bot must be a group admin to add people.',
         event.messageID,
       );
     }),
