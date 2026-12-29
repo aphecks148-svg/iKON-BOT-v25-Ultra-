@@ -6041,6 +6041,111 @@ module.exports = [
 },
 
 {
+  name: 'petdaycare',
+  aliases: ['daycare'],
+  category: 'pets',
+  description: '🏠 Daycare — leave a pet to gain XP while you are away (place/collect)',
+  usage: '!petdaycare <name> [place|collect]',
+  hint: 'Place a pet in daycare and collect it later for XP based on time spent. Max 24h worth of XP per placement.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petdaycare', async () => {
+    await react('🏠');
+    const sub = String(args[args.length - 1] || '').toLowerCase();
+    const isAction = sub === 'place' || sub === 'collect' || sub === 'status';
+    const petNameArgs = isAction ? args.slice(0, -1) : args;
+    const pet = await getPet(userDoc.uid, petNameArgs);
+    if (!pet) {
+      await reply('🐾 No pet to daycare. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, petNameArgs.join(' ')));
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it first with \`!petrevive\`.`, event.messageID);
+      return;
+    }
+    if (pet.equipped) {
+      await reply(`⚔️ ${pet.name} is equipped. Unequip it first with \`!petunequip\`.`, event.messageID);
+      return;
+    }
+
+    const action = isAction ? sub : 'status';
+
+    if (action === 'place') {
+      if (pet.daycareActive) {
+        await reply(`🏠 ${pet.name} is already in daycare since ${new Date(pet.daycareSince).toLocaleString()}. Collect it first with \`!petdaycare ${pet.name} collect\`.`, event.messageID);
+        return;
+      }
+      pet.daycareActive = true;
+      pet.daycareSince = new Date();
+      pet.daycareSpot = 'default';
+      await save(pet);
+      await reply(
+        `🏠 **${pet.name} placed in daycare.**\n`
+        + '· · · · · · ·\n'
+        + `⏳ It earns 30 XP per hour (max 24h = 720 XP).\n`
+        + `📖 Collect it later with \`!petdaycare ${pet.name} collect\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    if (action === 'collect') {
+      if (!pet.daycareActive) {
+        await reply(`🏠 ${pet.name} is not in daycare. Place it first with \`!petdaycare ${pet.name} place\`.`, event.messageID);
+        return;
+      }
+      const since = new Date(pet.daycareSince || Date.now());
+      const hours = Math.min(24, (Date.now() - since.getTime()) / (3600 * 1000));
+      const xp = Math.floor(hours * 30);
+      const before = effectivePower(pet);
+      const levels = await petXp(pet, xp);
+      pet.daycareActive = false;
+      pet.daycareSince = null;
+      pet.daycareSpot = '';
+      await save(pet);
+      await reply(
+        `🏠 **${pet.name} collected from daycare.**\n`
+        + '· · · · · · ·\n'
+        + `⏳ Time spent: ${hours.toFixed(1)}h\n`
+        + `✨ +${num(xp)} XP${levels ? ` (**LEVEL UP!** → Level ${pet.level})` : ''}\n`
+        + `⚡ Power: ${num(before)} → ${num(effectivePower(pet))}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+      return;
+    }
+
+    // status
+    if (pet.daycareActive) {
+      const since = new Date(pet.daycareSince || Date.now());
+      const hours = (Date.now() - since.getTime()) / (3600 * 1000);
+      const xpSoFar = Math.floor(Math.min(24, hours) * 30);
+      await reply(
+        `🏠 ${pet.name} is in daycare.\n`
+        + '· · · · · · ·\n'
+        + `⏳ Time: ${hours.toFixed(1)}h · XP so far: ${num(xpSoFar)}\n`
+        + `📖 Collect with \`!petdaycare ${pet.name} collect\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    } else {
+      await reply(
+        `🏠 ${pet.name} is not in daycare.\n`
+        + '· · · · · · ·\n'
+        + `📖 Place it with \`!petdaycare ${pet.name} place\`.\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }
+  }),
+},
+
+{
   name: 'petmastery',
   aliases: ['masterypet'],
   category: 'pets',
