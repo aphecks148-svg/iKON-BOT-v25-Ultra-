@@ -3148,11 +3148,20 @@ module.exports = [
         isSafe: true,
       });
 
+      // The hint promises "One of them does not survive it." The child inherits
+      // the STRONGER bloodline, so the stronger parent survives and the weaker
+      // parent is consumed. Removing the weaker one is what stops the obvious
+      // exploit of breeding the same pair over and over for unlimited children.
+      // Child is created first so a failed save cannot orphan a parent.
+      const weaker = stronger === parentA ? parentB : parentA;
+      await Pet.deleteOne({ _id: weaker._id });
+
       await reply(
         `🧬 **A NEW PET WAS BORN** · CHAPTER 5: LOVE & BABY TITANS\n`
         + '· · · · · · ·\n'
         + `🥚 ${child.name}\n`
         + `⚡ Base power: ${num(childPower)} (inherited from ${stronger.name})\n`
+        + `💀 ${weaker.name} was consumed in the process.\n`
         + `💸 Cost: ${kc(cost)}\n`
         + `🍖 Hunger: 80/100\n`
         + `👛 Wallet: ${kc(userDoc.coins)}\n`
