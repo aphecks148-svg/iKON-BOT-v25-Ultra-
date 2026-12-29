@@ -6743,7 +6743,7 @@ module.exports = [
       + `⚡ Power: ${num(powerOf(pet))} · Lv ${pet.level} · ${pb.elementLabel(pet.element || pb.elementFor(pet.type))}\n`
       + `🍖 Hunger: ${clamp(pet.hunger)}/100 · 😣 Stress: ${clamp(pet.stress)}/100\n`
       + `💸 Cost: 500 ${CASH} · 👛 Wallet: ${kc(userDoc.coins)}\n`
-      + `💡 Care it with \`!petfeed\`, \`!petwater\` and \`!pettherapy\`.\n`
+      + `💡 Care it with \`!petfeed\`, \`!petwater\` and \`!petplay\`.\n`
       + `📖 ${story()}`,
       event.messageID,
     );
