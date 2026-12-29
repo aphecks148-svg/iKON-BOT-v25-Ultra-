@@ -3588,6 +3588,10 @@ module.exports = [
         await reply(`💀 ${pet.name} is dead and cannot be gifted. Revive it first with \`!petrevive\`.`, event.messageID);
         return;
       }
+      if (pet.forSale) {
+        await reply(`🏷️ ${pet.name} is listed on the pet market. Unlist it first with \`!petsell <name>\` / the list command, then gift it.`, event.messageID);
+        return;
+      }
 
       // Receiver cannot have more living pets than their pet slot limit.
       const owned = await Pet.countDocuments({ ownerUid: String(target.uid), isDead: false });
@@ -3703,7 +3707,7 @@ module.exports = [
     hint: 'Both pets must be alive, unsafe, and unequipped. Optional coin amount travels with the trade.',
     cooldown: 180,
     permission: 'all',
-    execute: async ({ api, args, event, userDoc, reply, react }) => guard(reply, event.messageID, 'pettrade', async () => {
+    execute: async ({ api, args, event, userDoc, reply, react, skipCooldown }) => guard(reply, event.messageID, 'pettrade', async () => {
       await react('🤝');
       if (!args[0] || !args[1]) {
         await reply(
@@ -3763,6 +3767,21 @@ module.exports = [
         return;
       }
 
+      // Re-validate ownership and state right before the write. This closes the
+      // TOCTOU window where the pet could be sold, gifted or listed between the
+      // initial lookup and the transfer.
+      const fresh = await Pet.findOne({ _id: pet._id });
+      if (!fresh || String(fresh.ownerUid) !== String(userDoc.uid)) {
+        await reply('❌ That pet changed hands while you were trading. Nothing happened.', event.messageID);
+        skipCooldown();
+        return;
+      }
+      if (fresh.isDead || fresh.forSale || fresh.isSafe || fresh.equipped) {
+        await reply('❌ That pet is no longer tradeable (dead, listed, safe, or equipped). Nothing happened.', event.messageID);
+        skipCooldown();
+        return;
+      }
+
       // Receiver cannot have more living pets than their pet slot limit.
       const owned = await Pet.countDocuments({ ownerUid: String(target.uid), isDead: false });
       const targetLimit = Number(target.petSlots || 3);
@@ -3777,7 +3796,9 @@ module.exports = [
         return;
       }
 
-      // Execute the trade
+      // Execute the trade. The pet transfer is the irreversible core; coin
+      // movement is compensation-wrapped so a failure cannot leave the buyer
+      // holding a free pet or the seller paying for nothing.
       pet.ownerUid = String(target.uid);
       pet.ownerName = ownerNameOf(target);
       pet.isSafe = true;
@@ -3785,9 +3806,24 @@ module.exports = [
       await save(pet);
 
       if (coinAmount > 0) {
-        await spend(userDoc, coinAmount, 'pet:trade', { to: target.uid, pet: pet.name });
-        await earn(target, coinAmount, 'pet:trade', { from: String(userDoc.uid), pet: pet.name });
-        await save(target);
+        try {
+          await spend(userDoc, coinAmount, 'pet:trade', { to: target.uid, pet: pet.name });
+          await earn(target, coinAmount, 'pet:trade', { from: String(userDoc.uid), pet: pet.name });
+          await save(target);
+        } catch (err) {
+          // Compensation: undo the transfer so the seller keeps the pet and
+          // the buyer does not receive coins without the pet.
+          try {
+            pet.ownerUid = String(userDoc.uid);
+            pet.ownerName = ownerNameOf(userDoc);
+            pet.isSafe = false;
+            pet.equipped = false;
+            await save(pet);
+          } catch { /* best effort */ }
+          await earn(userDoc, coinAmount, 'pet:trade_refund', { to: String(userDoc.uid), pet: pet.name });
+          await reply(`⚠️ Trade failed and was rolled back: ${err.message}`, event.messageID);
+          return;
+        }
       }
 
       await reply(
