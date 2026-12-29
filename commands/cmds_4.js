@@ -229,18 +229,13 @@ function rarityGate(userDoc, spec) {
 // EVOLUTION LADDER — level requirement + the stone it eats
 // ───────────────────────────────────────────────────────────
 const EVOLUTIONS = [
-  // Ten tiers, ascending by level. `stone` is the one item the gate demands;
-  // `null` at the top means ascension, which costs nothing but the level.
+  // Five evolution tiers, each gated by one of the five evolution stones.
+  // Above Lv 50 the pet is at the top tier (iKON Titan).
   { level: 10, stone: 'fire', title: 'Kindled', blurb: 'Your pet catches fire and stops being a normal pet.' },
-  { level: 18, stone: 'frost', title: 'Frostbound', blurb: 'It leaves a rug of frost wherever it sits.' },
-  { level: 26, stone: 'storm', title: 'Charged', blurb: 'The air in the room rearranges itself around it.' },
-  { level: 34, stone: 'inferno', title: 'Infernal', blurb: 'Smoke pours from its fur. The alarm is not worth it.' },
-  { level: 42, stone: 'tide', title: 'Drowned', blurb: 'It drinks seawater and looks disappointed in it.' },
-  { level: 52, stone: 'titan', title: 'Titanborn', blurb: 'The ground registers a new footprint.' },
-  { level: 62, stone: 'serpent', title: 'Coiled', blurb: 'It has grown opinions about where you walk.' },
-  { level: 72, stone: 'eclipse', title: 'Eclipsed', blurb: 'The light bends around it rather than onto it.' },
-  { level: 85, stone: 'void', title: 'Void-touched', blurb: 'It looks at you slightly to the left of you.' },
-  { level: 100, stone: 'ascendant', title: 'iKON Titan', blurb: 'Ascension. There is no tier above this.' },
+  { level: 20, stone: 'frost', title: 'Frostbound', blurb: 'It leaves a rug of frost wherever it sits.' },
+  { level: 30, stone: 'storm', title: 'Charged', blurb: 'The air in the room rearranges itself around it.' },
+  { level: 40, stone: 'inferno', title: 'Infernal', blurb: 'Smoke pours from its fur. The alarm is not worth it.' },
+  { level: 50, stone: 'tide', title: 'Tideborn', blurb: 'It drinks seawater and looks disappointed in it.' },
 ];
 
 const STONES = {
@@ -249,13 +244,6 @@ const STONES = {
   storm: { name: 'Storm Stone', emoji: '⚡', price: 14000, rarity: 'uncommon', desc: 'Hums when the weather turns.' },
   inferno: { name: 'Inferno Stone', emoji: '☄️', price: 22000, rarity: 'uncommon', desc: 'Bites. That is the whole product.' },
   tide: { name: 'Tide Stone', emoji: '🌊', price: 34000, rarity: 'uncommon', desc: 'Wet three inches below the surface.' },
-  titan: { name: 'Titan Stone', emoji: '🪨', price: 52000, rarity: 'rare', desc: 'Heavier than your last mistake.' },
-  serpent: { name: 'Serpent Stone', emoji: '🐍', price: 78000, rarity: 'rare', desc: 'Warm on one face, cold on the other.' },
-  eclipse: { name: 'Eclipse Stone', emoji: '🌓', price: 115000, rarity: 'epic', desc: 'Darker on the side nobody looks at.' },
-  void: { name: 'Void Stone', emoji: '🌌', price: 180000, rarity: 'epic', desc: 'Cold, black, and slightly quiet.' },
-  ascendant: { name: 'Ascendant Stone', emoji: '👑', price: 320000, rarity: 'legendary', desc: 'Found exactly once. Ask no questions.' },
-  celestial: { name: 'Celestial Stone', emoji: '☀️', price: 500000, rarity: 'divine', desc: 'Radiates pure solar energy. For the final tier.' },
-  abyss:     { name: 'Abyss Stone',     emoji: '🕳️', price: 750000, rarity: 'divine', desc: 'From the bottom of everything. Nothing returns.' },
   revive: { name: 'Revive Crystal', emoji: '💠', price: 25000, rarity: 'rare', desc: 'Pulls a dead pet back. Halves the resurrection bill.' },
   phoenix:   { name: 'Phoenix Down',    emoji: '🐦', price: 45000, rarity: 'epic',   desc: 'Revives a pet instantly with full hunger and thirst.' },
 };
@@ -1474,7 +1462,7 @@ module.exports = [
         pet.basePower = clamp((Number(pet.basePower) || 0) + 150);
         pet.hunger = Math.min(100, clamp(pet.hunger) + 40);
         pet.title = next.title;
-        if (next.level >= 100) pet.isTitanPrime = true;
+        if (next.level >= 50) pet.isTitanPrime = true;
         await save(pet);
         await ledger(userDoc.uid, 'pet:evolve', 0, userDoc.coins, {
           pet: pet.name, title: next.title, level: next.level,
@@ -1485,7 +1473,7 @@ module.exports = [
           + `📖 "${next.blurb}"\n`
           + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+150 base)\n`
           + `📊 Level ${pet.level} · Hunger restored to ${clamp(pet.hunger)}\n`
-          + (next.level >= 100 ? '👑 **iKON TITAN ASCENDED.** There is no next tier.\n' : `🔥 Next: Level ${(EVOLUTIONS.find((e) => e.level > next.level) || {}).level || '??'} evolution.\n`)
+          + (next.level >= 50 ? '👑 **iKON TITAN ASCENDED.** There is no next tier.\n' : `🔥 Next: Level ${(EVOLUTIONS.find((e) => e.level > next.level) || {}).level || '??'} evolution.\n`)
           + `📖 ${story()}`,
           event.messageID,
         );
