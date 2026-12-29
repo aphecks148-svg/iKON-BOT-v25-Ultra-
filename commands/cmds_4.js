@@ -6657,12 +6657,10 @@ module.exports = [
         return;
       }
       const reward = 2500;
-      await spend(userDoc, 0, 'pet:season_claim', { pet: pet.name, season: season.id });
-      userDoc.coins = clamp((userDoc.coins || 0) + reward);
+      await earn(userDoc, reward, 'pet:season_claim', { pet: pet.name, season: season.id });
       pet.seasonClaimed = true;
       pet.lastSeason = new Date();
       await save(pet);
-      await save(userDoc);
       await reply(
         `🏆 **SEASON CLAIMED — ${season.emoji} ${season.name}**\n`
         + '· · · · · · ·\n'
@@ -6884,12 +6882,10 @@ module.exports = [
         return;
       }
       const reward = Number(pet.bountyReward) || 2500;
-      await spend(userDoc, 0, 'pet:bounty_claim', { pet: pet.name, bounty: pet.bountyId });
-      userDoc.coins = clamp((userDoc.coins || 0) + reward);
+      await earn(userDoc, reward, 'pet:bounty_claim', { pet: pet.name, bounty: pet.bountyId });
       pet.bountyClaimed = true;
       pet.lastBounty = new Date();
       await save(pet);
-      await save(userDoc);
       await reply(
         `🏆 **BOUNTY CLAIMED — ${pet.name}**\n`
         + '· · · · · · ·\n'
