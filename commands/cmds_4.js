@@ -3306,6 +3306,13 @@ module.exports = [
       const type = String(args[1] || 'hunt').toLowerCase();
       const mode = ['hunt', 'expedition', 'rare'].includes(type) ? type : 'hunt';
 
+      // Curse backlash: if the hunter was cursed recently, their hunt loot is
+      // 10% lower (set by !petcurse). Without this the curse's "next hunt earns
+      // 10% less" promise was false — the penalty never landed.
+      const backlash = userDoc.curseBacklashUntil && Date.now() < new Date(userDoc.curseBacklashUntil).getTime()
+        ? 0.9
+        : 1;
+
       // Stamina gate — one charge per hunt.
       if (!pb.canBattle(pet)) {
         await reply(
@@ -3408,7 +3415,7 @@ module.exports = [
           msg += `🐾 **${caught.emoji || wild.emoji} ${caught.name}** joined your menagerie!${rareTier ? ' ✨ Rare-tier catch!' : ''}\n`;
           await earn(userDoc, 2000 + (rareTier ? 8000 : 0), 'pet:hunt', { pet: wild.name, caught: true, rare: rareTier });
         } else {
-          const loot = Math.floor((rand(1000, 4000) + Math.floor(powerOf(pet) * 0.6)) * (mode === 'rare' ? 1.4 : mode === 'expedition' ? 1.15 : 1));
+          const loot = Math.floor((rand(1000, 4000) + Math.floor(powerOf(pet) * 0.6)) * (mode === 'rare' ? 1.4 : mode === 'expedition' ? 1.15 : 1) * backlash);
           await earn(userDoc, loot, 'pet:hunt', { pet: pet.name, wild: wild.name, mode });
           msg += `💰 Loot: ${kc(loot)}\n`;
         }
@@ -3422,7 +3429,7 @@ module.exports = [
       } else {
         // Lost the hunt.
         const catchChance = pb.catchChance(pet, wild);
-        const loot = rand(50, 200);
+        const loot = Math.floor(rand(50, 200) * backlash);
         await earn(userDoc, loot, 'pet:hunt_fail', { pet: pet.name, wild: wild.name });
         pet.hunger = Math.max(0, clamp(pet.hunger) - 30);
         await save(pet);
@@ -4120,6 +4127,10 @@ module.exports = [
       theirPet.cursedUntil = new Date(Date.now() + 2 * 3600 * 1000);
       await spend(userDoc, cost, 'pet:curse', { to: target.uid });
       await save(theirPet);
+
+      // The backlash is real: the curser's next hunt earns 10% less for 2 hours.
+      userDoc.curseBacklashUntil = new Date(Date.now() + 2 * 3600 * 1000);
+      await save(userDoc);
 
       await reply(
         `🧿 **CURSE LANDED** · CHAPTER 4: SAVAGE WAR\n`
