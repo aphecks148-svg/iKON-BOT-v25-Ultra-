@@ -84,9 +84,9 @@ const HARD_MISSION = {
 /** Investment types — different risk/reward tiers for `!invest`.
  * min/max are raw coin amounts (current economy units), not k()-scaled. */
 const INVESTMENT_TYPES = {
-  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.02, gainMax: 0.08, desc: 'Low-risk government bonds. Small but steady return.' },
-  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.05, gainMax: 0.18, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
-  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.10, gainMax: 0.35, desc: 'High-risk venture plays. Big wins, big losses.' },
+  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.015, gainMax: 0.06, desc: 'Low-risk government bonds. Small but steady return.' },
+  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.03, gainMax: 0.11, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
+  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.07, gainMax: 0.22, desc: 'High-risk venture plays. Big wins, big losses.' },
 };
 
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
@@ -591,7 +591,7 @@ const {
   bizIncomeOf, currentIncome, initBiz, findBiz, initProp, findProp,
   paydayClaimedToday, planUpgrade, applyUpgrade, collectOwned,
   findCatalogBiz, findCatalogProp,
-  meetsRequirements,
+  meetsRequirements, sameDay,
 } = require('./bizcommon');
 
 /** Collect income from all ready businesses. Returns total collected. */
@@ -3745,16 +3745,25 @@ Ends in: ${left}s`, event.messageID);
 
       // Payday is the lump-sum claim: every eligible business/property pays now
       // and its timer moves to now, so a later collector cannot pay the same
-      // cycle. GTA businesses are a separate economy and stay with !business.
+      // cycle. If bizcollect/propcollect already collected an entry today, its
+      // income was already paid — skip it here so the user can't double-dip.
+      // GTA businesses are a separate economy and stay with !business.
+      let hadEntries = false;
       for (const b of bizs) {
         if (!b || b.src === 'gta') continue; // GTA businesses are paid by !business, not here
         if (!BUSINESSES[b.id]) continue;
+        hadEntries = true;
         const data = BUSINESSES[b.id];
+        // Already collected via !bizcollect today? Deduct it — don't pay twice.
+        if (b.lastCollect && sameDay(b.lastCollect, now)) continue;
         total += bizIncomeOf(b, data.income);
         b.lastCollect = new Date(now);
       }
       for (const p of props) {
         if (!p || !p.income) continue;
+        hadEntries = true;
+        // Already collected via !propcollect today? Deduct it — don't pay twice.
+        if (p.lastCollect && sameDay(p.lastCollect, now)) continue;
         total += bizIncomeOf(p, p.income);
         p.lastCollect = new Date(now);
       }
@@ -3766,11 +3775,14 @@ Ends in: ${left}s`, event.messageID);
         total += Number(investment.payout) || 0;
         maturedInvestments += 1;
         investment.active = false;
+        hadEntries = true;
       }
 
-      // Lock collectors only when there was income to claim. If everything was
-      // still on cooldown, a collector should see the normal "nothing ready".
-      if (total > 0) userDoc.paydayAt = new Date(now);
+      // Lock collectors whenever payday processed anything — even if every
+      // entry was already claimed via !bizcollect/!propcollect today — so the
+      // user can't circle back and claim the same income twice through another
+      // command. If there was nothing at all, leave paydayAt unset.
+      if (hadEntries) userDoc.paydayAt = new Date(now);
       userDoc.coins = clamp((userDoc.coins || 0) + total);
       await save(userDoc);
       await ledger(userDoc.uid, 'economy:payday', total, clamp(userDoc.coins), {

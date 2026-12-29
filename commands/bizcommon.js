@@ -17,7 +17,7 @@
 
 const { BUSINESSES, BIZ_UPGRADES, PROPERTIES, meetsRequirements } = require('./bizdata');
 const CASH = 'K-Cash';
-const INCOME_BOOST = 1.5;
+const INCOME_BOOST = 1.25;
 const UPGRADE_INCOME_MULT = 1.10;
 const EMPLOYEE_INCOME_MULT = 0.05;
 
