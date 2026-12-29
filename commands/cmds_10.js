@@ -6077,7 +6077,7 @@ commands.push({
 
 commands.push({
   name: 'gatherrank',
-  aliases: ['gatheringrank', 'career'],
+  aliases: ['gatheringrank'],
   category: 'farming',
   description: '📊 Shared gathering rank — your combined progress across farming, hunting, fishing and mining',
   usage: '!gatherrank',

@@ -2032,7 +2032,7 @@ const commands = [];
 
   commands.push({
     name: 'storyai',
-    aliases: ['story', 'ikostory'],
+    aliases: ['ikostory'],
     category: 'downloader',
     description: '📖 Write a story with the reader in it — horror, comedy, whatever',
     usage: '!storyai <topic> [genre]',
