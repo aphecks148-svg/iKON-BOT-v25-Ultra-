@@ -1313,9 +1313,9 @@ module.exports = [
     name: 'pet',
     aliases: ['mypet'],
     category: 'pets',
-    description: '🐾 Your pets — list them all, or view one in detail',
-    usage: '!pet | !pet <name> | !pet #<number>',
-    hint: 'With no args, lists every pet you own with a number. Use `!pet <name>` or `!pet #<number>` to view one pet in detail. Use `!petequip <name>` to set your active battle pet.',
+    description: '🐾 Your pets — list them all',
+    usage: '!pet',
+    hint: 'With no args, lists every pet you own with a number. Use `!petinfo <name>` to view full stats. Use `!petequip <name>` to set your active battle pet.',
     cooldown: 10,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'pet', async () => {
@@ -1362,7 +1362,7 @@ module.exports = [
           + `· · · · · · ·\n`
           + `🐾 Total: ${num(pets.length)} · Active: ${equippedCount} · Dead: ${deadCount}\n`
           + `💀 = dead · 🎯 = equipped (fights in battles/gym) · 🐾 = roster\n`
-          + `🔍 View details: \`!pet <name>\` or \`!pet #<number>\`\n`
+          + `🔍 View details: \`!petinfo <name>\`\n`
           + `⚔️ Set active: \`!petequip <name>\` or \`!petequip #<number>\`\n`
           + `📖 ${story()}`,
           event.messageID,
@@ -1370,56 +1370,10 @@ module.exports = [
         return;
       }
 
-      // ── with args: view one pet in detail ─────────────────────
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply(
-          `🐾 You have no pet matching \`${args.join(' ')}\`.\n`
-          + `🥚 Hatch one with \`!petegg\`, or buy a dangerous one with \`!adopt <id>\`.\n`
-          + `📖 ${story()}`
-          + `🔫 _In iKON City, a pet is family — and family fights back._`,
-          event.messageID,
-        );
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-
-      const power = powerOf(pet);
-      const elem = pet.element || pb.elementFor(pet.type);
-      const stam = `${'⚡'.repeat(pb.staminaOf(pet))}${'◯'.repeat(pb.STAMINA_MAX - pb.staminaOf(pet))}`;
-      const evo = pet.form >= 1 ? ' 🔮 EVOLVED' : '';
-      const skills = pb.skillList(pet);
-      const skillStr = skills.map((s) => `${s.emoji}${s.name}`).join(' / ');
-      const stones = Object.keys(STONES)
-        .filter((id) => clamp(pet.stones[id]) > 0)
-        .map((id) => `${STONES[id].emoji} ${clamp(pet.stones[id])}`)
-        .join(' ') || 'none';
-
-      const xpNeededForLevel = (Number(pet.level) || 1) * 120;
-      const xpPct = xpNeededForLevel > 0 ? Math.round(((pet.xp || 0) / xpNeededForLevel) * 100) : 0;
-      const hungerPct = clamp(pet.hunger);
-
+      // ── with args: point to petinfo ─────────────────────
       await reply(
-        `🐾 **${pet.emoji || '🐉'} ${pet.name}**${evo}\n`
-        + '· · · · · · ·\n'
-        + `⚡ Power: ${num(power)}\n`
-        + `📊 Level ${pet.level} · ${num(pet.xp)} XP\n${progressBar(xpPct)} ${xpPct}% to next level\n`
-        + `🍖 Hunger: ${hungerPct}/100\n${progressBar(hungerPct)}\n`
-        + `🔮 Element: ${pb.elementLabel(elem)}\n`
-        + `⚡ Stamina: ${stam} (${pb.staminaOf(pet)}/${pb.STAMINA_MAX})\n`
-        + `⚔️ Skills: ${skillStr}\n`
-        + `🛡️ Safe mode: ${pet.isSafe ? 'ON ✅' : 'OFF ⚠️ EXPOSED'}\n`
-        + `💀 State: ${pet.isDead ? 'DEAD' : 'alive'}\n`
-        + `💎 Stones: ${stones}\n`
-        + `📈 Battles: ${num(pet.stats ? pet.stats.battles : 0)} (${num(pet.stats ? pet.stats.wins : 0)}W)\n`
-        + (pet.isSafe ? '🔐 Nobody can attack a safe pet.\n' : '⚠️ Anyone can `!petfight` this pet. No refunds.\n')
-        + (bleedLine(pet) ? `${bleedLine(pet)}\n` : '')
-        + `📖 ${story()}`
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
+        'Use `!petinfo <name>` to view a pet\'s full stats. Use `!pet` to list your pets. ' + story(),
+      event.messageID,
       );
     }),
   },
@@ -2595,9 +2549,11 @@ module.exports = [
           await reply(`📭 Nothing in ${ask.key} yet.`, event.messageID);
           return;
         }
-        const lines = picked.map((p) => (
-          `${p.emoji} **${p.name}** ⚡${num(p.power)} · ${kc(p.price)} · 🔒Lv${p.level}\n   \`!adopt ${p.id}\``
-        ));
+        const ownedNames = new Set((await Pet.find({ ownerUid: String(userDoc.uid), isDead: false })).map((p) => p.name));
+        const lines = picked.map((p) => {
+          const have = ownedNames.has(p.name) ? ' ✅ owned' : '';
+          return `${p.emoji} **${p.name}** ⚡${num(p.power)} · ${kc(p.price)} · 🔒Lv${p.level}${have}\n   \`!adopt ${p.id}\``;
+        });
         await reply(
           `${rarity.symbol(ask.key)} **${rarity.get(ask.key).label} — ${picked.length} of ${DANGEROUS_PETS.length}**\n`
           + '· · · · · · ·\n'
@@ -3371,68 +3327,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 22.13 — petboost (temporary power boost using coins)
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'petboost',
-    aliases: ['boostpet'],
-    category: 'pets',
-    description: '⚡ Temporary power boost — 5,000 coins for +25% power for 1 hour',
-    usage: '!petboost [name]',
-    hint: 'Consumes 5,000 K-Cash. Boost lasts 1 hour. Cannot stack.',
-    cooldown: 300,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petboost', async () => {
-      await react('⚡');
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply('🐾 No pet to boost. Adopt one with `!adopt`.', event.messageID);
-        skipCooldown();
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-      if (pet.isDead) {
-        await reply(`💀 Cannot boost a dead pet.`, event.messageID);
-        return;
-      }
-
-      const now = Date.now();
-      if (pet.boostUntil && now < new Date(pet.boostUntil).getTime()) {
-        await reply(`⚡ ${pet.name} is already boosted. The boost cannot stack — wait for it to wear off.`, event.messageID);
-        return;
-      }
-
-      const cost = 5000;
-      if (clamp(userDoc.coins || 0) < cost) {
-        await reply(`💸 Boost costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-
-      await spend(userDoc, cost, 'pet:boost', { pet: pet.name });
-      pet.boostUntil = new Date(now + 60 * 60 * 1000); // 1 hour
-      await save(pet);
-
-      const before = powerOf(pet);
-      const after = Math.floor(before * 1.25);
-
-      await reply(
-        `⚡ **${pet.name} is boosted!** · CHAPTER 3: TITAN AWAKENS\n`
-        + '· · · · · · ·\n'
-        + `⚡ Power: ${num(before)} → ${num(after)} (+25%)\n`
-        + `⏳ Duration: 1 hour\n`
-        + `💸 Cost: ${kc(cost)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `📖 ${story()}`
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 23
-  // ─────────────────────────────────────────────────────────
+  // petboost removed: merged into !petbless (temporary power boost)
   {
     name: 'petplay',
     aliases: ['playpet'],
@@ -3498,57 +3393,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 24
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'petsleep',
-    aliases: [],
-    category: 'pets',
-    description: '😴 Put your pet to sleep — recovers hunger over 8h, free to use',
-    usage: '!petsleep [name]',
-    hint: 'Eight hours off the clock, and hunger comes back on its own. It is free, which is why everybody does it.',
-    cooldown: 1800,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petsleep', async () => {
-      await react('😴');
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply('🐾 No pet to sleep. Adopt one with `!adopt`.', event.messageID);
-        skipCooldown();
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-      if (clamp(pet.hunger) >= 100) {
-        await reply(`😴 ${pet.name} is already fully rested. Do not disturb it.`, event.messageID);
-        return;
-      }
-
-      const last = pet.lastFeed ? new Date(pet.lastFeed).getTime() : 0;
-      const rested = last && Date.now() - last > 8 * 3600 * 1000;
-      const gain = rested ? 50 : 25;
-      pet.hunger = Math.min(100, clamp(pet.hunger) + gain);
-      pet.lastFeed = new Date();
-      await save(pet);
-
-      await reply(
-        `😴 **${pet.name} curled up and slept** · CHAPTER 2: GRIND\n`
-        + '· · · · · · ·\n'
-        + `🍖 Hunger: +${gain} → ${clamp(pet.hunger)}/100\n${progressBar(clamp(pet.hunger))}\n`
-        + `${rested ? '😌 It had been a long day. Proper rest kicked in.' : '💤 A short nap. Nothing heroic.'}\n`
-        + `📖 ${story()}`
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 25
-  // ─────────────────────────────────────────────────────────
-  // ─────────────────────────────────────────────────────────
-  // 26
-  // ─────────────────────────────────────────────────────────
+  // petsleep removed: merged into !petfeed / !petdaycare
   {
     name: 'petprestige',
     aliases: [],
@@ -3715,66 +3560,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // 29
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'petlove',
-    aliases: [],
-    category: 'pets',
-    description: '💘 Raise a pet bond — permanent power that survives rebirths and evolution',
-    usage: '!petlove [name]',
-    hint: 'Permanent power that survives both a rebirth and an evolution. The only bond the game keeps for you.',
-    cooldown: 3600,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petlove', async () => {
-      await react('💘');
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply('🐾 No pet to bond with. Adopt one with `!adopt`.', event.messageID);
-        skipCooldown();
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-
-      const cost = 7500;
-      if ((userDoc.coins || 0) < cost) {
-        await reply(`💘 Deep bonding costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
-        return;
-      }
-
-      await spend(userDoc, cost, 'pet:love', { pet: pet.name });
-      pet.bond = clamp((pet.bond || 0) + 1);
-      pet.basePower = clamp((Number(pet.basePower) || 0) + 25);
-      pet.hunger = Math.min(100, clamp(pet.hunger) + 20);
-      const before = powerOf(pet) - 25;
-      await save(pet);
-
-      const line = pick([
-        'It leaned into you and did not move for an hour.',
-        'It slept on your feet through the whole shift.',
-        'Somebody watched from the doorway and wiped their eye.',
-        'It brought you something. You will never know what.',
-      ]);
-
-      await reply(
-        `💘 **BOND DEEPENED** · CHAPTER 5: LOVE & BABY TITANS\n`
-        + '· · · · · · ·\n'
-        + `${line}\n`
-        + `🔗 Bond level: ${pet.bond}\n`
-        + `⚡ Power: ${num(before)} → **${num(powerOf(pet))}** (+25 permanent)\n`
-        + `🍖 Hunger: ${clamp(pet.hunger)}/100\n`
-        + `💸 Cost: ${kc(cost)}\n`
-        + `📖 ${story()}`
-        + `🔫 _In iKON City, a pet is family — and family fights back._`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // 30
-  // ─────────────────────────────────────────────────────────
+  // petlove removed: merged into !petbond (bond ledger + permanent power)
   {
     name: 'ikontitan',
     aliases: [],
@@ -3857,8 +3643,8 @@ module.exports = [
     aliases: ['petfree'],
     category: 'pets',
     description: '🕊️ Release a pet into the wild (50% back) or permanently delete (no refund)',
-    usage: '!petrelease <name> [free]',
-    hint: 'Default: release into the wild, city pays 50% of adoption price. Add `free` to permanently delete with no refund.',
+    usage: '!petrelease <name> [free] | !petrelease all dead',
+    hint: 'Default: release into the wild, city pays 50% of adoption price. Add `free` to permanently delete with no refund. Use `all dead` to purge every dead pet at once.',
     cooldown: 300,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrelease', async () => {
@@ -3868,7 +3654,28 @@ module.exports = [
         return;
       }
       if (!args[0]) {
-        await reply('❌ Usage: `!petrelease <name> [free]`', event.messageID);
+        await reply('❌ Usage: `!petrelease <name> [free]` or `!petrelease all dead`', event.messageID);
+        return;
+      }
+
+      // ── !petrelease all dead — bulk purge all dead pets ──
+      if (args[0] && String(args[0]).toLowerCase() === 'all' && args[1] && String(args[1]).toLowerCase() === 'dead') {
+        const dead = await Pet.find({ ownerUid: String(userDoc.uid), isDead: true });
+        if (!dead.length) {
+          await reply('💀 You have no dead pets to purge.', event.messageID);
+          return;
+        }
+        const names = dead.map((p) => p.name);
+        await Pet.deleteMany({ ownerUid: String(userDoc.uid), isDead: true });
+        await ledger(userDoc.uid, 'pet:delete_all_dead', 0, userDoc.coins, { pets: names });
+        await reply(
+          '🪦 **Purged ' + names.length + ' dead pet(s).**\n'
+          + '· · · · · · ·\n'
+          + '💀 ' + names.join(', ') + '\n'
+          + '💸 No refund — gone forever.\n'
+          + '📖 ' + story(),
+          event.messageID,
+        );
         return;
       }
 
@@ -4654,56 +4461,7 @@ module.exports = [
   // ─────────────────────────────────────────────────────────
   // THE MOOD
   // ─────────────────────────────────────────────────────────
-  {
-    name: 'petmood',
-    aliases: ['mood', 'petfeeling'],
-    category: 'pets',
-    description: '🐱 How your pet actually feels — hunger, bond and workload, read off the record',
-    usage: '!petmood [name]',
-    hint: 'Nothing is invented here: a pet with an empty bowl is peckish whatever its bond says.',
-    cooldown: 30,
-    permission: 'all',
-    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petmood', async () => {
-      await react('🐱');
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply('🐾 No pet to read. Adopt one with `!adopt`, or name the pet you mean.', event.messageID);
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')));
-        return;
-      }
-
-      const mood = moodOf(pet);
-      const hunger = clamp(pet.hunger);
-      const bond = clamp(pet.bond);
-
-      // What would change it. The two levers the pet actually has.
-      const fixes = [];
-      if (hunger <= 35) fixes.push('🍖 `!petfeed` — 100 K-Cash for 25 hunger');
-      if (hunger >= 85) fixes.push('😴 `!petsleep` — free, and it recovers hunger over 8h');
-      if (bond < 3) fixes.push('💘 `!petlove` or `!petplay` — bond is permanent power');
-      if (clamp(pet.stamina) < 5) fixes.push('⚡ Stamina is spent — it refills one point an hour');
-
-      await reply(
-        `🐱 **${pet.name} IS ${mood.label}** · CHAPTER 2: GRIND\n`
-        + '· · · · · · ·\n'
-        + `${mood.emoji} ${mood.label}\n`
-        + `🍖 Hunger: ${hunger}/100\n`
-        + `💘 Bond: ${bond}\n`
-        + `⚡ Stamina: ${clamp(pet.stamina)}/5\n`
-        + `⚔️ Battles won: ${num(clamp(pet.stats && pet.stats.battles))}\n`
-        + (fixes.length ? `🛠️ ${fixes.join('\n🛠️ ')}\n` : '')
-        + `📖 ${mood.note}`,
-        event.messageID,
-      );
-    }),
-  },
-
-  // ─────────────────────────────────────────────────────────
-  // THE BOND LEDGER + bond buying
-  // ─────────────────────────────────────────────────────────
+  // petmood removed: merged into !petcare (care requirements display)
   {
     name: 'petbond',
     aliases: ['bond', 'petbondledger'],
@@ -4769,7 +4527,7 @@ module.exports = [
         + `⚡ Power bought with bond: +${num(bought)}\n`
         + `🧬 Base power: ${num(clamp(pet.basePower))}\n`
         + `💪 Total power: ${num(power)}\n`
-        + (bond > 0 ? `🎯 The next bond point is worth +25 more power (${num(next)} total from bond).` : '🎯 The first bond point is worth +25 power — `!petbond <name> buy` or `!petlove`.')
+        + (bond > 0 ? `🎯 The next bond point is worth +25 more power (${num(next)} total from bond).` : '🎯 The first bond point is worth +25 power — `!petbond <name> buy`.')
         + '\n📖 Bond survives `!petprestige` and `!petevolve`. Power does not forget.',
         event.messageID,
       );
@@ -5617,78 +5375,7 @@ module.exports = [
 // Group 2 — skills, combat options and rankings
 // ───────────────────────────────────────────────────────────
 
-{
-  name: 'petskillinfo',
-  aliases: ['skillinfo'],
-  category: 'pets',
-  description: '📖 Inspect individual skills, damage, effects, energy costs, cooldowns and upgrade requirements',
-  usage: '!petskillinfo [<skill> | <pet> <skill>]',
-  hint: 'No argument lists all 18 skills. With a skill id/name it shows that skill; with a pet and a skill it shows the pet\'s tier multiplier and upgrade cost.',
-  cooldown: 15,
-  permission: 'all',
-  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petskillinfo', async () => {
-    await react('📖');
-    const raw = args.join(' ').trim();
-
-    if (!raw) {
-      const lines = pb.ALL_SKILLS.map((s) => {
-        const info = skillInfo(s);
-        return `${s.emoji} **${s.name}** \`${s.id}\` — ${s.mult}× · ${info.energy} energy · ${info.cooldown} cd · ${info.status ? `${s.status} ${Math.round((s.statusChance || 0) * 100)}%` : 'no status'}`;
-      });
-      await reply(
-        `📖 **SKILL DATABASE** — 18 skills across six elements\n`
-        + '· · · · · · ·\n'
-        + lines.join('\n')
-        + '\n· · · · · · ·\n'
-        + `🔼 Upgrade a pet\'s whole tier with \`!petskillup <pet> <skill>\` (500 × next tier).\n`
-        + `🎓 Learn a cross-element skill with \`!petlearn <pet> <skill>\`.\n`
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-      return;
-    }
-
-    let pet = null;
-    let skillArg = raw;
-    if (args.length >= 2) {
-      pet = await getPet(userDoc.uid, [args[0]]);
-      skillArg = args.slice(1).join(' ');
-    } else {
-      const global = pb.ALL_SKILLS.find((s) => s.id === skillArg.toLowerCase() || s.name.toLowerCase() === skillArg.toLowerCase());
-      if (!global) pet = await getPet(userDoc.uid, args);
-    }
-
-    const skill = pb.ALL_SKILLS.find((s) => s.id === String(skillArg).toLowerCase() || s.name.toLowerCase() === String(skillArg).toLowerCase());
-    if (!skill) {
-      await reply(
-        `❌ Unknown skill \`${skillArg}\`.\n`
-        + '📖 Use `!petskillinfo` for the full database, or `!petskill <pet>` for one pet\'s skills.\n'
-        + `📖 ${story()}`,
-        event.messageID,
-      );
-      return;
-    }
-
-    const info = skillInfo(skill);
-    const petKnows = pet ? pb.knowsSkill(pet, skill.id) : false;
-    const tier = pet ? Number(pet.skillTier) || 0 : 0;
-
-    await reply(
-      `📖 **${skill.emoji} ${skill.name}** \`${skill.id}\` · ${pb.elementLabel(skill.element)}\n`
-      + '· · · · · · ·\n'
-      + `⚔️ Damage: ${skill.mult}× base attack · tier multiplier ×${pb.skillTierMult(tier).toFixed(1)}` + (pet ? '' : ' (pet tier 0)\n')
-      + `🌀 Effect: ${skill.desc}\n`
-      + `⚡ Energy: ${info.energy} · ⏱ Cooldown: ${info.cooldown} turn(s)\n`
-      + `⬆️ Upgrade cost at this tier: ${kc(info.upgradeCost)}\n`
-      + (pet
-        ? `🎯 ${pet.name}: ${petKnows ? 'knows it' : 'does not know it'} · tier ${tier}/5 · active ${pet.activeSkill || 'random'}\n`
-        : '💡 Supply a pet to see whether it knows this skill.\n')
-      + `📖 ${story()}`,
-      event.messageID,
-    );
-  }),
-},
-
+// petskillinfo removed: merged into !petskill (skill list + details)
 {
   name: 'petcombos',
   aliases: ['skillcombo'],
@@ -6010,7 +5697,7 @@ module.exports = [
   category: 'pets',
   description: '🤝 Unlock special companion abilities when a pet reaches specific bonding milestones',
   usage: '!petbondskill [pet] [view|unlock]',
-  hint: 'Bond 2 unlocks Follow, bond 5 unlocks Guardian, bond 8 unlocks Soul Bond. `unlock` claims the next available ability; bond is earned with `!petbond`, `!petlove` or `!petplay`.',
+  hint: 'Bond 2 unlocks Follow, bond 5 unlocks Guardian, bond 8 unlocks Soul Bond. `unlock` claims the next available ability; bond is earned with `!petbond` or `!petplay`.',
   cooldown: 30,
   permission: 'all',
   execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petbondskill', async () => {
@@ -6040,7 +5727,7 @@ module.exports = [
       if (!next) {
         await reply(
           `🤝 ${pet.name} has every bond skill (bond ${clamp(pet.bond)}/10).\n`
-          + `💘 Bond more with \`!petbond ${pet.name} buy\` or \`!petlove\`, then try \`!petbondskill ${pet.name} unlock\`.\n`
+          + `💘 Bond more with \`!petbond ${pet.name} buy\`, then try \`!petbondskill ${pet.name} unlock\`.\n`
           + `📖 ${story()}`,
           event.messageID,
         );
@@ -6110,7 +5797,7 @@ module.exports = [
         + '· · · · · · ·\n'
         + `📍 The call went out, but the alley was empty by the time you arrived.\n`
         + `💸 Cost: 500 ${CASH} · 👛 Wallet: ${kc(userDoc.coins)}\n`
-        + `🔁 Try again later, or \`!petrare\` to see what is out there.\n`
+        + `🔁 Try again later, or \`!petlist rare\` to see what is out there.\n`
         + `📖 ${story()}`,
         event.messageID,
       );
@@ -6151,51 +5838,9 @@ module.exports = [
   }),
 },
 
-{
-  name: 'petrare',
-  aliases: ['rarepets'],
-  category: 'pets',
-  description: '💎 Discover and inspect rare pet species and their special acquisition requirements',
-  usage: '!petrare [pet]',
-  hint: 'Shows rare and higher species, their price/level gate, and whether you already own them. With a pet, shows its rarity and the rare species it is closest to.',
-  cooldown: 30,
-  permission: 'all',
-  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petrare', async () => {
-    await react('💎');
-    const rare = DANGEROUS_PETS.filter((p) => ['rare', 'epic', 'legendary', 'mythic', 'divine'].includes(p.rarity));
-    const owned = new Set((await Pet.find({ ownerUid: String(userDoc.uid) })).map((p) => p.name));
-    const lines = rare.map((p) => {
-      const have = owned.has(p.name) ? ' ✅ owned' : '';
-      return `${p.emoji} **${p.name}** · ${p.rarity} · ⚡${num(p.power)} · ${kc(p.price)} · 🔒Lv ${p.level}${have}`;
-    });
-
-    let targetLine = '';
-    if (args[0]) {
-      const pet = await getPet(userDoc.uid, args);
-      if (!pet) {
-        await reply('🐾 No pet found. Check `!pet`.', event.messageID);
-        return;
-      }
-      if (Array.isArray(pet)) {
-        await reply(ambiguousPetList(pet, args.join(' ')), event.messageID);
-        return;
-      }
-      const same = rare.filter((p) => p.rarity === pet.rarity || p.power >= (pet.basePower || 0) * 0.8).slice(0, 6);
-      targetLine = `🎯 ${pet.name}: ${pet.rarity || 'unknown'} · ⚡${num(powerOf(pet))}\n` + same.map((p) => `• ${p.emoji} ${p.name} (${p.rarity}, ${kc(p.price)})`).join('\n');
-    }
-
-    await reply(
-      `💎 **RARE SPECIES INDEX** — ${rare.length} rare+ entries\n`
-      + '· · · · · · ·\n'
-      + lines.join('\n')
-      + '\n· · · · · · ·\n'
-      + (targetLine || '📖 Name a pet to see its rarity and nearby rare species.\n')
-      + `💡 Acquisition: \`!adopt <id>\` for a buyable pet, or find it through hunting/rescue/evolution.\n`
-      + `📖 ${story()}`,
-      event.messageID,
-    );
-  }),
-},
+// PET RARE — removed: merged into !petlist (rarity filter now shows ownership)
+// Use: !petlist rare | !petlist epic | !petlist legendary | !petlist mythic | !petlist divine
+// Ownership is shown as ✅ owned next to each pet you already have.
 
 {
   name: 'petseason',
