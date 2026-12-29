@@ -2606,6 +2606,74 @@ module.exports = [
   },
 
   // ─────────────────────────────────────────────────────────
+  // 13b — petdelete (permanently remove a dead pet)
+  // ─────────────────────────────────────────────────────────
+  {
+    name: 'petdelete',
+    aliases: ['petdel', 'deletepet', 'purgepet'],
+    category: 'pets',
+    description: '🪦 Permanently delete a dead pet — no refund, no revive window',
+    usage: '!petdelete <name | all>',
+    hint: 'Only dead pets can be deleted. Use `all` to purge every dead pet at once. Alive pets must be released with `!petrelease <name> free`.',
+    cooldown: 60,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petdelete', async () => {
+      await react('🪦');
+      if (!mongo.isReady()) {
+        await reply('💾 The registry is offline. Nothing was deleted.', event.messageID);
+        return;
+      }
+      if (!args[0]) {
+        await reply('❌ Usage: `!petdelete <name>` or `!petdelete all`.', event.messageID);
+        return;
+      }
+      const all = String(args[0]).toLowerCase() === 'all';
+      if (all) {
+        const dead = await Pet.find({ ownerUid: String(userDoc.uid), isDead: true });
+        if (!dead.length) {
+          await reply('💀 You have no dead pets to purge.', event.messageID);
+          return;
+        }
+        const names = dead.map((p) => p.name);
+        await Pet.deleteMany({ ownerUid: String(userDoc.uid), isDead: true });
+        await ledger(userDoc.uid, 'pet:delete_all', 0, userDoc.coins, { pets: names });
+        await reply(
+          `🪦 **Purged ${names.length} dead pet(s).**\n`
+          + '· · · · · · ·\n'
+          + `💀 ${names.join(', ')}\n`
+          + `📖 Gone for good. No refund.\n`
+          + `📖 ${story()}`,
+          event.messageID,
+        );
+        return;
+      }
+      const petName = args.join(' ');
+      const pet = await getPet(userDoc.uid, args);
+      if (!pet) {
+        await reply(`🐾 You have no pet named \`${petName}\`. Use \`!pet\` to see your pets.`, event.messageID);
+        return;
+      }
+      if (Array.isArray(pet)) {
+        await reply(ambiguousPetList(pet, petName));
+        return;
+      }
+      if (!pet.isDead) {
+        await reply(`🐾 ${pet.name} is alive. Use \`!petrelease ${pet.name} free\` to permanently delete a living pet.`, event.messageID);
+        return;
+      }
+      await Pet.deleteOne({ _id: pet._id });
+      await ledger(userDoc.uid, 'pet:delete_dead', 0, userDoc.coins, { pet: pet.name });
+      await reply(
+        `🪦 **${pet.name} permanently deleted.**\n`
+        + '· · · · · · ·\n'
+        + '💸 No refund — gone forever.\n'
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  // ─────────────────────────────────────────────────────────
   // 14
   // ─────────────────────────────────────────────────────────
 
