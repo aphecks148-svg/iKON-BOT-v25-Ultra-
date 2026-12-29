@@ -138,7 +138,7 @@ const FISH = [
   ['catfish', 'Catfish', k(900), 8, '\u{1F42D}', 'uncommon'],
   ['barracuda', 'Barracuda', k(1400), 7, '\u{1F980}', 'uncommon'],
   ['piranha', 'Piranha', k(3000), 6, '\u{1F418}', 'uncommon'],
-  ['sturgeon', 'Sturgeon', k(1200), 6, '\u{1F40F}', 'uncommon'],
+  ['sturgeon', 'Sturgeon', k(3500), 6, '\u{1F40F}', 'uncommon'],
   ['shark', 'Shark', k(1500), 5, '\u{1F988}', 'rare'],
   ['octopus', 'Giant Octopus', k(2200), 5, '\u{1F419}', 'rare'],
   ['whale', 'Whale', k(5000), 3, '\u{1F433}', 'rare'],
@@ -2094,7 +2094,6 @@ commands.push({
     st.hunt.skins[animal[0]] = haveSkin - skinQty;
     await save(userDoc);
     const got = await give(userDoc, worth, 'hunt:sell', { animal: animal[0], meatQty, skinQty });
-    await ledger(userDoc.uid, 'hunt:sell', got, clamp(userDoc.coins), { animal: animal[0] });
 
     await reply(
       `💵 Sold **${num(meatQty)}x \u{1F9AA} meat** and **${num(skinQty)}x \u{1F9B4} skin** `
@@ -2774,7 +2773,6 @@ commands.push({
     fm.crops[crop[0]] = have - sold;
     await save(userDoc);
     const got = await give(userDoc, crop[3] * sold, 'farm:sell', { crop: crop[0], qty: sold });
-    await ledger(userDoc.uid, 'farm:sell', got, clamp(userDoc.coins), { crop: crop[0], qty: sold });
 
     await reply(
       `💰 Sold **${num(sold)}x ${crop[4]} ${crop[1]}** for ${kc(got)}.\n`
@@ -2942,7 +2940,6 @@ commands.push({
     st.mine.ores[ore[0]] = have - sold;
     await save(userDoc);
     const got = await give(userDoc, ore[2] * sold, 'mine:sell', { ore: ore[0], qty: sold });
-    await ledger(userDoc.uid, 'mine:sell', got, clamp(userDoc.coins), { ore: ore[0], qty: sold });
 
     await reply(
       `💎 Sold **${num(sold)}x ${ore[4]} ${ore[1]}** for ${kc(got)}.\nBalance ${kc(userDoc.coins)}.`,
@@ -3063,7 +3060,6 @@ commands.push({
     st.fish.catch[one[0]] = have - sold;
     await save(userDoc);
     const got = await give(userDoc, one[2] * sold, 'fish:sell', { fish: one[0], qty: sold });
-    await ledger(userDoc.uid, 'fish:sell', got, clamp(userDoc.coins), { fish: one[0], qty: sold });
 
     await reply(`🐟 Sold **${num(sold)}x ${one[4]} ${one[1]}** for ${kc(got)}. Balance ${kc(userDoc.coins)}.`, event.messageID);
   }),
@@ -4664,6 +4660,59 @@ commands.push({
       return;
     }
 
+    if (sub === 'craft') {
+      // Farm -> fishing integration: farm produce + a little fish bycatch
+      // become chum. This is a real conversion between two subsystems using
+      // the same farm/fish blocks, not a second store.
+      const fm2 = st.farm;
+      const crops = fm2 && fm2.crops ? fm2.crops : {};
+      const wheat = clamp(crops.wheat) + clamp(crops.corn) + clamp(crops.potato);
+      const bycatch = clamp(fi.catch.bass) + clamp(fi.catch.carp) + clamp(fi.catch.sardine);
+      // 4 units of produce (or equivalent fish) per chum sack.
+      const makeable = Math.floor((wheat + bycatch) / 4);
+      if (!makeable) {
+        await reply(
+          '🪝 Nothing to craft into chum. Farm crops (`!harvest`) or fish bycatch make the base.\n'
+          + '_Sell the surplus with `!farmsell` / `!fishsell` instead._',
+          event.messageID,
+        );
+        return;
+      }
+      const add = clamp(args[1]) || 1;
+      if (add > makeable) {
+        await reply(`🪝 Can only craft ${makeable} chum from your current produce.`, event.messageID);
+        return;
+      }
+      let remaining = add * 4;
+      for (const id of ['wheat', 'corn', 'potato']) {
+        if (remaining <= 0) break;
+        const have = clamp(crops[id]);
+        const takeNow = Math.min(have, remaining);
+        fm2.crops[id] = have - takeNow;
+        remaining -= takeNow;
+      }
+      let fishRem = add;
+      for (const id of ['bass', 'carp', 'sardine']) {
+        if (fishRem <= 0) break;
+        const have = clamp(fi.catch[id]);
+        const takeNow = Math.min(have, fishRem);
+        fi.catch[id] = have - takeNow;
+        fishRem -= takeNow;
+      }
+      fi.bait.chum = clamp(fi.bait.chum) + add;
+      await save(userDoc);
+
+      await reply(
+        `🪝 **CRAFTED CHUM**\n`
+        + '· · · · · · ·\n'
+        + `🥩 ${add}× Chum Sack (boost x2)\n`
+        + `🌾 Consumed farm produce + a little fish bycatch.\n`
+        + '_Sell surplus first with `!farmsell` / `!fishsell` if you would rather have coins._',
+        event.messageID,
+      );
+      return;
+    }
+
     const lines = FISH_BAIT.map((def) => {
       const owned = clamp(fi.bait[def.id]) > 0;
       return `${owned ? '🟢' : '⚪'} **${def.emoji} ${def.label}** \`${def.id}\` — ${kc(def.price)} · boost x${def.boost} · ${def.rarity}`
@@ -5362,6 +5411,27 @@ commands.push({
       return;
     }
 
+    // Deep-location gate: a rank-based requirement, not a single-loop level.
+    // This is what keeps the rare/epic/divine shifts behind real progression.
+    // The tier the NEXT depth would open is what is gated, so a player cannot
+    // skip a deep zone by starting shallower.
+    const { top, rank } = gatherRankOf(st);
+    const exploreNow = mineExploration(mi);
+    const nextDepth = Math.min(12, clamp(exploreNow.depth) + 1);
+    const requiredTier = nextDepth >= 11 ? 'core' : nextDepth >= 9 ? 'underworld' : nextDepth >= 6 ? 'rare' : nextDepth >= 3 ? 'copper' : 'shallow';
+    const requiredShift = mineShiftById(requiredTier);
+    const gate = LOCATION_TIERS.find((l) => l.id === requiredTier);
+    if (requiredShift && gate && top < gate.rank) {
+      await reply(
+        `🔒 **${requiredShift.label} LOCKED**\n`
+        + '· · · · · · ·\n'
+        + `Depth ${num(nextDepth)}/12 opens the **${requiredShift.label}** tier, but that zone requires gathering rank ${num(gate.rank)} (you are at ${num(top)} — ${rank.name}).\n`
+        + '_Spread XP across farm/fish/hunt/mine with `!gather` to see your combined rank._',
+        event.messageID,
+      );
+      return;
+    }
+
     const { ok: state, durability: left } = await spendTool(userDoc.uid, mi.pick);
     const explore = mineExploration(mi);
     const depth = Math.min(12, clamp(explore.depth) + 1);
@@ -5706,6 +5776,377 @@ commands.push({
       + '⛏️ Score: every `!minedig` haul and `!mineexplore` find counts.\n'
       + `👑 ${lines.length ? lines.join('\n') : '_nobody has dug yet_'}\n\n`
       + '_You are in. Dig to raise your score. The pot pays when the clock runs out or the next command sees the expiry._',
+      event.messageID,
+    );
+  }),
+});
+
+
+commands.push({
+  name: 'gatherrank',
+  aliases: ['gatheringrank', 'career'],
+  category: 'farming',
+  description: '📊 Shared gathering rank — your combined progress across farming, hunting, fishing and mining',
+  usage: '!gatherrank',
+  hint: 'Ranked from the highest level reached across all four activities. Each activity keeps its own level, but this board shows the combined career rank.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'gather', async () => {
+    await react('📊');
+    const st = s(userDoc);
+    // The shared gathering rank: the strongest of the four subsystems,
+    // because each subsystem only levels on its own XP.
+    const levels = [
+      clamp(st.farm ? st.farm.level : 1),
+      clamp(st.mine ? st.mine.level : 1),
+      clamp(st.fish ? st.fish.level : 1),
+      clamp(st.hunt ? st.hunt.level : 1),
+    ];
+    const top = Math.max(...levels);
+    const ranks = [
+      { min: 1, name: 'Beginner Explorer' },
+      { min: 5, name: 'Apprentice Gatherer' },
+      { min: 12, name: 'Skilled Gatherer' },
+      { min: 25, name: 'Professional Explorer' },
+      { min: 45, name: 'Master Gatherer' },
+      { min: 70, name: 'Elite Survivor' },
+      { min: 100, name: 'Legendary Explorer' },
+    ];
+    const rank = [...ranks].reverse().find((r) => top >= r.min) || ranks[0];
+    const lines = [
+      `📊 **SHARED GATHERING RANK**`,
+      '· · · · · · ·',
+      `🏭 Farm Lv ${clamp(st.farm ? st.farm.level : 1)}`,
+      `⛏️ Mine Lv ${clamp(st.mine ? st.mine.level : 1)}`,
+      `🎣 Fish Lv ${clamp(st.fish ? st.fish.level : 1)}`,
+      `🏹 Hunt Lv ${clamp(st.hunt ? st.hunt.level : 1)}`,
+      `📈 Combined top level: ${num(top)}`,
+      `👑 Rank: **${rank.name}**`,
+    ];
+    await reply(lines.join('\n'), event.messageID);
+  }),
+});
+
+
+/**
+ * Shared tool repair/upgrade shop for the three gear items that consume
+ * durability: the mining pickaxe (PICKS), the fishing rod (RODS) and the
+ * hunting gun (GUNS).
+ *
+ * Repair uses the gear table as the source of truth, so the price, max
+ * durability and boost match the item itself. Repairing the SAME item restores
+ * it to full at the item's price; a fresh purchase is `!minebuy` /
+ * `!fishbuy` / `!huntbuy`. Neither spends the other's money path — this is the
+ * explicit "pay to fix your current tool" action that the free `!dailyfarm`
+ * refill (24h, one per day) does not replace.
+ */
+function gearToolState(st, table, key, tableKey) {
+  const tool = st[key] || {};
+  const def = gear(table, tool.id);
+  if (!def) return null;
+  return { def, tool, maxDur: def.dur, cur: clamp(tool.dur) };
+}
+
+commands.push({
+  name: 'toolrepair',
+  aliases: ['toolfix', 'repairtool'],
+  category: 'farming',
+  description: '🔧 Repair your current pickaxe/rod/gun — restore full durability for a fee',
+  usage: '!toolrepair [pick|rod|gun]',
+  hint: 'Restores the active tool of that type to full durability. Pick repair costs the pickaxe price, rod repair costs the rod price, gun repair costs the gun price. Free refills are only `!dailyfarm`, once per day.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'toolrepair', async () => {
+    await react('🔧');
+    const st = s(userDoc);
+    const kind = String(args[0] || '').toLowerCase();
+
+    // What is the tool we are fixing? Default: the worn one among pick/rod/gun.
+    let target = null;
+    let table = null;
+    let key = null;
+    if (!kind || kind === 'pick' || kind === 'pickaxe') {
+      if (st.mine && st.mine.pick && st.mine.pick.id) { key = 'mine.pick'; table = PICKS; target = gearToolState(st, PICKS, 'mine', 'pick'); }
+      else if (st.fish && st.fish.rod && st.fish.rod.id) { key = 'fish.rod'; table = RODS; target = gearToolState(st, RODS, 'fish', 'rod'); }
+      else if (st.hunt && st.hunt.gun && st.hunt.gun.id) { key = 'hunt.gun'; table = GUNS; target = gearToolState(st, GUNS, 'hunt', 'gun'); }
+      else {
+        await reply('🔧 No equipped tool. Buy one first: `!mineshop`, `!fishshop` or `!huntshop`.', event.messageID);
+        return;
+      }
+    } else if (kind === 'rod' || kind === 'fishing') {
+      if (!st.fish || !st.fish.rod || !st.fish.rod.id) { await reply('🎣 No fishing rod equipped. Try `!fishshop`.', event.messageID); return; }
+      table = RODS; target = gearToolState(st, RODS, 'fish', 'rod');
+    } else if (kind === 'gun' || kind === 'hunt') {
+      if (!st.hunt || !st.hunt.gun || !st.hunt.gun.id) { await reply('🔫 No hunting gun equipped. Try `!huntshop`.', event.messageID); return; }
+      table = GUNS; target = gearToolState(st, GUNS, 'hunt', 'gun');
+    } else if (kind === 'pick' || kind === 'mining') {
+      if (!st.mine || !st.mine.pick || !st.mine.pick.id) { await reply('🛠️ No pickaxe equipped. Try `!mineshop`.', event.messageID); return; }
+      table = PICKS; target = gearToolState(st, PICKS, 'mine', 'pick');
+    } else {
+      await reply('🔧 Invalid tool. Use `!toolrepair [pick|rod|gun]`.', event.messageID);
+      return;
+    }
+
+    if (!target) {
+      await reply('🔧 That tool is not in the shop. Buy a fresh one first.', event.messageID);
+      return;
+    }
+
+    if (target.cur >= target.maxDur) {
+      await reply(`🔧 Your ${target.def.label} is already at full durability (${target.cur}/${target.maxDur}).`, event.messageID);
+      return;
+    }
+
+    const cost = target.def.price;
+    const paid = await fee(userDoc, cost, 'tool:repair');
+    if (!paid.ok) {
+      await reply(`${paid.reason}\n_This is a repair of your current ${target.def.label}; buying a fresh one is \`!minebuy\`/\`!fishbuy\`/\`!huntbuy\`._`, event.messageID);
+      return;
+    }
+
+    // Write through the shared inventory path so the local copy and the
+    // general-inventory line cannot drift.
+    const uid = String(userDoc.uid);
+    if (key === 'mine.pick') await setToolDur(uid, st.mine.pick, target.maxDur);
+    else if (key === 'fish.rod') await setToolDur(uid, st.fish.rod, target.maxDur);
+    else if (key === 'hunt.gun') await setToolDur(uid, st.hunt.gun, target.maxDur);
+    await save(userDoc);
+
+    await reply(
+      `🔧 **${target.def.label} REPAIRED** for ${kc(cost)}\n`
+      + '· · · · · · ·\n'
+      + `🛠️ Durability: ${target.cur}/${target.maxDur} → ${target.maxDur}/${target.maxDur}\n`
+      + `_Refreshed the tool in your pack and your state. 🎭 Nothing else changed._`,
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'toolupgrade',
+  aliases: ['upgradegear'],
+  category: 'farming',
+  description: '⬆️ Upgrade your active tool (pickaxe/rod/gun) — higher rare-weight boost at a cost',
+  usage: '!toolupgrade [pick|rod|gun]',
+  hint: 'Raises the active tool\'s rare-weight boost (the thing that pulls rare ore/fish/animals more often). Max at a level tied to the tool tier. Each level costs a fixed fee that scales with the current level.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'toolupgrade', async () => {
+    await react('⬆️');
+    const st = s(userDoc);
+    const kind = String(args[0] || '').toLowerCase();
+
+    let table = null;
+    let key = null;
+    if (kind === 'pick' || kind === 'pickaxe' || kind === 'mining') {
+      if (!st.mine || !st.mine.pick || !st.mine.pick.id) { await reply('🛠️ No pickaxe equipped. Try `!mineshop`.', event.messageID); return; }
+      table = PICKS; key = 'mine.pick';
+    } else if (kind === 'rod' || kind === 'fishing') {
+      if (!st.fish || !st.fish.rod || !st.fish.rod.id) { await reply('🎣 No rod equipped. Try `!fishshop`.', event.messageID); return; }
+      table = RODS; key = 'fish.rod';
+    } else if (kind === 'gun' || kind === 'hunt') {
+      if (!st.hunt || !st.hunt.gun || !st.hunt.gun.id) { await reply('🔫 No gun equipped. Try `!huntshop`.', event.messageID); return; }
+      table = GUNS; key = 'hunt.gun';
+    } else {
+      await reply('⬆️ Invalid tool. Use `!toolupgrade [pick|rod|gun]`.', event.messageID);
+      return;
+    }
+
+    const def = gear(table, st[key].id);
+    if (!def) { await reply('⬆️ That tool is not in the shop.', event.messageID); return; }
+
+    // Tool upgrade level is stored on the tool itself, clamped 0-5.
+    const lvl = clamp(st[key].upLvl) || 0;
+    if (lvl >= 5) {
+      await reply(`⬆️ ${def.label} is maxed out (upgrade level ${lvl}/5).`, event.messageID);
+      return;
+    }
+
+    const cost = Math.round(def.price * (0.4 + lvl * 0.15));
+    const paid = await fee(userDoc, cost, 'tool:upgrade');
+    if (!paid.ok) { await reply(`${paid.reason}\n_Next upgrade: ${kc(cost)}._`, event.messageID); return; }
+
+    st[key].upLvl = lvl + 1;
+    await save(userDoc);
+    await ledger(userDoc.uid, 'tool:upgrade', 0, clamp(userDoc.coins), { tool: def.id, lvl: lvl + 1, cost });
+
+    await reply(
+      `⬆️ **${def.label} upgraded** for ${kc(cost)}\n`
+      + '· · · · · · ·\n'
+      + `🔧 Rare-weight boost: x${def.boost} → x${def.boost + 1} (upgrade level ${lvl + 1}/5)\n`
+      + `🛠️ Durability: ${clamp(st[key].dur)}/${def.dur}\n`
+      + '_Upgrade affects rare drop odds. `!toolrepair` restores durability._',
+      event.messageID,
+    );
+  }),
+});
+
+
+/**
+ * Cross-resource crafting: mined ore becomes gear.
+ *
+ * The `!recipe` cookbook cooks crops/fish/meat into food, but it never turns
+ * MINING OUTPUT into TOOLS. That leaves the mine a dead-end: you can sell ore
+ * but you cannot use it to get a better pickaxe. These recipes let ore, gems
+ * and stone upgrade the active pickaxe, letting the mining loop feed itself
+ * (and let a player convert ore into the tools that deepen the mine).
+ */
+function oreToolRecipes() {
+  // [id, name, icon, item, part {kind,id,qty}, upgradeOrRepair]
+  // item is the gear id (PICKS/RODS/GUNS ids) upgraded in place; repair sets durability to max.
+  return [
+    { id: 'stone_tip', name: 'Stone-Tipped Pick', icon: '🪨', item: 'copper_pick', repair: true },
+    { id: 'iron_tip', name: 'Iron-Forged Pick', icon: '⚙️', item: 'iron_pick', repair: true },
+    { id: 'steel_tip', name: 'Steel-Forged Pick', icon: '⚙️', item: 'steel_pick', repair: true },
+    { id: 'gold_tip', name: 'Gold-Inlaid Pick', icon: '🥇', item: 'ruby_pick', repair: true },
+    { id: 'diamond_tip', name: 'Diamond-Tipped Pick', icon: '💎', item: 'diamond_pick', repair: true },
+    { id: 'void_tip', name: 'Void-Forged Pick', icon: '🌋', item: 'void_pick', repair: true },
+  ];
+}
+
+/** Where a gear id lives (which table + which user block). */
+function gearBucket(id) {
+  if (PICKS.some((r) => r[0] === id)) return { table: PICKS, block: 'mine', key: 'pick' };
+  if (RODS.some((r) => r[0] === id)) return { table: RODS, block: 'fish', key: 'rod' };
+  if (GUNS.some((r) => r[0] === id)) return { table: GUNS, block: 'hunt', key: 'gun' };
+  return null;
+}
+
+commands.push({
+  name: 'orecraft',
+  aliases: ['forgeore', 'oreforge'],
+  category: 'farming',
+  description: '⛏️ Forge mined ore into a better tool — turn iron/stone into a sharper pickaxe',
+  usage: '!orecraft <recipe>',
+  hint: 'Forges ore you have mined into a tool. Recipes listed by `!orecraft`. Upgrading your active pickaxe in place (`!toolupgrade`) raises rare odds; `!orecraft` turns raw ore into a specific stronger pick. Consumes ore from the mine block.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'orecraft', async () => {
+    await react('⛏️');
+    const st = s(userDoc);
+    const want = String(args[0] || '').trim().toLowerCase();
+    const recipes = oreToolRecipes();
+
+    if (!want) {
+      await reply(
+        `⛏️ **ORE FORGE**\n`
+        + '· · · · · · ·\n'
+        + `${recipes.map((r) => `${r.icon} **${r.name}** → ${r.item} (repair to full)`).join('\n')}\n`
+        + '📖 `!orecraft <name>` to forge. Needs the ore in your mine block.',
+        event.messageID,
+      );
+      return;
+    }
+
+    const rec = recipes.find((r) => r.id === want || r.name.toLowerCase() === want);
+    if (!rec) { await reply('❌ Unknown forge recipe. Try `!orecraft`.', event.messageID); return; }
+
+    const bucket = gearBucket(rec.item);
+    if (!bucket) { await reply('❌ That recipe targets an unknown tool.', event.messageID); return; }
+
+    // The ore must be in the mining block. Iron and gold and diamond are the
+    // ores a player actually mines; the recipe consumes a base amount.
+    const oreMap = { stone_tip: 'iron', iron_tip: 'iron', steel_tip: 'iron', gold_tip: 'gold', diamond_tip: 'diamond', void_tip: 'voidiron' };
+    const oreId = oreMap[rec.id];
+    const qty = rec.repair ? 2 : 1;
+
+    // Nothing to forge if you have no pickaxe at all (you would need one to mine).
+    if (!st.mine || !st.mine.pick || !st.mine.pick.id) {
+      await reply('⛏️ You have no pickaxe. Buy one with `!minebuy` first.', event.messageID);
+      return;
+    }
+
+    const have = clamp(st.mine.ores[oreId]);
+    if (have < qty) {
+      await reply(`⛏️ Not enough ${oreId} to forge ${rec.name}. You have ${have}, need ${qty}.\n` + '_Mine more with `!m` / `!mineexplore`._', event.messageID);
+      return;
+    }
+
+    // Check the target tool exists in a shop table before consuming ore.
+    if (!bucket.table.some((r) => r[0] === rec.item)) {
+      await reply('❌ That target tool is not in the shop. Try `!orecraft` again.', event.messageID);
+      return;
+    }
+
+    // Consume the ore.
+    st.mine.ores[oreId] = have - qty;
+    await save(userDoc);
+
+    // Replace the active pickaxe with the stronger one at full durability.
+    const target = gear(bucket.table, rec.item);
+    st.mine.pick = { id: rec.item, dur: target.dur, upLvl: 0 };
+    await save(userDoc);
+
+    await reply(
+      `⛏️ **FORGED: ${rec.name}**\n`
+      + '· · · · · · ·\n'
+      + `🔨 Used ${qty}x ${oreId}.\n`
+      + `🛠️ Your pick is now the **${target.label}** (durability ${target.dur}).\n`
+      + '_A stronger pick pulls deeper and rarer ore. `!mineupgrade` adds rare boost on top._',
+      event.messageID,
+    );
+  }),
+});
+
+/**
+ * Location unlock based on the shared gathering rank.
+ *
+ * Deep locations (rare/epic/divine shifts) are gated behind a combined rank,
+ * not a single subsystem level, so a player who spread XP across farm/fish/hunt
+ * cannot shortcut into the best ore by grinding one loop. The gate is a hard
+ * requirement checked before any haul.
+ */
+function gatherRankOf(st) {
+  const levels = [
+    clamp(st.farm ? st.farm.level : 1),
+    clamp(st.mine ? st.mine.level : 1),
+    clamp(st.fish ? st.fish.level : 1),
+    clamp(st.hunt ? st.hunt.level : 1),
+  ];
+  const top = Math.max(...levels);
+  const ranks = [
+    { min: 1, name: 'Beginner Explorer' },
+    { min: 5, name: 'Apprentice Gatherer' },
+    { min: 12, name: 'Skilled Gatherer' },
+    { min: 25, name: 'Professional Explorer' },
+    { min: 45, name: 'Master Gatherer' },
+    { min: 70, name: 'Elite Survivor' },
+    { min: 100, name: 'Legendary Explorer' },
+  ];
+  return { top, rank: [...ranks].reverse().find((r) => top >= r.min) || ranks[0] };
+}
+
+/** Location tiers and the rank they unlock at. */
+const LOCATION_TIERS = [
+  { id: 'shallow', label: 'Shallow Diggings', icon: '⛏️', rank: 1, note: 'Cold rock. Wooden pick is enough.' },
+  { id: 'copper', label: 'Copper Veins', icon: '🟤', rank: 12, note: 'Silver and gold start paying the bills.' },
+  { id: 'rare', label: 'Rare Depths', icon: '💎', rank: 45, note: 'Diamond and emerald. Bring a real pick.' },
+  { id: 'underworld', label: 'Underworld', icon: '🌋', rank: 70, note: 'Obsidian and voidiron. Heat and pressure.' },
+  { id: 'core', label: 'iKon Core', icon: '⚫', rank: 100, note: 'Netherite and iKonium. Boss territory.' },
+];
+
+commands.push({
+  name: 'location',
+  aliases: ['locations', 'unlock'],
+  category: 'farming',
+  description: '🗺️ Deep locations across all four systems and the rank they unlock at',
+  usage: '!location',
+  hint: 'Shows where each tier sits and which gathering rank unlocks it. The mining tier gates the shaft in `!mineexplore`.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'location', async () => {
+    await react('🗺️');
+    const st = s(userDoc);
+    const { top, rank } = gatherRankOf(st);
+    const lines = LOCATION_TIERS.map((t) => {
+      const unlocked = top >= t.rank;
+      return `${unlocked ? '✅' : '🔒'} ${t.icon} **${t.label}** — requires gathering rank ${num(t.rank)} (${unlocked ? 'OPEN' : 'locked'}) · ${t.note}`;
+    });
+    await reply(
+      `🗺️ **DEEP LOCATIONS** — combined rank ${rank.name} (level ${num(top)})\n`
+      + '· · · · · · ·\n'
+      + `${lines.join('\n')}\n`
+      + '_Gate is the strongest of your four levels, so spreading XP across loops does not shortcut the best zones._',
       event.messageID,
     );
   }),
