@@ -2621,8 +2621,9 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petfeed', async () => {
       await react('🍖');
-      const { item, petName, id: foodId } = resolveItemAndPet(args, PET_FOOD);
+      const { item, petName, id: rawFoodId } = resolveItemAndPet(args, PET_FOOD);
       const food = item || PET_FOOD.raw_feed;
+      const foodId = item ? rawFoodId : 'raw_feed';
 
       const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
@@ -2718,8 +2719,9 @@ module.exports = [
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petwater', async () => {
       await react('💧');
-      const { item, petName, id: waterId } = resolveItemAndPet(args, PET_WATER);
+      const { item, petName, id: rawWaterId } = resolveItemAndPet(args, PET_WATER);
       const water = item || PET_WATER.water;
+      const waterId = item ? rawWaterId : 'water';
 
       const pet = await getPet(userDoc.uid, petName);
       if (!pet) {
