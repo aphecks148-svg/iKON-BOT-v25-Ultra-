@@ -53,6 +53,27 @@ const TITLES = [
   { level: 100, title: 'God' },
 ];
 
+/** Award XP and roll any level-ups it earned. Returns { levels, newTitles }. */
+async function grantXp(userDoc, amount) {
+  if (!userDoc) return { levels: 0, newTitles: [] };
+  const gained = Math.max(0, Number(amount) || 0);
+  userDoc.xp = (Number(userDoc.xp) || 0) + gained;
+  userDoc.level = Math.max(1, Number(userDoc.level) || 1);
+  let levels = 0;
+  const newTitles = [];
+  const oldTitle = titleForLevel(userDoc.level).title;
+  while (userDoc.xp >= xpNeeded(userDoc.level)) {
+    userDoc.xp -= xpNeeded(userDoc.level);
+    userDoc.level += 1;
+    levels += 1;
+    const newTitle = titleForLevel(userDoc.level).title;
+    if (newTitle !== oldTitle && !newTitles.includes(newTitle)) {
+      newTitles.push(newTitle);
+    }
+  }
+  return { levels, newTitles };
+}
+
 /** Highest title rung reached by a level. */
 function titleForLevel(level) {
   const safeLevel = Math.max(1, Number(level) || 1);
@@ -407,6 +428,7 @@ function claimPetMission(pet, id) {
 module.exports = {
   xpNeeded,
   xpToNext,
+  grantXp,
   TITLES,
   titleForLevel,
   nextTitle,
