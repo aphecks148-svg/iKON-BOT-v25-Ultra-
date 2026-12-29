@@ -5984,6 +5984,63 @@ module.exports = [
 },
 
 {
+  name: 'petawakening',
+  aliases: ['awaken'],
+  category: 'pets',
+  description: '✨ Awaken a pet — Lv 50+ and evolved: permanent 1.25× power',
+  usage: '!petawakening [name]',
+  hint: 'Requires a Level 50+ pet that has evolved at least once. Costs 25,000 K-Cash. Awakening is permanent and cannot be undone.',
+  cooldown: 86400,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petawakening', async () => {
+    await react('✨');
+    const pet = await getPet(userDoc.uid, args);
+    if (!pet) {
+      await reply('🐾 No pet to awaken. Adopt one with `!adopt`.', event.messageID);
+      return;
+    }
+    if (Array.isArray(pet)) {
+      await reply(ambiguousPetList(pet, args.join(' ')));
+      return;
+    }
+    if (pet.isDead) {
+      await reply(`💀 ${pet.name} is dead. Revive it first with \`!petrevive\`.`, event.messageID);
+      return;
+    }
+    if (pet.awakened) {
+      await reply(`✨ ${pet.name} is already awakened (${pet.awakenForm || 'awakened'}).`, event.messageID);
+      return;
+    }
+    if ((Number(pet.level) || 1) < 50) {
+      await reply(`✨ Awakening needs **Level 50**. ${pet.name} is Level ${pet.level}. Keep training.`, event.messageID);
+      return;
+    }
+    if ((Number(pet.form) || 0) < 1) {
+      await reply(`✨ ${pet.name} must evolve at least once before awakening. Use \`!petevolve\`.`, event.messageID);
+      return;
+    }
+    const cost = 25000;
+    if (clamp(userDoc.coins || 0) < cost) {
+      await reply(`💸 Awakening costs ${kc(cost)}. Wallet: ${kc(userDoc.coins)}`, event.messageID);
+      return;
+    }
+    await spend(userDoc, cost, 'pet:awakening', { pet: pet.name });
+    pet.awakened = true;
+    pet.awakenForm = 'Awakened';
+    await save(pet);
+    await reply(
+      `✨ **${pet.emoji || '🐉'} ${pet.name} AWAKENED!** · CHAPTER 6: DEATH & LEGENDS\n`
+      + '· · · · · · ·\n'
+      + `⚡ Power: ${num(powerOf(pet))} (×1.25 permanent)\n`
+      + `💸 Cost: ${kc(cost)}\n`
+      + `👛 Wallet: ${kc(userDoc.coins)}\n`
+      + `📖 ${story()}`,
+      event.messageID,
+    );
+  }),
+},
+
+{
   name: 'petmastery',
   aliases: ['masterypet'],
   category: 'pets',
