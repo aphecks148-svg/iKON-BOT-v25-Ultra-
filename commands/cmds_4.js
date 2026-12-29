@@ -24,6 +24,7 @@
 const Pet = require('../models/Pet');
 const User = require('../models/User');
 const Economy = require('../models/Economy');
+const economy = require('../bot/economy');
 const Inventory = require('../models/Inventory');
 const Group = require('../models/Group');
 const config = require('../config');
@@ -653,17 +654,15 @@ function ambiguousPetList(pets, name) {
 
 /** Debit a wallet and record it. */
 async function spend(userDoc, amount, action, metadata) {
-  userDoc.coins = clamp((userDoc.coins || 0) - amount);
+  await economy.removeMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, -amount, userDoc.coins, metadata);
   return userDoc.coins;
 }
 
 /** Credit a wallet and record it. */
 async function earn(userDoc, amount, action, metadata) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await economy.addMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
   return userDoc.coins;
 }
 
@@ -832,7 +831,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
   if (defPet && result.bFinal && result.bFinal.status) Object.assign(defPet.statuses || {}, result.bFinal.status);
   if (winnerPet) {
     winnerPet.mastery = Math.min(100, (Number(winnerPet.mastery) || 0) + 1);
-    grantMilestone(winnerPet, 'battle_win', null, 0);
+    await grantMilestone(winnerPet, 'battle_win', null, 0);
   }
   atkPet.comboUntil = null;
   atkPet.counterUntil = null;
@@ -860,7 +859,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
     payoutText = `💸 House pays: ${kc(house)}\n👛 ${finalWinner.user.name || 'Winner'} wallet: ${kc(finalWinner.user.coins)}\n`;
   } else if (mode === 'pvp' && !isSpar) {
     const loot = Math.floor(clamp(finalLoser.user.coins) * 0.2);
-    finalLoser.user.coins = clamp((finalLoser.user.coins || 0) - loot);
+    await economy.removeMoney(finalLoser.user, loot, 'pet:battle', { winner: String(finalWinner.user.uid), mode });
     await earn(finalWinner.user, loot, 'pet:battle', {
       loser: String(finalLoser.user.uid), loot, mode,
     });
@@ -1095,20 +1094,20 @@ function battlePowerWithOverhaul(pet) {
 }
 
 /** Milestones are append-only; the same key never pays twice. */
-function grantMilestone(pet, key, userDoc, reward = 0) {
+async function grantMilestone(pet, key, userDoc, reward = 0) {
   if (!pet) return false;
   ensurePetState(pet);
   const list = pet.milestones;
   if (list.includes(key)) return false;
   list.push(key);
   if (reward > 0 && userDoc) {
-    userDoc.coins = clamp((userDoc.coins || 0) + reward);
+    await economy.addMoney(userDoc, reward, 'pet:milestone', { milestone: key });
   }
   return true;
 }
 
 /** Claim the one-time rewards for milestones the player has not claimed yet. */
-function claimMilestone(pet, userDoc) {
+async function claimMilestone(pet, userDoc) {
   ensurePetState(pet);
   const rewards = [
     ['battle_win', 250],
@@ -1127,7 +1126,7 @@ function claimMilestone(pet, userDoc) {
   for (const [key, amount] of rewards) {
     if ((pet.milestones || []).includes(key) && !claimed.includes(key)) {
       claimed.push(key);
-      if (userDoc) userDoc.coins = clamp((userDoc.coins || 0) + amount);
+      if (userDoc) await economy.addMoney(userDoc, amount, 'pet:milestone_claim', { milestone: key });
       gained.push(`${key} (+${kc(amount)})`);
     }
   }
@@ -2140,7 +2139,7 @@ module.exports = [
         theirPet.diedAt = new Date();
 
         const steal = Math.min(1000, clamp(victim.coins));
-        victim.coins = clamp((victim.coins || 0) - steal);
+        await economy.removeMoney(victim, steal, 'pet:steal', { victim: victimUid, pet: theirPet.name });
         await earn(userDoc, steal, 'pet:steal', { victim: victimUid, pet: theirPet.name });
 
         const xpGained = 150 + Math.floor(theirs * 0.3);
@@ -2898,8 +2897,8 @@ module.exports = [
         const xpGained = 100;
         const levels = pb.grantXp(pet, xpGained);
         const evolved = pb.evolveIfReady(pet);
-        grantMilestone(pet, 'explored', userDoc, 0);
-        const gained = claimMilestone(pet, userDoc);
+        await grantMilestone(pet, 'explored', userDoc, 0);
+        const gained = await claimMilestone(pet, userDoc);
 
         let msg = `🗡️ **Hunt complete — ${mode.toUpperCase()}!** CHAPTER 2: GRIND ${didCatch ? 'CAUGHT ' + wild.emoji + ' ' + wild.name + '!' : wild.emoji + ' ' + wild.name + ' escaped.'}\n`;
         msg += '· · · · · · ·\n';
@@ -2921,7 +2920,7 @@ module.exports = [
             isSafe: true,
             isDead: false,
           });
-          if (rareTier) grantMilestone(caught, 'rare_catch', userDoc, 0);
+          if (rareTier) await grantMilestone(caught, 'rare_catch', userDoc, 0);
           msg += `🐾 **${caught.emoji || wild.emoji} ${caught.name}** joined your menagerie!${rareTier ? ' ✨ Rare-tier catch!' : ''}\n`;
           await earn(userDoc, 300 + (rareTier ? 1500 : 0), 'pet:hunt', { pet: wild.name, caught: true, rare: rareTier });
         } else {
@@ -4565,7 +4564,7 @@ module.exports = [
       const winner = contenders[0];
       const owner = await User.findOne({ uid: winner.ownerUid });
       if (owner) {
-        owner.coins = clamp((owner.coins || 0) + 500000);
+        await economy.addMoney(owner, 500000, 'pet:tournament', { pet: winner.name });
         try { await owner.save(); } catch {}
       }
       await reply(
@@ -4875,7 +4874,7 @@ module.exports = [
     await spend(userDoc, price, 'pet:market_buy', { pet: listed.name, from: String(listed.saleListedBy) });
     const seller = await User.findOne({ uid: String(listed.saleListedBy) });
     if (seller) {
-      seller.coins = clamp((seller.coins || 0) + sellerPayout);
+      await economy.addMoney(seller, sellerPayout, 'pet:market_sold', { pet: listed.name, to: String(userDoc.uid) });
       await save(seller);
       await ledger(String(listed.saleListedBy), 'pet:market_sold', sellerPayout, seller.coins, { pet: listed.name, to: String(userDoc.uid) });
     }
@@ -5118,8 +5117,8 @@ module.exports = [
       pet.basePower = Math.max(1, (Number(pet.basePower) || 0) + 100);
       pet.mutation = `${mutation.id}:${mutation.name}`;
       pet.cleanliness = Math.min(100, clamp(pet.cleanliness) + 20);
-      grantMilestone(pet, 'mutated', userDoc, 0);
-      const gained = claimMilestone(pet, userDoc);
+      await grantMilestone(pet, 'mutated', userDoc, 0);
+      const gained = await claimMilestone(pet, userDoc);
       await save(pet);
       await save(userDoc);
       await reply(
@@ -5189,8 +5188,8 @@ module.exports = [
       const beforePower = effectivePower(pet);
       const xp = await petXp(pet, 80);
       const thresholds = [25, 50, 75, 100].filter((t) => (Number(pet.mastery) || 0) >= t && !(pet.milestones || []).includes(`mastery_${t}`));
-      for (const t of thresholds) grantMilestone(pet, `mastery_${t}`, userDoc, 0);
-      const gained = claimMilestone(pet, userDoc);
+      for (const t of thresholds) await grantMilestone(pet, `mastery_${t}`, userDoc, 0);
+      const gained = await claimMilestone(pet, userDoc);
       await save(pet);
       await save(userDoc);
       await reply(
@@ -5336,7 +5335,7 @@ module.exports = [
     const action = resolved.action || '';
     if (action === 'claim') {
       const before = clamp(userDoc.coins);
-      const gained = claimMilestone(pet, userDoc);
+      const gained = await claimMilestone(pet, userDoc);
       await save(pet);
       await save(userDoc);
       if (!gained.length) {
@@ -5910,7 +5909,7 @@ module.exports = [
       }
       const reward = 2500;
       await spend(userDoc, 0, 'pet:season_claim', { pet: pet.name, season: season.id });
-      userDoc.coins = clamp((userDoc.coins || 0) + reward);
+      await economy.addMoney(userDoc, reward, 'pet:season_claim', { pet: pet.name, season: season.id });
       pet.seasonClaimed = true;
       pet.lastSeason = new Date();
       await save(pet);
@@ -6137,7 +6136,7 @@ module.exports = [
       }
       const reward = Number(pet.bountyReward) || 2500;
       await spend(userDoc, 0, 'pet:bounty_claim', { pet: pet.name, bounty: pet.bountyId });
-      userDoc.coins = clamp((userDoc.coins || 0) + reward);
+      await economy.addMoney(userDoc, reward, 'pet:bounty_claim', { pet: pet.name, bounty: pet.bountyId });
       pet.bountyClaimed = true;
       pet.lastBounty = new Date();
       await save(pet);

@@ -22,7 +22,6 @@ const heistPending = new Map();
  */
 
 const User = require('../models/User');
-const Economy = require('../models/Economy');
 const Inventory = require('../models/Inventory');
 const Group = require('../models/Group');
 const mongo = require('../bot/mongo');
@@ -33,6 +32,7 @@ const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
 const xp = require('../bot/xp');
+const economy = require('../bot/economy');
 const jobs = require('./jobsdata');
 const stocks = require('./stocks');
 

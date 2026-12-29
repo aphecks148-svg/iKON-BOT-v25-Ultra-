@@ -16,6 +16,7 @@
  */
 
 const { BUSINESSES, BIZ_UPGRADES, PROPERTIES, meetsRequirements } = require('./bizdata');
+const economy = require('../bot/economy');
 const CASH = 'K-Cash';
 const INCOME_BOOST = 1.25;
 const UPGRADE_INCOME_MULT = 1.10;
@@ -157,12 +158,11 @@ async function collectOwned(userDoc, list, deps, opts = {}) {
     collected += 1;
   }
   if (total > 0) {
-    userDoc.coins = clamp((userDoc.coins || 0) + total);
-    await save(userDoc);
-    await ledger(userDoc.uid, opts.ledgerAction || 'biz_income', total, userDoc.coins, {
+    await economy.addMoney(userDoc, total, opts.ledgerAction || 'biz_income', {
       source: opts.source || 'businesses',
       collected,
     });
+    await save(userDoc);
   }
   return { total, collected };
 }

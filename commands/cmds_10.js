@@ -49,6 +49,7 @@ const User = require('../models/User');
 const Economy = require('../models/Economy');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
+const economy = require('../bot/economy');
 const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
@@ -463,14 +464,12 @@ async function take(userDoc, amount, action, metadata = {}) {
   const have = clamp(userDoc.coins);
   if (want <= 0) return { ok: true, took: 0, short: false };
   if (have < want) {
-    userDoc.coins = 0;
+    await economy.removeMoney(userDoc, have, action, { ...metadata, wanted: want, short: true });
     await save(userDoc);
-    await ledger(userDoc.uid, action, -have, 0, { ...metadata, wanted: want, short: true });
     return { ok: false, took: have, short: true };
   }
-  userDoc.coins = have - want;
+  await economy.removeMoney(userDoc, want, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, -want, userDoc.coins, metadata);
   return { ok: true, took: want, short: false };
 }
 
@@ -478,9 +477,8 @@ async function take(userDoc, amount, action, metadata = {}) {
 async function give(userDoc, amount, action, metadata = {}) {
   const gain = clamp(amount);
   if (gain <= 0) return 0;
-  userDoc.coins = clamp(userDoc.coins) + gain;
+  await economy.addMoney(userDoc, gain, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, gain, userDoc.coins, metadata);
   return gain;
 }
 

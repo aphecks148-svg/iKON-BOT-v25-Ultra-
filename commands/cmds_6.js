@@ -29,6 +29,7 @@ const Group = require('../models/Group');
 const User = require('../models/User');
 const categories = require('../bot/categories');
 const Economy = require('../models/Economy');
+const economy = require('../bot/economy');
 const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
@@ -494,18 +495,16 @@ async function exemptIds(api, event) {
 async function fine(userDoc, amount, action) {
   const take = Math.min(clamp(userDoc.coins), clamp(amount));
   if (take <= 0) return 0;
-  userDoc.coins = clamp(userDoc.coins - take);
+  await economy.removeMoney(userDoc, take, action, { fine: take });
   ug(userDoc).fines += 1;
   await save(userDoc);
-  await ledger(userDoc.uid, action, -take, userDoc.coins, { fine: take });
   return take;
 }
 
 /** Pay the group treasury / a member for a reward. */
 async function pay(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await economy.addMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
   return userDoc.coins;
 }
 

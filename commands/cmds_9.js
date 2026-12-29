@@ -42,6 +42,7 @@
 
 const User = require('../models/User');
 const Economy = require('../models/Economy');
+const economy = require('../bot/economy');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
@@ -276,14 +277,12 @@ async function take(userDoc, amount, action, metadata = {}) {
   if (want <= 0) return { ok: true, took: 0, short: false };
   if (have < want) {
     const took = have;
-    userDoc.coins = 0;
+    await economy.removeMoney(userDoc, took, action, { ...metadata, wanted: want, short: true });
     await save(userDoc);
-    await ledger(userDoc.uid, action, -took, 0, { ...metadata, wanted: want, short: true });
     return { ok: false, took, short: true };
   }
-  userDoc.coins = have - want;
+  await economy.removeMoney(userDoc, want, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, -want, userDoc.coins, metadata);
   return { ok: true, took: want, short: false };
 }
 
@@ -291,9 +290,8 @@ async function take(userDoc, amount, action, metadata = {}) {
 async function give(userDoc, amount, action, metadata = {}) {
   const gain = clamp(amount);
   if (gain <= 0) return 0;
-  userDoc.coins = clamp(userDoc.coins) + gain;
+  await economy.addMoney(userDoc, gain, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, gain, userDoc.coins, metadata);
   return gain;
 }
 

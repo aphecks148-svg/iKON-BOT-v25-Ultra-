@@ -38,6 +38,7 @@ const Pet = require('../models/Pet');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
+const economy = require('../bot/economy');
 const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
@@ -555,10 +556,9 @@ async function spend(userDoc, amount, action, metadata = {}) {
   if ((userDoc.coins || 0) < cost) {
     return { ok: false, reason: `💸 **Not enough.** You need ${kc(cost)} and you have ${kc(userDoc.coins)}.` };
   }
-  userDoc.coins = clamp(userDoc.coins - cost);
   g(userDoc).spent += cost;
+  await economy.removeMoney(userDoc, cost, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, -cost, userDoc.coins, metadata);
   return { ok: true };
 }
 
@@ -566,9 +566,8 @@ async function spend(userDoc, amount, action, metadata = {}) {
 async function earn(userDoc, amount, action, metadata = {}) {
   const gain = clamp(amount);
   if (gain <= 0) return { ok: true };
-  userDoc.coins = clamp((userDoc.coins || 0) + gain);
+  await economy.addMoney(userDoc, gain, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, gain, userDoc.coins, metadata);
   return { ok: true };
 }
 
@@ -637,9 +636,8 @@ async function resolveWar(group) {
     try {
       const winnerDoc = await User.findOne({ uid: win.uid });
       if (winnerDoc) {
-        winnerDoc.coins = clamp((winnerDoc.coins || 0) + payout);
+        await economy.addMoney(winnerDoc, payout, 'gta:war_win', { cartel: cartel.name, payout });
         await save(winnerDoc);
-        await ledger(winnerDoc.uid, 'gta:war_win', payout, winnerDoc.coins, { cartel: cartel.name, payout });
       }
     } catch { /* the result still reports */ }
   }
@@ -783,9 +781,8 @@ async function settleHunt(userDoc) {
   t.copsHuntUntil = null;
   const due = Math.floor(clamp(userDoc.coins) * 0.5);
   if (due > 0) {
-    userDoc.coins = clamp(userDoc.coins - due);
+    await economy.removeMoney(userDoc, due, 'gta:cops_theft', { stolen: due });
     await save(userDoc);
-    await ledger(userDoc.uid, 'gta:cops_theft', -due, userDoc.coins, { stolen: due });
   }
   // The hunt is over either way. The stars are not: they cool down on their own
   // or by bribe, which is the whole reason gtawanted tells you to sit still.
@@ -2558,7 +2555,7 @@ const commands = [];
           await reply(`❌ You already own a ${spec.name}.`, event.messageID);
           return;
         }
-        userDoc.coins = clamp(userDoc.coins - spec.price);
+        await economy.removeMoney(userDoc, spec.price, 'gta:business_buy', { business: type });
         owned.push({
           id: type,
           name: spec.name,
@@ -2597,9 +2594,8 @@ const commands = [];
           await reply(`❌ Resupply costs ${kc(cost)}. Wallet: ${kc(clamp(userDoc.coins || 0))}`, event.messageID);
           return;
         }
-        userDoc.coins = clamp(userDoc.coins - cost);
+        await economy.removeMoney(userDoc, cost, 'gta:business_resupply', { businesses: owned.length });
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_resupply', -cost, clamp(userDoc.coins), { businesses: owned.length });
 
         await reply(
           `📦 **BUSINESSES RESUPPLIED**\n`
@@ -2636,9 +2632,8 @@ const commands = [];
           await reply('🏢 No business income ready yet. Come back in 6 hours.', event.messageID);
           return;
         }
-        userDoc.coins = clamp((userDoc.coins || 0) + total);
+        await economy.addMoney(userDoc, total, 'gta:business_collect', { collected });
         await save(userDoc);
-        await ledger(userDoc.uid, 'gta:business_collect', total, clamp(userDoc.coins), { collected });
 
         await reply(
           `🏢 **BUSINESS INCOME COLLECTED**\n`
@@ -2979,10 +2974,9 @@ const commands = [];
         return;
       }
 
-      userDoc.coins = clamp(userDoc.coins - cost);
+      await economy.removeMoney(userDoc, cost, 'gta:protection', { cost });
       userDoc.protectedUntil = Date.now() + 86400000; // 24 hours
       await save(userDoc);
-      await ledger(userDoc.uid, 'gta:protection', -cost, clamp(userDoc.coins), { cost });
 
       await reply(
         `🤝 **PROTECTION BOUGHT — GARAGE + ARSENAL**\n`
@@ -3106,7 +3100,7 @@ const commands = [];
       const amount = clamp(args[0]);
       if (amount < 1000) { await reply('❌ Minimum donation is 1,000 K-Cash.', event.messageID); return; }
       if ((userDoc.coins || 0) < amount) { await reply(`❌ You need ${kc(amount)} and have ${kc(userDoc.coins)}.`, event.messageID); return; }
-      userDoc.coins = clamp(userDoc.coins - amount);
+      await economy.removeMoney(userDoc, amount, 'gta:cartel_donate', { cartel: group.cartel.name });
       group.cartel.vault = clamp(group.cartel.vault) + amount;
       await userDoc.save();
       await group.save();

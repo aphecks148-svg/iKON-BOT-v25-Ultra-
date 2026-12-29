@@ -30,6 +30,7 @@ const moderation = require('../bot/moderation');
 const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const cache = require('../bot/cache');
+const economy = require('../bot/economy');
 const decks = require('../bot/categories');
 const menu = require('../bot/helpmenu');
 const compliance = require('../bot/compliance');
@@ -1901,7 +1902,7 @@ module.exports = [
         const periodKey = qs.DAILY.includes(quest) ? 'daily' : qs.WEEKLY.includes(quest) ? 'weekly' : 'monthly';
         if (qs.ready(userDoc, quest, q[periodKey])) {
           q[periodKey].claimed[quest.id] = true;
-          userDoc.coins = (userDoc.coins || 0) + quest.reward;
+          await economy.addMoney(userDoc, quest.reward, 'quest:claim', { quest: quest.id });
           try { await require('../models/User').findOneAndUpdate({ uid: userDoc.uid }, { $set: { coins: userDoc.coins, quests: userDoc.quests } }); } catch (e) {}
           await reply(`✅ **CLAIMED** ${quest.label} — +${quest.reward} K-Cash. Wallet: ${userDoc.coins}`, event.messageID);
         } else {

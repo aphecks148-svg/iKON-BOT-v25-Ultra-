@@ -19,6 +19,7 @@
 const User = require('../models/User');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
+const economy = require('../bot/economy');
 // Local economy business catalogue (bizdata.js). The commands that used to
 // require('../The-Klerk/src/services/businesses') now use this, since that
 // submodule was removed.
@@ -101,18 +102,12 @@ async function ledger(uid, action, amount, balanceAfter, metadata = {}) {
 
 /** Credit coins and record it. */
 async function credit(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
-  await save(userDoc);
-  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
-  return userDoc.coins;
+  return economy.addMoney(userDoc, amount, action, metadata);
 }
 
 /** Debit coins and record it. */
 async function debit(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) - amount);
-  await save(userDoc);
-  await ledger(userDoc.uid, action, -amount, userDoc.coins, metadata);
-  return userDoc.coins;
+  return economy.removeMoney(userDoc, amount, action, metadata);
 }
 
 const JOBS = jobs.JOBS;

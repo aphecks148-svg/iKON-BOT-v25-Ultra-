@@ -27,6 +27,7 @@ const Economy = require('../models/Economy');
 const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
+const economy = require('../bot/economy');
 const canvasKit = require('../bot/canvas');
 const { fmt, parseAmount, guard } = require('../bot/helpers');
 const cards = require('../bot/cards');
@@ -185,21 +186,19 @@ async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = 
 
 /** Add coins without counting it as a win (no bet was at risk). */
 async function credit(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
   const rec = g(userDoc);
   rec.lastPlayed = new Date();
+  await economy.addMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
   return userDoc.coins;
 }
 
 /** Remove coins (a loss or fine). Mirrors credit but subtracts. */
 async function debit(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) - amount);
   const rec = g(userDoc);
   rec.lastPlayed = new Date();
+  await economy.removeMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, -amount, userDoc.coins, metadata);
   return userDoc.coins;
 }
 
@@ -241,24 +240,22 @@ async function wager(userDoc, amount, action) {
   if (amount <= 0) return { ok: false, reason: '❌ Bet must be more than 0.' };
   if ((userDoc.coins || 0) < amount) return { ok: false, reason: BROKE };
 
-  userDoc.coins = clamp(userDoc.coins - amount);
   const rec = g(userDoc);
   rec.wagered = clamp(rec.wagered) + amount;
   rec.lastPlayed = new Date();
+  await economy.removeMoney(userDoc, amount, action, { bet: amount });
   await save(userDoc);
-  await ledger(userDoc.uid, action, -amount, userDoc.coins, { bet: amount });
   return { ok: true };
 }
 
 /** Pay a winner. Returns the new wallet. */
 async function payout(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
   const rec = g(userDoc);
   rec.wins = clamp(rec.wins) + 1;
   rec.streak = clamp(rec.streak) + 1;
   if (amount > clamp(rec.bestWin)) rec.bestWin = amount;
+  await economy.addMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, amount, userDoc.coins, metadata);
   return userDoc.coins;
 }
 
@@ -268,7 +265,7 @@ async function recordLoss(userDoc, action) {
   rec.losses = clamp(rec.losses) + 1;
   rec.streak = 0;
   await save(userDoc);
-  await ledger(userDoc.uid, action, 0, userDoc.coins, { lost: true });
+  await economy.recordTransaction(userDoc.uid, action, 0, economy.getWallet(userDoc), { lost: true });
 }
 
 /**

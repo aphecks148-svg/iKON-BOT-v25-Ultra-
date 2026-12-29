@@ -49,6 +49,7 @@ const axios = require('axios');
 const User = require('../models/User');
 const Economy = require('../models/Economy');
 const mongo = require('../bot/mongo');
+const economy = require('../bot/economy');
 const canvasKit = require('../bot/canvas');
 const cards = require('../bot/cards');
 const groq = require('../bot/groq');
@@ -446,9 +447,8 @@ async function charge(userDoc, cost, action) {
   if (!affordable(userDoc, fee)) {
     return { ok: false, reason: tooPoor(userDoc, fee) };
   }
-  userDoc.coins = clamp(userDoc.coins - fee);
+  await economy.removeMoney(userDoc, fee, action, { cost: fee });
   await save(userDoc);
-  await ledger(userDoc.uid, action, -fee, userDoc.coins, { cost: fee });
   return { ok: true };
 }
 
@@ -456,9 +456,8 @@ async function charge(userDoc, cost, action) {
 async function refund(userDoc, amount, action) {
   const fee = clamp(amount);
   if (fee <= 0) return;
-  userDoc.coins = clamp((userDoc.coins || 0) + fee);
+  await economy.addMoney(userDoc, fee, action, { refunded: true });
   await save(userDoc);
-  await ledger(userDoc.uid, action, fee, userDoc.coins, { refunded: true });
 }
 
 /** Append one line to the economy ledger. Never throws. */

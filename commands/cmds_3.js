@@ -36,6 +36,7 @@ const pokemonSpawn = require('../bot/pokemonSpawn');
 const toggles = require('../bot/toggles');
 const Economy = require('../models/Economy');
 const world = require('../bot/world');
+const economy = require('../bot/economy');
 const { k } = require('../bot/content');
 const { TITLES, grantXp } = require('../bot/xp');
 
@@ -59,13 +60,8 @@ async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = 
 
 /** Add coins without counting it as a win (no bet was at risk). */
 async function credit(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await economy.addMoney(userDoc, amount, action, metadata);
   await save(userDoc);
-  if (mongo.isReady()) {
-    try {
-      await new Economy({ uid: userDoc.uid, action, amount, balanceAfter: userDoc.coins, metadata }).save();
-    } catch { /* auditing is best effort */ }
-  }
   return userDoc.coins;
 }
 
@@ -75,19 +71,14 @@ async function wager(userDoc, amount, action) {
   if ((userDoc.coins || 0) < amount) {
     return { ok: false, reason: `💸 You need ${kc(amount)} and have ${kc(userDoc.coins)}.` };
   }
-  userDoc.coins = clamp(userDoc.coins - amount);
+  await economy.removeMoney(userDoc, amount, action, {});
   await save(userDoc);
-  if (mongo.isReady()) {
-    try {
-      await new Economy({ uid: userDoc.uid, action, amount: -amount, balanceAfter: userDoc.coins }).save();
-    } catch { /* auditing is best effort */ }
-  }
   return { ok: true };
 }
 
 /** Pay a winner. Returns the new wallet. */
 async function payout(userDoc, amount, action, metadata = {}) {
-  userDoc.coins = clamp((userDoc.coins || 0) + amount);
+  await economy.addMoney(userDoc, amount, action, metadata);
   await save(userDoc);
   const rec = rpg(userDoc);
   rec.stats.wins = clamp(rec.stats.wins) + 1;
@@ -744,14 +735,12 @@ async function take(userDoc, amount, action, metadata = {}) {
   if (want <= 0) return { ok: true, took: 0, short: false };
   if (have < want) {
     const took = have;
-    userDoc.coins = 0;
+    await economy.removeMoney(userDoc, took, action, { ...metadata, wanted: want, short: true });
     await save(userDoc);
-    await ledger(userDoc.uid, action, -took, 0, { ...metadata, wanted: want, short: true });
     return { ok: false, took, short: true };
   }
-  userDoc.coins = have - want;
+  await economy.removeMoney(userDoc, want, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, -want, userDoc.coins, metadata);
   return { ok: true, took: want, short: false };
 }
 
@@ -759,9 +748,8 @@ async function take(userDoc, amount, action, metadata = {}) {
 async function give(userDoc, amount, action, metadata = {}) {
   const gain = clamp(amount);
   if (gain <= 0) return 0;
-  userDoc.coins = clamp(userDoc.coins) + gain;
+  await economy.addMoney(userDoc, gain, action, metadata);
   await save(userDoc);
-  await ledger(userDoc.uid, action, gain, userDoc.coins, metadata);
   return gain;
 }
 
@@ -1608,7 +1596,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
 
       if (Math.random() < 0.25) {
         const injury = lossPenalty(userDoc, rand(200, 600));
-        userDoc.coins = clamp((userDoc.coins || 0) - injury);
+        await economy.removeMoney(userDoc, injury, 'rpg:injury', { injury });
         await save(userDoc);
         await reply(
           `🩹 INJURY BILL\n`
@@ -1699,7 +1687,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         if (Math.random() > chance) {
           won = false;
           const fine = lossPenalty(userDoc, 250 + monster.level * 40);
-          userDoc.coins = clamp((userDoc.coins || 0) - fine);
+          await economy.removeMoney(userDoc, fine, 'rpg:fine', { fine });
           log.push(`❌ Stage ${i + 1}: ${monster.name} (L${monster.level}) defeated you. -${kc(fine)}`);
           break;
         }
@@ -2276,7 +2264,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       const loss = lossPenalty(userDoc, 100);
       data.stats.losses += 1;
       data.defending = null;
-      userDoc.coins = clamp((userDoc.coins || 0) - loss);
+      await economy.removeMoney(userDoc, loss, 'rpg:loss', { loss });
       const xp = xpReward(userDoc, 20);
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
@@ -2387,7 +2375,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         );
         return;
         }
-        userDoc.coins = clamp((userDoc.coins || 0) - cost);
+        await economy.removeMoney(userDoc, cost, 'rpg:heal', { cost });
       }
 
       data.stats.heals += 1;
@@ -2820,7 +2808,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         return;
       }
 
-      userDoc.coins = clamp(userDoc.coins - cost);
+      await economy.removeMoney(userDoc, cost, 'rpg:skill', { skill: id });
       data.skills.push(id);
       const xp = xpReward(userDoc, 75);
       const { levels, newTitles } = await grantXp(userDoc, xp);
@@ -3038,7 +3026,7 @@ ${lines.join('\n')}
       const loss = lossPenalty(userDoc, 500);
       data.stats.losses += 1;
       data.defending = null;
-      userDoc.coins = clamp((userDoc.coins || 0) - loss);
+      await economy.removeMoney(userDoc, loss, 'rpg:loss', { loss });
       await save(userDoc);
 
       await reply(
@@ -3313,7 +3301,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       // stays meaningful at the 1000x economy (was a flat 1,000).
       const loss = lossPenalty(userDoc, Math.max(1000, bossLevel * 250));
       data.stats.losses += 1;
-      userDoc.coins = clamp((userDoc.coins || 0) - loss);
+      await economy.removeMoney(userDoc, loss, 'rpg:boss_loss', { loss });
       const xp = xpReward(userDoc, 60);
       const { levels, newTitles } = await grantXp(userDoc, xp);
       await save(userDoc);
@@ -3996,7 +3984,7 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
         return;
       }
       const xp = xpReward(userDoc, 100 * (current + 1));
-      userDoc.coins = clamp((userDoc.coins || 0) - cost);
+      await economy.removeMoney(userDoc, cost, 'rpg:skill_upgrade', { cost });
       const { levels, newTitles } = await grantXp(userDoc, xp);
       if (store && typeof store.set === 'function') store.set(id, current + 1);
       else data.skillLevels = { ...(data.skillLevels || {}), [id]: current + 1 };
