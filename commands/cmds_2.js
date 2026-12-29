@@ -988,7 +988,7 @@ ${lines.join('\n')}`, event.messageID);
     category: 'economy',
     description: '🏆 Who runs iKON City? Top 10 richest hunters, wallet plus vault.',
     usage: '!leaderboard',
-    hint: 'Total wealth counts pockets and vault alike. `!richest`, `!top` and `!lb` are the same board; `!tournboard` is the tournament-side ranking.',
+    hint: 'Total wealth counts pockets and vault alike. `!richest`, `!top` and `!lb` are the same board; `!leaderboard level` for XP/rank, `!leaderboard pets` for pet power, `!leaderboard rpg` for battle standings; `!tournboard` is the tournament-side ranking.',
     cooldown: 15,
     permission: 'all',
     execute: async ({ reply, react, event, api, args }) => guard(reply, event.messageID, 'leaderboard', async () => {
@@ -1013,6 +1013,24 @@ ${lines.join('\n')}`, event.messageID);
         await reply(`🐾 **PET POWER LEADERBOARD**
 · · · · · · ·
 ${lines.join('\n')}`, event.messageID);
+        return;
+      }
+      if (cat === 'rpg') {
+        const top = await User.find({}).sort({ 'rpg.stats.wins': -1, 'rpg.stats.bosses': -1, level: -1 }).limit(10).lean();
+        if (!top.length) {
+          await reply('🏆 No hunters have battled yet. Be the first with `!battle`.', event.messageID);
+          return;
+        }
+        const names = await Promise.all(top.map((u) => cards.realName(u, api)));
+        const lines = top.map((u, i) => {
+          const s = u.rpg && u.rpg.stats || {};
+          return `${i + 1}. ${names[i] || u.name || 'Unknown'} — ⚔️${num(s.wins || 0)} W / ${num(s.losses || 0)} L · 👹${num(s.bosses || 0)} bosses · 🤺${num(s.duelsWon || 0)} duels · Lv ${u.level || 1}`;
+        });
+        await reply(
+          `🏆 **RPG BATTLE LEADERBOARD**\n`
+          + '· · · · · · ·\n'
+          + `${lines.join('\n')}\n`
+          + `📖 ${story()}`, event.messageID);
         return;
       }
 

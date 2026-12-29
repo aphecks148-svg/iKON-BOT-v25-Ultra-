@@ -350,6 +350,24 @@ const QUEST_OBJECTIVES = [
     { type: 'battle', label: 'Fight 5 battles', stat: 'battles', target: 5 },
     { type: 'win', label: 'Win 3 battles', stat: 'wins', target: 3 },
   ];
+
+/** Shared equippable gear — used by both !equip and !unequip so the lists
+ * can never drift apart. Item IDs match inventory itemId values. */
+const EQUIPPABLE = {
+  iron_sword: { emoji: '⚔️', name: 'Iron Sword', bonus: '+10% battle win chance' },
+  steel_sword: { emoji: '⚔️', name: 'Steel Sword', bonus: '+25% battle win chance' },
+  titan_blade: { emoji: '⚔️', name: 'Titan Blade', bonus: '+40% battle win chance' },
+  dragon_slayer: { emoji: '⚔️', name: 'Dragon Slayer', bonus: '+60% battle win chance' },
+  excalibur: { emoji: '⚔️', name: 'Excalibur', bonus: '+80% battle win chance' },
+  aphecks_wrath: { emoji: '⚔️', name: "Apheck's Wrath", bonus: '+100% battle win chance' },
+  leather_armor: { emoji: '🛡️', name: 'Leather Armor', bonus: '+5% damage reduction' },
+  chainmail: { emoji: '🛡️', name: 'Chainmail', bonus: '+10% damage reduction' },
+  dragon_scale_mail: { emoji: '🛡️', name: 'Dragon Scale Mail', bonus: '+20% damage reduction' },
+  ancient_dragon_armor: { emoji: '🛡️', name: 'Ancient Dragon Armor', bonus: '+30% damage reduction' },
+  armor_of_kings: { emoji: '🛡️', name: 'Armor of Kings', bonus: '+40% damage reduction' },
+  godforge_armor: { emoji: '🛡️', name: 'Godforge Armor', bonus: '+60% damage reduction' },
+};
+
   function questProgress(data) {
     if (!data.quest || !data.quest.type) return null;
     const obj = QUEST_OBJECTIVES.find((o) => o.type === data.quest.type);
@@ -475,6 +493,22 @@ function lossPenalty(userDoc, base) {
   if (style === 'defensive') amount *= 0.85;
   if (style === 'aggressive') amount *= 1.10;
   return Math.max(0, Math.floor(amount));
+}
+
+/** Armor damage reduction multiplier for per-turn combat damage.
+ * Equipped armor reduces incoming damage in duels and battles:
+ *   leather_armor -10%, chainmail -15%, dragon_scale_mail -20%,
+ *   ancient_dragon_armor -30%, armor_of_kings -40%, godforge_armor -50%.
+ */
+function armorDmgReduction(userDoc) {
+  let mult = 1;
+  if (hasEquipped(userDoc, 'leather_armor')) mult *= 0.90;
+  if (hasEquipped(userDoc, 'chainmail')) mult *= 0.85;
+  if (hasEquipped(userDoc, 'dragon_scale_mail')) mult *= 0.80;
+  if (hasEquipped(userDoc, 'ancient_dragon_armor')) mult *= 0.70;
+  if (hasEquipped(userDoc, 'armor_of_kings')) mult *= 0.60;
+  if (hasEquipped(userDoc, 'godforge_armor')) mult *= 0.50;
+  return mult;
 }
 
 /** Stamina regenerates one point every 10 minutes, up to the cap. */
@@ -1242,6 +1276,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       data.quest = null;
       await credit(userDoc, coins, 'game:quest_reward', { mission: info.obj.label });
       const { levels, newTitles } = await grantXp(userDoc, xp);
+      if (!data.battlePass) data.battlePass = { tier: 0, xp: 0, claimed: [] };
+      data.battlePass.xp = (data.battlePass.xp || 0) + 50;
       await save(userDoc);
 
       await reply(
@@ -1265,8 +1301,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '📅 Weekly objectives — harder than daily, rare rewards, persistent progress, resets every 7 days',
     usage: '!weeklyquest',
-    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → `!train` → `!battle` (or `!duel`) → complete → next week. 24-hour cooldown.',
-    cooldown: 86400,
+    hint: 'A tougher mission posted once per week. Progress persists across the week and resets every 7 days. Complete it for rare coins, XP and attribute points. The loop: `!weeklyquest` → `!train` → `!battle` (or `!duel`) → complete → next week. 7-day cooldown.',
+    cooldown: 604800,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'weeklyquest', async () => {
       await react('📅');
@@ -1696,7 +1732,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         return;
       }
 
-      await credit(userDoc, 0, 'game:dungeon_fail');
+      await credit(userDoc, coins, 'game:dungeon_fail');
       await save(userDoc);
       await reply(
         `🏰 DUNGEON FAILED\n`
@@ -2036,7 +2072,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     category: 'rpg',
     description: '💪 Academy training drill — XP, coins, attribute points, or combat ability development',
     usage: '!train [xp | attr | combat]',
-    hint: 'Three training modes: `!train xp` (guaranteed XP + coins), `!train attr` (1 attribute point, no coins), `!train combat` (combat skill practice, 25 XP and returns the stamina spent). Costs 1 stamina per session. The loop: `!train` → `!attributes` → `!battle` → `!duel`.',
+    hint: 'Three training modes: `!train xp` (guaranteed XP + coins), `!train attr` (1 attribute point, no coins), `!train combat` (combat practice, +25 XP). All modes cost 1 stamina per session. The loop: `!train` → `!attributes` → `!battle` → `!duel`.',
     cooldown: 1800,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, api }) => guard(reply, event.messageID, 'train', async () => {
@@ -2070,6 +2106,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         const xp = xpReward(userDoc, 50);
         await credit(userDoc, coins, 'game:train_reward');
         const { levels, newTitles } = await grantXp(userDoc, xp);
+        if (!data.battlePass) data.battlePass = { tier: 0, xp: 0, claimed: [] };
+        data.battlePass.xp = (data.battlePass.xp || 0) + 25;
         await save(userDoc);
 
         await reply(
@@ -2121,7 +2159,6 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       data.lastStamina = new Date();
       const xp = xpReward(userDoc, 25);
       const { levels, newTitles } = await grantXp(userDoc, xp);
-      data.stamina = Math.min(hasSkill(userDoc, 'swiftfoot') ? 11 : 10, data.stamina + 1);
       await save(userDoc);
 
       await reply(
@@ -2223,6 +2260,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         data.defending = null;
         await credit(userDoc, coins, 'game:battle_win', { monster: monster.name, level: monster.level });
         const { levels, newTitles } = await grantXp(userDoc, xp);
+        if (!data.battlePass) data.battlePass = { tier: 0, xp: 0, claimed: [] };
+        data.battlePass.xp = (data.battlePass.xp || 0) + 40;
         await save(userDoc);
 
         await reply(
@@ -2297,7 +2336,7 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
     execute: async ({ userDoc, reply, react, event, api, entered, args }) => guard(reply, event.messageID, 'heal', async () => {
       await react('💚');
       const data = rpg(userDoc);
-      const cost = coinReward(userDoc, 500);
+      const cost = 500;
       const inv = await getInv(userDoc.uid);
 
       // The old `!healme` / `!clinic` free rescue. Kept as a mode of `!heal`
@@ -2824,21 +2863,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       await react('⚔️');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
-      const EQUIPPABLE = {
-        iron_sword: '⚔️ Iron Sword',
-        steel_sword: '⚔️ Steel Sword',
-        titan_blade: '⚔️ Titan Blade',
-        dragon_slayer: '⚔️ Dragon Slayer',
-        excalibur: '⚔️ Excalibur',
-        aphecks_wrath: '⚔️ Apheck\'s Wrath',
-        leather_armor: '🛡️ Leather Armor',
-        chainmail: '🛡️ Chainmail',
-        dragon_scale_mail: '🛡️ Dragon Scale Mail',
-        ancient_dragon_armor: '🛡️ Ancient Dragon Armor',
-        armor_of_kings: '🛡️ Armor of Kings',
-        godforge_armor: '🛡️ Godforge Armor',
-      };
-      if (!EQUIPPABLE[itemId]) {
+      const meta = EQUIPPABLE[itemId];
+      if (!meta) {
         await reply(
           `❌ INVALID ITEM\n`
           + '· · · · · · ·\n'
@@ -2878,7 +2904,6 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
         delete data.equipped[previousId];
       }
 
-      const meta = EQUIPPABLE[itemId];
       data.equipped[itemId] = { emoji: meta.emoji, name: meta.name, bonus: meta.bonus };
       await save(userDoc);
 
@@ -2908,15 +2933,8 @@ ${target.name || target.uid}: Lv ${tLevel} · ${kc(target.coins)}`, event.messag
       await react('📦');
       const data = rpg(userDoc);
       const itemId = String(args[0] || '').toLowerCase().trim();
-      const EQUIPPABLE = {
-        sword: '⚔️ iKON Sword',
-        shield: '🛡️ Vault Shield',
-        crowbar: '🪓 Crowbar',
-        titanplate: '🛡️ Titan Plate',
-        nullsuit: '🥷 Null Suit',
-        vigilstone: '💠 Vigil Stone',
-      };
-      if (!EQUIPPABLE[itemId]) {
+      const meta = EQUIPPABLE[itemId];
+      if (!meta) {
         await reply(
           `❌ INVALID ITEM\n`
           + '· · · · · · ·\n'
@@ -3114,7 +3132,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         // A attacks B
         let admg = 0;
         if (rollHit(aSkills)) {
-          admg = Math.floor(rand(12, 22) * aMod.mult * bMod.dmgTakenMult);
+          admg = Math.floor(rand(12, 22) * aMod.mult * bMod.dmgTakenMult * armorDmgReduction(targetDoc));
           if (bSkills.has('counterstrike') && Math.random() < 0.25) {
             admg = Math.floor(admg * 0.5);
             ahp -= admg;
@@ -3139,7 +3157,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         // B attacks A
         let bdmg = 0;
         if (rollHit(bSkills)) {
-          bdmg = Math.floor(rand(12, 22) * bMod.mult * aMod.dmgTakenMult);
+          bdmg = Math.floor(rand(12, 22) * bMod.mult * aMod.dmgTakenMult * armorDmgReduction(userDoc));
           if (aSkills.has('counterstrike') && Math.random() < 0.25) {
             bdmg = Math.floor(bdmg * 0.5);
             bhp -= bdmg;
@@ -3601,6 +3619,9 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       const reward = dex.bounty(p);
       await credit(userDoc, reward.coins, 'game:catch_reward', { pokemon: p.id, name: p.name });
       await grantXp(userDoc, reward.xp);
+      data.stats.monstersSlain = clamp(data.stats.monstersSlain) + 1;
+      if (!data.battlePass) data.battlePass = { tier: 0, xp: 0, claimed: [] };
+      data.battlePass.xp = (data.battlePass.xp || 0) + 30;
       await save(userDoc);
       // Create a Pet document so the caught Pokemon can be equipped and used
       // in petbattle, petexplore, pethunt and GTA missions.
@@ -4429,11 +4450,12 @@ First spawn due in ${Math.round((Number(group.pokemon.intervalMs) || dex.DEFAULT
       // Add the result to the pack and equip it, using the same object shape
       // as !equip so !unequip can return it to the inventory.
       if (!userDoc.rpg.equipped) userDoc.rpg.equipped = {};
+      const meta = EQUIPPABLE[recipe.result.id];
       await addItem(inv, recipe.result.id, 1);
       userDoc.rpg.equipped[recipe.result.id] = {
         emoji: recipe.result.emoji,
         name: recipe.result.name,
-        bonus: '',
+        bonus: meta ? meta.bonus : '',
       };
       await inv.save();
       await save(userDoc);
