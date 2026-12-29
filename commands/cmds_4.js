@@ -1908,11 +1908,11 @@ module.exports = [
       if (Array.isArray(pet)) {
         await reply(ambiguousPetList(pet, args.join(' ')));
         return;
+      }
       if (pet.isPokemon) {
         await reply(`🐾 **${pet.name}** is a Pokemon — it cannot evolve through the pet system! Pokemon evolve through battle.`, event.messageID);
         skipCooldown();
         return;
-      }
       }
       if (pet.isDead) {
         await reply(`💀 ${pet.name} is dead. Revive it with \`!petrevive\` before evolution.`, event.messageID);
