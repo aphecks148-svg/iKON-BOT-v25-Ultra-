@@ -1083,12 +1083,6 @@ const commands = [];
         t.activeMission = { id: m.id, name: m.name, startedAt: new Date(), difficulty: m.difficulty, reward: m.reward, wanted: m.wanted, xp: m.xp };
         await save(userDoc);
 
-        await reply(
-          `🎯 **MISSION STARTED: ${m.name.toUpperCase()}** · ${m.difficulty}\n`
-          + '· · · · · · ·\n'
-          + `📍 Risk ~${Math.round(m.risk * 100)}% · Reward ${num(m.reward[0])}–${num(m.reward[1])} K-Cash · ⭐+${m.wanted} · 🎖️ ${num(m.xp)} XP\n`,
-          event.messageID,
-        );
         // Run the steps — collected into a single message.
         const stepLines = m.steps.map((s) => `▸ ${s}`).join('\\n');
         const eventLines = (m.events || [])
@@ -1096,7 +1090,10 @@ const commands = [];
           .map((ev) => `⚠️ ${ev}`)
           .join('\\n');
         await reply(
-          `📋 **${m.name.toUpperCase()} — STEPS**\\n`
+          `🎯 **MISSION STARTED: ${m.name.toUpperCase()}** · ${m.difficulty}\\n`
+          + '· · · · · · ·\\n'
+          + `📍 Risk ~${Math.round(m.risk * 100)}% · Reward ${num(m.reward[0])}–${num(m.reward[1])} K-Cash · ⭐+${m.wanted} · 🎖️ ${num(m.xp)} XP\\n\\n`
+          + `📋 **STEPS**\\n`
           + '· · · · · · ·\\n'
           + stepLines
           + (eventLines ? '\\n' + eventLines : ''),
