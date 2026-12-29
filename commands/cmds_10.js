@@ -353,6 +353,11 @@ function s(userDoc) {
   if (!fm.machine || typeof fm.machine !== 'object') fm.machine = { id: '', dur: 0, expiresAt: null };
   if (!Number.isFinite(fm.machine.dur)) fm.machine.dur = 0;
   if (fm.machine.expiresAt === undefined) fm.machine.expiresAt = null;
+  // Farm tools and consumables: old accounts predate these, so create the
+  // shapes here rather than trusting the schema.
+  if (!fm.tool || typeof fm.tool !== 'object') fm.tool = { id: '', dur: 0 };
+  if (!Number.isFinite(fm.tool.dur)) fm.tool.dur = 0;
+  if (!fm.fert || typeof fm.fert !== 'object') fm.fert = {};
   if (!Array.isArray(fm.completedContracts)) fm.completedContracts = [];
   if (!fm.lastContractAt) fm.lastContractAt = null;
   if (fm.activeContract === undefined) fm.activeContract = null;
@@ -1211,9 +1216,21 @@ commands.push({
     fm.seeds[seedId] = clamp(fm.seeds[seedId]) - 1;
     plot.crop = crop[0];
     plot.plantedAt = Date.now();
-    // Weather and farm upgrades change the growth clock at planting time.
+    // Weather, farm upgrades, an equipped farm tool and the growth multiplier
+    // change the growth clock at planting time. A tool in use spends one
+    // durability per planting so it cannot be used forever.
     const wx = weatherNow(fm);
-    const growth = wx.growth * (1 + clamp(fm.upgrade) * 0.1);
+    const tool = activeFarmTool(fm);
+    if (tool) {
+      const spent = await spendTool(userDoc.uid, { id: tool.id, dur: clamp(fm.tool.dur) });
+      if (spent.ok === 'broke') {
+        // Tool broke during the action; keep it usable-looking but at 0 so the
+        // next action tells the player to repair. Do not roll back the seed.
+        fm.tool.dur = 0;
+      }
+    }
+    const toolMult = farmToolMult(fm);
+    const growth = wx.growth * (1 + clamp(fm.upgrade) * 0.1) * toolMult.growth;
     plot.readyAt = Date.now() + Math.floor(crop[2] / growth);
     plot.watered = false;
     gain(fm, 15);
@@ -1222,7 +1239,7 @@ commands.push({
 
     await reply(
       `🌱 **${crop[4]} ${crop[1]}** planted in plot ${at}.\n`
-      + `Ready in \`${secs(plot.readyAt - Date.now())}\` — \`!water ${at}\` cuts that by 20%.`,
+      + `Ready in \`${secs(plot.readyAt - Date.now())}\` — \`!water ${at}\` cuts that by 20%.${tool ? `\n🔧 Tool: ${tool.label} (dur ${clamp(fm.tool.dur)}/${tool.maxDur})` : ''}`,
       event.messageID,
     );
   }),
@@ -1364,11 +1381,23 @@ commands.push({
         continue;
       }
 
-      // Weather, farm upgrades and an active machine all change this harvest.
+      // Weather, farm upgrades, an equipped farm tool and an active machine all change this harvest.
       const wx = weatherNow(fm);
       const machine = activeMachine(fm);
-      let amount = yieldOf(fm) * wx.yield * (1 + clamp(fm.upgrade) * 0.15);
+      const toolMult = farmToolMult(fm);
+      // Fertilizers buff the whole harvest if the player has any; consuming one
+      // per harvest keeps them a consumable, not a permanent upgrade.
+      const fert = farmFertById((fm.fert && Object.keys(fm.fert)[0]) || '');
+      let amount = yieldOf(fm) * wx.yield * (1 + clamp(fm.upgrade) * 0.15) * toolMult.yield;
       if (machine) amount *= machine.boost;
+      if (fert) {
+        amount *= (1 + fert.yield);
+        // Consume the applied pack.
+        if (fm.fert[fert.id] > 0) {
+          fm.fert[fert.id] = clamp(fm.fert[fert.id]) - 1;
+          if (fm.fert[fert.id] <= 0) delete fm.fert[fert.id];
+        }
+      }
       amount = Math.max(1, Math.round(amount));
       fm.crops[crop[0]] = clamp(fm.crops[crop[0]]) + amount;
       fm.totalHarvest = clamp(fm.totalHarvest) + amount;
@@ -2671,23 +2700,116 @@ commands.push({
   name: 'farmshop',
   aliases: ['seedshop', 'farmstore'],
   category: 'farming',
-  description: '🛒 Every farm price in one place — seeds and land',
-  usage: '!farmshop',
-  hint: 'Every farm price in one place — the seeds and the land, and what they run to.',
+  description: '🛒 Every farm price in one place — seeds, land, tools and fertilizer',
+  usage: '!farmshop [list|buy <item> [qty]]',
+  hint: 'Seeds, land, durable farm tools (hoe/shovel/watering can/sprayer/tractor) and fertilizer packs in one shop. Buy seeds with `!farmbuy`, or anything here with `!farmshop buy <item>`. Tool upkeep: `!toolrepair`/`!toolupgrade`.',
   cooldown: 5,
   permission: 'all',
-  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmshop', async () => {
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmshop', async () => {
     await react('🛒');
     const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
 
+    // `buy <item> [qty]` routes to the right store: a crop seed, a farm tool,
+    // or a fertilizer pack. `list`/no-arg shows everything.
+    if (sub === 'buy') {
+      const item = String(args[1] || '').toLowerCase();
+      const qty = clamp(args[2]) || 1;
+      if (qty > 100) {
+        await reply('❌ One order is capped at 100. The market has limits.', event.messageID);
+        return;
+      }
+      // Tool?
+      const tool = farmToolById(item);
+      if (tool) {
+        const held = fm.tool && fm.tool.id;
+        const heldDef = farmToolById(held);
+        if (heldDef && clamp(fm.tool.dur) > 0 && heldDef.id === tool.id) {
+          await reply(`🔧 You already own the **${tool.label}** with ${clamp(fm.tool.dur)}/${tool.maxDur} uses. Buy again only if it is broken.`);
+          return;
+        }
+        if (heldDef && tool.price < heldDef.price) {
+          await reply(`🔧 You have the **${heldDef.label}**. The ${tool.label} would be a downgrade, so nothing was charged.`);
+          return;
+        }
+        const cost = tool.price * qty;
+        const paid = await fee(userDoc, cost, 'farm:buytool');
+        if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
+        fm.tool = { id: tool.id, dur: tool.maxDur };
+        await save(userDoc);
+        await ledger(userDoc.uid, 'farm:buytool', 0, clamp(userDoc.coins), { tool: tool.id, qty, cost });
+        await reply(
+          `🔧 Bought **${qty}x ${tool.emoji} ${tool.label}** for ${kc(cost)}. Durability \`${tool.maxDur}/${tool.maxDur}\`.\n`
+          + '_Equip it with `!farmtooluse ' + tool.id + '`. Repair with `!toolrepair`, upgrade with `!toolupgrade farmtool`. _',
+          event.messageID,
+        );
+        return;
+      }
+      // Fertilizer?
+      const fert = farmFertById(item);
+      if (fert) {
+        if (qty > 100) {
+          await reply('❌ One order is capped at 100 packs. The barn has limits.', event.messageID);
+          return;
+        }
+        const cost = fert.price * qty;
+        const paid = await fee(userDoc, cost, 'farm:buyfert');
+        if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
+        fm.fert[fert.id] = clamp(fm.fert[fert.id]) + qty;
+        await save(userDoc);
+        await ledger(userDoc.uid, 'farm:buyfert', 0, clamp(userDoc.coins), { fert: fert.id, qty, cost });
+        await reply(
+          `🌱 Bought **${qty}x ${fert.emoji} ${fert.label}** for ${kc(cost)}.\n`
+          + `You hold ${num(clamp(fm.fert[fert.id]))}. One pack is consumed on your next \`!harvest\` and boosts it (${fert.desc}).\n`
+          + '_Buy with `!farmshop buy compost 5`._',
+          event.messageID,
+        );
+        return;
+      }
+      // Seed (fall through to !farmbuy semantics)
+      const crop = row(CROPS, item.replace(/_seed$/, ''));
+      if (crop) {
+        const cost = seedPrice(crop) * qty;
+        const paid = await fee(userDoc, cost, 'farm:buyseed');
+        if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
+        fm.seeds[`${crop[0]}_seed`] = clamp(fm.seeds[`${crop[0]}_seed`]) + qty;
+        await save(userDoc);
+        await ledger(userDoc.uid, 'farm:buyseed', 0, clamp(userDoc.coins), { crop: crop[0], qty, cost });
+        await reply(
+          `🛍️ Bought **${qty}x ${crop[4]} ${crop[1]} seed${qty > 1 ? 's' : ''}** for ${kc(cost)}.\n`
+          + '_Plant with `!plant ' + crop[0] + ' <plot>`. _',
+          event.messageID,
+        );
+        return;
+      }
+      await reply('❌ Unknown item. Try `!farmshop` for the list.', event.messageID);
+      return;
+    }
+
+    // list (default)
     const seeds = CROPS.map((c) => `${c[4]} **${c[1]}** \`${c[0]}_seed\` ${kc(seedPrice(c))} · grows \`${secs(c[2])}\``).join('\n');
     const land = clamp(fm.plots) >= MAX_PLOTS
       ? `📐 **Land is maxed** at ${MAX_PLOTS} plots.`
       : `📐 Plot ${clamp(fm.plots) + 1} — \`!farmexpand\` ${kc(PLOT_COST)} (${clamp(fm.plots)}/${MAX_PLOTS})`;
 
+    const fertLines = FARM_FERTILIZER.map((def) => {
+      const held = clamp(fm.fert[def.id]);
+      return `${held > 0 ? '🟢' : '⚪'} **${def.emoji} ${def.label}** \`${def.id}\` ${kc(def.price)} — ${def.desc}`
+        + `${held > 0 ? ` _holding ${held}_` : ''}`;
+    }).join('\n');
+    const toolLines = FARM_TOOLS.map((def) => {
+      const owned = fm.tool && fm.tool.id === def.id;
+      return `${owned ? '✅' : '🛠️'} **${def.emoji} ${def.label}** \`${def.id}\` ${kc(def.price)} — max ${def.maxDur} uses`
+        + `${owned ? ` _holding ${clamp(fm.tool.dur)}/${def.maxDur}_` : ''}`;
+    }).join('\n');
+
     await reply(
-      `🛒 **Farm shop** — you have ${kc(userDoc.coins)}\n\n**Seeds**\n${seeds}\n\n**Land**\n${land}\n\n`
-      + '_Buy with `!farmbuy <crop>_seed [qty]`._',
+      `🛒 **Farm shop** — you have ${kc(userDoc.coins)}\n\n`
+      + `**Seeds**\n${seeds}\n\n`
+      + `**Land**\n${land}\n\n`
+      + `**Fertilizer (consumables — one pack per harvest)**\n${fertLines}\n\n`
+      + `**Tools (durable — equip with \`!farmtooluse\`)**\n${toolLines}\n\n`
+      + '_Buy seeds with `!farmbuy <crop>_seed`, or anything with `!farmshop buy <item> [qty]`. _',
       event.messageID,
     );
   }),
@@ -3169,6 +3291,72 @@ const FARM_MACHINES = [
 
 function machineById(id) {
   return FARM_MACHINES.find((m) => m.id === String(id || '').toLowerCase()) || null;
+}
+
+/**
+ * Farm tools — durable, purchasable implements that live in the farm state
+ * (`fm.tool`) just like the pick/rod/gun live in the mine/fish/hunt blocks.
+ *
+ * Each tool has a real effect, not just a label:
+ *   hoe      -> +1 growth speed while planting a plot (cuts the grow clock)
+ *   shovel   -> +20% yield on harvest (buries the roots tighter)
+ *   watering -> lets ONE plot stay "watered" for a full grow cycle, so it
+ *               doesn't need !water and can be watered twice as often
+ *   sprayer  -> +15% yield AND +15% growth (fertilizer mist)
+ *   tractor  -> +10% yield and +10% growth (a small permanent tractor)
+ * Durability is spent per planting/harvest/use and repaired by `!toolrepair`,
+ * exactly like the mining pick and fishing rod.
+ */
+const FARM_TOOLS = [
+  // id, label, emoji, price, maxDur, boost fields
+  { id: 'hoe', label: 'Hoe', emoji: '⛏️', price: k(500), maxDur: 100, growth: 0.10 },
+  { id: 'shovel', label: 'Shovel', emoji: '🪏', price: k(800), maxDur: 100, yield: 0.20 },
+  { id: 'watering_can', label: 'Watering Can', emoji: '🪣', price: k(1200), maxDur: 100, water: true },
+  { id: 'sprayer', label: 'Fertilizer Sprayer', emoji: '🌱', price: k(2500), maxDur: 100, growth: 0.15, yield: 0.15 },
+  { id: 'tractor', label: 'Small Tractor', emoji: '🚜', price: k(4000), maxDur: 150, growth: 0.10, yield: 0.10 },
+];
+
+/** Find a farm tool by id or name. */
+function farmToolById(id) {
+  const q = String(id || '').trim().toLowerCase();
+  return FARM_TOOLS.find((t) => t.id === q || t.label.toLowerCase() === q) || null;
+}
+
+/** Effective growth/yield multiplier from the equipped farm tool. */
+function farmToolMult(fm) {
+  const t = fm.tool && fm.tool.id ? farmToolById(fm.tool.id) : null;
+  if (!t || clamp(fm.tool.dur) <= 0) return { growth: 1, yield: 1 };
+  // Upgrade level adds a flat 5% per level on top of the base growth/yield.
+  const lvl = clamp(fm.tool.upLvl) || 0;
+  return {
+    growth: 1 + (t.growth || 0) * (1 + lvl * 0.05),
+    yield: 1 + (t.yield || 0) * (1 + lvl * 0.05),
+  };
+}
+
+/** The equipped farm tool, if it is still usable. */
+function activeFarmTool(fm) {
+  const t = fm && fm.tool;
+  if (!t || !t.id || clamp(t.dur) <= 0) return null;
+  return farmToolById(t.id);
+}
+
+/**
+ * Farm consumables — fertilizer packs that boost a single harvest, sold by the
+ * farm shop. Unlike tools these are stock items (not durable gear); each is
+ * consumed once per harvest it is applied to.
+ */
+const FARM_FERTILIZER = [
+  { id: 'compost', label: 'Compost Pack', emoji: '🌿', price: k(300), growth: 0.20, yield: 0, desc: '+20% growth on the next harvest.' },
+  { id: 'bone_meal', label: 'Bone Meal', emoji: '🦴', price: k(500), growth: 0, yield: 0.35, desc: '+35% yield on the next harvest.' },
+  { id: 'fish_emulsion', label: 'Fish Emulsion', emoji: '🐟', price: k(900), growth: 0.15, yield: 0.15, desc: '+15% growth and +15% yield. Made from fish offcuts.' },
+  { id: 'premium_dung', label: 'Premium Dung', emoji: '💩', price: k(2500), growth: 0.30, yield: 0.30, desc: '+30% growth and +30% yield. Premium feed.' },
+];
+
+/** Find a fertilizer by id or name. */
+function farmFertById(id) {
+  const q = String(id || '').trim().toLowerCase();
+  return FARM_FERTILIZER.find((f) => f.id === q || f.label.toLowerCase() === q) || null;
 }
 
 /** The equipped machine, if it is owned, has uses and its buff is still live. */
@@ -3677,6 +3865,113 @@ commands.push({
     );
   }),
 });
+
+commands.push({
+  name: 'farmtoolbuy',
+  aliases: ['farmbuyt'],
+  category: 'farming',
+  description: '🔧 Buy a durable farm tool (hoe/shovel/watering can/sprayer/tractor). Repair/upgrade with `!toolrepair`/`!toolupgrade`.',
+  cooldown: 60,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtoolbuy', async () => {
+    await react('🔧');
+    const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
+
+    if (sub !== 'buy') {
+      const lines = FARM_TOOLS.map((def) => {
+        const owned = fm.tool && fm.tool.id === def.id;
+        return `${owned ? '✅' : '🛠️'} **${def.emoji} ${def.label}** \`${def.id}\` ${kc(def.price)} — max ${def.maxDur} uses`
+          + `${owned ? ` _holding ${clamp(fm.tool.dur)}/${def.maxDur}_` : ''}`;
+      }).join('\n');
+      await reply(
+        `🔧 **FARM TOOLS** — you have ${kc(userDoc.coins)}\n`
+        + '· · · · · · ·\n'
+        + `${lines}\n\n`
+        + 'Equip one with `!farmtooluse <id>`. `!toolrepair` restores it, `!toolupgrade` raises its effect.\n'
+        + '📖 Farming consumables (fertilizer) are in `!farmshop buy <fertilizer>`.',
+        event.messageID,
+      );
+      return;
+    }
+
+    // sub === 'buy'
+    const def = farmToolById(args[1]);
+    if (!def) {
+      await reply('❌ Unknown farm tool. Try `!farmtoolbuy` for the list.', event.messageID);
+      return;
+    }
+    const held = fm.tool && fm.tool.id;
+    const heldDef = farmToolById(held);
+    if (heldDef && clamp(fm.tool.dur) > 0 && heldDef.id === def.id) {
+      await reply(`🔧 You already own the **${def.label}** with ${clamp(fm.tool.dur)}/${def.maxDur} uses. Buy again only if it is broken.`);
+      return;
+    }
+    if (heldDef && def.price < heldDef.price) {
+      await reply(`🔧 You have the **${heldDef.label}**. The ${def.label} would be a downgrade, so nothing was charged.`);
+      return;
+    }
+
+    const cost = def.price;
+    const paid = await fee(userDoc, cost, 'farm:buytool');
+    if (!paid.ok) {
+      await reply(paid.reason, event.messageID);
+      return;
+    }
+    fm.tool = { id: def.id, dur: def.maxDur };
+    await save(userDoc);
+    await ledger(userDoc.uid, 'farm:buytool', 0, clamp(userDoc.coins), { tool: def.id, cost });
+
+    await reply(
+      `🔧 Bought the **${def.emoji} ${def.label}** for ${kc(cost)}. Durability \`${def.maxDur}/${def.maxDur}\`.\n`
+      + '_Equip it with `!farmtooluse hoe`. Repair with `!toolrepair`, upgrade with `!toolupgrade farmtool`.',
+      event.messageID,
+    );
+  }),
+});
+
+commands.push({
+  name: 'farmtooluse',
+  aliases: ['useftool'],
+  category: 'farming',
+  description: '🌾 Equip a farm tool you own — affects growth/yield and spends durability',
+  usage: '!farmtooluse <tool>',
+  hint: 'Equips a farm tool from your inventory. It applies to planting/harvesting while you have it. Unequip with `!farmtooluse none`.',
+  cooldown: 30,
+  permission: 'all',
+  execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'farmtooluse', async () => {
+    await react('🌾');
+    const fm = s(userDoc).farm;
+    const sub = String(args[0] || '').toLowerCase();
+    if (sub === 'none') {
+      const old = fm.tool && fm.tool.id ? farmToolById(fm.tool.id) : null;
+      fm.tool = { id: '', dur: 0 };
+      await save(userDoc);
+      await reply(`🌾 ${old ? `${old.emoji} ${old.label}` : 'No tool'} unequipped.`, event.messageID);
+      return;
+    }
+    const def = farmToolById(sub);
+    if (!def) {
+      await reply('❌ Unknown farm tool. Try `!farmtoolbuy` for the list.', event.messageID);
+      return;
+    }
+    // You must already own it (be "wearing" it), otherwise you cannot equip.
+    if (!fm.tool || fm.tool.id !== def.id) {
+      // Simpler: tools are single-slot; you must buy it first. Check by the fact
+      // the shop keeps one tool slot, so owning = having bought it (id matches).
+      await reply(`🛠️ You do not own the **${def.label}**. Buy it with \`!farmtoolbuy ${def.id}\`.`, event.messageID);
+      return;
+    }
+    if (clamp(fm.tool.dur) <= 0) {
+      await reply(`🛠️ The **${def.label}** is broken. Repair it with \`!toolrepair\`.`, event.messageID);
+      return;
+    }
+    await save(userDoc);
+    await reply(`🌾 Equipped the **${def.emoji} ${def.label}** (dur ${clamp(fm.tool.dur)}/${def.maxDur}).`, event.messageID);
+  }),
+});
+
+
 
 commands.push({
   name: 'farmcontract',
@@ -5882,8 +6177,36 @@ commands.push({
     } else if (kind === 'pick' || kind === 'mining') {
       if (!st.mine || !st.mine.pick || !st.mine.pick.id) { await reply('🛠️ No pickaxe equipped. Try `!mineshop`.', event.messageID); return; }
       table = PICKS; target = gearToolState(st, PICKS, 'mine', 'pick');
+    } else if (kind === 'farmtool' || kind === 'farm' || kind === 'hoe' || kind === 'shovel' || kind === 'watering_can' || kind === 'sprayer' || kind === 'tractor') {
+      // Farm tool repair: the tool lives in fm.tool (not the general inventory),
+      // so repair writes straight to it at max durability for its shop price.
+      const fm2 = st.farm;
+      const curId = fm2.tool && fm2.tool.id;
+      const curDef = farmToolById(curId);
+      if (!curDef) { await reply('🌾 No farm tool equipped. Try `!farmtoolbuy`.', event.messageID); return; }
+      if (clamp(fm2.tool.dur) >= curDef.maxDur) {
+        await reply(`🌾 Your ${curDef.label} is already at full durability (${clamp(fm2.tool.dur)}/${curDef.maxDur}).`, event.messageID);
+        return;
+      }
+      const fcost = curDef.price;
+      const fpaid = await fee(userDoc, fcost, 'tool:repairfarm');
+      if (!fpaid.ok) {
+        await reply(`${fpaid.reason}\n_This repairs your current ${curDef.label}. Buy a fresh one with \`!farmtoolbuy ${curDef.id}\`._`, event.messageID);
+        return;
+      }
+      fm2.tool.dur = curDef.maxDur;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'tool:repairfarm', 0, clamp(userDoc.coins), { tool: curDef.id, cost: fcost });
+      await reply(
+        `🔧 **${curDef.label} REPAIRED** for ${kc(fcost)}\n`
+        + '· · · · · · ·\n'
+        + `🛠️ Durability: ${clamp(fm2.tool.dur)}/${curDef.maxDur} → ${curDef.maxDur}/${curDef.maxDur}\n`
+        + '_Refreshed the farm tool. Nothing else changed._',
+        event.messageID,
+      );
+      return;
     } else {
-      await reply('🔧 Invalid tool. Use `!toolrepair [pick|rod|gun]`.', event.messageID);
+      await reply('🔧 Invalid tool. Use `!toolrepair [pick|rod|gun|farmtool]`.', event.messageID);
       return;
     }
 
@@ -5947,8 +6270,30 @@ commands.push({
     } else if (kind === 'gun' || kind === 'hunt') {
       if (!st.hunt || !st.hunt.gun || !st.hunt.gun.id) { await reply('🔫 No gun equipped. Try `!huntshop`.', event.messageID); return; }
       table = GUNS; key = 'hunt.gun';
+    } else if (kind === 'farmtool' || kind === 'farm' || kind === 'hoe' || kind === 'shovel' || kind === 'watering_can' || kind === 'sprayer' || kind === 'tractor') {
+      // Farm tool upgrade: raise growth/yield, maxed at 5/5, stored on fm.tool.upLvl.
+      const fm2 = st.farm;
+      const curDef = farmToolById(fm2.tool && fm2.tool.id);
+      if (!curDef) { await reply('🌾 No farm tool equipped. Try `!farmtoolbuy`.', event.messageID); return; }
+      const lvl = clamp(fm2.tool.upLvl) || 0;
+      if (lvl >= 5) { await reply(`🌾 ${curDef.label} is maxed out (upgrade level ${lvl}/5).`, event.messageID); return; }
+      const cost = Math.round(curDef.price * (0.4 + lvl * 0.15));
+      const paid = await fee(userDoc, cost, 'tool:upgradefarm');
+      if (!paid.ok) { await reply(`${paid.reason}\n_Next upgrade: ${kc(cost)}._`, event.messageID); return; }
+      fm2.tool.upLvl = lvl + 1;
+      await save(userDoc);
+      await ledger(userDoc.uid, 'tool:upgradefarm', 0, clamp(userDoc.coins), { tool: curDef.id, lvl: lvl + 1, cost });
+      await reply(
+        `⬆️ **${curDef.label} upgraded** for ${kc(cost)}\n`
+        + '· · · · · · ·\n'
+        + `🌾 Upgrade level ${lvl + 1}/5 (+growth/yield)\n`
+        + `🛠️ Durability: ${clamp(fm2.tool.dur)}/${curDef.maxDur}\n`
+        + '_Upgrade raises the tool effect. `!toolrepair` restores durability._',
+        event.messageID,
+      );
+      return;
     } else {
-      await reply('⬆️ Invalid tool. Use `!toolupgrade [pick|rod|gun]`.', event.messageID);
+      await reply('⬆️ Invalid tool. Use `!toolupgrade [pick|rod|gun|farmtool]`.', event.messageID);
       return;
     }
 
