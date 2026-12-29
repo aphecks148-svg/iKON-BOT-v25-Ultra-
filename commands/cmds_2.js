@@ -4184,7 +4184,7 @@ Withdraw early = 20% penalty`, event.messageID);
         return;
       }
       const amount = parseAmount(args[0]);
-      if (sub && !Number(args[0])) {
+      if (sub && !Number.isFinite(amount)) {
         await reply('❌ Usage: `!pension <amount>` to contribute, `!pension withdraw [amount]`, or `!pension status`.', event.messageID);
         return;
       }

@@ -60,7 +60,7 @@ const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
 const cards = require('../bot/cards');
-const { fmt, guard } = require('../bot/helpers');
+const { fmt, parseAmount, guard } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
@@ -2918,7 +2918,7 @@ const commands = [];
         await reply('❌ Usage: `!bounty <user> <amount>`', event.messageID);
         return;
       }
-      const amount = Number(args[args.length - 1]);
+      const amount = parseAmount(args[args.length - 1]);
       if (!amount || amount < 1000) {
         await reply('❌ Minimum bounty is 1,000 K-Cash.', event.messageID);
         return;

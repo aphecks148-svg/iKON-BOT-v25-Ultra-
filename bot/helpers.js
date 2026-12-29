@@ -482,11 +482,11 @@ function parseAmount(value) {
   if (value === null || value === undefined) return NaN;
   const raw = String(value).trim().toLowerCase().replace(/,/g, '').replace(/\s+/g, '');
   if (!raw) return NaN;
-  const m = /^([+-]?\d+(?:\.\d+)?)([kmb]?)$/.exec(raw);
+  const m = /^([+-]?\d+(?:\.\d+)?)([kmbt]?)$/.exec(raw);
   if (!m) return NaN;
   const n = Number(m[1]);
   if (!Number.isFinite(n)) return NaN;
-  const mult = { '': 1, k: 1e3, m: 1e6, b: 1e9 }[m[2]];
+  const mult = { '': 1, k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2]];
   return n * mult;
 }
 
