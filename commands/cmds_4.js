@@ -5844,58 +5844,68 @@ module.exports = [
 
     const inheritedMilestones = [...new Set([...(a.milestones || []), ...(b.milestones || [])])];
     const inheritedSkills = [...new Set([...(a.learnedSkills || []), ...(b.learnedSkills || [])])].slice(0, 3);
-    const child = new Pet({
-      ownerUid: String(userDoc.uid),
-      ownerName: ownerNameOf(userDoc),
-      name: `${a.name} + ${b.name}`.slice(0, 60),
-      type: a.type,
-      emoji: a.emoji || b.emoji,
-      basePower: Math.floor(((Number(a.basePower) || 0) + (Number(b.basePower) || 0)) / 2) + 200,
-      level: Math.max(Number(a.level) || 1, Number(b.level) || 1),
-      prestige: Math.max(Number(a.prestige) || 0, Number(b.prestige) || 0),
-      element: a.element || pb.elementFor(a.type),
-      form: Math.max(Number(a.form) || 0, Number(b.form) || 0),
-      skillTier: Math.max(Number(a.skillTier) || 0, Number(b.skillTier) || 0),
-      learnedSkills: inheritedSkills,
-      activeSkill: a.activeSkill || '',
-      hunger: 100,
-      thirst: 100,
-      cleanliness: 100,
-      stress: 0,
-      bond: Math.max(Number(a.bond) || 0, Number(b.bond) || 0),
-      personality: a.personality || 'loyal',
-      mastery: Math.max(Number(a.mastery) || 0, Number(b.mastery) || 0),
-      milestones: inheritedMilestones,
-      milestoneClaims: [...new Set([...(a.milestoneClaims || []), ...(b.milestoneClaims || [])])],
-      awakened: Boolean(a.awakened || b.awakened),
-      awakenForm: a.awakened || b.awakened ? 'Fused Awakening' : '',
-      fusionOf: `${a.name} + ${b.name}`,
-      fusionName: 'Fused',
-      mutation: '',
-      isSafe: true,
-      equipped: false,
-    });
-    await child.save();
+    // Spend first, then make the irreversible changes, with compensation if
+    // the fusion itself fails. The old order created the child and deleted the
+    // sources BEFORE spending, so a failed spend left the player with a free
+    // fused pet. Now a failure after the spend refunds the cost.
+    await spend(userDoc, cost, 'pet:fusion', { a: a.name, b: b.name });
+    try {
+      const child = new Pet({
+        ownerUid: String(userDoc.uid),
+        ownerName: ownerNameOf(userDoc),
+        name: `${a.name} + ${b.name}`.slice(0, 60),
+        type: a.type,
+        emoji: a.emoji || b.emoji,
+        basePower: Math.floor(((Number(a.basePower) || 0) + (Number(b.basePower) || 0)) / 2) + 200,
+        level: Math.max(Number(a.level) || 1, Number(b.level) || 1),
+        prestige: Math.max(Number(a.prestige) || 0, Number(b.prestige) || 0),
+        element: a.element || pb.elementFor(a.type),
+        form: Math.max(Number(a.form) || 0, Number(b.form) || 0),
+        skillTier: Math.max(Number(a.skillTier) || 0, Number(b.skillTier) || 0),
+        learnedSkills: inheritedSkills,
+        activeSkill: a.activeSkill || '',
+        hunger: 100,
+        thirst: 100,
+        cleanliness: 100,
+        stress: 0,
+        bond: Math.max(Number(a.bond) || 0, Number(b.bond) || 0),
+        personality: a.personality || 'loyal',
+        mastery: Math.max(Number(a.mastery) || 0, Number(b.mastery) || 0),
+        milestones: inheritedMilestones,
+        milestoneClaims: [...new Set([...(a.milestoneClaims || []), ...(b.milestoneClaims || [])])],
+        awakened: Boolean(a.awakened || b.awakened),
+        awakenForm: a.awakened || b.awakened ? 'Fused Awakening' : '',
+        fusionOf: `${a.name} + ${b.name}`,
+        fusionName: 'Fused',
+        mutation: '',
+        isSafe: true,
+        equipped: false,
+      });
+      await child.save();
 
-    // The sources are consumed; record the deletion in the audit ledger.
-    await Pet.deleteMany({ _id: { $in: [a._id, b._id] } });
-    await spend(userDoc, cost, 'pet:fusion', { child: child.name, a: a.name, b: b.name });
-    await ledger(userDoc.uid, 'pet:fusion_consumed', 0, userDoc.coins, {
-      child: child.name, sources: [a.name, b.name],
-    });
-    await save(userDoc);
+      // The sources are consumed; record the deletion in the audit ledger.
+      await Pet.deleteMany({ _id: { $in: [a._id, b._id] } });
+      await ledger(userDoc.uid, 'pet:fusion_consumed', 0, userDoc.coins, {
+        child: child.name, sources: [a.name, b.name],
+      });
+      await save(userDoc);
 
-    await reply(
-      `🧬 **FUSION COMPLETE — ${child.emoji || '🐉'} ${child.name}**\n`
-      + '· · · · · · ·\n'
-      + `👼 Sources consumed: ${a.name} (Lv ${a.level}) and ${b.name} (Lv ${b.level}).\n`
-      + `🧬 Inherited: base ${num(child.basePower)} · Lv ${child.level} · prestige ${child.prestige} · form ${child.form} · mastery ${child.mastery}/100.\n`
-      + `📚 Skills: ${inheritedSkills.length}/3 · 💘 Bond ${child.bond} · ✨ Awakened: ${child.awakened ? 'yes' : 'no'}\n`
-      + `💸 Cost: ${kc(cost)}\n`
-      + `👛 Wallet: ${kc(userDoc.coins)}\n`
-      + `📖 ${story()}`,
-      event.messageID,
-    );
+      await reply(
+        `🧬 **FUSION COMPLETE — ${child.emoji || '🐉'} ${child.name}**\n`
+        + '· · · · · · ·\n'
+        + `👼 Sources consumed: ${a.name} (Lv ${a.level}) and ${b.name} (Lv ${b.level}).\n`
+        + `🧬 Inherited: base ${num(child.basePower)} · Lv ${child.level} · prestige ${child.prestige} · form ${child.form} · mastery ${child.mastery}/100.\n`
+        + `📚 Skills: ${inheritedSkills.length}/3 · 💘 Bond ${child.bond} · ✨ Awakened: ${child.awakened ? 'yes' : 'no'}\n`
+        + `💸 Cost: ${kc(cost)}\n`
+        + `👛 Wallet: ${kc(userDoc.coins)}\n`
+        + `📖 ${story()}`,
+        event.messageID,
+      );
+    } catch (err) {
+      // Compensation: the spend happened before the fusion, so roll it back.
+      await earn(userDoc, cost, 'pet:fusion_refund', { a: a.name, b: b.name });
+      await reply(`🧬 Fusion failed and was rolled back: ${err.message}`, event.messageID);
+    }
   }),
 },
 
