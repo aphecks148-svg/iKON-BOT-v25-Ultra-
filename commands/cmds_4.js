@@ -1892,7 +1892,7 @@ module.exports = [
         const lines = EVOLUTIONS.map((e) => `${(e.level % 25 === 0 ? '✅' : '▫️')} Lv ${e.level} — ${e.title}${e.stone ? ` · ${STONES[e.stone].emoji} ${STONES[e.stone].name}` : ' · no stone'} — ${e.blurb}`);
         await reply(
           `🌳 **EVOLUTION TREE**\n· · · · · · ·\n${lines.join('\n')}\n\n`
-          + `✨ Awakening: Lv 50 + evolution, then \`!petawakening\`.\n`
+          + `✨ Awakening: Lv 50 + evolution (see \`!petevolution\` for the path).\n`
           + `🧬 Fusion: two Lv 20+ same-element pets, \`!petfusion\`.\n`
           + `🧪 Mutation: \`!petmutation\`.\n`
           + `📖 ${story()}`,
@@ -4488,7 +4488,7 @@ module.exports = [
       await reply(
         `🎯 **${pet.emoji || '🐉'} ${pet.name} equipped!** · CHAPTER 3: TITAN AWAKENS\n`
         + '· · · · · · ·\n'
-        + `⚔️ Active in \`!petbattle\`, \`!petarena\`, \`!pethunt\` and \`!petgym\`.\n`
+        + `⚔️ Active in \`!petbattle\`, \`!parena\`, \`!pethunt\` and \`!petgym\`.\n`
         + `⚡ Power: ${num(powerOf(pet))}  ${pb.elementLabel(elem)}\n`
         + `⚡ Stamina: ${pb.staminaOf(pet)}/${pb.STAMINA_MAX}\n`
         + `📖 ${story()}`,
@@ -5770,7 +5770,7 @@ module.exports = [
       + `· · · · · · ·\n`
       + lines.join('\n')
       + '\n· · · · · · ·\n'
-      + `✨ Awakening: ${pet.awakened ? `active — ${pet.awakenForm}` : 'requires Lv 50 and an evolution, then `!petawakening`'}\n`
+      + `✨ Awakening: ${pet.awakened ? `active — ${pet.awakenForm}` : 'requires Lv 50 and an evolution — see `!petevolution` for the path'}\n`
       + `🧬 Fusion: two Lv 20+ pets of the same element via \`!petfusion\`.\n`
       + `🧪 Mutation: a rare roll from \`!petmutation\` (1000 K-Cash).\n`
       + `🔼 Perform the next step with \`!petevolve${pet.isTitanPrime ? ' (already Titan)' : ''}.\`\n`
@@ -6856,7 +6856,7 @@ module.exports = [
       if (Number(pet.seasonProgress) < 2) {
         await reply(
           `🍂 ${season.name} needs 2 season actions before the claim (now ${pet.seasonProgress}/2).\n`
-          + `🏠 \`!petdaycare ${pet.name} place\` + \`collect\` are the intended actions.\n`
+          + `🏠 Finish your season actions (check \`!petcare\` for your pet's status, \`!pethabitat\` for upgrades).\n`
           + `📖 ${story()}`,
           event.messageID,
         );
@@ -7200,7 +7200,7 @@ module.exports = [
   category: 'pets',
   description: '📜 Review recorded pet battles, including turn-by-turn actions, skill usage and battle outcomes',
   usage: '!petreplay [name]',
-  hint: 'Shows the last 10 recorded battle logs for a pet, newest first. Battles are recorded automatically by `!petbattle`, `!petduel`, `!pethunt` and sparring.',
+  hint: 'Shows the last 10 recorded battle logs for a pet, newest first. Battles are recorded automatically by `!petbattle`, `!pethunt` and sparring.',
   cooldown: 15,
   permission: 'all',
   execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'petreplay', async () => {
