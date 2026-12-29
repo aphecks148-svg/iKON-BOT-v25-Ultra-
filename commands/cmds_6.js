@@ -3244,27 +3244,29 @@ const commands = [];
         return;
       }
 
-      if (!api.getFriendsList || typeof api.getFriendsList !== 'function') {
-        await reply('❌ This client cannot fetch your friends list.', event.messageID);
-        return;
+      // Try to fetch friends list; if unavailable, accept user IDs from args
+      let toAdd = [];
+      if (api.getFriendsList && typeof api.getFriendsList === 'function') {
+        try {
+          const friends = await api.getFriendsList();
+          if (friends && Array.isArray(friends) && friends.length > 0) {
+            const shuffled = [...friends].sort(() => 0.5 - Math.random());
+            toAdd = shuffled.slice(0, count);
+          }
+        } catch (err) {
+          // Fall through to manual ID mode
+        }
       }
 
-      let friends;
-      try {
-        friends = await api.getFriendsList();
-      } catch (err) {
-        await reply(`❌ Could not fetch friends list: ${err.message}`, event.messageID);
-        return;
+      // If no friends found, use provided user IDs from args (skip count arg)
+      if (toAdd.length === 0) {
+        const ids = args.slice(1).map((a) => String(a).trim()).filter(Boolean);
+        if (ids.length === 0) {
+          await reply('❌ No friends list available. Provide user IDs: `!addfriends <count> <uid1> <uid2> ...`', event.messageID);
+          return;
+        }
+        toAdd = ids.map((uid) => ({ uid }));
       }
-
-      if (!friends || !Array.isArray(friends) || friends.length === 0) {
-        await reply('❌ You have no friends to add.', event.messageID);
-        return;
-      }
-
-      // Shuffle and pick N random friends
-      const shuffled = [...friends].sort(() => 0.5 - Math.random());
-      const toAdd = shuffled.slice(0, count);
 
       let added = 0;
       let failed = 0;
