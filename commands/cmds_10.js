@@ -2079,10 +2079,10 @@ commands.push({
       return;
     }
 
-    st.hunt.gun = { id: want.id, dur: 3 };
+    st.hunt.gun = { id: want.id, dur: want.dur };
     await save(userDoc);
 
-    await reply(`🔫 Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Bigger guns weight the big game more often.\nTake it out: \`!hunting\`.`, event.messageID);
+    await reply(`🔫 Bought the **${want.label}** for ${kc(want.price)}. Durability: \`${want.dur}/${want.dur}\`. Bigger guns weight the big game more often.\nTake it out: \`!hunting\`.`, event.messageID);
   }),
 });
 
@@ -3017,11 +3017,11 @@ commands.push({
       return;
     }
 
-    st.mine.pick = { id: want.id, dur: 3 };
+    st.mine.pick = { id: want.id, dur: want.dur };
     await save(userDoc);
 
     await reply(
-      `🛠️ Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Expensive tools dig deeper.\n`
+      `🛠️ Bought the **${want.label}** for ${kc(want.price)}. Durability: \`${want.dur}/${want.dur}\`. Expensive tools dig deeper.\n`
       + 'Go break something: `!m`.',
       event.messageID,
     );
@@ -3141,10 +3141,10 @@ commands.push({
       return;
     }
 
-    st.fish.rod = { id: want.id, dur: 3 };
+    st.fish.rod = { id: want.id, dur: want.dur };
     await save(userDoc);
 
-    await reply(`🪝 Bought the **${want.label}** for ${kc(want.price)}. Uses: \`3/3\`. Better rods catch rarer fish.\nCast away: \`!fishing\`.`, event.messageID);
+    await reply(`🪝 Bought the **${want.label}** for ${kc(want.price)}. Durability: \`${want.dur}/${want.dur}\`. Better rods catch rarer fish.\nCast away: \`!fishing\`.`, event.messageID);
   }),
 });
 
