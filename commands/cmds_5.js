@@ -1335,12 +1335,20 @@ const commands = [];
         await reply(`⏳ ${target.name} already has a throw waiting.`, event.messageID);
         return;
       }
-      await sendCard(reply, event, api, userDoc, {
-        title: '✊ ROCK PAPER SCISSORS', emoji: '✊',
-        body: `💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!rpsaccept rock|paper|scissors\` — add \`no\` to duck.`,
-        footer: story(),
-        accent: '#10b981',
+      const card = await cards.rpsCard({
+        challenger: userDoc.name,
+        challengerPic: userDoc.profile || '',
+        target: target.name,
+        targetPic: target.profile || '',
+        bet,
+        outcome: 'challenge',
+        story: story(),
       });
+      if (card) {
+        await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+        return;
+      }
+      await reply(`💵 Pot: ${kc(bet)}\n⏳ ${target.name}: \`!rpsaccept rock|paper|scissors\` — add \`no\` to duck.`, event.messageID);
     }),
   });
 
@@ -1412,24 +1420,49 @@ const commands = [];
       if (!winner) {
         await payout(userDoc, bet, 'game:rps_draw', { bet });
         await payout(challenger, bet, 'game:rps_draw', { bet });
-        await sendCard(reply, event, api, userDoc, {
-          title: '✊ DRAW', emoji: '✊',
-          body: `${mine} vs ${theirs} — DRAW.\nStakes returned.\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-          footer: story(),
-          accent: '#c0a8d0',
+        const card = await cards.rpsCard({
+          challenger: challenger.name,
+          challengerPic: challenger.profile || '',
+          target: userDoc.name,
+          targetPic: userDoc.profile || '',
+          bet,
+          outcome: 'draw',
+          mine,
+          theirs,
+          wallet: kc(userDoc.coins),
+          story: story(),
         });
+        if (card) {
+          await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+          return;
+        }
+        await reply(`${mine} vs ${theirs} — DRAW.\nStakes returned.\n👛 Wallet: ${kc(userDoc.coins)}`, event.messageID);
         return;
       }
 
       await payout(winner, pot, 'game:rps_win', { bet, mine, theirs });
       const loser = winner === userDoc ? challenger : userDoc;
       await recordLoss(loser, 'game:rps_loss');
-      await sendCard(reply, event, api, userDoc, {
-        title: '✊ RESULT', emoji: '✊',
-        body: `${mine} vs ${theirs}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}\n📖 ${story()}`,
-        footer: story(),
-        accent: winner === userDoc ? '#4dff4d' : '#ff4444',
+      // 'win' when the current player is the winner, 'loss' otherwise.
+      const outcome = winner === userDoc ? 'win' : 'loss';
+      const card = await cards.rpsCard({
+        challenger: challenger.name,
+        challengerPic: challenger.profile || '',
+        target: userDoc.name,
+        targetPic: userDoc.profile || '',
+        bet,
+        outcome,
+        mine,
+        theirs,
+        winner: winner.name,
+        wallet: kc(userDoc.coins),
+        story: story(),
       });
+      if (card) {
+        await reply({ attachment: { type: 'image', data: { url: card } } }, event.messageID);
+        return;
+      }
+      await reply(`${mine} vs ${theirs}\n🏆 ${winner.name} takes ${kc(pot)}\n👛 Wallet: ${kc(userDoc.coins)}`, event.messageID);
     }),
   });
 

@@ -5787,6 +5787,210 @@ async function tttCard(o) {
 }
 
 /**
+ * Rock paper scissors card. 800x750, arcade arcade theme.
+ * One card per RPS state with its own colour design:
+ *   'challenge' — teal/green, hands waiting, pot showing
+ *   'draw'      — purple/muted, both hands shown, stakes returned
+ *   'win'       — gold/green, winner's hand huge, pot paid
+ *   'loss'      — red/gold, loser's hand shown, pot lost
+ * @param {object} o
+ * @param {string} o.challenger — challenger display name
+ * @param {string} o.challengerPic — challenger avatar url
+ * @param {string} o.target — target display name
+ * @param {string} o.targetPic — target avatar url
+ * @param {number} o.bet — stake per side
+ * @param {string} [o.outcome='challenge'] 'challenge' | 'draw' | 'win' | 'loss'
+ * @param {string} [o.mine] my hand emoji (🪨 📄 ✂️)
+ * @param {string} [o.theirs] their hand emoji
+ * @param {string} [o.winner] winner display name
+ * @param {string} [o.wallet] result player's wallet balance
+ * @param {string} [o.story] footer line
+ * @returns {Promise<string|null>} PNG data URL or null
+ */
+async function rpsCard(o) {
+  if (!canvasKit.available()) return null;
+  const o2 = o || {};
+  const W = 800, H = 750;
+  const outcome = o2.outcome || 'challenge';
+  // Colour schemes per outcome.
+  const schemes = {
+    challenge: { bg1: '#062a2a', bg2: '#0a4a4a', accent: '#10b981', accent2: '#34d399', border: '#10b981', text: '#ffffff', muted: '#9fd8c9', glow: 'rgba(16,185,129,0.20)' },
+    draw:      { bg1: '#2a1a3a', bg2: '#4a2a5a', accent: '#a855f7', accent2: '#c084fc', border: '#a855f7', text: '#ffffff', muted: '#d8b4fe', glow: 'rgba(168,85,247,0.20)' },
+    win:       { bg1: '#2a1a06', bg2: '#4a3a0a', accent: '#ffd700', accent2: '#ffaa00', border: '#ffd700', text: '#ffffff', muted: '#ffe8a0', glow: 'rgba(255,215,0,0.22)' },
+    loss:      { bg1: '#2a0a12', bg2: '#4a1a22', accent: '#ff4444', accent2: '#ff8080', border: '#ff4444', text: '#ffffff', muted: '#ffb4b4', glow: 'rgba(255,68,68,0.22)' },
+  };
+  const c = schemes[outcome] || schemes.challenge;
+
+  try {
+    const cv = canvasKit.create(W, H);
+    const ctx = cv.ctx;
+
+    // ── Outcome background gradient ──
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, c.bg1); bg.addColorStop(0.5, c.bg2); bg.addColorStop(1, c.bg1);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // ── Sparkling particles ──
+    ctx.font = '20px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 36; i++) {
+      ctx.globalAlpha = 0.3 + (i % 4) * 0.16;
+      ctx.fillStyle = i % 2 === 0 ? c.accent2 : '#ffffff';
+      ctx.fillText(['✦', '✧', '★', '☆', '✊', '📄', '✂️'][i % 7], (i * 113) % (W - 120) + 60, (i * 79) % (H - 200) + 100);
+    }
+    ctx.globalAlpha = 1;
+
+    // ── Outer frame (outcome-coloured gold/red/purple) ──
+    const frameGrad = ctx.createLinearGradient(0, 0, W, H);
+    frameGrad.addColorStop(0, c.accent); frameGrad.addColorStop(0.33, c.accent2); frameGrad.addColorStop(0.66, c.accent); frameGrad.addColorStop(1, c.accent);
+    ctx.beginPath(); ctx.roundRect(16, 16, W - 32, H - 32, 32);
+    ctx.lineWidth = 10; ctx.strokeStyle = frameGrad; ctx.stroke();
+
+    // ── Inner frame ──
+    ctx.beginPath(); ctx.roundRect(26, 26, W - 52, H - 52, 24);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1;
+
+    // ── Header ──
+    ctx.textAlign = 'center';
+    ctx.shadowColor = c.accent; ctx.shadowBlur = 28;
+    ctx.font = 'italic bold 52px Georgia';
+    ctx.fillStyle = c.accent2;
+    const headerText = outcome === 'challenge' ? '✊ ROCK PAPER SCISSORS' : outcome === 'draw' ? '✊ DRAW' : outcome === 'win' ? '🏆 YOU WIN' : '💔 YOU LOSE';
+    ctx.fillText(headerText, W / 2, 92);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '26px serif'; ctx.fillStyle = c.muted;
+    ctx.fillText('✦ Rock beats scissors, scissors beats paper, paper beats rock ✦', W / 2, 132);
+
+    // Golden divider
+    const hg = ctx.createLinearGradient(180, 156, W - 180, 156);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.35, c.accent); hg.addColorStop(0.5, '#fff'); hg.addColorStop(0.65, c.accent); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(180, 158); ctx.lineTo(W - 180, 158); ctx.stroke();
+
+    // ── Pot band ──
+    const potW = 480, potH = 66, potX = (W - potW) / 2, potY = 190;
+    const potGrad = ctx.createLinearGradient(potX, potY, potX + potW, potY);
+    potGrad.addColorStop(0, 'rgba(255,215,0,0.15)'); potGrad.addColorStop(0.5, 'rgba(255,215,0,0.38)'); potGrad.addColorStop(1, 'rgba(255,215,0,0.15)');
+    ctx.fillStyle = potGrad;
+    ctx.beginPath(); ctx.roundRect(potX, potY, potW, potH, 18); ctx.fill();
+    ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 24px sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText(`💰 Pot: ${kcFormat(o2.bet * 2)} (each staked ${kcFormat(o2.bet)})`, W / 2, potY + potH / 2);
+
+    // ── Player panels ──
+    const panelW = 340, panelH = 170, gap = 40;
+    const p1X = (W - panelW * 2 - gap) / 2;
+    const p2X = p1X + panelW + gap;
+    const pY = 280;
+
+    const playerPanel = async (x, name, mark, pic, accentColor, glowColor, isWinner) => {
+      const grad = ctx.createLinearGradient(x, pY, x + panelW, pY + panelH);
+      grad.addColorStop(0, 'rgba(255,255,255,0.10)'); grad.addColorStop(1, 'rgba(255,255,255,0.03)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.roundRect(x, pY, panelW, panelH, 20); ctx.fill();
+      ctx.strokeStyle = accentColor; ctx.lineWidth = isWinner ? 3 : 1.5; ctx.stroke();
+
+      // Big hand emoji
+      if (mark) {
+        const hw = 110;
+        ctx.font = `${hw}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = glowColor || accentColor; ctx.shadowBlur = isWinner ? 30 : 12;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(mark, x + panelW / 2, pY + 92);
+        ctx.shadowBlur = 0;
+      }
+
+      // Name
+      ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+      ctx.fillText(fit(ctx, String(name || 'Player').slice(0, 22), panelW - 30), x + panelW / 2, pY + panelH - 34);
+      ctx.shadowBlur = 0;
+
+      // If no picture, draw avatar placeholder
+      if (!pic) {
+        const ax = x + panelW / 2, ay = pY + 50, ar = 34;
+        ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill();
+        ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = accentColor;
+        ctx.fillText(String(name || '?').charAt(0).toUpperCase(), ax, ay + 2);
+      } else {
+        // Small avatar at top-left of panel
+        const buf = await thumbBuffer(pic);
+        const avX = x + 46, avY = pY + 48, avR = 32;
+        ctx.save(); ctx.shadowColor = glowColor || accentColor; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.arc(avX, avY, avR + 6, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.strokeStyle = accentColor; ctx.stroke(); ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.clip();
+        if (buf) {
+          try {
+            const img = await loadImage(buf);
+            if (img) {
+              const sc = Math.max((avR * 2) / img.width, (avR * 2) / img.height);
+              ctx.drawImage(img, avX - img.width * sc / 2, avY - img.height * sc / 2, img.width * sc, img.height * sc);
+            } else { ctx.fillStyle = '#1a1a2e'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2); }
+          } catch { ctx.fillStyle = '#1a1a2e'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2); }
+        } else { ctx.fillStyle = '#1a1a2e'; ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2); }
+        ctx.restore();
+        ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = accentColor; ctx.stroke();
+      }
+    };
+
+    await playerPanel(p1X, o2.challenger, o2.mine, o2.challengerPic, c.accent, c.accent2, outcome === 'win' && o2.winner === o2.challenger);
+    await playerPanel(p2X, o2.target, o2.theirs, o2.targetPic, c.accent, c.accent2, outcome === 'win' && o2.winner === o2.target);
+
+    // ── Result banner ──
+    const by = pY + panelH + 34;
+    let resultText = '';
+    let resultColor = '#fff';
+    if (outcome === 'challenge') {
+      resultText = '⏳ Waiting for target to accept!';
+      resultColor = c.accent2;
+    } else if (outcome === 'draw') {
+      resultText = '🤝 DRAW — stakes returned';
+      resultColor = c.accent2;
+    } else if (outcome === 'win') {
+      resultText = `🏆 ${o2.winner} wins!`;
+      resultColor = '#ffd700';
+    } else if (outcome === 'loss') {
+      resultText = `💔 ${o2.winner} wins the pot!`;
+      resultColor = '#ff8080';
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.beginPath(); ctx.roundRect(60, by, W - 120, 66, 18); ctx.fill();
+    ctx.strokeStyle = c.border; ctx.lineWidth = 2; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+    ctx.fillStyle = resultColor;
+    ctx.fillText(resultText, W / 2, by + 33);
+    ctx.shadowBlur = 0;
+
+    if (o2.wallet) {
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`👛 Wallet: ${o2.wallet}`, W / 2, by + 70);
+    }
+
+    // ── Footer ──
+    const fy = H - 60;
+    const fdg = ctx.createLinearGradient(W / 3, fy - 16, W * 2 / 3, fy - 16);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, c.accent); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W / 3, fy); ctx.lineTo(W * 2 / 3, fy); ctx.stroke();
+    ctx.font = 'italic 20px Georgia'; ctx.fillStyle = c.accent2;
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+    ctx.fillText(o2.story || '✨ iKON BOT RPS ✨', W / 2, fy + 26);
+    ctx.shadowBlur = 0;
+
+    return await canvasKit.toBuffer(cv.canvas);
+  } catch (err) {
+    const { error } = require('./helpers');
+    error(`[CARD] rpsCard failed: ${err.message}`);
+    return null;
+  }
+}
+
+/**
  * Hangman card. 800x750, dark gallows theme.
  * Shows the gallows with rope progression, word blanks, lives as hearts,
  * guessed letters, and the pot.
@@ -5942,6 +6146,7 @@ function kcFormat(v) {
 
 module.exports = {
   tttCard,
+  rpsCard,
   hangmanCard,
   farmCard,
   arrivalCard,
