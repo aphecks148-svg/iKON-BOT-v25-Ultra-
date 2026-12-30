@@ -85,9 +85,9 @@ const HARD_MISSION = {
 /** Investment types — different risk/reward tiers for `!invest`.
  * min/max are raw coin amounts (current economy units), not k()-scaled. */
 const INVESTMENT_TYPES = {
-  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.005, gainMax: 0.02, desc: 'Low-risk government bonds. Small but steady return.' },
-  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.01, gainMax: 0.04, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
-  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.025, gainMax: 0.08, desc: 'High-risk venture plays. Big wins, big losses.' },
+  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.002, gainMax: 0.01, desc: 'Low-risk government bonds. Small but steady return.' },
+  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.005, gainMax: 0.02, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
+  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.01, gainMax: 0.04, desc: 'High-risk venture plays. Big wins, big losses.' },
 };
 
 /** Passive-income cycle boost: businesses and properties pay ×1.5 on
@@ -102,15 +102,11 @@ const INVESTMENT_TYPES = {
  * "invests in" and the amount they can collect should go up when they do. */
 const INCOME_BOOST = 1.0;
 /** Income multiplier from a single upgrade held by a business or property. */
-const UPGRADE_INCOME_MULT = 1.10;
+const UPGRADE_INCOME_MULT = 1.05;
 
-/** Vault interest: 3% a day, capped at 3,750,000 K-Cash (was 37,500). */
-const INTEREST_RATE = 0.03;
-// 100x the old 37,500 cap. A plain number, not k(): it is compared against
-// vault * rate where vault is already a balance in the current (1000x) units,
-// and the original 37,500 was likewise a plain cap in those units — so it
-// moves with the 100x, not with k()'s extra 1000.
-const INTEREST_CAP = 3750000;
+/** Vault interest: 1% a day, capped at 1,250,000 K-Cash. */
+const INTEREST_RATE = 0.01;
+const INTEREST_CAP = 1250000;
 
 /**
  * Shop-price scale.

@@ -27,7 +27,7 @@ const STONKS = [
 
 const stockPrices = new Map();
 let stockUpdatedAt = 0;
-const STOCK_DRIFT = 0.05; // ±5% per hour
+const STOCK_DRIFT = 0.02; // ±2% per hour (reduced)
 
 function stockBasePrice(ticker) {
   const s = STONKS.find((x) => x.ticker === ticker);
