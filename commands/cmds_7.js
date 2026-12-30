@@ -2717,6 +2717,8 @@ const commands = [];
         const hit = damageWeapon(userDoc, ownedWeapon(userDoc), 1);
         await save(userDoc);
         await addWanted(userDoc, 1);
+        const scActivityId = failurePenalty.makeActivityId('steal_car', userDoc.uid);
+        await failurePenalty.processActivityFailure({ activityId: scActivityId, uid: userDoc.uid, potentialReward: car.value || base.price || 5000, riskLevel: 'high', action: 'steal_car_failure', userDoc, metadata: { car: base.name } });
         await reply(
           `🚗 **CAR BOOST FAILED — YOU GOT CAUGHT**\n`
           + '· · · · · · ·\n'
@@ -2836,6 +2838,8 @@ const commands = [];
         const destroyed = damageWeapon(userDoc, ownedWeapon(userDoc), 1);
         await save(userDoc);
         await addWanted(userDoc, 1);
+        const swActivityId = failurePenalty.makeActivityId('steal_weapon', userDoc.uid);
+        await failurePenalty.processActivityFailure({ activityId: swActivityId, uid: userDoc.uid, potentialReward: base.dmg * 10 || 5000, riskLevel: 'high', action: 'steal_weapon_failure', userDoc, metadata: { weapon: base.name } });
         await reply(
           `🔫 **STEAL FAILED — YOU GOT SHOT**\n`
           + '· · · · · · ·\n'

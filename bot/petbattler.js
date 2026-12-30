@@ -730,8 +730,8 @@ function catchChance(hunterPet, wild) {
   const hunterPower = battlePower(hunterPet);
   const wildPower = Math.max(1, (Number(wild.basePower) || 50) + (Number(wild.level) || 1) * 10);
   const ratio = Math.min(3, hunterPower / wildPower);
-  // ratio 1× → 20%, ratio 3× → 60%
-  return Math.min(0.75, 0.2 + (ratio - 1) * 0.2);
+  // ratio 1× → 15%, ratio 3× → 45% (decreased catch chance)
+  return Math.min(0.60, 0.15 + (ratio - 1) * 0.15);
 }
 
 // ───────────────────────────────────────────────────────────
