@@ -2325,7 +2325,7 @@ const commands = [];
         + '· · · · · · ·\n'
         + `📡 1 chat checked\n`
         + `${kindLine}\n`
-        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : `✅ Removed: ${report.removed.length} dead account(s). Left: ${left}.`}\n`
+        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : left > 0 ? `✅ Removed: ${report.removed.length} dead account(s). ⚠️ ${left} still remaining — run again to clear them.` : `✅ Removed: ${report.removed.length} dead account(s). All dead accounts cleared.`}\n`
         + (report.stuck.length ? `⚠️ Could not remove: ${report.stuck.length} (Facebook refused.)\n` : '')
         + (report.skipped ? `⏭️ Not processed this run: ${report.skipped} — run again to clear the rest.\n` : '')
         + '📖 The bot and bot admins are never touched.',
