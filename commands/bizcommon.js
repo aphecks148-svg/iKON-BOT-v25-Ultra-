@@ -126,12 +126,6 @@ function sameDay(a, b) {
     && da.getDate() === db.getDate();
 }
 
-/** True when !payday claimed income today, locking the collectors. */
-function paydayClaimedToday(userDoc) {
-  const at = userDoc && userDoc.paydayAt ? new Date(userDoc.paydayAt).getTime() : 0;
-  return at > 0 && sameDay(at, Date.now());
-}
-
 /**
  * Collect income from every ready entry in `list`, once per cycle.
  * The formula lives here so `!bizcollect`, `!propcollect` and the status
@@ -257,7 +251,6 @@ module.exports = {
   applyUpgrade,
   collectOwned,
   sameDay,
-  paydayClaimedToday,
   planUpgrade,
   meetsRequirements,
 };

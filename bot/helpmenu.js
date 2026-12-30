@@ -435,7 +435,7 @@ function workflowsPage({ prefix }) {
         [`${prefix}buy <item>`, 'spend it in the shop'],
         [`${prefix}sell <item>`, 'or sell gear for 50% back'],
       ],
-      note: `Businesses and properties pay you back on a clock: ${prefix}bizbuy → ${prefix}bizcollect, ${prefix}propbuy → ${prefix}propcollect, and ${prefix}payday for passive income. A loan exists, but it charges interest.`,
+      note: `Businesses and properties pay you back on a clock: ${prefix}bizbuy → ${prefix}bizcollect, ${prefix}propbuy → ${prefix}propcollect. A loan exists, but it charges interest.`,
       next: `A full wallet is a target: ${prefix}rob, ${prefix}heist and ${prefix}crash` + ' are the other side of the same loop.',
     },
     {

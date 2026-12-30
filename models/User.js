@@ -457,11 +457,8 @@ const UserSchema = new mongoose.Schema(
     // strict mode keeps it instead of stripping it on save.
     crypto: { type: Map, of: Number, default: {} },
 
-    // Last payday lump-sum claim. Collectors refuse to pay out again until the
-    // next calendar day, and payday resets every business/property timer then.
-    paydayAt: { type: Date, default: null },
     // City project investment from !invest. A matured payout is claimed by
-    // !payday so this income source has one claim path.
+    // !investclaim so this income source has one claim path.
     investment: {
       active: { type: Boolean, default: false },
       amount: { type: Number, default: 0 },
