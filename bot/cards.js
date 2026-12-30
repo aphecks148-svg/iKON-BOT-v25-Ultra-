@@ -1627,121 +1627,164 @@ function wrapText(ctx, text, maxWidth) {
 async function perfectPairCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const H = 600;
+  const W = 800, H = 650;
   const match = o.match != null ? o.match : 99;
   try {
-    const cv = canvasKit.create(800, H);
+    const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // Pastel gradient background pink -> purple.
-    const bg = ctx.createLinearGradient(0, 0, 800, H);
-    bg.addColorStop(0, '#ffd6e8'); bg.addColorStop(0.5, '#e8d5f5'); bg.addColorStop(1, '#d4c5f9');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, 800, H);
+    // ── Dreamy romantic gradient background ──
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#1a0a2e'); bg.addColorStop(0.25, '#2d1b5e'); bg.addColorStop(0.5, '#4a1f8c'); bg.addColorStop(0.75, '#2d1b5e'); bg.addColorStop(1, '#1a0a2e');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Bokeh lights.
-    for (let i = 0; i < 18; i++) {
-      const x = (i * 137) % 800, y = (i * 89) % H, r = 40 + (i % 5) * 16;
+    // ── Bokeh lights (soft blurred circles) ──
+    const bokehColors = ['#ff9ecf', '#c9a7ff', '#ffd6a5', '#b5e8ff', '#ff8ac8', '#a7c4ff'];
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 137) % W, y = (i * 89) % H, r = 50 + (i % 5) * 20;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const colors = ['#ff9ecf', '#c9a7ff', '#ffd6a5', '#b5e8ff'];
-      g.addColorStop(0, colors[i % colors.length] + '55'); g.addColorStop(1, 'transparent');
+      const c = bokehColors[i % bokehColors.length];
+      g.addColorStop(0, c + '44'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Floating emojis.
-    const syms = ['*', '~', '+', '.', '<3', '♥', '*', '♥', '@'];
-    ctx.font = '24px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < 36; i++) {
-      ctx.globalAlpha = 0.4 + (i % 5) * 0.12;
-      ctx.fillText(syms[i % syms.length], (i * 97) % 780 + 10, (i * 61) % 580 + 10);
+    // ── Floating sparkling particles ──
+    ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 40; i++) {
+      ctx.globalAlpha = 0.35 + (i % 5) * 0.14;
+      ctx.fillStyle = i % 2 === 0 ? '#ffd700' : '#ffffff';
+      ctx.fillText(['✦', '✧', '★', '☆', '♥', '♡'][i % 6], (i * 107) % (W - 100) + 50, (i * 67) % (H - 140) + 70);
     }
     ctx.globalAlpha = 1;
 
-    // Header.
+    // ── Header section ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#ff4fa3'; ctx.shadowBlur = 18;
-    ctx.font = 'italic bold 46px serif';
-    ctx.fillStyle = '#ff2d87';
-    ctx.fillText('♥ PERFECT PAIR ♥', 400, 70);
+    ctx.shadowColor = '#ff1493'; ctx.shadowBlur = 24;
+    ctx.font = 'italic bold 56px serif'; ctx.fillStyle = '#ffd700';
+    ctx.fillText('♥ SOULMATES ♥', W / 2, 86);
     ctx.shadowBlur = 0;
-    ctx.font = '22px serif'; ctx.fillStyle = '#fff';
-    ctx.fillText('*', 170, 62); ctx.fillText('*', 630, 62);
-    ctx.fillText('*', 210, 80); ctx.fillText('*', 590, 80);
 
-    // Golden divider.
-    const dg = ctx.createLinearGradient(140, 100, 660, 100);
-    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.3, '#ffd700'); dg.addColorStop(0.5, '#fff3b0'); dg.addColorStop(0.7, '#ffd700'); dg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = dg; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(140, 100); ctx.lineTo(660, 100); ctx.stroke();
-    ctx.font = '16px serif'; ctx.fillStyle = '#ff4fa3';
-    ctx.fillText('♡', 280, 106); ctx.fillText('♡', 520, 106);
+    ctx.font = '26px serif'; ctx.fillStyle = '#ffebcd';
+    ctx.fillStyle = '#fff5e6';
+    ctx.fillText('✦ A match written in the stars ✦', W / 2, 122);
 
-    // Avatars.
-    const cy = 300, r = 95;
-    const leftX = 230, rightX = 570;
+    // Golden divider
+    const dg = ctx.createLinearGradient(150, 145, W - 150, 145);
+    dg.addColorStop(0, 'transparent'); dg.addColorStop(0.35, '#ffd700'); dg.addColorStop(0.5, '#fff'); dg.addColorStop(0.65, '#ffd700'); dg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = dg; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(150, 147); ctx.lineTo(W - 150, 147); ctx.stroke();
+
+    // ── Avatars section ──
+    const cy = 320, r = 110;
+    const leftX = 240, rightX = W - 240;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
-    // blue ring left
-    ctx.save(); ctx.shadowColor = '#3b82f6'; ctx.shadowBlur = 28;
-    ctx.beginPath(); ctx.arc(leftX, cy, r + 6, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#3b82f6'; ctx.stroke(); ctx.restore();
+    // Left avatar - blue/pink gradient glow ring
+    const leftGrad = ctx.createLinearGradient(leftX - r - 15, cy - r - 15, leftX + r + 15, cy + r + 15);
+    leftGrad.addColorStop(0, '#667eea'); leftGrad.addColorStop(1, '#764ba2');
+    ctx.save(); ctx.shadowColor = '#764ba2'; ctx.shadowBlur = 35;
+    ctx.beginPath(); ctx.arc(leftX, cy, r + 10, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = leftGrad; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, r, 0, Math.PI * 2); ctx.clip();
-    if (leftBuf) { const img = await loadImage(leftBuf); if (img) { const sc = Math.max(190 / img.width, 190 / img.height); ctx.drawImage(img, leftX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc); } else { ctx.fillStyle = '#2a2a44'; ctx.fillRect(leftX - r, cy - r, 190, 190); } }
-    else { ctx.fillStyle = '#2a2a44'; ctx.fillRect(leftX - r, cy - r, 190, 190); }
+    if (leftBuf) {
+      const img = await loadImage(leftBuf);
+      if (img) {
+        const sc = Math.max(220 / img.width, 220 / img.height);
+        ctx.drawImage(img, leftX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+      } else {
+        ctx.fillStyle = '#2d1b5e'; ctx.fillRect(leftX - r, cy - r, 220, 220);
+      }
+    } else {
+      ctx.fillStyle = '#2d1b5e'; ctx.fillRect(leftX - r, cy - r, 220, 220);
+    }
     ctx.restore();
 
-    // pink ring right
-    ctx.save(); ctx.shadowColor = '#ff69b4'; ctx.shadowBlur = 28;
-    ctx.beginPath(); ctx.arc(rightX, cy, r + 6, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = '#ff69b4'; ctx.stroke(); ctx.restore();
+    // Right avatar - pink/gold gradient glow ring
+    const rightGrad = ctx.createLinearGradient(rightX - r - 15, cy - r - 15, rightX + r + 15, cy + r + 15);
+    rightGrad.addColorStop(0, '#ff6b6b'); rightGrad.addColorStop(1, '#feca57');
+    ctx.save(); ctx.shadowColor = '#feca57'; ctx.shadowBlur = 35;
+    ctx.beginPath(); ctx.arc(rightX, cy, r + 10, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = rightGrad; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, r, 0, Math.PI * 2); ctx.clip();
-    if (rightBuf) { const img = await loadImage(rightBuf); if (img) { const sc = Math.max(190 / img.width, 190 / img.height); ctx.drawImage(img, rightX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc); } else { ctx.fillStyle = '#2a2a44'; ctx.fillRect(rightX - r, cy - r, 190, 190); } }
-    else { ctx.fillStyle = '#2a2a44'; ctx.fillRect(rightX - r, cy - r, 190, 190); }
+    if (rightBuf) {
+      const img = await loadImage(rightBuf);
+      if (img) {
+        const sc = Math.max(220 / img.width, 220 / img.height);
+        ctx.drawImage(img, rightX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
+      } else {
+        ctx.fillStyle = '#2d1b5e'; ctx.fillRect(rightX - r, cy - r, 220, 220);
+      }
+    } else {
+      ctx.fillStyle = '#2d1b5e'; ctx.fillRect(rightX - r, cy - r, 220, 220);
+    }
     ctx.restore();
 
-    // Center heart.
-    const hx = 400, hy = cy;
-    const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, 90);
-    hg.addColorStop(0, 'rgba(255,60,90,0.6)'); hg.addColorStop(1, 'transparent');
-    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, 90, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.shadowColor = '#ff1744'; ctx.shadowBlur = 30; ctx.fillStyle = '#ff1744';
+    // ── Center connection heart ──
+    const hx = W / 2, hy = cy;
+    // Heart glow
+    const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, 110);
+    hg.addColorStop(0, 'rgba(255,25,148,0.45)'); hg.addColorStop(1, 'transparent');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, 110, 0, Math.PI * 2); ctx.fill();
+
+    // Heart shape
+    ctx.save(); ctx.shadowColor = '#ff1744'; ctx.shadowBlur = 32; ctx.fillStyle = '#ff1744';
     ctx.beginPath();
-    const s = 1.1;
-    ctx.moveTo(hx, hy + 30 * s);
-    ctx.bezierCurveTo(hx - 55 * s, hy - 10 * s, hx - 70 * s, hy - 55 * s, hx, hy - 25 * s);
-    ctx.bezierCurveTo(hx + 70 * s, hy - 55 * s, hx + 55 * s, hy - 10 * s, hx, hy + 30 * s);
+    const s = 1.15;
+    ctx.moveTo(hx, hy + 32 * s);
+    ctx.bezierCurveTo(hx - 60 * s, hy - 8 * s, hx - 75 * s, hy - 58 * s, hx, hy - 28 * s);
+    ctx.bezierCurveTo(hx + 75 * s, hy - 58 * s, hx + 60 * s, hy - 8 * s, hx, hy + 32 * s);
     ctx.fill(); ctx.restore();
-    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 4;
-    ctx.fillText(match + '%', hx, hy - 6);
-    ctx.font = 'bold 12px sans-serif'; ctx.fillText('MATCH', hx, hy + 14); ctx.shadowBlur = 0;
 
-    // flying hearts/sparkles.
-    ctx.font = '18px serif';
-    const flies = [{ x: hx - 110, y: hy - 60, t: '<3' }, { x: hx + 105, y: hy - 55, t: '*' }, { x: hx - 95, y: hy + 55, t: '♥' }, { x: hx + 100, y: hy + 60, t: '*' }, { x: hx - 130, y: hy + 10, t: '@' }, { x: hx + 125, y: hy + 5, t: '+' }];
-    flies.forEach((f) => ctx.fillText(f.t, f.x, f.y));
-
-    // Names.
-    ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#fff';
+    // Match percentage in center
+    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 6;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('♡ ' + (o.leftName || 'Alex') + ' ♡', leftX, cy + r + 40);
-    ctx.fillText('♡ ' + (o.rightName || 'Emma') + ' ♡', rightX, cy + r + 40);
+    ctx.fillText(match + '%', hx, hy - 4);
+    ctx.font = 'bold 14px sans-serif'; ctx.fillText('MATCH', hx, hy + 16);
     ctx.shadowBlur = 0;
 
-    // Footer.
-    const fy = H - 70;
-    const fdg = ctx.createLinearGradient(200, fy - 30, 600, fy - 30);
+    // ── Flying decorative elements ──
+    ctx.font = '20px serif';
+    const flies = [
+      { x: hx - 130, y: hy - 70, t: '✦' }, { x: hx + 125, y: hy - 65, t: '✧' },
+      { x: hx - 110, y: hy + 60, t: '♥' }, { x: hx + 115, y: hy + 65, t: '★' },
+      { x: hx - 150, y: hy + 10, t: '☆' }, { x: hx + 145, y: hy + 5, t: '♥' },
+      { x: hx - 170, y: hy - 30, t: '✨' }, { x: hx + 165, y: hy - 25, t: '✨' },
+    ];
+    flies.forEach((f) => ctx.fillText(f.t, f.x, f.y));
+
+    // ── Names section ──
+    ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('✨ ' + (o.leftName || 'Your Name') + ' ✨', leftX, cy + r + 44);
+    ctx.fillText('✨ ' + (o.rightName || 'Partner Name') + ' ✨', rightX, cy + r + 44);
+    ctx.shadowBlur = 0;
+
+    // ── Connection line between avatars ──
+    const connGrad = ctx.createLinearGradient(leftX + r, cy, rightX - r, cy);
+    connGrad.addColorStop(0, '#ff6b6b'); connGrad.addColorStop(0.5, '#feca57'); connGrad.addColorStop(1, '#764ba2');
+    ctx.strokeStyle = connGrad; ctx.lineWidth = 4; ctx.setLineDash([15, 8]);
+    ctx.beginPath(); ctx.moveTo(leftX + r + 8, cy); ctx.lineTo(rightX - r - 8, cy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // ── Footer section ──
+    const fy = H - 100;
+    const fdg = ctx.createLinearGradient(W / 3, fy - 20, W * 2 / 3, fy - 20);
     fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ffd700'); fdg.addColorStop(1, 'transparent');
     ctx.strokeStyle = fdg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(200, fy - 30); ctx.lineTo(600, fy - 30); ctx.stroke();
-    ctx.font = 'italic 18px serif'; ctx.fillStyle = '#7c3aed';
-    ctx.shadowColor = 'rgba(255,255,255,0.6)'; ctx.shadowBlur = 2;
-    ctx.fillText(o.footer || 'Made with <3 by iKON BOT', 400, fy); ctx.shadowBlur = 0;
-    ctx.font = '14px serif'; ctx.fillStyle = '#ff4fa3';
-    ctx.fillText('• ── ♡ ── •', 400, fy + 22);
-    ctx.font = '16px serif'; ctx.fillStyle = '#7c3aed';
-    ctx.fillText('🌹 ✨ 💑 ✨ 🌹', 400, fy + 46);
+    ctx.beginPath(); ctx.moveTo(W / 3, fy); ctx.lineTo(W * 2 / 3, fy); ctx.stroke();
 
-    return cv.canvas.toDataURL('image/png');
+    ctx.font = 'italic 20px serif'; ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = 'rgba(255,215,0,0.6)'; ctx.shadowBlur = 4;
+    ctx.fillText(o.footer || '✨ Made with love by iKON BOT ✨', W / 2, fy + 30);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '16px serif'; ctx.fillStyle = '#c9a7ff';
+    ctx.fillText('• ── 🌹 ── •', W / 2, fy + 52);
+
+    ctx.font = '18px serif'; ctx.fillStyle = '#ffebcd';
+    ctx.fillText('💑 💖 🌹 💫 💑', W / 2, fy + 74);
+
+    return await canvasKit.toBuffer(cv.canvas);
   } catch (err) {
     const { error } = require('./helpers');
     error(`[CARD] perfectPairCard failed: ${err.message}`);
