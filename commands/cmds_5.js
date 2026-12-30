@@ -44,7 +44,7 @@ function amountArg(args, fallback) {
   const v = parseAmount(args && args[0]);
   return Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
 }
-const BROKE = `💸 **Broke ass.** Farm \`!daily\` (10,000), \`!hourly\` (2,500) first.`;
+const BROKE = `💸 **Broke ass.** Farm \`!daily\` (5,000), \`!hourly\` (2,500) first.`;
 
 // ───────────────────────────────────────────────────────────
 // CONTENT TABLES
@@ -1534,7 +1534,7 @@ const commands = [];
       if (all <= 0) {
         await sendCard(reply, event, api, userDoc, {
           title: '💸 BROKE ASS', emoji: '💸',
-          body: `Farm \`!daily\` (10,000), \`!hourly\` (2,500) first.\n📖 ${story()}`,
+          body: `Farm \`!daily\` (5,000), \`!hourly\` (2,500) first.\n📖 ${story()}`,
           footer: story(),
           accent: '#ff4444',
         });

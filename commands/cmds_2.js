@@ -52,7 +52,7 @@ const CASH = 'K-Cash';
 // separately below.
 // ───────────────────────────────────────────────────────────
 const PAYOUT = {
-  daily: k(15000),        // 15,000,000 at the 1000x scale (was 150,000)
+  daily: k(5000),         // 5,000,000 at the 1000x scale (reduced)
   hourly: k(3750),        //  3,750,000    (was 37,500)
   weekly: k(100000),      // 100,000,000   (was 1,000,000)
   monthly: k(400000),     // 400,000,000   (was 4,000,000)
