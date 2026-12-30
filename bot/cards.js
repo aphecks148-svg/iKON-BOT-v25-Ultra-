@@ -4535,134 +4535,185 @@ async function shipCard(opts) {
  * Wedding marry card. 800x500, luxury wedding style. No emoji in fillText.
  */
 /**
- * Marry card. 1000x600, wedding celebration aesthetic.
- * Soft white/gold/rose gradient, 💍 wedding rings, 💐 bouquet, 👰🤵 emojis.
- * Left/right real Facebook avatars from thumbBuffer(o.leftPic / o.rightPic).
+ * Marry card. 1000x750, luxury wedding celebration aesthetic.
+ * Deep romantic gradient, glowing gold frames, sparkling particles,
+ * heart connection, elegant typography, left/right real Facebook avatars.
  */
 async function marryCard(opts) {
   if (!canvasKit.available()) return null;
   const o = opts || {};
-  const W = 1000, H = 600;
+  const W = 1000, H = 750;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // The wedding gets ivory, sage and champagne; no other social card uses it.
+    // ── Deep romantic gradient background ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#fefce8'); bg.addColorStop(0.35, '#dcfce7'); bg.addColorStop(0.7, '#bbf7d0'); bg.addColorStop(1, '#fef3c7');
+    bg.addColorStop(0, '#1a0a2e'); bg.addColorStop(0.25, '#2d1b5e'); bg.addColorStop(0.5, '#4a1f8c'); bg.addColorStop(0.75, '#2d1b5e'); bg.addColorStop(1, '#1a0a2e');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Bokeh love orbs
-    const loveSyms = ['💍', '🪴', '✨', '🥂', '✦'];
-    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < 26; i++) {
-      const x = (i * 97) % W, y = (i * 61) % H;
-      ctx.globalAlpha = 0.18 + (i % 4) * 0.12;
-      ctx.fillStyle = ['#a16207', '#15803d', '#65a30d', '#ca8a04', '#0f766e'][i % 5];
-      ctx.fillText(loveSyms[i % loveSyms.length], x, y);
+    // ── Sparkling particles ──
+    ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 44; i++) {
+      ctx.globalAlpha = 0.35 + (i % 5) * 0.14;
+      ctx.fillStyle = i % 2 === 0 ? '#ffd700' : '#ffffff';
+      ctx.fillText(['✦', '✧', '★', '☆', '♥', '♡'][i % 6], (i * 117) % (W - 140) + 70, (i * 73) % (H - 180) + 90);
     }
     ctx.globalAlpha = 1;
 
-    // ========== HEADER ==========
+    // ── Outer luxury frame (gold gradient) ──
+    const frameGrad = ctx.createLinearGradient(0, 0, W, H);
+    frameGrad.addColorStop(0, '#ffd700'); frameGrad.addColorStop(0.33, '#ffeaa7'); frameGrad.addColorStop(0.66, '#ffd700'); frameGrad.addColorStop(1, '#ffd700');
+    ctx.beginPath(); ctx.roundRect(18, 18, W - 36, H - 36, 32);
+    ctx.lineWidth = 10; ctx.strokeStyle = frameGrad; ctx.stroke();
+
+    // ── Inner frame ──
+    ctx.beginPath(); ctx.roundRect(28, 28, W - 56, H - 56, 24);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+
+    // ── Header section ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#15803d'; ctx.shadowBlur = 26;
-    ctx.font = 'bold 48px Georgia';
-    ctx.fillStyle = '#14532d';
-    ctx.fillText('Just married', W / 2, 74);
+    ctx.shadowColor = '#ff1493'; ctx.shadowBlur = 28;
+    ctx.font = 'italic bold 64px Georgia';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('♥ EVER AFTER ♥', W / 2, 96);
     ctx.shadowBlur = 0;
 
+    ctx.font = '30px serif'; ctx.fillStyle = '#fff5e6';
+    ctx.fillText('✦ A union written in the stars ✦', W / 2, 136);
+
+    // Golden divider under header
+    const hg = ctx.createLinearGradient(180, 160, W - 180, 160);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.35, '#ffd700'); hg.addColorStop(0.5, '#fff'); hg.addColorStop(0.65, '#ffd700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(180, 162); ctx.lineTo(W - 180, 162); ctx.stroke();
+
     if (o.date) {
-      ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#166534';
-      ctx.fillText(o.date, W / 2, 110);
+      ctx.font = 'bold 20px Georgia'; ctx.fillStyle = '#ffeaa7';
+      ctx.fillText(o.date, W / 2, 198);
     }
 
-    // Decorative gold line under header
-    const hg = ctx.createLinearGradient(200, 136, 800, 136);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#a16207'); hg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = hg; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(200, 138); ctx.lineTo(800, 138); ctx.stroke();
-
-    // ========== AVATARS: real Facebook pictures ==========
-    const cy = 320, ar = 110;
-    const leftX = 280, rightX = 720;
+    // ── Avatars section ──
+    const cy = 380, ar = 120;
+    const leftX = 280, rightX = W - 280;
     const leftBuf = o.leftPic ? await thumbBuffer(o.leftPic) : null;
     const rightBuf = o.rightPic ? await thumbBuffer(o.rightPic) : null;
 
-    // Left avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#a16207'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#a16207'; ctx.stroke(); ctx.restore();
-    // Inner rose ring accent
-    ctx.save(); ctx.shadowColor = '#16a34a'; ctx.shadowBlur = 22;
-    ctx.beginPath(); ctx.arc(leftX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#86efac'; ctx.stroke(); ctx.restore();
-
+    // Left avatar - deep rose/gold glow ring
+    const leftGrad = ctx.createLinearGradient(leftX - ar - 20, cy - ar - 20, leftX + ar + 20, cy + ar + 20);
+    leftGrad.addColorStop(0, '#d63384'); leftGrad.addColorStop(1, '#ffd700');
+    ctx.save(); ctx.shadowColor = '#d63384'; ctx.shadowBlur = 40;
+    ctx.beginPath(); ctx.arc(leftX, cy, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 12; ctx.strokeStyle = leftGrad; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (leftBuf) {
       try {
         const img = await loadImage(leftBuf);
         if (img) {
-          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          const sc = Math.max(240 / img.width, 240 / img.height);
           ctx.drawImage(img, leftX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
-        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2); }
-      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2); }
+        } else { ctx.fillStyle = '#2d1b5e'; ctx.fillRect(leftX - ar, cy - ar, 240, 240); }
+      } catch { ctx.fillStyle = '#2d1b5e'; ctx.fillRect(leftX - ar, cy - ar, 240, 240); }
     } else {
-      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(leftX - ar, cy - ar, ar * 2, ar * 2);
+      ctx.fillStyle = '#2d1b5e'; ctx.fillRect(leftX - ar, cy - ar, 240, 240);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a16207'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(leftX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#ffd700'; ctx.stroke();
 
-    // Right avatar with glowing gold ring
-    ctx.save(); ctx.shadowColor = '#a16207'; ctx.shadowBlur = 34;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 9; ctx.strokeStyle = '#a16207'; ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.shadowColor = '#16a34a'; ctx.shadowBlur = 22;
-    ctx.beginPath(); ctx.arc(rightX, cy, ar + 4, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = '#86efac'; ctx.stroke(); ctx.restore();
-
+    // Right avatar - royal blue/gold glow ring
+    const rightGrad = ctx.createLinearGradient(rightX - ar - 20, cy - ar - 20, rightX + ar + 20, cy + ar + 20);
+    rightGrad.addColorStop(0, '#4a1f8c'); rightGrad.addColorStop(1, '#ffd700');
+    ctx.save(); ctx.shadowColor = '#4a1f8c'; ctx.shadowBlur = 40;
+    ctx.beginPath(); ctx.arc(rightX, cy, ar + 14, 0, Math.PI * 2); ctx.lineWidth = 12; ctx.strokeStyle = rightGrad; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.clip();
     if (rightBuf) {
       try {
         const img = await loadImage(rightBuf);
         if (img) {
-          const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
+          const sc = Math.max(240 / img.width, 240 / img.height);
           ctx.drawImage(img, rightX - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc);
-        } else { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2); }
-      } catch { ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2); }
+        } else { ctx.fillStyle = '#2d1b5e'; ctx.fillRect(rightX - ar, cy - ar, 240, 240); }
+      } catch { ctx.fillStyle = '#2d1b5e'; ctx.fillRect(rightX - ar, cy - ar, 240, 240); }
     } else {
-      ctx.fillStyle = '#2a1a4a'; ctx.fillRect(rightX - ar, cy - ar, ar * 2, ar * 2);
+      ctx.fillStyle = '#2d1b5e'; ctx.fillRect(rightX - ar, cy - ar, 240, 240);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 6; ctx.strokeStyle = '#a16207'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(rightX, cy, ar, 0, Math.PI * 2); ctx.lineWidth = 7; ctx.strokeStyle = '#ffd700'; ctx.stroke();
 
-    // Wedding rings between avatars
-    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#a16207';
-    ctx.shadowColor = '#15803d'; ctx.shadowBlur = 14;
-    ctx.fillText('💍', W / 2, cy + 10);
+    // ── Center wedding rings heart ──
+    const hx = W / 2, hy = cy;
+    // Heart glow aura
+    const hg2 = ctx.createRadialGradient(hx, hy, 0, hx, hy, 130);
+    hg2.addColorStop(0, 'rgba(255,25,148,0.45)'); hg2.addColorStop(1, 'transparent');
+    ctx.fillStyle = hg2; ctx.beginPath(); ctx.arc(hx, hy, 130, 0, Math.PI * 2); ctx.fill();
+
+    // Heart shape
+    ctx.save(); ctx.shadowColor = '#ff1744'; ctx.shadowBlur = 34; ctx.fillStyle = '#ff1744';
+    ctx.beginPath();
+    const s = 1.18;
+    ctx.moveTo(hx, hy + 34 * s);
+    ctx.bezierCurveTo(hx - 64 * s, hy - 10 * s, hx - 80 * s, hy - 60 * s, hx, hy - 30 * s);
+    ctx.bezierCurveTo(hx + 80 * s, hy - 60 * s, hx + 64 * s, hy - 10 * s, hx, hy + 34 * s);
+    ctx.fill(); ctx.restore();
+
+    // Wedding rings emoji in center of heart
+    ctx.font = '48px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 10;
+    ctx.fillText('💍', hx, hy - 2);
     ctx.shadowBlur = 0;
 
-    // Bouquet above center
-    ctx.font = '44px serif'; ctx.fillStyle = '#15803d';
-    ctx.fillText('🪴', W / 2, cy - ar - 36);
+    // Match / together text under heart
+    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#ffffff';
+    ctx.fillText('Together forever', hx, hy + 46);
 
-    // ========== NAMES ==========
-    const leftName = o.leftName || 'Bride';
-    const rightName = o.rightName || 'Groom';
-    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#14532d';
-    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
+    // ── Flying decorative elements ──
+    ctx.font = '20px serif';
+    const flies = [
+      { x: hx - 150, y: hy - 80, t: '✦' }, { x: hx + 145, y: hy - 75, t: '✧' },
+      { x: hx - 130, y: hy + 70, t: '♥' }, { x: hx + 125, y: hy + 75, t: '★' },
+      { x: hx - 170, y: hy + 10, t: '☆' }, { x: hx + 165, y: hy + 5, t: '♥' },
+      { x: hx - 190, y: hy - 40, t: '💍' }, { x: hx + 185, y: hy - 35, t: '💍' },
+    ];
+    flies.forEach((f) => ctx.fillText(f.t, f.x, f.y));
+
+    // ── Connection line between avatars ──
+    const connGrad = ctx.createLinearGradient(leftX + ar, cy, rightX - ar, cy);
+    connGrad.addColorStop(0, '#d63384'); connGrad.addColorStop(0.5, '#ffd700'); connGrad.addColorStop(1, '#4a1f8c');
+    ctx.strokeStyle = connGrad; ctx.lineWidth = 5; ctx.setLineDash([18, 10]);
+    ctx.beginPath(); ctx.moveTo(leftX + ar + 10, cy); ctx.lineTo(rightX - ar - 10, cy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // ── Names section ──
+    const leftName = o.leftName || 'My Love';
+    const rightName = o.rightName || 'My Heart';
+    ctx.font = 'bold 34px Georgia'; ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 10;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(fit(ctx, `${leftName}  +  ${rightName}`, 880), W / 2, cy + ar + 52);
+    ctx.fillText(fit(ctx, leftName, 300), leftX, cy + ar + 62);
+    ctx.fillText(fit(ctx, rightName, 300), rightX, cy + ar + 62);
     ctx.shadowBlur = 0;
 
-    ctx.font = 'italic 21px Georgia'; ctx.fillStyle = '#166534';
-    ctx.fillText('Two names, one calendar, and absolutely no shared chores app.', W / 2, cy + ar + 88);
+    ctx.font = 'italic 24px Georgia'; ctx.fillStyle = '#ffeaa7';
+    ctx.fillText('✨ Just Married ✨', W / 2, cy + ar + 100);
 
-    // ========== FOOTER ==========
-    const fy = H - 34;
-    const fg = ctx.createLinearGradient(200, fy - 18, 800, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#a16207'); fg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = fg; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(800, fy); ctx.stroke();
-    ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#14532d';
-    ctx.fillText('Love like this is worth tears.', W / 2, fy + 14);
+    // ── Footer section ──
+    const fy = H - 100;
+    const fdg = ctx.createLinearGradient(W / 3, fy - 20, W * 2 / 3, fy - 20);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ffd700'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W / 3, fy); ctx.lineTo(W * 2 / 3, fy); ctx.stroke();
 
-    return cv.canvas.toDataURL('image/png');
+    ctx.font = 'italic 22px Georgia'; ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = 'rgba(255,215,0,0.6)'; ctx.shadowBlur = 5;
+    ctx.fillText(o.footer || '✨ Bound by love, sealed by iKON BOT ✨', W / 2, fy + 30);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '18px serif'; ctx.fillStyle = '#c9a7ff';
+    ctx.fillText('• ── 💍 ── •', W / 2, fy + 52);
+
+    ctx.font = '20px serif'; ctx.fillStyle = '#ffeaa7';
+    ctx.fillText('👰 🤵 💍 💐 💖 🥂', W / 2, fy + 74);
+
+    return await canvasKit.toBuffer(cv.canvas);
   } catch (err) {
     const { error } = require('./helpers');
     error(`[CARD] marryCard failed: ${err.message}`);
