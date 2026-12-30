@@ -81,7 +81,10 @@ module.exports = [
     execute: async ({ args, registry, reply, react, event, config }) => guard(reply, event.messageID, 'help', async () => {
       const prefix = config.PREFIX;
       const all = [...registry.values()];
-      const byCategory = decks.group(all);
+      // Hide owner-only commands from the public help listing; show them as hints.
+      const visible = all.filter((c) => c.permission !== 'owner');
+      const hidden = all.filter((c) => c.permission === 'owner');
+      const byCategory = decks.group(visible);
       const want = String(args[0] || '').trim().toLowerCase();
 
       // ── a deck, by its actual name ────────────────────────
