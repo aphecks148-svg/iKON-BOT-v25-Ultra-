@@ -96,9 +96,9 @@ const PROPERTIES = {
 
 /** Upgrades for a business. Each level multiplies income. */
 const BIZ_UPGRADES = {
-  security: { emoji: '🔒', name: 'Security', costMult: 1.5, incomeMult: 1.02, desc: 'Less likely to be robbed.' },
-  marketing: { emoji: '📢', name: 'Marketing', costMult: 1.5, incomeMult: 1.03, desc: 'More customers, more cash.' },
-  equipment: { emoji: '⚙️', name: 'Equipment', costMult: 1.5, incomeMult: 1.04, desc: 'Faster turnover, higher yield.' },
+  security: { emoji: '🔒', name: 'Security', costMult: 2.0, incomeMult: 1.02, desc: 'Less likely to be robbed.' },
+  marketing: { emoji: '📢', name: 'Marketing', costMult: 2.0, incomeMult: 1.03, desc: 'More customers, more cash.' },
+  equipment: { emoji: '⚙️', name: 'Equipment', costMult: 2.0, incomeMult: 1.04, desc: 'Faster turnover, higher yield.' },
 };
 
 /** Income for a specific owned business record. */

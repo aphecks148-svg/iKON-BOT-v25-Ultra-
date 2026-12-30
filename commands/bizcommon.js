@@ -214,9 +214,17 @@ function planUpgrade(kind, userDoc, id, requestedUpgrade) {
   }
 
   const up = BIZ_UPGRADES[next];
+  const upgradeLevel = current.length + 1;
+  // Difficult requirements: each upgrade level requires higher player level
+  const requiredPlayerLevel = 1 + upgradeLevel * 5;
+  if ((userDoc.level || 1) < requiredPlayerLevel) {
+    return { ok: false, error: 'level_too_low', name: data.name, requiredLevel: requiredPlayerLevel };
+  }
+  // Steeper cost scaling: 2.0x per level instead of 1.5x
+  const costMult = 2.0;
   const cost = kind === 'biz'
-    ? Math.floor(data.price * Math.pow(up.costMult, owned.level))
-    : Math.floor(data.income * 10 * Math.pow(up.costMult, owned.level));
+    ? Math.floor(data.price * Math.pow(costMult, upgradeLevel))
+    : Math.floor(data.income * 10 * Math.pow(costMult, upgradeLevel));
   return {
     ok: true,
     kind,
@@ -227,6 +235,7 @@ function planUpgrade(kind, userDoc, id, requestedUpgrade) {
     cost,
     before: bizIncomeOf(owned, data.income),
     baseIncome: data.income,
+    requiredLevel: requiredPlayerLevel,
   };
 }
 

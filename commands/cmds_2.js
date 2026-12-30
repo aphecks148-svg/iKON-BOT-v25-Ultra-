@@ -2966,6 +2966,8 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
           await reply(`🏢 ${plan.name} is fully upgraded.`, event.messageID);
         } else if (plan.error === 'already_has') {
           await reply(`🏢 You already have ${BIZ_UPGRADES[plan.upgrade].name}.\n💡 Available upgrades: ${plan.available.map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
+        } else if (plan.error === 'level_too_low') {
+          await reply(`❌ You need to be level ${plan.requiredLevel} to upgrade this further. Your level: ${userDoc.level || 1}.`, event.messageID);
         } else {
           await reply('❌ Unknown business. `!bizlist` shows what is for sale.', event.messageID);
         }
@@ -3124,6 +3126,8 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
           await reply(`🏠 ${plan.name} is fully upgraded.`, event.messageID);
         } else if (plan.error === 'already_has') {
           await reply(`🏠 You already have ${BIZ_UPGRADES[plan.upgrade].name}.\n💡 Available upgrades: ${plan.available.map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
+        } else if (plan.error === 'level_too_low') {
+          await reply(`❌ You need to be level ${plan.requiredLevel} to upgrade this further. Your level: ${userDoc.level || 1}.`, event.messageID);
         } else {
           await reply('❌ Unknown property. `!proplist` shows what is for sale.', event.messageID);
         }
