@@ -1802,7 +1802,9 @@ ${lines.join('\n')}`, event.messageID);
           return;
         }
 
-        await debit(leader, PAYOUT.heistLoss, 'heist_loss', { crewBusted: true });
+        const heistActivityId = failurePenalty.makeActivityId('heist', leader.uid);
+        const heistPenalty = failurePenalty.calculateFailurePenalty(PAYOUT.heist[1], 'extreme');
+        await failurePenalty.processActivityFailure({ activityId: heistActivityId, uid: leader.uid, potentialReward: PAYOUT.heist[1], riskLevel: 'extreme', action: 'heist_failure', userDoc: leader, metadata: { crewBusted: true } });
         await reply(
           '💥 THE HEIST FAILED\n'
           + '· · · · · · ·\n'
