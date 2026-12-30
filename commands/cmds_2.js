@@ -1400,12 +1400,13 @@ ${lines.join('\n')}`, event.messageID);
       if (!group) { try { group = await Group.create({ tid: String(event.threadID) }); } catch (e) { await reply('No group record.', event.messageID); return; } }
       if (!group.autoReact) group.autoReact = { enabled: false, emojis: [] };
       const sub = (args[0] || '').toLowerCase();
-      if (sub === 'on') { group.autoReact.enabled = true; await group.save(); await reply('😀 Auto-react is ON. I will react to every message with the emojis on the list.', event.messageID); return; }
-      if (sub === 'off') { group.autoReact.enabled = false; await group.save(); await reply('😀 Auto-react is OFF. No more reactions.', event.messageID); return; }
+      if (sub === 'on') { group.set('autoReact.enabled', true); group.markModified('autoReact'); await group.save(); await reply('😀 Auto-react is ON. I will react to every message with the emojis on the list.', event.messageID); return; }
+      if (sub === 'off') { group.set('autoReact.enabled', false); group.markModified('autoReact'); await group.save(); await reply('😀 Auto-react is OFF. No more reactions.', event.messageID); return; }
       if (sub === 'add') {
         const e = args[1];
         if (!e) { await reply('Usage: !autoreact add <emoji>', event.messageID); return; }
         if (!group.autoReact.emojis.includes(e)) group.autoReact.emojis.push(e);
+        group.markModified('autoReact');
         await group.save();
         await reply('😀 Added ' + e + ' to the react list. Current: ' + group.autoReact.emojis.join(' '), event.messageID);
         return;
@@ -1413,6 +1414,7 @@ ${lines.join('\n')}`, event.messageID);
       if (sub === 'remove') {
         const e = args[1];
         group.autoReact.emojis = (group.autoReact.emojis || []).filter((x) => x !== e);
+        group.markModified('autoReact');
         await group.save();
         await reply('😀 Removed ' + e + '. Current: ' + (group.autoReact.emojis.join(' ') || '(none)'), event.messageID);
         return;
