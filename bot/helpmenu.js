@@ -184,7 +184,7 @@ function exampleFrom(usage) {
 function commandLines(commands, prefix) {
   const width = columnWidth(commands);
   return commands.map((cmd) => {
-    const name = `${prefix}${cmd.name}`;
+    const name = cmd.name;
     const blurb = blurbFor(cmd);
     // The padding goes outside the backticks. Inside, it becomes part of the
     // rendered code and every row carries a tail of meaningless spaces.
@@ -332,7 +332,7 @@ function commandPage({ cmd, prefix, cat = categories.get(cmd.category) }) {
     `⏱️ ${cmd.cooldown}s between uses`,
     `📂 ${cat.label}`,
   ];
-  if (aliases.length) rows.push(`🔗 also \`${prefix}${aliases.join('` `')}\``);
+  // aliases hidden in command listings
 
   lines.push('', ...rows);
 
