@@ -84,9 +84,9 @@ const HARD_MISSION = {
 /** Investment types — different risk/reward tiers for `!invest`.
  * min/max are raw coin amounts (current economy units), not k()-scaled. */
 const INVESTMENT_TYPES = {
-  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.015, gainMax: 0.06, desc: 'Low-risk government bonds. Small but steady return.' },
-  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.03, gainMax: 0.11, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
-  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.07, gainMax: 0.22, desc: 'High-risk venture plays. Big wins, big losses.' },
+  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.005, gainMax: 0.02, desc: 'Low-risk government bonds. Small but steady return.' },
+  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.01, gainMax: 0.04, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
+  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.025, gainMax: 0.08, desc: 'High-risk venture plays. Big wins, big losses.' },
 };
 
 /** Passive-income cycle boost: businesses, properties and payday pay ×1.5 on
@@ -99,7 +99,7 @@ const INVESTMENT_TYPES = {
  * business or property is 1.331× on top of the base cycle boost and the
  * level growth; that is deliberate, because upgrades are what a player
  * "invests in" and the amount they can collect should go up when they do. */
-const INCOME_BOOST = 1.5;
+const INCOME_BOOST = 1.0;
 /** Income multiplier from a single upgrade held by a business or property. */
 const UPGRADE_INCOME_MULT = 1.10;
 

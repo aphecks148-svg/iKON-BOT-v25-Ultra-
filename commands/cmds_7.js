@@ -1129,6 +1129,9 @@ const commands = [];
           // Failure adds five stars and ten minutes in the cell.
           const stars2 = await addWanted(userDoc, 5);
           jail(userDoc, 10, 'gta:mission_jail');
+          // Failure costs a fine: 25% of the expected reward midpoint.
+          const failFine = Math.floor(((m.reward[0] + m.reward[1]) / 2) * 0.25);
+          if (failFine > 0) await spend(userDoc, failFine, 'gta:mission_bust_fine', { mission: m.id, fine: failFine });
           // 30% chance the cops take a car or a weapon — never a pet. Crushed,
           // not deleted: !gtarepair can save it, !gtareremove clears it.
           const gearPool = [...t.cars.map((c) => ({ kind: 'car', rec: c })), ...t.weapons.map((w) => ({ kind: 'weapon', rec: w }))];
