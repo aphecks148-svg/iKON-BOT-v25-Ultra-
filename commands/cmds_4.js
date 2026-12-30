@@ -33,7 +33,7 @@ const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const profile = require('../bot/profile');
 const pb = require('../bot/petbattler');
-const { fmt, parseAmount, guard } = require('../bot/helpers');
+const { fmt, parseAmount, guard, formatMoney } = require('../bot/helpers');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
 const cards = require('../bot/cards');
@@ -313,7 +313,7 @@ const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = (arr) => arr[rand(0, arr.length - 1)];
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 
 /** Visual bar: █ filled, ░ empty. pct is 0–100. */

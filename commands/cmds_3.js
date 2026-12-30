@@ -25,7 +25,7 @@ const Inventory = require('../models/Inventory');
 const Pet = require('../models/Pet');
 const mongo = require('../bot/mongo');
 const canvasKit = require('../bot/canvas');
-const { fmt, guard } = require('../bot/helpers');
+const { fmt, guard, formatMoney } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const cache = require('../bot/cache');
 const realProfile = require('../bot/profile');
@@ -304,7 +304,7 @@ const AWAKENING_TIERS = [
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = (arr) => arr[rand(0, arr.length - 1)];
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 
 /** Small story line so replies feel like a city, not a spreadsheet. */

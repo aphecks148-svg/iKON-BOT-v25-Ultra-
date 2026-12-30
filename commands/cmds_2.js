@@ -27,7 +27,7 @@ const Group = require('../models/Group');
 const mongo = require('../bot/mongo');
 const cache = require('../bot/cache');
 const canvasKit = require('../bot/canvas');
-const { fmt, savage, parseAmount, guard } = require('../bot/helpers');
+const { fmt, savage, parseAmount, guard, formatMoney } = require('../bot/helpers');
 const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
@@ -221,7 +221,7 @@ async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = 
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = (arr) => arr[rand(0, arr.length - 1)];
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 
 /** Small story line to keep replies feeling like a city, not a spreadsheet. */

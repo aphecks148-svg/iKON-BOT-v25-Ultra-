@@ -22,7 +22,7 @@ const toggles = require('../bot/toggles');
 const mongo = require('../bot/mongo');
 const canvas = require('../bot/canvas');
 const loader = require('../bot/loader');
-const { fmt, describeSendError, lastSent, error, reply: helpersReply, savage, guard } = require('../bot/helpers');
+const { fmt, describeSendError, lastSent, error, reply: helpersReply, savage, guard, formatMoney } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const moderation = require('../bot/moderation');
 // The same real-name resolution the cards use, so a text list and a card cannot

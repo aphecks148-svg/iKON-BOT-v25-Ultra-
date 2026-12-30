@@ -1,3 +1,4 @@
+const { formatMoney } = require('../bot/helpers');
 'use strict';
 
 /**
@@ -22,7 +23,7 @@ const INCOME_BOOST = 1.25;
 const UPGRADE_INCOME_MULT = 1.10;
 const EMPLOYEE_INCOME_MULT = 0.05;
 
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 
 /** Income one owned business/property would pay right now. */
 function bizIncomeOf(owned, baseIncome) {

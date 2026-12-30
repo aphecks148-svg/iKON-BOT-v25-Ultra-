@@ -44,7 +44,7 @@ const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
 const cards = require('../bot/cards');
-const { fmt, parseAmount, guard } = require('../bot/helpers');
+const { fmt, parseAmount, guard, formatMoney } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const rarity = require('../bot/content');
@@ -327,7 +327,7 @@ const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 
 /** Clamp a signed fraction (or anything) to [lo, hi] without flooring. */
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 const story = () => pick(CRIME_LORE);
 

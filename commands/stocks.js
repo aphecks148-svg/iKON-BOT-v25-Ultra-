@@ -1,3 +1,4 @@
+const { formatMoney } = require('../bot/helpers');
 'use strict';
 
 /**
@@ -11,7 +12,7 @@
  */
 
 const CASH = 'K-Cash';
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 
 const STONKS = [
   { ticker: 'IKON', name: 'iKON Corp', emoji: '🏢', price: 200, vol: 8 },

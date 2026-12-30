@@ -490,11 +490,35 @@ function parseAmount(value) {
   return n * mult;
 }
 
+/** Compact money formatter: 1500000 -> "1.5m", 50000 -> "50k", etc. */
+function formatMoney(amount) {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return '0';
+  const neg = n < 0;
+  const abs = Math.abs(n);
+  const suffixes = [
+    { v: 1e15, s: 'q' },
+    { v: 1e12, s: 't' },
+    { v: 1e9, s: 'b' },
+    { v: 1e6, s: 'm' },
+    { v: 1e3, s: 'k' },
+  ];
+  for (const { v, s } of suffixes) {
+    if (abs >= v) {
+      const val = abs / v;
+      const rounded = val >= 100 ? Math.round(val) : (val >= 10 ? Math.round(val * 10) / 10 : Math.round(val * 100) / 100);
+      const str = rounded.toString().replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+      return (neg ? '-' : '') + str + s;
+    }
+  }
+  return (neg ? '-' : '') + Math.round(abs).toString();
+}
+
 module.exports = {
   log, error, reply, react, typing, thinkPause, safe, isGroupThread, fmt, parseAmount,
   clearSendError, lastSendError: () => lastSendError, describeSendError,
   lastSent, rememberLastSent, isSessionLost, noteSessionLost,
-  savage, guard,
+  savage, guard, formatMoney,
 };
 
 /**

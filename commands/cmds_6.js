@@ -35,7 +35,7 @@ const canvasKit = require('../bot/canvas');
 // disagree about who somebody is.
 const cards = require('../bot/cards');
 const mongo = require('../bot/mongo');
-const { fmt, guard } = require('../bot/helpers');
+const { fmt, guard, formatMoney } = require('../bot/helpers');
 const permissions = require('../bot/permissions');
 const userTarget = require('../bot/target');
 const pending = require('../bot/pending');
@@ -98,7 +98,7 @@ const CONFESSIONS = [
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = (arr) => arr[rand(0, arr.length - 1)];
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 
 const story = () => pick([

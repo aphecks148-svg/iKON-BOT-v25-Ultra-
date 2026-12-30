@@ -32,7 +32,7 @@ const { guard } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const num = (v) => Number(v || 0).toLocaleString('en-US');
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;

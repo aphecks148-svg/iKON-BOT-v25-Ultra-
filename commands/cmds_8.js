@@ -1111,7 +1111,7 @@ async function sendCard(reply, event, api, userDoc, { title, emoji = '', body = 
 
 const clamp = (v) => Math.max(0, Math.floor(Number(v) || 0));
 const num = (v) => Number(v || 0).toLocaleString('en-US');
-const kc = (v) => `${Number(v || 0).toLocaleString('en-US')} ${CASH}`;
+const kc = (v) => `${formatMoney(v)} ${CASH}`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
