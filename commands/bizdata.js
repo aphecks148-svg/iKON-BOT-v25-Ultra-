@@ -96,16 +96,16 @@ const PROPERTIES = {
 
 /** Upgrades for a business. Each level multiplies income. */
 const BIZ_UPGRADES = {
-  security: { emoji: '🔒', name: 'Security', costMult: 1.5, incomeMult: 1.05, desc: 'Less likely to be robbed.' },
-  marketing: { emoji: '📢', name: 'Marketing', costMult: 1.5, incomeMult: 1.1, desc: 'More customers, more cash.' },
-  equipment: { emoji: '⚙️', name: 'Equipment', costMult: 1.5, incomeMult: 1.15, desc: 'Faster turnover, higher yield.' },
+  security: { emoji: '🔒', name: 'Security', costMult: 1.5, incomeMult: 1.02, desc: 'Less likely to be robbed.' },
+  marketing: { emoji: '📢', name: 'Marketing', costMult: 1.5, incomeMult: 1.03, desc: 'More customers, more cash.' },
+  equipment: { emoji: '⚙️', name: 'Equipment', costMult: 1.5, incomeMult: 1.04, desc: 'Faster turnover, higher yield.' },
 };
 
 /** Income for a specific owned business record. */
 function bizIncome(biz) {
   const data = BUSINESSES[biz.id];
   if (!data) return 0;
-  const levelMult = 1 + ((biz.level || 1) - 1) * 0.2;
+  const levelMult = 1 + ((biz.level || 1) - 1) * 0.1;
   const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult : 1), 1);
   return Math.floor(data.income * levelMult * upgradeMult);
 }

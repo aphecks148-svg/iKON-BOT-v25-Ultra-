@@ -187,29 +187,30 @@ async function applyUpgrade(userDoc, plan, deps) {
  * @returns {{ok:true, owned, data, up, next, cost, before, baseIncome}
  *         | {ok:false, error, ...}}
  */
+const MAX_UPGRADES = 10;
+
 function planUpgrade(kind, userDoc, id, requestedUpgrade) {
   const resolved = kind === 'biz' ? resolveBiz(userDoc, id) : resolveProp(userDoc, id);
   if (!resolved) return { ok: false, error: 'not_owned' };
   const { owned, data } = resolved;
   const current = owned.upgrades || [];
 
-  if (current.length >= UPGRADE_TYPES.length) {
+  if (current.length >= MAX_UPGRADES) {
     return { ok: false, error: 'fully_upgraded', name: data.name };
   }
   let next = null;
   if (requestedUpgrade) {
     if (!UPGRADE_TYPES.includes(requestedUpgrade)) return { ok: false, error: 'bad_upgrade' };
-    if (current.includes(requestedUpgrade)) {
-      return {
-        ok: false,
-        error: 'already_has',
-        upgrade: requestedUpgrade,
-        available: UPGRADE_TYPES.filter((u) => !current.includes(u)),
-      };
-    }
     next = requestedUpgrade;
   } else {
-    next = UPGRADE_TYPES.find((u) => !current.includes(u));
+    // Cycle through upgrade types: pick the one with fewest purchases so far.
+    const counts = {};
+    for (const u of UPGRADE_TYPES) counts[u] = 0;
+    for (const u of current) counts[u] = (counts[u] || 0) + 1;
+    let minCount = Infinity;
+    for (const u of UPGRADE_TYPES) {
+      if (counts[u] < minCount) { minCount = counts[u]; next = u; }
+    }
   }
 
   const up = BIZ_UPGRADES[next];
