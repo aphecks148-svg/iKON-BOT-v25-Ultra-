@@ -26,6 +26,7 @@ const User = require('../models/User');
 const Economy = require('../models/Economy');
 const economy = require('../bot/economy');
 const failurePenalty = require('../bot/failurePenalty');
+const difficulty = require('../bot/difficulty');
 const Inventory = require('../models/Inventory');
 const Group = require('../models/Group');
 const config = require('../config');
@@ -2890,9 +2891,16 @@ module.exports = [
 
       if (result.winner === 'a') {
         // Victory — try to catch the wild pet.
+        // Difficulty engine: hunt success chance based on mode and pet level.
+        const huntOutcome = difficulty.processActivityOutcome('pet_hunt_' + mode, {
+          level: userDoc.level || 1,
+          pet: pet.level || 1,
+          equipment: 0,
+          skills: pet.mastery || 0,
+        });
         const baseChance = pb.catchChance(pet, wild);
         const chance = Math.min(0.95, baseChance + (mode === 'rare' ? 0.2 : mode === 'expedition' ? 0.05 : 0));
-        const didCatch = Math.random() < chance;
+        const didCatch = huntOutcome.success && (Math.random() < chance);
 
         pet.stats = pet.stats || {};
         pet.stats.kills = clamp(pet.stats.kills) + 1;
