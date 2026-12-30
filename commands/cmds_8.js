@@ -1008,26 +1008,7 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
     }
   }
 
-  // 2. Thirty seconds of the real record, off the store's preview.
-  if (hit.preview) {
-    const sent = await sendAudio({
-      reply,
-      messageID,
-      url: hit.preview,
-      body: `🎙️ **SINGING: ${String(title).slice(0, 80)}**\n`
-        + '· · · · · · ·\n'
-        + (guide ? `${guide}\n` : '')
-        + `🎙️ ${artist || 'unknown'}\n`
-        + '🎧 Thirty seconds of the actual record — the store only lets us have that much.\n'
-        + `🔎 ${q}`,
-    });
-    if (sent) {
-      await charge(userDoc, FEES.sing, 'downloader:sing');
-      return true;
-    }
-  }
-
-  // 3. The voice box, reading the real words. This is the path that has to
+  // 2. The voice box, reading the real words. (Full song — no 30-second previews.) This is the path that has to
   // sing the whole song: no recording to send, so the voice box reads every
   // verse and every chorus. The old code stopped at the tenth line and cut the
   // audio at about 1,400 characters, which turned a three-minute song into a
