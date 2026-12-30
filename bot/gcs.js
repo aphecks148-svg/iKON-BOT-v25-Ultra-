@@ -492,17 +492,29 @@ async function cleanup(api, opts = {}) {
     }
   }
 
-  // Disabled check: for accounts not already flagged, call getUserInfo to see
-  // whether Facebook can still resolve the profile. Runs within the per-chat
-  // lookup budget so one enormous group cannot spend the whole run on itself.
-  if (checkDisabled && !dryRun) {
-    const toCheck = dead.filter((d) => d.kind !== 'disabled');
-    for (const entry of toCheck) {
+  // Disabled check: call getUserInfo for accounts not already flagged as dead,
+  // to see whether Facebook can still resolve the profile. Also check accounts
+  // that look alive (have a name and thumb) but may be suspended/disabled.
+  // Runs within the per-chat lookup budget so one enormous group cannot spend
+  // the whole run on itself.
+  if (checkDisabled) {
+    // Build a set of already-flagged UIDs
+    const flaggedUids = new Set(dead.map((d) => d.uid));
+    // Check all members that weren't already flagged
+    for (const thread of threads) {
+      const tid = tidOf(thread);
+      if (!tid) continue;
       // eslint-disable-next-line no-await-in-loop
-      if (await isAccountDisabled(api, entry.uid)) {
-        byKind[entry.kind] = Math.max(0, (byKind[entry.kind] || 1) - 1);
-        entry.kind = 'disabled';
-        byKind.disabled = (byKind.disabled || 0) + 1;
+      const members = await membersOf(api, tid);
+      const exempt = await exemptIds(api, tid);
+      for (const m of members) {
+        if (!m.uid || exempt.has(m.uid) || flaggedUids.has(m.uid)) continue;
+        // eslint-disable-next-line no-await-in-loop
+        if (await isAccountDisabled(api, m.uid)) {
+          dead.push({ threadID: tid, uid: m.uid, name: m.name || '(no name)', thumbSrc: m.thumbSrc, kind: 'disabled' });
+          byKind.disabled = (byKind.disabled || 0) + 1;
+          flaggedUids.add(m.uid);
+        }
       }
     }
   }
