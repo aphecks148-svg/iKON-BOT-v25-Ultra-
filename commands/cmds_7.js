@@ -39,6 +39,7 @@ const Group = require('../models/Group');
 const cache = require('../bot/cache');
 const mongo = require('../bot/mongo');
 const economy = require('../bot/economy');
+const failurePenalty = require('../bot/failurePenalty');
 const canvasKit = require('../bot/canvas');
 // The same real-name resolution the cards use, so a text list and a card cannot
 // disagree about who somebody is.
@@ -1129,9 +1130,10 @@ const commands = [];
           // Failure adds five stars and ten minutes in the cell.
           const stars2 = await addWanted(userDoc, 5);
           jail(userDoc, 10, 'gta:mission_jail');
-          // Failure costs a fine: 25% of the expected reward midpoint.
-          const failFine = Math.floor(((m.reward[0] + m.reward[1]) / 2) * 0.25);
-          if (failFine > 0) await spend(userDoc, failFine, 'gta:mission_bust_fine', { mission: m.id, fine: failFine });
+          // Failure penalty via centralized engine: 2.5× the potential reward.
+          const potentialReward = Math.floor((m.reward[0] + m.reward[1]) / 2);
+          const gtaActivityId = failurePenalty.makeActivityId('gta_mission_' + m.id, userDoc.uid);
+          await failurePenalty.processActivityFailure({ activityId: gtaActivityId, uid: userDoc.uid, potentialReward, riskLevel: 'high', action: 'gta_mission_failure', userDoc, metadata: { mission: m.id } });
           // 30% chance the cops take a car or a weapon — never a pet. Crushed,
           // not deleted: !gtarepair can save it, !gtareremove clears it.
           const gearPool = [...t.cars.map((c) => ({ kind: 'car', rec: c })), ...t.weapons.map((w) => ({ kind: 'weapon', rec: w }))];

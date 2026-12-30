@@ -28,7 +28,7 @@ const processed = new Set();
 /** Risk level registry: activityName -> risk level. */
 const ACTIVITY_RISK = {
   // Pets
-  'pet_fight': 'high',
+  'pet_fight': 'normal',
   'pet_steal': 'high',
   'pet_battle': 'normal',
   'pet_arena': 'high',

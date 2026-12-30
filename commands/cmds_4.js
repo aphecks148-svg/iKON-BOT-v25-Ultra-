@@ -25,6 +25,7 @@ const Pet = require('../models/Pet');
 const User = require('../models/User');
 const Economy = require('../models/Economy');
 const economy = require('../bot/economy');
+const failurePenalty = require('../bot/failurePenalty');
 const Inventory = require('../models/Inventory');
 const Group = require('../models/Group');
 const config = require('../config');
@@ -2183,7 +2184,8 @@ module.exports = [
         myPet.diedAt = new Date();
 
         const loss = Math.min(1000, clamp(userDoc.coins));
-        await spend(userDoc, loss, 'pet:quickfight_loss', { victim: victimUid });
+        const pfActivityId = failurePenalty.makeActivityId('pet_fight', userDoc.uid);
+        await failurePenalty.processActivityFailure({ activityId: pfActivityId, uid: userDoc.uid, potentialReward: 1000, riskLevel: 'normal', action: 'pet_fight_loss', userDoc, metadata: { victim: victimUid } });
         await earn(victim, loss, 'pet:quickfight_win', { victor: victimUid, pet: myPet.name });
 
         const xpGained = 150 + Math.floor(mine * 0.3);
