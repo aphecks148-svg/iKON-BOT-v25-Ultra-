@@ -925,55 +925,56 @@ async function pokemonCard(pokemon) {
     if (!cv) return null;
     const ctx = cv.ctx;
 
-    // ── Rarity-based gradient background ──
+    // ── Dark background with type-tinted aura ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, pal.grad[0]);
-    bg.addColorStop(0.5, pal.grad[1]);
-    bg.addColorStop(1, pal.grad[2]);
+    bg.addColorStop(0, '#0a0a12'); bg.addColorStop(0.5, '#161220'); bg.addColorStop(1, '#0f0b16');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Radial glow behind centre
-    const glow = ctx.createRadialGradient(W/2, H*0.42, 0, W/2, H*0.42, Math.max(W,H)*0.55);
-    glow.addColorStop(0, pal.glow); glow.addColorStop(1, 'transparent');
-    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+    // Magical glowing aura behind centre, matching type colour
+    const aura = ctx.createRadialGradient(W/2, H*0.42, 0, W/2, H*0.42, Math.max(W,H)*0.6);
+    aura.addColorStop(0, pal.glow || 'rgba(255,255,255,0.08)'); aura.addColorStop(1, 'transparent');
+    ctx.fillStyle = aura; ctx.fillRect(0, 0, W, H);
 
-    // ── Rarity-coloured outer frame ──
-    ctx.beginPath(); ctx.roundRect(18, 18, W - 36, H - 36, 28);
-    ctx.lineWidth = 5; ctx.strokeStyle = pal.frame; ctx.stroke();
+    // ── Rainbow gradient outer frame (premium holographic) ──
+    const rainbow = ctx.createLinearGradient(0, 0, W, H);
+    rainbow.addColorStop(0, '#FF0000'); rainbow.addColorStop(1/6, '#FFFF00'); rainbow.addColorStop(2/6, '#00FF00');
+    rainbow.addColorStop(3/6, '#00FFFF'); rainbow.addColorStop(4/6, '#0000FF'); rainbow.addColorStop(5/6, '#FF00FF'); rainbow.addColorStop(1, '#FF0000');
+    ctx.beginPath(); ctx.roundRect(16, 16, W - 32, H - 32, 30);
+    ctx.lineWidth = 8; ctx.strokeStyle = rainbow; ctx.stroke();
 
-    // Inner thinner frame in lighter rarity tone
-    ctx.beginPath(); ctx.roundRect(26, 26, W - 52, H - 52, 20);
-    ctx.lineWidth = 2; ctx.strokeStyle = pal.frame; ctx.strokeStyle = pal.frame; ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1;
+    // Inner gold frame
+    ctx.beginPath(); ctx.roundRect(24, 24, W - 48, H - 48, 24);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#FFD700'; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
 
     // ── Header ──
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = pal.frame; ctx.shadowBlur = 20;
-    ctx.font = 'bold 52px sans-serif'; ctx.fillStyle = pal.text;
-    ctx.fillText('🌿 WILD ENCOUNTER 🌿', W / 2, 72);
+    ctx.shadowColor = pal.frame; ctx.shadowBlur = 24;
+    ctx.font = 'bold 44px sans-serif'; ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('A WILD POKEMON APPEARED!', W / 2, 74);
     ctx.shadowBlur = 0;
 
-    ctx.font = '20px sans-serif'; ctx.fillStyle = pal.muted;
-    ctx.fillText('A wild ' + (pokemon.name || 'Unknown Pokemon') + ' appeared!', W / 2, 106);
+    ctx.font = '22px sans-serif'; ctx.fillStyle = pal.text || '#E0E0E0';
+    ctx.fillText('A wild ' + (pokemon.name || 'Unknown Pokemon') + ' appeared!', W / 2, 108);
 
     // Decorative rarity bar under header
-    const hg = ctx.createLinearGradient(180, 128, W - 180, 128);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, pal.frame); hg.addColorStop(1, 'transparent');
+    const hg = ctx.createLinearGradient(200, 132, W - 200, 132);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
     ctx.strokeStyle = hg; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(180, 130); ctx.lineTo(W - 180, 130); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(200, 134); ctx.lineTo(W - 200, 134); ctx.stroke();
 
-    // ── Sprite artwork (left side) ──
-    const sx = W * 0.30, sy = H * 0.56, ar = 138;
+    // ── Sprite artwork (centered) ──
+    const sx = W / 2, sy = H * 0.54, ar = 150;
     const imageBytes = await thumbBuffer(dex.sprite(id));
     const art = await loadImage(imageBytes);
 
-    // Glow orb behind sprite
-    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, ar + 50);
-    sg.addColorStop(0, pal.glow); sg.addColorStop(1, 'transparent');
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, ar + 50, 0, Math.PI * 2); ctx.fill();
+    // Glow orb behind sprite, matching type colour
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, ar + 40);
+    sg.addColorStop(0, pal.glow || 'rgba(255,255,255,0.12)'); sg.addColorStop(1, 'transparent');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, ar + 40, 0, Math.PI * 2); ctx.fill();
 
-    // Sprite border ring
-    ctx.save(); ctx.shadowColor = pal.frame; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(sx, sy, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 8; ctx.strokeStyle = pal.frame; ctx.stroke(); ctx.restore();
+    // Sprite border ring in type colour
+    ctx.save(); ctx.shadowColor = pal.frame; ctx.shadowBlur = 28;
+    ctx.beginPath(); ctx.arc(sx, sy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = pal.frame; ctx.stroke(); ctx.restore();
 
     ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, ar, 0, Math.PI * 2); ctx.clip();
     if (art) {
@@ -1025,6 +1026,13 @@ async function pokemonCard(pokemon) {
       ctx.fillText(sparkles[i % sparkles.length], x, y);
     }
     ctx.globalAlpha = 1;
+
+    // Bottom text: Level and rarity
+    const level = dex.pokemonLevelByRarity ? dex.pokemonLevelByRarity(pokemon.rarity) : 5;
+    ctx.textAlign = 'center'; ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
+    ctx.fillText('Level ' + level + '  •  ' + String(pokemon.rarity || 'Unknown').toUpperCase(), W / 2, H - 56);
+    ctx.shadowBlur = 0;
 
     // Footer
     ctx.textAlign = 'right'; ctx.font = '16px sans-serif'; ctx.fillStyle = pal.muted;
