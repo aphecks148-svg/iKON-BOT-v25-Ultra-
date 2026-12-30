@@ -3559,7 +3559,7 @@ Ends in: ${left}s`, event.messageID);
   },
 
   // ─────────────────────────────────────────────────────────
-  // General economy — bank, pay, and the casino block. Payday and the city
+  // General economy — bank, pay, and the casino block. The city
   // loan are business-deck commands: they pay out of, or against, business
   // income, so they live with the empire rather than the treasury.
   // ─────────────────────────────────────────────────────────
