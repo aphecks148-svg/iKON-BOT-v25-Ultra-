@@ -929,17 +929,18 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
   let evoLine = '';
   if (evolved) evoLine = `🔮 **${winnerPet.name} evolved!**\n`;
 
-  if (card) {
-    await reply({
-      body: `${verdict}\n`
-        + evoLine
-        + `🏆 ${winnerPet.emoji || '🐉'} ${winnerPet.name} ⚡${num(powerOf(winnerPet))} (+${num(xpGained)} XP${levelsGained ? ` → Lv ${winnerPet.level}` : ''})\n`
-        + `${defPet ? `💀 ${loserPet.name} ⚡${num(powerOf(loserPet))} — hunger ${clamp(loserPet.hunger)}/100\n` : ''}`
-        + payoutText
-        + `📖 ${story()}`,
-      attachment: card,
-    }, event.messageID);
-  } else {
+  if (!opts.silent) {
+    if (card) {
+      await reply({
+        body: `${verdict}\n`
+          + evoLine
+          + `🏆 ${winnerPet.emoji || '🐉'} ${winnerPet.name} ⚡${num(powerOf(winnerPet))} (+${num(xpGained)} XP${levelsGained ? ` → Lv ${winnerPet.level}` : ''})\n`
+          + `${defPet ? `💀 ${loserPet.name} ⚡${num(powerOf(loserPet))} — hunger ${clamp(loserPet.hunger)}/100\n` : ''}`
+          + payoutText
+          + `📖 ${story()}`,
+        attachment: card,
+      }, event.messageID);
+    } else {
     let battleLog = '';
     const rounds = result.log.slice(0, 8);
     for (const line of rounds) {
@@ -959,6 +960,7 @@ async function runBattle(reply, { attacker, defender, mode, event }, opts = {}) 
       + `🔫 _In iKON City, a pet is family — and family fights back._`,
       event.messageID,
     );
+    }
   }
 
   return result;
@@ -2876,7 +2878,7 @@ module.exports = [
         defender: { user: { uid: '', name: 'Wild', coins: 0 }, pet: wildPet },
         mode: 'hunt',
         event,
-      }, { wild: true });
+      }, { wild: true, silent: true });
 
       if (!result) {
         await reply('⚔️ The wild ' + wild.name + ' got away!', event.messageID);
