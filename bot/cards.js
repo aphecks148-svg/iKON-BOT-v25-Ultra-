@@ -5594,64 +5594,86 @@ async function pairCard(opts) {
  */
 async function tttCard(o) {
   if (!canvasKit.available()) return null;
-  const W = 800, H = 900;
+  const W = 800, H = 950;
   try {
     const cv = canvasKit.create(W, H);
     const ctx = cv.ctx;
 
-    // ── Dark neon board-game background ──
+    // ── Dark luxury gradient background ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0f0c29'); bg.addColorStop(0.5, '#302b63'); bg.addColorStop(1, '#24243e');
+    bg.addColorStop(0, '#1a0a2e'); bg.addColorStop(0.25, '#2d1b5e'); bg.addColorStop(0.5, '#4a1f8c'); bg.addColorStop(0.75, '#2d1b5e'); bg.addColorStop(1, '#1a0a2e');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Neon grid backdrop
-    ctx.strokeStyle = 'rgba(255,77,140,0.12)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    // ── Sparkling particles ──
+    ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 40; i++) {
+      ctx.globalAlpha = 0.35 + (i % 5) * 0.14;
+      ctx.fillStyle = i % 2 === 0 ? '#ffd700' : '#ffffff';
+      ctx.fillText(['✦', '✧', '★', '☆', '❌', '⭕'][i % 6], (i * 107) % (W - 140) + 70, (i * 67) % (H - 220) + 110);
+    }
+    ctx.globalAlpha = 1;
+
+    // ── Outer luxury frame (gold gradient) ──
+    const frameGrad = ctx.createLinearGradient(0, 0, W, H);
+    frameGrad.addColorStop(0, '#ffd700'); frameGrad.addColorStop(0.33, '#ffeaa7'); frameGrad.addColorStop(0.66, '#ffd700'); frameGrad.addColorStop(1, '#ffd700');
+    ctx.beginPath(); ctx.roundRect(16, 16, W - 32, H - 32, 32);
+    ctx.lineWidth = 10; ctx.strokeStyle = frameGrad; ctx.stroke();
+
+    // ── Inner frame ──
+    ctx.beginPath(); ctx.roundRect(26, 26, W - 52, H - 52, 24);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
 
     // ── Header ──
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 20;
-    ctx.font = 'bold 52px sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('⭕ ❌  TIC-TAC-TOE  ❌ ⭕', W / 2, 72);
+    ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 28;
+    ctx.font = 'italic bold 56px Georgia';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('❌ ⭕ TIC-TAC-TOE ⭕ ❌', W / 2, 90);
     ctx.shadowBlur = 0;
 
+    ctx.font = '28px serif'; ctx.fillStyle = '#fff5e6';
+    ctx.fillText('✦ Three in a row to claim the pot ✦', W / 2, 130);
+
+    // Golden divider under header
+    const hg = ctx.createLinearGradient(200, 154, W - 200, 154);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.35, '#ffd700'); hg.addColorStop(0.5, '#fff'); hg.addColorStop(0.65, '#ffd700'); hg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hg; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(200, 156); ctx.lineTo(W - 200, 156); ctx.stroke();
+
     // ── Pot band ──
-    const potW = 520, potH = 70, potX = (W - potW) / 2, potY = 114;
+    const potW = 520, potH = 70, potX = (W - potW) / 2, potY = 194;
     const potGrad = ctx.createLinearGradient(potX, potY, potX + potW, potY);
-    potGrad.addColorStop(0, 'rgba(255,153,0,0.18)'); potGrad.addColorStop(0.5, 'rgba(255,153,0,0.35)'); potGrad.addColorStop(1, 'rgba(255,153,0,0.18)');
+    potGrad.addColorStop(0, 'rgba(255,215,0,0.18)'); potGrad.addColorStop(0.5, 'rgba(255,215,0,0.42)'); potGrad.addColorStop(1, 'rgba(255,215,0,0.18)');
     ctx.fillStyle = potGrad;
-    ctx.beginPath(); ctx.roundRect(potX, potY, potW, potH, 16); ctx.fill();
-    ctx.strokeStyle = '#ff9900'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(potX, potY, potW, potH, 20); ctx.fill();
+    ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textBaseline = 'middle';
-    ctx.fillText(`💵 Pot: ${kcFormat(o.bet)}`, W / 2, potY + potH / 2);
+    ctx.fillText(`💰 Pot: ${kcFormat(o.bet)}`, W / 2, potY + potH / 2);
 
     // ── Player panels ──
     const panelW = 340, panelH = 130, gap = 40;
     const p1X = (W - panelW * 2 - gap) / 2;
     const p2X = p1X + panelW + gap;
-    const pY = 210;
+    const pY = 290;
 
-    const playerPanel = async (x, name, mark, pic, labelColor) => {
+    const playerPanel = async (x, name, mark, pic, labelColor, glowColor) => {
       const grad = ctx.createLinearGradient(x, pY, x + panelW, pY + panelH);
-      grad.addColorStop(0, 'rgba(255,255,255,0.06)'); grad.addColorStop(1, 'rgba(255,255,255,0.02)');
+      grad.addColorStop(0, 'rgba(255,255,255,0.08)'); grad.addColorStop(1, 'rgba(255,255,255,0.03)');
       ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.roundRect(x, pY, panelW, panelH, 18); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(x, pY, panelW, panelH, 20); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.stroke();
 
-      // Mark chip
+      // Mark chip with glow
       ctx.fillStyle = labelColor;
-      ctx.shadowColor = labelColor; ctx.shadowBlur = 12;
-      ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(mark, x + 56, pY + panelH / 2 + 6);
+      ctx.shadowColor = glowColor || labelColor; ctx.shadowBlur = 16;
+      ctx.font = 'bold 38px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(mark, x + 58, pY + panelH / 2 + 8);
       ctx.shadowBlur = 0;
 
-      // Avatar circle
-      const ax = x + 150, ay = pY + panelH / 2, ar = 44;
-      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14;
-      ctx.beginPath(); ctx.arc(ax, ay, ar + 6, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill(); ctx.restore();
+      // Avatar circle with glow ring
+      const ax = x + 152, ay = pY + panelH / 2, ar = 46;
+      ctx.save(); ctx.shadowColor = glowColor || labelColor; ctx.shadowBlur = 20;
+      ctx.beginPath(); ctx.arc(ax, ay, ar + 10, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = labelColor; ctx.stroke(); ctx.restore();
       ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
       const buf = pic ? await thumbBuffer(pic) : null;
       if (buf) {
@@ -5660,36 +5682,37 @@ async function tttCard(o) {
           if (img) {
             const sc = Math.max((ar * 2) / img.width, (ar * 2) / img.height);
             ctx.drawImage(img, ax - img.width * sc / 2, ay - img.height * sc / 2, img.width * sc, img.height * sc);
-          } else { ctx.fillStyle = '#2a2a4a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2); }
-        } catch { ctx.fillStyle = '#2a2a4a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2); }
+          } else { ctx.fillStyle = '#2d1b5e'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2); }
+        } catch { ctx.fillStyle = '#2d1b5e'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2); }
       } else {
-        ctx.fillStyle = '#2a2a4a'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
-        ctx.fillStyle = '#ff4d8c'; ctx.font = `bold ${Math.round(ar * 0.5)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(name || '?').charAt(0).toUpperCase(), ax, ay + 2);
+        ctx.fillStyle = '#2d1b5e'; ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+        ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(ar * 0.55)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(name || '?').charAt(0).toUpperCase(), ax, ay + 3);
       }
       ctx.restore();
-      ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = labelColor; ctx.stroke();
+      ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.strokeStyle = labelColor; ctx.stroke();
 
       // Name
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 4;
-      ctx.fillText(String(name || 'Player').slice(0, 18), ax, pY + panelH - 26);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
+      ctx.fillText(String(name || 'Player').slice(0, 16), ax, pY + panelH - 30);
       ctx.shadowBlur = 0;
     };
 
-    await playerPanel(p1X, o.challenger, '❌', o.pic1, '#ff4d8c');
-    await playerPanel(p2X, o.acceptor, '⭕', o.pic2, '#4dff4d');
+    await playerPanel(p1X, o.challenger, '❌', o.pic1, '#ff4d8c', '#ff4d8c');
+    await playerPanel(p2X, o.acceptor, '⭕', o.pic2, '#4dff4d', '#4dff4d');
 
     // ── 3x3 board ──
-    const boardW = 540, boardH = 540, boardX = (W - boardW) / 2, boardY = 390;
+    const boardW = 560, boardH = 560, boardX = (W - boardW) / 2, boardY = 455;
     const cell = boardW / 3;
 
-    ctx.fillStyle = 'rgba(15,12,41,0.85)';
-    ctx.beginPath(); ctx.roundRect(boardX, boardY, boardW, boardH, 24); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,77,140,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+    // Board backdrop
+    ctx.fillStyle = 'rgba(15,12,41,0.88)';
+    ctx.beginPath(); ctx.roundRect(boardX, boardY, boardW, boardH, 28); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,215,0,0.25)'; ctx.lineWidth = 3; ctx.stroke();
 
     // Grid lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 4;
     for (let i = 1; i < 3; i++) {
       ctx.beginPath(); ctx.moveTo(boardX + i * cell, boardY); ctx.lineTo(boardX + i * cell, boardY + boardH); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(boardX, boardY + i * cell); ctx.lineTo(boardX + boardW, boardY + i * cell); ctx.stroke();
@@ -5701,46 +5724,61 @@ async function tttCard(o) {
       const cy = boardY + Math.floor(i / 3) * cell + cell / 2;
       const mark = board[i];
       if (mark === '❌') {
-        ctx.fillStyle = '#ff4d8c'; ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 16;
-        ctx.font = 'bold 92px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        // X glow orb
+        const xg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 60);
+        xg.addColorStop(0, 'rgba(255,77,140,0.25)'); xg.addColorStop(1, 'transparent');
+        ctx.fillStyle = xg; ctx.beginPath(); ctx.arc(cx, cy, 60, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff4d8c'; ctx.shadowColor = '#ff4d8c'; ctx.shadowBlur = 18;
+        ctx.font = 'bold 96px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('❌', cx, cy);
         ctx.shadowBlur = 0;
       } else if (mark === '⭕') {
-        ctx.fillStyle = '#4dff4d'; ctx.shadowColor = '#4dff4d'; ctx.shadowBlur = 16;
-        ctx.font = 'bold 92px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        // O glow orb
+        const og = ctx.createRadialGradient(cx, cy, 0, cx, cy, 60);
+        og.addColorStop(0, 'rgba(77,255,77,0.25)'); og.addColorStop(1, 'transparent');
+        ctx.fillStyle = og; ctx.beginPath(); ctx.arc(cx, cy, 60, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#4dff4d'; ctx.shadowColor = '#4dff4d'; ctx.shadowBlur = 18;
+        ctx.font = 'bold 96px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('⭕', cx, cy);
         ctx.shadowBlur = 0;
       } else {
+        // Empty cell glow ring
+        ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.10)';
-        ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(String(i + 1), cx, cy);
       }
     }
 
     // ── Turn / status banner ──
-    const by = boardY + boardH + 30;
-    ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    ctx.beginPath(); ctx.roundRect(60, by, W - 120, 62, 14); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,77,140,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
+    const by = boardY + boardH + 34;
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath(); ctx.roundRect(60, by, W - 120, 66, 16); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,215,0,0.30)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'bold 20px sans-serif';
+    ctx.font = 'bold 22px sans-serif';
     let statusText = '';
-    if (o.status === 'won') statusText = `🏆 ${o.winner || 'Someone'} wins the line!`;
+    if (o.status === 'won') statusText = `🏆 ${o.winner || 'Someone'} wins!`;
     else if (o.status === 'draw') statusText = '🤝 Draw — stakes returned.';
     else if (o.turn) statusText = `⏳ ${o.turn}'s turn`;
     else statusText = 'Board open — pick a square';
     ctx.fillStyle = o.status === 'won' ? '#ffd700' : o.status === 'draw' ? '#c0a8d0' : '#fff';
-    ctx.fillText(statusText, W / 2, by + 31);
+    ctx.fillText(statusText, W / 2, by + 33);
 
     // ── Footer ──
-    const fy = H - 34;
-    const fg = ctx.createLinearGradient(200, fy - 18, 600, fy - 18);
-    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, '#ff4d8c'); fg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(200, fy); ctx.lineTo(600, fy); ctx.stroke();
-    ctx.font = '14px serif'; ctx.fillStyle = '#c0a8d0'; ctx.textAlign = 'center';
-    ctx.fillText(`🎮 iKON BOT Tic-Tac-Toe • ${kcFormat(o.bet)} pot • Made with ❌ ⭕`, W / 2, fy + 14);
+    const fy = H - 46;
+    const fdg = ctx.createLinearGradient(W / 3, fy - 18, W * 2 / 3, fy - 18);
+    fdg.addColorStop(0, 'transparent'); fdg.addColorStop(0.5, '#ffd700'); fdg.addColorStop(1, 'transparent');
+    ctx.strokeStyle = fdg; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W / 3, fy); ctx.lineTo(W * 2 / 3, fy); ctx.stroke();
+    ctx.font = 'italic 20px Georgia'; ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = 'rgba(255,215,0,0.6)'; ctx.shadowBlur = 5;
+    ctx.fillText('✨ iKON BOT Tic-Tac-Toe ✨', W / 2, fy + 26);
+    ctx.shadowBlur = 0;
+    ctx.font = '16px serif'; ctx.fillStyle = '#c9a7ff';
+    ctx.fillText(`💰 ${kcFormat(o.bet)} pot • ❌ vs ⭕`, W / 2, fy + 46);
 
-    return cv.canvas.toDataURL('image/png');
+    return await canvasKit.toBuffer(cv.canvas);
   } catch (err) {
     const { error } = require('./helpers');
     error(`[CARD] tttCard failed: ${err.message}`);
