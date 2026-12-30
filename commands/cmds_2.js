@@ -123,7 +123,7 @@ const INTEREST_CAP = 3750000;
  * deliberately differ, and the reason is fairness — an item you can never
  * afford is not an item.
  */
-const SHOP_SCALE = 100;
+const SHOP_SCALE = 500;
 const sk = (n) => Math.round((Number(n) || 0) * SHOP_SCALE);
 
 /**
