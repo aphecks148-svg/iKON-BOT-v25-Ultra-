@@ -32,6 +32,7 @@ const cards = require('../bot/cards');
 const userTarget = require('../bot/target');
 const { k, ...rarity } = require('../bot/content');
 const xp = require('../bot/xp');
+const failurePenalty = require('../bot/failurePenalty');
 const economy = require('../bot/economy');
 const jobs = require('./jobsdata');
 const stocks = require('./stocks');
@@ -1634,6 +1635,13 @@ ${lines.join('\n')}`, event.messageID);
         return;
       }
 
+      // Failure penalty integration: calculate potential reward and check affordability.
+      const potentialReward = Math.floor(rand(c.pay[0] || 1, c.pay[1] || 1) * (1 + 0.2));
+      const startCheck = await failurePenalty.processActivityStart({ activityName: 'crime_' + type, uid: userDoc.uid, potentialReward, userDoc });
+      if (!startCheck.ok) {
+        await reply(`❌ ${startCheck.reason}`, event.messageID);
+        return;
+      }
       if ((userDoc.coins || 0) < c.fine) {
         await reply(`❌ You need ${kc(c.fine)} in hand — fines are paid in cash.`, event.messageID);
         return;
@@ -1654,12 +1662,14 @@ ${lines.join('\n')}`, event.messageID);
       if (owned.has('nullsuit')) { fine = Math.floor(fine * 0.8); bonuses.push('nullsuit -20% fine'); }
       risk = Math.max(0.1, risk);
 
+      const activityId = failurePenalty.makeActivityId('crime_' + type, userDoc.uid);
       if (Math.random() < risk) {
-        await debit(userDoc, fine, 'crime_fine', { type, items: [...bonuses] });
+        const penalty = failurePenalty.calculateFailurePenalty(potentialReward, 'high');
+        const result = await failurePenalty.processActivityFailure({ activityId, uid: userDoc.uid, potentialReward, riskLevel: 'high', action: 'crime_failure', userDoc, metadata: { type, items: [...bonuses] } });
         await reply(
           `${c.emoji} **CRIME — CAUGHT**\n`
           + '· · · · · · ·\n'
-          + `A patrol grabbed you. Fine: ${kc(fine)}.\n`
+          + `A patrol grabbed you. Penalty: ${kc(result.deducted)}.\n`
           + `👛 Wallet: ${kc(userDoc.coins)}\n`
           + `📖 ${story()}`,
           event.messageID,
