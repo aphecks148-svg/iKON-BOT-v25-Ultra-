@@ -135,6 +135,23 @@ const LOOKUP_BUDGET_PER_CHAT = 40;
 const PLACEHOLDER_NAME = /^(facebook user|facebookuser|unknown|messenger user)$/i;
 
 /**
+ * Facebook sometimes wraps the invented name in brackets or quotes —
+ * `[Facebook user]`, `"Facebook User"` — and those are the same placeholder as
+ * the bare one. Stripping the decoration before matching is what lets
+ * `!gccleanup` see a bracketed placeholder instead of reporting it as a real
+ * person with a name and never removing it.
+ *
+ * @param {string} name
+ * @returns {string} the bare placeholder spelling, lowercased and trimmed
+ */
+function normalizeName(name) {
+  return String(name == null ? '' : name)
+    .trim()
+    .replace(/^[\s"'“”‘’\[\]\(\)\{\}<>]+|[\s"'“”‘’\[\]\(\)\{\}<>]+$/g, '')
+    .toLowerCase();
+}
+
+/**
  * Is this account dead, and why?
  *
  * Two independent signals, because each alone lies:
@@ -160,7 +177,7 @@ function isDeadAccountKind(member, { noPfp = false } = {}) {
   // this function the normalised rows.
   if (!member || !(member.id || member.uid)) return null;
 
-  const name = String(member.name || '').trim().toLowerCase();
+  const name = normalizeName(member.name);
   if (!name) return 'placeholder'; // nothing to call them, and nothing to appeal with
   if (PLACEHOLDER_NAME.test(name)) return 'placeholder';
 
@@ -173,11 +190,49 @@ function isDeadAccountKind(member, { noPfp = false } = {}) {
 }
 
 /**
+ * Pull the profile object out of whatever shape getUserInfo() answered with.
+ *
+ * This build answers with a FLAT object (`{ name, thumbSrc }` or
+ * `{ id, name }`), but some builds answer keyed by uid
+ * (`{ [uid]: { name } }`) or with a one-element array. The old code read
+ * `info[keys[0]]`, which for a flat `{ name: 'Still Here' }` returns the STRING
+ * 'Still Here', then read `.name` off that string → undefined → called a healthy
+ * member disabled and kicked them. Every shape is handled so a live member with
+ * a resolvable name is never misclassified as disabled.
+ *
+ * @param {unknown} info the raw getUserInfo() answer
+ * @param {string|number} uid the member being asked about
+ * @returns {object|null} the profile, or null when nothing usable came back
+ */
+function extractProfile(info, uid) {
+  if (!info) return null;
+  if (Array.isArray(info)) return info.find((x) => x && typeof x === 'object') || null;
+  if (typeof info !== 'object') return null;
+  // Keyed by uid.
+  if (info[String(uid)] && typeof info[String(uid)] === 'object') return info[String(uid)];
+  // Flat object that identifies itself as this uid.
+  if (info.id != null && String(info.id) === String(uid)) return info;
+  // Flat single profile carrying a name directly.
+  if (info.name || info.firstName) return info;
+  // Keyed map under some other key: first object value wins.
+  for (const value of Object.values(info)) {
+    if (value && typeof value === 'object') return value;
+  }
+  return null;
+}
+
+/**
  * Is this account suspended or disabled?
  *
  * Calls getUserInfo for the uid. If Facebook cannot resolve the profile at all
- * (null, empty object, or throws), the account is treated as disabled — it
- * exists in the roster but the person behind it is gone.
+ * (null, empty object, or a placeholder name), the account is treated as
+ * disabled — it exists in the roster but the person behind it is gone.
+ *
+ * A THROW is not treated as disabled. A transient network or rate-limit error
+ * is indistinguishable from a deleted account at this layer, and kicking a live
+ * member on a transient error is far worse than leaving one dead account in
+ * the roster. So a lookup that keeps failing returns false (unknown) and is
+ * logged; the account stays and a later run can retry it.
  *
  * @param {object} api ws3-fca client
  * @param {string|number} uid
@@ -185,19 +240,24 @@ function isDeadAccountKind(member, { noPfp = false } = {}) {
  */
 async function isAccountDisabled(api, uid) {
   if (!api || typeof api.getUserInfo !== 'function') return false;
-  try {
-    const info = await api.getUserInfo(String(uid));
-    if (!info) return true;
-    const keys = Object.keys(info);
-    if (keys.length === 0) return true;
-    const one = info[String(uid)] || info[0] || info[keys[0]];
-    if (!one) return true;
-    const name = String(one.name || one.firstName || '').trim();
-    if (!name || PLACEHOLDER_NAME.test(name)) return true;
-    return false;
-  } catch {
-    return true;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const info = await api.getUserInfo(String(uid));
+      const one = extractProfile(info, uid);
+      if (!one) return true; // nothing came back: the profile is unresolvable
+      const name = String(one.name || one.firstName || '').trim();
+      if (!name || PLACEHOLDER_NAME.test(normalizeName(name))) return true;
+      return false;
+    } catch (err) {
+      if (attempt === 0) continue; // one retry for a transient failure
+      // Still failing after a retry: UNKNOWN, not disabled. Treating a network
+      // or rate-limit error as "dead" is exactly how a live account gets
+      // kicked, so an unresolved lookup never removes anybody.
+      error(`[GCS] getUserInfo(${uid}) still failing, not treated as disabled: ${err && err.message}`);
+      return false;
+    }
   }
+  return false;
 }
 
 /**
@@ -319,7 +379,7 @@ async function membersOf(api, threadID) {
   // The comment further down says it: only a NAME can rescue a doubtful
   // member, a thumbnail cannot. So the doubtful ones are the ones without a
   // name in the first place.
-  const doubtful = members.filter((m) => !m.name || PLACEHOLDER_NAME.test(m.name));
+  const doubtful = members.filter((m) => !m.name || PLACEHOLDER_NAME.test(normalizeName(m.name)));
   if (!doubtful.length || typeof api.getUserInfo !== 'function') return members;
 
   // And the budget is per chat, so one enormous group cannot spend the whole
@@ -328,13 +388,13 @@ async function membersOf(api, threadID) {
   for (const m of ask) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      const one = await api.getUserInfo(m.uid);
+      const one = extractProfile(await api.getUserInfo(m.uid), m.uid);
       if (!one) continue;
       const name = String(one.name || one.firstName || '').trim();
       // Only a name can rescue a doubtful member. A thumbnail cannot: the whole
       // point of asking was that we had none, and getUserInfo answers the same
       // way for a dead account.
-      if (name && name.toLowerCase() !== 'facebook user') m.name = name;
+      if (name && !PLACEHOLDER_NAME.test(normalizeName(name))) m.name = name;
       const thumb = String(one.thumbSrc || one.profilePicUrl || '').trim();
       if (thumb) m.thumbSrc = thumb;
     } catch {
@@ -374,11 +434,15 @@ async function exemptIds(api, threadID) {
 async function kick(api, uid, threadID) {
   if (!api || typeof api.gcmember !== 'function') return false;
   try {
-    await api.gcmember('remove', String(uid), String(threadID));
-    // Facebook answers this with the same log:unsubscribe event a human leaving
-    // produces, moments later. Marked here so the goodbye card knows the
-    // difference between somebody who walked out and a dead account the bot
-    // cleared out of the roster — the second is not a loss to mourn.
+    const res = await api.gcmember('remove', String(uid), String(threadID));
+    // gcmember resolves as soon as the request is queued, not once Facebook has
+    // confirmed. It also reports its own failures as a RESOLVED value —
+    // `{ type: 'error_gc', error: '...' }` — so treating that as success is how
+    // a removal that never happened is reported as done. Check it.
+    if (res && res.type === 'error_gc') {
+      error(`[GCS] gcmember remove ${uid} from ${threadID} refused: ${res.error || 'unknown error'}`);
+      return false;
+    }
     markKicked(threadID, uid);
     return true;
   } catch (err) {
@@ -483,20 +547,49 @@ async function cleanup(api, opts = {}) {
     const members = await membersOf(api, tid);
     const exempt = await exemptIds(api, tid);
 
+    // When the dedicated disabled scan runs it checks every member anyway, so
+    // the no-pfp pass below would only duplicate those calls. Skipped then.
+    const reaskNoPfp = noPfp && !checkDisabled;
+    let reasked = 0;
+
     for (const m of members) {
       if (!m.uid || exempt.has(m.uid)) continue;
-      const kind = isDeadAccountKind(m, { noPfp });
-      if (!kind) continue;
-      dead.push({ threadID: tid, uid: m.uid, name: m.name || '(no name)', thumbSrc: m.thumbSrc, kind });
-      byKind[kind] = (byKind[kind] || 0) + 1;
+
+      // A placeholder name or a stock avatar is dead on its face and is removed
+      // directly. A real name with NO picture is not: plenty of live people have
+      // no avatar, and Facebook sends an empty thumbSrc for members it simply
+      // will not resolve, so an empty picture alone must never evict a real
+      // member. When noPfp is on we still want those out — but only after
+      // getUserInfo confirms the profile cannot be resolved, which is what
+      // separates "dead and has no picture" from "alive and has no picture".
+      const kind = isDeadAccountKind(m, { noPfp: false });
+      if (kind === 'placeholder') {
+        dead.push({ threadID: tid, uid: m.uid, name: m.name || '(no name)', thumbSrc: m.thumbSrc, kind });
+        byKind[kind] = (byKind[kind] || 0) + 1;
+        continue;
+      }
+      if (reaskNoPfp && reasked < LOOKUP_BUDGET_PER_CHAT
+        && !String(m.thumbSrc || '').trim()
+        && normalizeName(m.name) && !PLACEHOLDER_NAME.test(normalizeName(m.name))) {
+        reasked += 1;
+        // eslint-disable-next-line no-await-in-loop
+        if (await isAccountDisabled(api, m.uid)) {
+          dead.push({ threadID: tid, uid: m.uid, name: m.name || '(no name)', thumbSrc: m.thumbSrc, kind: 'noAvatar' });
+          byKind.noAvatar = (byKind.noAvatar || 0) + 1;
+        }
+      }
     }
   }
 
   // Disabled check: call getUserInfo for accounts not already flagged as dead,
   // to see whether Facebook can still resolve the profile. Also check accounts
   // that look alive (have a name and thumb) but may be suspended/disabled.
-  // Runs within the per-chat lookup budget so one enormous group cannot spend
-  // the whole run on itself.
+  // This reads every non-flagged member (there is deliberately no read budget
+  // here — skipping a disabled member because of a call quota would leave the
+  // roster dirty, which is the bug being fixed). Reads are rate-limited by the
+  // API itself; the removal cap below bounds how many actually get kicked, and
+  // isAccountDisabled no longer treats a failed lookup as disabled, so a rate
+  // limit cannot turn into a mass removal.
   if (checkDisabled) {
     // Build a set of already-flagged UIDs
     const flaggedUids = new Set(dead.map((d) => d.uid));

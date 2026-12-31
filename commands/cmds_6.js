@@ -2275,7 +2275,7 @@ const commands = [];
     category: 'group',
     description: '🧹 Kick dead accounts out of this group',
     usage: '!gccleanup [dry|no-pfp|disabled|all] [number]',
-    hint: 'Dead means Facebook cannot resolve the profile: name "Facebook User" or a stock avatar. Add no-pfp to also remove accounts with no profile picture, disabled to also remove suspended accounts, or all for both. Put a number last to cap how many are removed this run (default 25). The bot and bot admins are never touched. Works in groups only.',
+    hint: 'Dead means Facebook cannot resolve the profile: a placeholder name like "[Facebook user]" or "Facebook User", a stock avatar, no profile picture, or a suspended account. A bare !gccleanup runs the full scan (no-pfp and disabled) and removes them, but confirms each no-pfp account first and caps removals at 25 per run. Use `dry` to preview without removing, `no-pfp` or `disabled` to narrow to just one, or a number to cap how many are removed this run. The bot and bot admins are never touched. Works in groups only.',
     cooldown: 60,
     permission: 'owner',
     execute: async ({ args, api, event, reply, react }) => guard(reply, event.messageID, 'gccleanup', async () => {
@@ -2290,18 +2290,27 @@ const commands = [];
       let noPfp = false;
       let disabled = false;
       let maxRemovals = null;
+      let modeGiven = false;
 
       for (const arg of args) {
         const a = String(arg || '').trim().toLowerCase();
-        if (/^(dry|check|list)$/i.test(a)) dryRun = true;
-        else if (a === 'no-pfp' || a === 'nopfp') noPfp = true;
-        else if (a === 'disabled') disabled = true;
-        else if (a === 'all') { noPfp = true; disabled = true; }
+        if (/^(dry|check|list)$/i.test(a)) { dryRun = true; modeGiven = true; }
+        else if (a === 'no-pfp' || a === 'nopfp') { noPfp = true; modeGiven = true; }
+        else if (a === 'disabled') { disabled = true; modeGiven = true; }
+        else if (a === 'all') { noPfp = true; disabled = true; modeGiven = true; }
         else if (/^\d+$/.test(a)) {
           const n = parseInt(a, 10);
           if (n > 0) maxRemovals = n;
         }
       }
+
+      // A bare `!gccleanup` used to only catch placeholder names, so the
+      // no-pfp and disabled dead accounts in the roster were never touched and
+      // the command reported "nothing to clean" while a dozen dead accounts
+      // stayed in the group. With no mode asked for, run the full scan — but
+      // still confirm each no-pfp account before removing it and still cap the
+      // removals. Passing a mode explicitly keeps that mode's narrower scope.
+      if (!modeGiven) { noPfp = true; disabled = true; }
 
       const report = await gcs.cleanup(api, { dryRun, noPfp, disabled, maxRemovals, threadID: event.threadID });
 
@@ -2318,15 +2327,35 @@ const commands = [];
 
       const byKind = report.byKind || {};
       const kindLine = `🧟 Dead: ${report.dead.length} (placeholder:${byKind.placeholder || 0}, no-avatar:${byKind.noAvatar || 0}, disabled:${byKind.disabled || 0})`;
-      const left = report.dead.length - report.removed.length;
+
+      // The user asked for two numbers every run: how many it removed, and how
+      // many disabled accounts are still in the group. Both are computed from
+      // what the scan found minus what actually left, so a refusal or a cap
+      // shows up as "still there" instead of vanishing into a hopeful "done".
+      const removedDisabled = report.removed.filter((d) => d.kind === 'disabled').length;
+      const removedNoAvatar = report.removed.filter((d) => d.kind === 'noAvatar').length;
+      const disabledLeft = Math.max(0, (byKind.disabled || 0) - removedDisabled);
+      const noAvatarLeft = Math.max(0, (byKind.noAvatar || 0) - removedNoAvatar);
+      const allCleared = !dryRun
+        && report.removed.length === report.dead.length
+        && report.stuck.length === 0
+        && report.skipped === 0;
+
+      const outcome = dryRun
+        ? `🔎 Dry run — nothing was removed. Would remove ${report.dead.length}.`
+        : allCleared
+          ? `✅ Removed: ${report.removed.length} dead account(s). All dead accounts cleared.`
+          : `✅ Removed: ${report.removed.length} dead account(s). ⚠️ ${report.dead.length - report.removed.length} still remaining — run again to clear them.`;
 
       await reply(
         `🧹 **GC CLEANUP${dryRun ? ' (dry run)' : ''}**\n`
         + '· · · · · · ·\n'
         + `📡 1 chat checked\n`
         + `${kindLine}\n`
-        + `${dryRun ? '🔎 Nothing was removed — that was a dry run.' : left > 0 ? `✅ Removed: ${report.removed.length} dead account(s). ⚠️ ${left} still remaining — run again to clear them.` : `✅ Removed: ${report.removed.length} dead account(s). All dead accounts cleared.`}\n`
-        + (report.stuck.length ? `⚠️ Could not remove: ${report.stuck.length} (Facebook refused.)\n` : '')
+        + `${outcome}\n`
+        + `🪪 Disabled still in group: ${disabledLeft}\n`
+        + (noAvatarLeft > 0 ? `🚫 No-avatar still in group: ${noAvatarLeft}\n` : '')
+        + (report.stuck.length ? `⚠️ Could not remove: ${report.stuck.length} (Facebook refused — run again.)\n` : '')
         + (report.skipped ? `⏭️ Not processed this run: ${report.skipped} — run again to clear the rest.\n` : '')
         + '📖 The bot and bot admins are never touched.',
         event.messageID,
