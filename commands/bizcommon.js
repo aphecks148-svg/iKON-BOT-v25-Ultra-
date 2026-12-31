@@ -301,7 +301,7 @@ async function collectOwned(userDoc, list, deps, opts = {}) {
       maintenance: maintTotal,
     });
     await save(userDoc);
-    await trackIncome(userDoc, total, opts.source || 'businesses');
+    await economy.trackIncome(userDoc.uid, total, opts.source || 'businesses', 'bizcollect', userDoc);
   }
   return { total, net: total, gross, collected, pending, nextReadyAt, justClaimed };
 }
