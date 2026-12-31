@@ -1002,7 +1002,7 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
           + `🔎 ${q}`,
       });
       if (sent) {
-        await charge(userDoc, FEES.sing, 'downloader:sing');
+        /* free */
         return true;
       }
     }
@@ -1061,7 +1061,7 @@ async function deliverSong({ reply, messageID, hit, q, userDoc }) {
         : '🎵 No recording and no real lyrics, so this is an original song written for you.\n')
       + `· · · · · · ·\n${lines.join('\n')}`,
   });
-  if (sang) await charge(userDoc, FEES.sing, 'downloader:sing');
+  if (sang) { /* free */ }
   return sang;
 }
 
@@ -1365,10 +1365,6 @@ const commands = [];
       }
 
       if (pending.kind === 'sing') {
-        if (!affordable(userDoc, FEES.sing)) {
-          await reply(tooPoor(userDoc, FEES.sing), event.messageID);
-          return;
-        }
         await deliverSong({ reply, messageID: event.messageID, hit, q: pending.label, userDoc });
         return;
       }
@@ -1520,11 +1516,6 @@ const commands = [];
       const q = args.join(' ').trim();
       if (!q) {
         await reply('❌ Usage: `!sing <song> [artist]`', event.messageID);
-        return;
-      }
-
-      if (!affordable(userDoc, FEES.sing)) {
-        await reply(tooPoor(userDoc, FEES.sing), event.messageID);
         return;
       }
 
@@ -1701,7 +1692,7 @@ const commands = [];
           + `Question: ${q}`,
         style: `Style: iKON pro mode. Sharper than !ask, same brevity rule. Owner is ${OWNER}.`,
         lang: userDoc.lang || 'en',
-        cost: FEES.ai,
+        cost: 0,
         action: 'downloader:ai',
         reply,
         messageID: event.messageID,
@@ -1815,14 +1806,14 @@ const commands = [];
           + `Text: "${text}"`,
         style: 'Style: a clear editor who makes language simpler without making it stupid.',
         lang,
-        cost: FEES.translate,
+        cost: 0,
         action: 'downloader:translate',
         reply,
         messageID: event.messageID,
       });
       if (!out) return;
 
-      const body = `🌐 **${langName.toUpperCase()} · SIMPLE**\n\n${out}\n💸 ${kc(FEES.translate)}`;
+      const body = `🌐 **${langName.toUpperCase()} · SIMPLE**\n\n${out}`;
       await reply(body, event.messageID);
     }),
   });
@@ -1907,7 +1898,7 @@ const commands = [];
           + `line about it. WMO code ${cur.weather_code ?? 'unknown'}.`,
         style: 'Style: fashion editor who does not care about your feelings.',
         lang: userDoc.lang || 'en',
-        cost: FEES.weatherai,
+        cost: 0,
         action: 'downloader:weatherai',
         reply,
         messageID: event.messageID,
@@ -1959,7 +1950,7 @@ const commands = [];
           + `${extract ? '' : '\nI could not fetch the article, so use your own knowledge and say if it is outside what you know.'}`,
         style: 'Style: clear, funny, never condescending.',
         lang: userDoc.lang || 'en',
-        cost: FEES.wiki,
+        cost: 0,
         action: 'downloader:wiki',
         reply,
         messageID: event.messageID,
@@ -2006,7 +1997,7 @@ const commands = [];
           + `Text: ${text.slice(0, 3000)}`,
         style: 'Style: the friend who tells you what actually happened.',
         lang: userDoc.lang || 'en',
-        cost: FEES.summarize,
+        cost: 0,
         action: 'downloader:summarize',
         reply,
         messageID: event.messageID,
@@ -2040,7 +2031,7 @@ const commands = [];
           + `Under 300 words. End on a line that lands.`,
         style: 'Style: real prose, not a chat reply. No preamble of any kind.',
         lang: userDoc.lang || 'en',
-        cost: FEES.storyai,
+        cost: 0,
         action: 'downloader:storyai',
         reply,
         messageID: event.messageID,
@@ -2077,7 +2068,7 @@ const commands = [];
           + `Code:\n\`\`\`\n${code.slice(0, 2500)}\n\`\`\``,
         style: 'Style: senior engineer, kind about the code and blunt about the habits.',
         lang: userDoc.lang || 'en',
-        cost: FEES.codeai,
+        cost: 0,
         action: 'downloader:codeai',
         reply,
         messageID: event.messageID,
@@ -2117,7 +2108,7 @@ const commands = [];
           + `lyrics of any real song. No copyrighted melodies.`,
         style: 'Style: real lyrics. No commentary before or after.',
         lang: userDoc.lang || 'en',
-        cost: FEES.songai,
+        cost: 0,
         action: 'downloader:songai',
         reply,
         messageID: event.messageID,
@@ -2339,11 +2330,7 @@ const commands = [];
       await react('🎙️');
       const text = args.join(' ').trim();
       if (!text) { await reply('❌ Usage: `!say <text>`', event.messageID); return; }
-      if (!affordable(userDoc, FEES.say)) { await reply(tooPoor(userDoc, FEES.say), event.messageID); return; }
-      const paid = await charge(userDoc, FEES.say, 'downloader:say');
-      if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
       const sent = await sendVoice({ reply, messageID: event.messageID, text, body: `🎙️ **SAYING:** ${text.slice(0, 80)}` });
-      if (!sent) await refund(userDoc, FEES.say, 'downloader:say_refund');
     }),
   });
 
@@ -2357,16 +2344,12 @@ const commands = [];
       await react('💬');
       const q = args.join(' ').trim();
       if (!q) { await reply('❌ Usage: `!liner <question>`', event.messageID); return; }
-      if (!affordable(userDoc, FEES.liner)) { await reply(tooPoor(userDoc, FEES.liner), event.messageID); return; }
-      const paid = await charge(userDoc, FEES.liner, 'downloader:liner');
-      if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
       const axios = require('axios');
       try {
         const r = await axios.get('https://liner-ai.vercel.app/kshitiz?prompt=' + encodeURIComponent(q), { timeout: 15000 });
         const ans = (r.data && r.data.answer) ? r.data.answer : 'No response from Liner.';
         await reply(`💬 **LINER AI**\n· · · · · · ·\n${String(ans).slice(0, 1500)}\n📖 ${story()}`, event.messageID);
       } catch (e) {
-        await refund(userDoc, FEES.liner, 'downloader:liner_refund');
         await reply('❌ Liner AI is unavailable right now. Refunded.', event.messageID);
       }
     }),
@@ -2382,9 +2365,6 @@ const commands = [];
       await react('🖼️');
       const att = event.messageReply && event.messageReply.attachments && event.messageReply.attachments[0];
       if (!att || !att.url) { await reply('❌ Reply to an image with `!prompt`.', event.messageID); return; }
-      if (!affordable(userDoc, FEES.prompt)) { await reply(tooPoor(userDoc, FEES.prompt), event.messageID); return; }
-      const paid = await charge(userDoc, FEES.prompt, 'downloader:prompt');
-      if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
       try {
         const axios = require('axios');
         const cfg = await axios.get('https://raw.githubusercontent.com/aryannix/stuffs/master/raw/apis.json', { timeout: 10000 });
@@ -2394,7 +2374,6 @@ const commands = [];
         const p = (r.data && (r.data.prompt || r.data.result)) ? (r.data.prompt || r.data.result) : 'No prompt generated.';
         await reply('🖼️ **PROMPT**\n· · · · · · ·\n' + String(p).slice(0, 1500) + '\n📖 ' + story(), event.messageID);
       } catch (e) {
-        await refund(userDoc, FEES.prompt, 'downloader:prompt_refund');
         await reply('❌ Prompt generation failed. Refunded.', event.messageID);
       }
     }),
