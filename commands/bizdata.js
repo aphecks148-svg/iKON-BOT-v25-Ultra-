@@ -8,7 +8,7 @@
 
 const { k } = require('../bot/content');
 
-/** Available businesses. Income is per collection cycle (12 hours).
+/** Available businesses. Income is per collection cycle (24 hours).
  *
  * Every business now carries a level gate and an optional `requires` chain so
  * the empire must be built in order — you cannot buy the Media Empire before

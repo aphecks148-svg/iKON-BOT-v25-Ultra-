@@ -586,7 +586,7 @@ const CRATES = {
 const {
   BUSINESSES, BIZ_UPGRADES, PROPERTIES,
   bizIncomeOf, currentIncome, initBiz, findBiz, initProp, findProp,
-  planUpgrade, applyUpgrade, collectOwned,
+  planUpgrade, applyUpgrade, collectOwned, humanDur, collectWaitLine,
   findCatalogBiz, findCatalogProp,
   meetsRequirements, sameDay,
 } = require('./bizcommon');
@@ -2801,7 +2801,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     category: 'business',
     description: '🏢 Businesses for sale — buy and earn passive income',
     usage: '!bizlist',
-    hint: 'See every business you can buy. Each pays out every 12 hours.',
+    hint: 'See every business you can buy. Each pays out every 24 hours.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizlist', async () => {
@@ -2820,7 +2820,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
   {
     name: 'bizbuy',    aliases: ['buybusiness'],
     category: 'business',
-    description: '🏢 Buy a business — passive income every 12 hours',
+    description: '🏢 Buy a business — passive income every 24 hours',
     usage: '!bizbuy <name>',
     hint: 'Pick a business from !bizlist. It pays out on a timer; collect with !bizcollect.',
     cooldown: 5,
@@ -2926,13 +2926,17 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         ledgerAction: 'biz_income',
       });
       if (r.total <= 0) {
-        await reply('💰 Nothing ready to collect yet. Your businesses are still cooking.', event.messageID);
+        await reply(`💰 ${collectWaitLine(r.nextReadyAt, Date.now(), 'businesses', r.justClaimed)}`, event.messageID);
         return;
+      }
+      let tail = '';
+      if (r.pending > 0) {
+        tail = `\n⏳ ${r.pending} more not ready yet — next at ${new Date(r.nextReadyAt).toLocaleString()} (in ${humanDur(Math.max(0, r.nextReadyAt - Date.now()))}).`;
       }
       await reply(
         `💰 **Business income collected: ${kc(r.total)}**\n` + '· · · · · · ·\n'
         + `🏢 Businesses: ${num(r.collected)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n` + `📖 ${story()}`,
+        + `👛 Wallet: ${kc(userDoc.coins)}\n` + tail + `\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -3089,13 +3093,17 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         ledgerAction: 'prop_income',
       });
       if (r.total <= 0) {
-        await reply('💰 Nothing ready to collect yet. Your properties are still earning.', event.messageID);
+        await reply(`💰 ${collectWaitLine(r.nextReadyAt, Date.now(), 'properties', r.justClaimed)}`, event.messageID);
         return;
+      }
+      let tail = '';
+      if (r.pending > 0) {
+        tail = `\n⏳ ${r.pending} more not ready yet — next at ${new Date(r.nextReadyAt).toLocaleString()} (in ${humanDur(Math.max(0, r.nextReadyAt - Date.now()))}).`;
       }
       await reply(
         `💰 **Property income collected: ${kc(r.total)}**\n` + '· · · · · · ·\n'
         + `🏠 Properties: ${num(r.collected)}\n`
-        + `👛 Wallet: ${kc(userDoc.coins)}\n` + `📖 ${story()}`,
+        + `👛 Wallet: ${kc(userDoc.coins)}\n` + tail + `\n📖 ${story()}`,
         event.messageID,
       );
     }),
@@ -3228,7 +3236,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     category: 'business',
     description: '🏢 What business income is ready to collect right now',
     usage: '!bizstatus',
-    hint: 'Reads your businesses without paying out: shows each one, its rate, and whether the 12-hour timer has come round. `!bizcollect` then takes the ready ones.',
+    hint: 'Reads your businesses without paying out: shows each one, its rate, and whether the 24-hour timer has come round. `!bizcollect` then takes the ready ones.',
     cooldown: 5,
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizstatus', async () => {

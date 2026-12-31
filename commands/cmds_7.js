@@ -2491,6 +2491,9 @@ const commands = [];
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'business', async () => {
       await react('🏢');
+      // GTA businesses pay on a fixed 24-hour claim cycle (was 60h with a stale
+      // "6 hours" comment — every claim window is 24h).
+      const GTA_CYCLE_MS = 86400000;
       const t = g(userDoc);
       if (!t.started) {
         await reply('🚗 You have not started yet. `!gtastart` first.', event.messageID);
@@ -2522,10 +2525,11 @@ const commands = [];
           return;
         }
         const lines = owned.filter((b) => b.src === 'gta').map((b) => {
-          const ready = Date.now() - (b.lastCollect || 0) >= 216000000
+          const left = GTA_CYCLE_MS - (Date.now() - (b.lastCollect || 0));
+          const ready = left <= 0
             ? ` 💰 ${kc(clamp(b.income || 0))} ready`
-            : ` ⏳ ${Math.ceil((216000000 - (Date.now() - (b.lastCollect || 0))) / 3600000)}h`;
-          return `${b.emoji || '🏢'} ${b.name} — ${kc(clamp(b.income || 0))}/hr${ready}`;
+            : ` ⏳ ${fmt.dur(Math.ceil(left / 1000))}`;
+          return `${b.emoji || '🏢'} ${b.name} — ${kc(clamp(b.income || 0))}/24h${ready}`;
         }).join('\n');
         await reply(
           `🏢 **YOUR BUSINESSES**\n`
@@ -2613,25 +2617,35 @@ const commands = [];
 
       if (sub === 'collect') {
         const owned = userDoc.business && userDoc.business.owned ? userDoc.business.owned : [];
-        if (!owned.length) {
-          await reply('❌ You own no businesses. Buy one with `!business buy <type>`.', event.messageID);
+        const gtaOwned = owned.filter((b) => b.src === 'gta');
+        if (!gtaOwned.length) {
+          await reply('❌ You own no GTA businesses. Buy one with `!business buy <type>`.', event.messageID);
           return;
         }
         const now = Date.now();
         let total = 0;
         let collected = 0;
-        for (const b of owned) {
-          if (b.src !== 'gta') continue; // skip economy businesses in the GTA collector
+        let nextReadyAt = 0;
+        let justClaimed = false;
+        for (const b of gtaOwned) {
           const income = clamp(b.income || 0);
           const last = b.lastCollect || 0;
-          if (now - last >= 216000000) { // 6 hours
+          if (now - last >= GTA_CYCLE_MS) {
             total += income;
             b.lastCollect = now;
             collected += 1;
+          } else {
+            if (now - last < 120000) justClaimed = true; // re-run right after a claim
+            const readyAt = last + GTA_CYCLE_MS;
+            if (!nextReadyAt || readyAt < nextReadyAt) nextReadyAt = readyAt;
           }
         }
         if (total <= 0) {
-          await reply('🏢 No business income ready yet. Come back in 6 hours.', event.messageID);
+          await reply(
+            `🏢 ${justClaimed ? 'Already collected' : 'Nothing ready yet'} — GTA businesses can be claimed again at ${nextReadyAt ? new Date(nextReadyAt).toLocaleString() : 'later'}`
+            + `${nextReadyAt ? ` (in ${fmt.dur(Math.ceil(Math.max(0, nextReadyAt - now) / 1000))})` : ''}.`,
+            event.messageID,
+          );
           return;
         }
         await economy.addMoney(userDoc, total, 'gta:business_collect', { collected });

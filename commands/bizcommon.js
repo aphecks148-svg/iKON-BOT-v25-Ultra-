@@ -128,26 +128,78 @@ function sameDay(a, b) {
 }
 
 /**
+ * Human-readable duration for a millisecond wait (e.g. "24h", "3d 4h").
+ * @param {number} ms
+ * @returns {string}
+ */
+function humanDur(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const d = Math.floor(total / 86400);
+  const h = Math.floor((total % 86400) / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const parts = [];
+  if (d) parts.push(`${d}d`);
+  if (h) parts.push(`${h}h`);
+  if (m) parts.push(`${m}m`);
+  if (s || !parts.length) parts.push(`${s}s`);
+  return parts.join(' ');
+}
+
+/**
+ * The line shown when a collect ran but nothing was ready, so the user learns
+ * they cannot claim yet and exactly when the next claim opens. A claim made
+ * within the last two minutes is called "already claimed"; anything older is
+ * "not ready yet" (bought, still filling its first cycle).
+ *
+ * @param {number} nextReadyAt earliest time a not-collected entry becomes ready
+ * @param {number} now
+ * @param {string} noun e.g. "businesses" / "properties"
+ * @param {boolean} justClaimed whether something was collected very recently
+ * @returns {string}
+ */
+function collectWaitLine(nextReadyAt, now, noun, justClaimed) {
+  if (!nextReadyAt) return `Nothing is ready to collect yet — check back later.`;
+  const left = Math.max(0, nextReadyAt - now);
+  const when = new Date(nextReadyAt).toLocaleString();
+  const lead = justClaimed ? 'Already collected' : 'Nothing ready yet';
+  return `${lead} — ${noun} can be claimed again at ${when} (in ${humanDur(left)}).`;
+}
+
+/**
  * Collect income from every ready entry in `list`, once per cycle.
  * The formula lives here so `!bizcollect`, `!propcollect` and the status
  * commands cannot drift apart. `perHour` maps a catalogue entry to its cycle
- * length in hours (businesses use their own; properties pay daily).
- * @returns {Promise<{total:number, collected:number}>}
+ * length in hours (businesses use their own; properties pay daily). Every
+ * cycle is 24 hours by default; a missing/unknown cycle falls back to 24 rather
+ * than producing NaN (which would let something be collected every single run).
+ * @returns {Promise<{total:number, collected:number, pending:number, nextReadyAt:number, justClaimed:boolean}>}
  */
 async function collectOwned(userDoc, list, deps, opts = {}) {
   const { save, ledger, clamp } = deps;
-  const perHour = opts.perHour || ((data) => data.cycleHours);
+  const perHour = opts.perHour || ((data) => data.cycleHours || 24);
   const now = Date.now();
   let total = 0;
   let collected = 0;
+  let pending = 0;
+  let nextReadyAt = 0;
+  let justClaimed = false;
   for (const entry of list) {
     const data = BUSINESSES[entry.id] || PROPERTIES[entry.id];
     if (!data) continue;
     // GTA entries live in the same arrays but are a separate economy.
     if (entry.src === 'gta') continue;
     const last = entry.lastCollect ? new Date(entry.lastCollect).getTime() : 0;
-    const cycleMs = perHour(data) * 60 * 60 * 1000;
-    if (now - last < cycleMs) continue;
+    const cycleMs = (perHour(data) || 24) * 60 * 60 * 1000;
+    if (now - last < cycleMs) {
+      pending += 1;
+      // Collected within the last two minutes => the user is re-running the
+      // command right after a claim, so say "already claimed".
+      if (now - last < 120000) justClaimed = true;
+      const readyAt = last + cycleMs;
+      if (!nextReadyAt || readyAt < nextReadyAt) nextReadyAt = readyAt;
+      continue;
+    }
     entry.lastCollect = new Date();
     total += bizIncomeOf(entry, data.income);
     collected += 1;
@@ -159,7 +211,7 @@ async function collectOwned(userDoc, list, deps, opts = {}) {
     });
     await save(userDoc);
   }
-  return { total, collected };
+  return { total, collected, pending, nextReadyAt, justClaimed };
 }
 
 const UPGRADE_TYPES = Object.keys(BIZ_UPGRADES);
@@ -261,6 +313,8 @@ module.exports = {
   findCatalogProp,
   applyUpgrade,
   collectOwned,
+  humanDur,
+  collectWaitLine,
   sameDay,
   planUpgrade,
   meetsRequirements,
