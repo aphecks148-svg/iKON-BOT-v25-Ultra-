@@ -59,7 +59,7 @@ const choices = require('../bot/choices');
 const config = require('../config');
 const cache = require('../bot/cache');
 const xp = require('../bot/xp');
-const { guard } = require('../bot/helpers');
+const { guard, formatMoney } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';
@@ -895,7 +895,7 @@ async function sendVoice({ reply, messageID, text, body = '' }) {
     return false;
   }
 
-  const stream = media.streamOf(audio);
+  const stream = media.streamOf(audio, 'audio/mpeg');
   const sent = await reply({ body, attachment: stream }, messageID);
   return Boolean(sent);
 }
