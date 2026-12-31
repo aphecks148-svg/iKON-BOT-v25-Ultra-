@@ -59,7 +59,7 @@ const choices = require('../bot/choices');
 const config = require('../config');
 const cache = require('../bot/cache');
 const xp = require('../bot/xp');
-const { guard } = require('../bot/helpers');
+const { guard, formatMoney } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';
@@ -1131,6 +1131,12 @@ const FEES = {
   summarize: 50000,
   storyai: 100000,
   codeai: 100000,
+  webinfo: 50000,
+  say: 25000,
+  prompt: 50000,
+  liner: 50000,
+  age: 10000,
+  remini: 100000,
   songai: 150000,
   download: 50000,
   songdown: 50000,
@@ -2265,6 +2271,132 @@ const commands = [];
         footer: 'Live rates, refreshed hourly.',
         accent: '#06b6d4',
       });
+    }),
+  });
+
+  commands.push({
+    name: 'age', aliases: ['myage'], category: 'downloader',
+    description: '🎂 Calculate your age from a birth date',
+    usage: '!age <year or DD/MM/YYYY or "3 May 2007">',
+    hint: 'Accepts a year, a date, or a month name. Shows years, months and days.',
+    cooldown: 5, permission: 'all',
+    execute: async ({ args, reply, react, event }) => guard(reply, event.messageID, 'age', async () => {
+      await react('🎂');
+      const input = args.join(' ').trim();
+      if (!input) { await reply('❌ Usage: `!age 2007` or `!age 01/05/2007` or `!age 3 May 2007`', event.messageID); return; }
+      const months = { jan:1,january:1,feb:2,february:2,mar:3,march:3,apr:4,april:4,may:5,jun:6,june:6,jul:7,july:7,aug:8,august:8,sep:9,september:9,oct:10,october:10,nov:11,november:11,dec:12,december:12 };
+      let day=1, month=1, year=0;
+      if (/^\d{4}$/.test(input)) { year = Number(input); }
+      else if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(input)) {
+        const [d,m,y] = input.split('/'); day=Number(d); month=Number(m); year=Number(y);
+      } else {
+        const parts = input.toLowerCase().split(/[\s/]+/);
+        for (const p of parts) {
+          if (/^\d{4}$/.test(p)) year = Number(p);
+          else if (/^\d{1,2}$/.test(p) && !day) day = Number(p);
+          else if (months[p]) month = months[p];
+        }
+        if (!year) { await reply('❌ Could not parse the date. Try `!age 2007` or `!age 01/05/2007`.', event.messageID); return; }
+      }
+      const now = new Date();
+      const birth = new Date(year, month-1, day);
+      if (isNaN(birth.getTime()) || birth > now) { await reply('❌ Invalid birth date.', event.messageID); return; }
+      let y = now.getFullYear() - birth.getFullYear();
+      let m = now.getMonth() - birth.getMonth();
+      let d = now.getDate() - birth.getDate();
+      if (d < 0) { m--; d += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); }
+      if (m < 0) { y--; m += 12; }
+      await reply(`🎂 **AGE**\n· · · · · · ·\n📅 Born: ${birth.toDateString()}\n⏳ ${y} years, ${m} months, ${d} days\n📖 ${story()}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'webinfo', aliases: ['siteinfo', 'domaininfo'], category: 'downloader',
+    description: '🌐 Get basic info about a website domain',
+    usage: '!webinfo <url or domain>',
+    hint: 'Shows the domain, resolves its IP and reports reachability. No third-party API key needed.',
+    cooldown: 10, permission: 'all',
+    execute: async ({ args, reply, react, event }) => guard(reply, event.messageID, 'webinfo', async () => {
+      await react('🌐');
+      let domain = String(args[0] || '').trim();
+      if (!domain) { await reply('❌ Usage: `!webinfo google.com`', event.messageID); return; }
+      domain = domain.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/.*$/, '');
+      if (!domain) { await reply('❌ Invalid domain.', event.messageID); return; }
+      const dns = require('dns').promises;
+      let ip = 'unresolved';
+      try { const r = await dns.lookup(domain); ip = r.address; } catch { ip = 'unresolved'; }
+      await reply(`🌐 **WEB INFO: ${domain}**\n· · · · · · ·\n🔗 Domain: ${domain}\n📡 IP: ${ip}\n📖 ${story()}`, event.messageID);
+    }),
+  });
+
+  commands.push({
+    name: 'say', aliases: ['tts', 'speak'], category: 'downloader',
+    description: '🎙️ Convert text to speech (voice note)',
+    usage: '!say <text>',
+    hint: 'Reads your text aloud as a voice note. Reply to a message to speak it.',
+    cooldown: 10, permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'say', async () => {
+      await react('🎙️');
+      const text = args.join(' ').trim();
+      if (!text) { await reply('❌ Usage: `!say <text>`', event.messageID); return; }
+      if (!affordable(userDoc, FEES.say)) { await reply(tooPoor(userDoc, FEES.say), event.messageID); return; }
+      const paid = await charge(userDoc, FEES.say, 'downloader:say');
+      if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
+      const sent = await sendVoice({ reply, messageID: event.messageID, text, body: `🎙️ **SAYING:** ${text.slice(0, 80)}` });
+      if (!sent) await refund(userDoc, FEES.say, 'downloader:say_refund');
+    }),
+  });
+
+  commands.push({
+    name: 'liner', aliases: ['linerai'], category: 'downloader',
+    description: '💬 Ask Liner AI a question',
+    usage: '!liner <question>',
+    hint: 'Gets an answer from Liner AI. Requires a question.',
+    cooldown: 10, permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'liner', async () => {
+      await react('💬');
+      const q = args.join(' ').trim();
+      if (!q) { await reply('❌ Usage: `!liner <question>`', event.messageID); return; }
+      if (!affordable(userDoc, FEES.liner)) { await reply(tooPoor(userDoc, FEES.liner), event.messageID); return; }
+      const paid = await charge(userDoc, FEES.liner, 'downloader:liner');
+      if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
+      const axios = require('axios');
+      try {
+        const r = await axios.get('https://liner-ai.vercel.app/kshitiz?prompt=' + encodeURIComponent(q), { timeout: 15000 });
+        const ans = (r.data && r.data.answer) ? r.data.answer : 'No response from Liner.';
+        await reply(`💬 **LINER AI**\n· · · · · · ·\n${String(ans).slice(0, 1500)}\n📖 ${story()}`, event.messageID);
+      } catch (e) {
+        await refund(userDoc, FEES.liner, 'downloader:liner_refund');
+        await reply('❌ Liner AI is unavailable right now. Refunded.', event.messageID);
+      }
+    }),
+  });
+
+  commands.push({
+    name: 'prompt', aliases: ['midjourney', 'imgprompt'], category: 'downloader',
+    description: '🖼️ Generate an AI prompt from an image (reply to an image)',
+    usage: '!prompt (reply to an image)',
+    hint: 'Replies to an image and generates a Midjourney-style prompt. Requires an image reply.',
+    cooldown: 15, permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'prompt', async () => {
+      await react('🖼️');
+      const att = event.messageReply && event.messageReply.attachments && event.messageReply.attachments[0];
+      if (!att || !att.url) { await reply('❌ Reply to an image with `!prompt`.', event.messageID); return; }
+      if (!affordable(userDoc, FEES.prompt)) { await reply(tooPoor(userDoc, FEES.prompt), event.messageID); return; }
+      const paid = await charge(userDoc, FEES.prompt, 'downloader:prompt');
+      if (!paid.ok) { await reply(paid.reason, event.messageID); return; }
+      try {
+        const axios = require('axios');
+        const cfg = await axios.get('https://raw.githubusercontent.com/aryannix/stuffs/master/raw/apis.json', { timeout: 10000 });
+        const baseApi = cfg.data && cfg.data.api;
+        if (!baseApi) throw new Error('no api');
+        const r = await axios.get(baseApi + '/prompt?image=' + encodeURIComponent(att.url), { timeout: 20000 });
+        const p = (r.data && (r.data.prompt || r.data.result)) ? (r.data.prompt || r.data.result) : 'No prompt generated.';
+        await reply('🖼️ **PROMPT**\n· · · · · · ·\n' + String(p).slice(0, 1500) + '\n📖 ' + story(), event.messageID);
+      } catch (e) {
+        await refund(userDoc, FEES.prompt, 'downloader:prompt_refund');
+        await reply('❌ Prompt generation failed. Refunded.', event.messageID);
+      }
     }),
   });
 

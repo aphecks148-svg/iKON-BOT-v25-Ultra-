@@ -28,7 +28,7 @@ const biz = require('./bizcommon');
 const jobs = require('./jobsdata');
 const stocks = require('./stocks');
 const xp = require('../bot/xp');
-const { guard } = require('../bot/helpers');
+const { guard, formatMoney } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 
@@ -522,35 +522,6 @@ commands.push({
       return `${ready ? '✅' : '⏳'} ${data.emoji} ${data.name} L${b.level} — ${ready ? 'ready' : `in ${Math.ceil(remaining / 60000)}m`} · ${kc(biz.currentIncome(b))}/cycle`;
     });
     await reply(`⚙️ **PRODUCTION STATUS**\n· · · · · · ·\n${lines.join('\n')}\n\n📖 Collect with \`!bizcollect\`.`, event.messageID);
-  }),
-});
-
-commands.push({
-  name: 'bizexpenses',
-  aliases: ['bizcost'],
-  category: 'business',
-  description: '🏢 Show business expenses/upgrade costs',
-  usage: '!bizexpenses',
-  hint: 'Shows upgrade and maintenance costs for your businesses.',
-  cooldown: 5,
-  permission: 'all',
-  execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizexpenses', async () => {
-    await react('💸');
-    const owned = (userDoc.business && userDoc.business.owned) || [];
-    if (!owned.length) {
-      await reply('🏢 You own no businesses.', event.messageID);
-      return;
-    }
-    const lines = owned.map((b) => {
-      const data = BUSINESSES[b.id];
-      if (!data) return `🏢 ${b.id} — unknown catalogue entry`;
-      const plan = biz.planUpgrade('biz', userDoc, b.id, null);
-      if (!plan.ok) return `🏢 ${data.name} L${b.level} — fully upgraded`;
-      const after = biz.bizIncomeOf({ ...b, level: b.level + 1, upgrades: [...(b.upgrades || []), plan.next] }, plan.baseIncome);
-      const pct = plan.before ? Math.round(((after - plan.before) / plan.before) * 100) : 0;
-      return `🏢 ${data.name} L${b.level} — next: ${plan.up.emoji} ${plan.up.name} for ${kc(plan.cost)} (income ${pct >= 0 ? '+' : ''}${pct}%)`;
-    });
-    await reply(`💸 **BUSINESS EXPENSES**\n· · · · · · ·\n${lines.join('\n')}\n\n📖 Upgrade with \`!bizupgrade <name>\` or \`!bizupgrade <name> <type>\`.`, event.messageID);
   }),
 });
 

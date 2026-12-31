@@ -115,6 +115,8 @@ const DANGEROUS_PETS = [
   { id: 'titanprime', name: 'iKON Titan Prime', emoji: '👑', rarity: 'divine', price: 60000000, power: 10000, level: 100, lore: 'FINAL BOSS. Only ONE exists per bot. Owner Aphecks refuses to say where it came from.' },
 ];
 
+const prices = require('../bot/prices');
+for (const p of DANGEROUS_PETS) { if (prices.PETS && prices.PETS[p.id]) p.price = prices.PETS[p.id].price; }
 const PET_BY_ID = new Map(DANGEROUS_PETS.map((p) => [p.id, p]));
 
 /** Pets grouped by rarity, bottom to top, for listings and weighted draws. */

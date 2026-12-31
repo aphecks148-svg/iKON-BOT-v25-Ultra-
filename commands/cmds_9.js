@@ -52,7 +52,7 @@ const profile = require('../bot/profile');
 const userTarget = require('../bot/target');
 const gcs = require('../bot/gcs');
 const aifun = require('../bot/aifun');
-const { guard } = require('../bot/helpers');
+const { guard, formatMoney } = require('../bot/helpers');
 
 const CASH = 'K-Cash';
 const OWNER = 'Aphecks iKon Klerk';

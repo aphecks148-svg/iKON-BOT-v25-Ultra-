@@ -17,7 +17,7 @@
 const User = require('../models/User');
 const Economy = require('../models/Economy');
 const mongo = require('../bot/mongo');
-const { guard } = require('../bot/helpers');
+const { guard, formatMoney } = require('../bot/helpers');
 const economy = require('../bot/economy');
 
 const CASH = 'K-Cash';

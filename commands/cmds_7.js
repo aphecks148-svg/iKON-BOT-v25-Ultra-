@@ -103,25 +103,10 @@ const CARS = [
   { id: 'dignitas', name: 'Dignitas RS', rarity: 'legendary', level: 52, price: k(2160000), power: 1050, color: '#ffd60a' },
   { id: 'deus', name: 'Deus Vayanem', rarity: 'legendary', level: 58, price: k(2700000), power: 1180, color: '#ef233c' },
   { id: 'halftrack', name: 'Halftrack', rarity: 'mythic', level: 66, price: k(3600000), power: 1360, color: '#7b2cbf' },
-  { id: 'kairoz', name: 'Kairoz Phantom', rarity: 'mythic', level: 74, price: k(4500000), power: 1550, color: '#00d4ff' },
-  // ── 15 new cars (levels 80–150), each with a mission boost ──
-  { id: 'nightowl', name: 'Nightowl', rarity: 'mythic', level: 80, price: k(4950000), power: 1700, color: '#0b0b12', boost: { risk: -0.05 } },
-  { id: 'cragger', name: 'Cragger', rarity: 'mythic', level: 86, price: k(5400000), power: 1850, color: '#7a5c3e', boost: { reward: 0.1 } },
-  { id: 'velox', name: 'Velox', rarity: 'legendary', level: 90, price: k(4200000), power: 1600, color: '#c0c6d4', boost: { xp: 0.15 } },
-  { id: 'bastion', name: 'Bastion', rarity: 'mythic', level: 94, price: k(5850000), power: 1950, color: '#4a4a4a', boost: { wanted: -1 } },
-  { id: 'lumen', name: 'Lumen', rarity: 'legendary', level: 98, price: k(4500000), power: 1680, color: '#00d4ff', boost: { risk: -0.08 } },
-  { id: 'gravemech', name: 'Gravemech', rarity: 'mythic', level: 102, price: k(6300000), power: 2050, color: '#2b2b2b', boost: { reward: 0.15 } },
-  { id: 'solaris', name: 'Solaris', rarity: 'legendary', level: 106, price: k(4800000), power: 1780, color: '#ffd60a', boost: { cost: -0.1 } },
-  { id: 'wraith', name: 'Wraith', rarity: 'mythic', level: 110, price: k(6750000), power: 2150, color: '#1a1a2e', boost: { risk: -0.1 } },
-  { id: 'auric', name: 'Auric', rarity: 'legendary', level: 114, price: k(5100000), power: 1880, color: '#b14bff', boost: { xp: 0.2 } },
-  { id: 'octane', name: 'Octane', rarity: 'mythic', level: 118, price: k(7200000), power: 2250, color: '#ff6b35', boost: { reward: 0.2 } },
-  { id: 'mandible', name: 'Mandible', rarity: 'legendary', level: 122, price: k(5400000), power: 1980, color: '#8b5a2b', boost: { wanted: -2 } },
-  { id: 'null', name: 'Null', rarity: 'mythic', level: 126, price: k(7650000), power: 2350, color: '#000000', boost: { risk: -0.12 } },
-  { id: 'verdict', name: 'Verdict', rarity: 'mythic', level: 130, price: k(8100000), power: 2450, color: '#3d3d3d', boost: { reward: 0.25, xp: 0.1 } },
-  { id: 'apostle', name: 'Apostle', rarity: 'mythic', level: 136, price: k(8550000), power: 2550, color: '#6b1e3a', boost: { risk: -0.15 } },
-  { id: 'absolute', name: 'Absolute', rarity: 'mythic', level: 142, price: k(9000000), power: 2650, color: '#d9d9d9', boost: { reward: 0.3, xp: 0.15 } },
-  { id: 'phantomprime', name: 'iKON Phantom Prime', rarity: 'divine', level: 100, prime: true, price: k(7500000), power: 2600, color: '#b14bff' },
 ];
+
+const vprices = require("../bot/prices");
+for (const c of CARS) { if (vprices.VEHICLES && vprices.VEHICLES[c.id]) c.price = vprices.VEHICLES[c.id].price; }
 
 const CAR_BY_ID = new Map(CARS.map((c) => [c.id, c]));
 const CAR_BY_NAME = new Map(CARS.map((c) => [c.name.toLowerCase(), c]));
@@ -194,24 +179,6 @@ const WEAPONS = [
   { id: 'railgun', name: 'Railgun', rarity: 'legendary', level: 63, price: k(1020000), dmg: 1900, ammo: 1 },
   { id: 'antimatter', name: 'Anti-Matter Repeater', rarity: 'legendary', level: 70, price: k(1350000), dmg: 2400, ammo: 8 },
   { id: 'singularity', name: 'Singularity Launcher', rarity: 'mythic', level: 78, price: k(1800000), dmg: 3000, ammo: 3 },
-  { id: 'voidcannon', name: 'Void Cannon', rarity: 'mythic', level: 86, price: k(2400000), dmg: 3800, ammo: 2 },
-  { id: 'worldender', name: 'Worldender', rarity: 'divine', level: 100, price: k(6000000), dmg: 6500, ammo: 1 },
-  // ── 15 new weapons (levels 92–140), each with a mission boost ──
-  { id: 'nightrail', name: 'Nightrail Railgun', rarity: 'mythic', level: 92, price: k(2850000), dmg: 4200, ammo: 2, boost: { risk: -0.05 } },
-  { id: 'frostjean', name: 'Frostjean Cannon', rarity: 'mythic', level: 96, price: k(3300000), dmg: 4600, ammo: 2, boost: { reward: 0.15 } },
-  { id: 'magnus', name: 'Magnus Repeater', rarity: 'legendary', level: 100, price: k(2280000), dmg: 4000, ammo: 6, boost: { wanted: -1 } },
-  { id: 'volcanica', name: 'Volcanica Breacher', rarity: 'mythic', level: 104, price: k(3750000), dmg: 5000, ammo: 1, boost: { dmg: 0.2 } },
-  { id: 'nullgate', name: 'Nullgate Launcher', rarity: 'mythic', level: 108, price: k(4200000), dmg: 5400, ammo: 2, boost: { xp: 0.2 } },
-  { id: 'ironjazz', name: 'Ironjazz Cannon', rarity: 'legendary', level: 112, price: k(2460000), dmg: 4400, ammo: 8, boost: { cost: -0.1 } },
-  { id: 'sundown', name: 'Sundown Heat CAPS', rarity: 'mythic', level: 116, price: k(4500000), dmg: 5800, ammo: 1, boost: { risk: -0.08 } },
-  { id: 'tombstone', name: 'Tombstone Driver', rarity: 'legendary', level: 120, price: k(2640000), dmg: 4800, ammo: 4, boost: { wanted: -2 } },
-  { id: 'blacklodge', name: 'Blacklodge Missile', rarity: 'mythic', level: 124, price: k(4800000), dmg: 6200, ammo: 1, boost: { reward: 0.2 } },
-  { id: 'silverstorm', name: 'Silverstorm Array', rarity: 'mythic', level: 128, price: k(5250000), dmg: 6600, ammo: 6, boost: { xp: 0.25 } },
-  { id: 'gravitas', name: 'Gravitas Hammer', rarity: 'legendary', level: 132, price: k(2820000), dmg: 5200, ammo: 2, boost: { cost: -0.15 } },
-  { id: 'outlast', name: 'Outlast Engine', rarity: 'mythic', level: 136, price: k(5700000), dmg: 7000, ammo: 2, boost: { risk: -0.1 } },
-  { id: 'nightwatch', name: 'Nightwatch Repeater', rarity: 'mythic', level: 140, price: k(6150000), dmg: 7400, ammo: 4, boost: { reward: 0.25 } },
-  { id: 'zerohour', name: 'Zero-Hour Launcher', rarity: 'mythic', level: 144, price: k(6600000), dmg: 7800, ammo: 1, boost: { wanted: -2, xp: 0.1 } },
-  { id: 'absolutezero', name: 'Absolute Zero Cannon', rarity: 'mythic', level: 150, price: k(7500000), dmg: 9000, ammo: 2, boost: { risk: -0.12, reward: 0.15 } },
 ];
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));

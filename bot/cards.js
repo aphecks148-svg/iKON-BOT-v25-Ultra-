@@ -906,137 +906,128 @@ async function pokemonCard(pokemon) {
   if (!Number.isInteger(id) || id < 1 || !canvasKit.available()) return null;
 
   const tier = dex.tier(pokemon);
-  // Rarity palettes — each rarity gets its own unique gradient + accent colour.
   const palettes = {
-    common:  { grad: ['#E0E0E0', '#BDBDBD', '#9E9E9E'], frame: '#BDBDBD', glow: 'rgba(189,189,189,0.12)', text: '#F5F5F5', muted: '#CFD8DC' },
-    uncommon:{ grad: ['#A5D6A7', '#81C784', '#66BB6A'], frame: '#81C784', glow: 'rgba(129,199,132,0.12)', text: '#E8F5E9', muted: '#C8E6C9' },
-    rare:    { grad: ['#64B5F6', '#42A5F5', '#2196F3'], frame: '#42A5F5', glow: 'rgba(66,165,245,0.12)', text: '#E3F2FD', muted: '#BBDEFB' },
-    epic:    { grad: ['#CE93D8', '#BA68C8', '#AB47BC'], frame: '#BA68C8', glow: 'rgba(186,104,200,0.12)', text: '#F3E5F5', muted: '#E1BEE7' },
-    legendary:{ grad: ['#FFE082', '#FFD54F', '#FFCA28'], frame: '#FFD54F', glow: 'rgba(255,213,79,0.14)', text: '#FFFDE7', muted: '#FFF176' },
-    mythic:  { grad: ['#F48FB1', '#F06292', '#EC407A'], frame: '#F06292', glow: 'rgba(240,98,146,0.14)', text: '#FCE4EC', muted: '#F8BBD0' },
+    common:  { grad: ['#0a1628', '#0d1f3c'], frame: '#4FC3F7', glow: 'rgba(79,195,247,0.25)', text: '#FFFFFF', muted: '#B0BEC5', badge: '#4FC3F7' },
+    uncommon:{ grad: ['#0a1628', '#0d1f3c'], frame: '#4FC3F7', glow: 'rgba(79,195,247,0.25)', text: '#FFFFFF', muted: '#B0BEC5', badge: '#81C784' },
+    rare:    { grad: ['#0a1628', '#0d1f3c'], frame: '#4FC3F7', glow: 'rgba(79,195,247,0.25)', text: '#FFFFFF', muted: '#B0BEC5', badge: '#42A5F5' },
+    epic:    { grad: ['#0a1628', '#0d1f3c'], frame: '#4FC3F7', glow: 'rgba(79,195,247,0.25)', text: '#FFFFFF', muted: '#B0BEC5', badge: '#BA68C8' },
+    legendary:{ grad: ['#0a1628', '#0d1f3c'], frame: '#4FC3F7', glow: 'rgba(79,195,247,0.25)', text: '#FFFFFF', muted: '#B0BEC5', badge: '#FFD54F' },
+    mythic:  { grad: ['#0a1628', '#0d1f3c'], frame: '#4FC3F7', glow: 'rgba(79,195,247,0.25)', text: '#FFFFFF', muted: '#B0BEC5', badge: '#F06292' },
   };
   const pal = palettes[pokemon.rarity] || palettes.rare;
-  const accent = pal.frame;
 
-  const W = 800, H = 560;
+  const W = 1200, H = 800;
 
   try {
     const cv = canvasKit.create(W, H);
     if (!cv) return null;
     const ctx = cv.ctx;
 
-    // ── Dark background with type-tinted aura ──
+    // ── Dark navy background ──
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#0a0a12'); bg.addColorStop(0.5, '#161220'); bg.addColorStop(1, '#0f0b16');
+    bg.addColorStop(0, '#050a18'); bg.addColorStop(0.5, '#0a1428'); bg.addColorStop(1, '#050a18');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Magical glowing aura behind centre, matching type colour
-    const aura = ctx.createRadialGradient(W/2, H*0.42, 0, W/2, H*0.42, Math.max(W,H)*0.6);
-    aura.addColorStop(0, pal.glow || 'rgba(255,255,255,0.08)'); aura.addColorStop(1, 'transparent');
-    ctx.fillStyle = aura; ctx.fillRect(0, 0, W, H);
-
-    // ── Rainbow gradient outer frame (premium holographic) ──
-    const rainbow = ctx.createLinearGradient(0, 0, W, H);
-    rainbow.addColorStop(0, '#FF0000'); rainbow.addColorStop(1/6, '#FFFF00'); rainbow.addColorStop(2/6, '#00FF00');
-    rainbow.addColorStop(3/6, '#00FFFF'); rainbow.addColorStop(4/6, '#0000FF'); rainbow.addColorStop(5/6, '#FF00FF'); rainbow.addColorStop(1, '#FF0000');
-    ctx.beginPath(); ctx.roundRect(16, 16, W - 32, H - 32, 30);
-    ctx.lineWidth = 8; ctx.strokeStyle = rainbow; ctx.stroke();
-
-    // Inner gold frame
-    ctx.beginPath(); ctx.roundRect(24, 24, W - 48, H - 48, 24);
-    ctx.lineWidth = 3; ctx.strokeStyle = '#FFD700'; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
-
-    // ── Header ──
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = pal.frame; ctx.shadowBlur = 24;
-    ctx.font = 'bold 44px sans-serif'; ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('A WILD POKEMON APPEARED!', W / 2, 74);
-    ctx.shadowBlur = 0;
-
-    ctx.font = '22px sans-serif'; ctx.fillStyle = pal.text || '#E0E0E0';
-    ctx.fillText('A wild ' + (pokemon.name || 'Unknown Pokemon') + ' appeared!', W / 2, 108);
-
-    // Decorative rarity bar under header
-    const hg = ctx.createLinearGradient(200, 132, W - 200, 132);
-    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.5, '#FFD700'); hg.addColorStop(1, 'transparent');
-    ctx.strokeStyle = hg; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(200, 134); ctx.lineTo(W - 200, 134); ctx.stroke();
-
-    // ── Sprite artwork (centered) ──
-    const sx = W / 2, sy = H * 0.54, ar = 150;
-    const imageBytes = await thumbBuffer(dex.sprite(id));
-    const art = await loadImage(imageBytes);
-
-    // Glow orb behind sprite, matching type colour
-    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, ar + 40);
-    sg.addColorStop(0, pal.glow || 'rgba(255,255,255,0.12)'); sg.addColorStop(1, 'transparent');
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, ar + 40, 0, Math.PI * 2); ctx.fill();
-
-    // Sprite border ring in type colour
-    ctx.save(); ctx.shadowColor = pal.frame; ctx.shadowBlur = 28;
-    ctx.beginPath(); ctx.arc(sx, sy, ar + 12, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = pal.frame; ctx.stroke(); ctx.restore();
-
-    ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, ar, 0, Math.PI * 2); ctx.clip();
-    if (art) {
-      const sc = Math.max((ar * 2) / art.width, (ar * 2) / art.height);
-      ctx.drawImage(art, sx - art.width * sc / 2, sy - art.height * sc / 2, art.width * sc, art.height * sc);
-    } else {
-      ctx.fillStyle = '#0d0618'; ctx.fillRect(sx - ar, sy - ar, ar * 2, ar * 2);
-    }
-    ctx.restore();
-
-    // ── Right panel: info ──
-    const px = W * 0.62;
-
-    // Name — large, bold
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
-    ctx.font = 'bold 46px sans-serif'; ctx.fillStyle = pal.text;
-    ctx.fillText(fit(ctx, pokemon.name || 'Unknown Pokemon', 290), px, 200);
-    ctx.shadowBlur = 0;
-
-    // Pokédex number + type
-    ctx.font = '20px sans-serif'; ctx.fillStyle = pal.muted;
-    ctx.fillText('#' + String(id).padStart(3, '0') + '  ·  ' + dex.typeLabel(pokemon), px, 242);
-
-    // Tier badge (rarity-colored pill)
-    const tierW = 250, tierH = 56;
-    const tx = px, ty = 276;
-    ctx.beginPath(); ctx.roundRect(tx, ty, tierW, tierH, tierH / 2);
-    ctx.fillStyle = pal.frame; ctx.fill();
-    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#0a0a0f';
-    const tw = canvasKit.drawEmoji(ctx, tier.symbol, tx + 20, ty + tierH / 2, 26);
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(tier.label, tx + 26 + tw, ty + tierH / 2);
-
-    // Catch instruction
-    ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = pal.text;
-    ctx.fillText('Reply with its name to catch it!', px, 372);
-    ctx.font = '20px sans-serif'; ctx.fillStyle = pal.muted;
-    ctx.fillText('First correct reply wins · disappears after ' + Math.round(dex.DEFAULT_TTL_MS / 60000 / 60) + ' min', px, 406);
-
-    // Rarity sparkles around the card
-    ctx.font = '22px serif'; ctx.textAlign = 'center';
-    const sparkles = ['✦', '✧', '★', '☆'];
-    for (let i = 0; i < 14; i++) {
-      const x = (i * 113 + 40) % (W - 80) + 40;
-      const y = (i * 97 + 140) % (H - 120) + 40;
-      ctx.globalAlpha = 0.35 + (i % 4) * 0.15;
-      ctx.fillStyle = pal.frame;
-      ctx.fillText(sparkles[i % sparkles.length], x, y);
+    // ── Glowing particles/sparkles ──
+    for (let i = 0; i < 60; i++) {
+      const x = Math.random() * W;
+      const y = Math.random() * H;
+      const r = Math.random() * 2 + 0.5;
+      const a = Math.random() * 0.4 + 0.1;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#4FC3F7';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // Bottom text: Level and rarity
-    const level = dex.pokemonLevelByRarity ? dex.pokemonLevelByRarity(pokemon.rarity) : 5;
-    ctx.textAlign = 'center'; ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
-    ctx.fillText('Level ' + level + '  •  ' + String(pokemon.rarity || 'Unknown').toUpperCase(), W / 2, H - 56);
+    // ── Left side: glowing cyan circular frame ──
+    const cx = 360, cy = 400, radius = 230;
+    // Outer glow
+    const glow = ctx.createRadialGradient(cx, cy, radius - 40, cx, cy, radius + 60);
+    glow.addColorStop(0, 'rgba(79,195,247,0.4)'); glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, radius + 60, 0, Math.PI * 2); ctx.fill();
+
+    // Circle frame
+    ctx.save(); ctx.shadowColor = '#4FC3F7'; ctx.shadowBlur = 40;
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 6; ctx.strokeStyle = '#4FC3F7'; ctx.stroke();
+    ctx.restore();
+
+    // Inner dark circle
+    ctx.beginPath(); ctx.arc(cx, cy, radius - 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(5,10,24,0.6)'; ctx.fill();
+
+    // Clip to circle and draw artwork
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, radius - 8, 0, Math.PI * 2); ctx.clip();
+    const imageBytes = await thumbBuffer(dex.sprite(id));
+    const art = await loadImage(imageBytes);
+    if (art) {
+      const sc = Math.max((radius * 2 - 20) / art.width, (radius * 2 - 20) / art.height);
+      ctx.drawImage(art, cx - art.width * sc / 2, cy - art.height * sc / 2, art.width * sc, art.height * sc);
+    } else {
+      ctx.fillStyle = '#0a1428'; ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    }
+    ctx.restore();
+
+    // ── Right side: text column ──
+    const tx = 670, maxW = 470, rightMargin = 60;
+    const textRight = W - rightMargin;
+
+    // Top label
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#4FC3F7';
+    ctx.fillText('A WILD POKÉMON APPEARED!', tx, 120);
+
+    // Pokémon name (huge bold white)
+    ctx.font = 'bold 72px sans-serif'; ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(79,195,247,0.3)'; ctx.shadowBlur = 20;
+    ctx.fillText(pokemon.name || 'Unknown', tx, 160);
     ctx.shadowBlur = 0;
 
+    // #0090 · Water
+    ctx.font = '24px sans-serif'; ctx.fillStyle = '#B0BEC5';
+    ctx.fillText('#' + String(id).padStart(4, '0') + ' · ' + dex.typeLabel(pokemon), tx, 260);
+
+    // Rarity pill badge
+    const rarityText = String(pokemon.rarity || 'Common');
+    ctx.font = 'bold 18px sans-serif';
+    const badgeTextW = ctx.measureText(rarityText).width;
+    const badgeW = badgeTextW + 40;
+    const badgeH = 36;
+    const badgeX = tx, badgeY = 310;
+    ctx.beginPath(); ctx.roundRect(badgeX, badgeY, badgeW, badgeH, badgeH / 2);
+    ctx.fillStyle = pal.badge; ctx.fill();
+    // dot
+    ctx.beginPath(); ctx.arc(badgeX + 16, badgeY + badgeH / 2, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.fillStyle = '#0a0a18'; ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(rarityText, badgeX + 28, badgeY + 10);
+
+    // Bottom right: catch instruction
+    ctx.font = 'bold 28px sans-serif'; ctx.fillStyle = '#FFFFFF';
+    const instruction = 'Reply with its name to catch it!';
+    // wrap to 2 lines max
+    const words = instruction.split(' ');
+    let line = '';
+    const lines = [];
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    let iy = 620;
+    for (const l of lines.slice(0, 2)) {
+      ctx.fillText(l, tx, iy); iy += 36;
+    }
+
+    // Below: gray text
+    ctx.font = '18px sans-serif'; ctx.fillStyle = '#78909C';
+    ctx.fillText('First correct reply wins · disappears in 60s', tx, iy + 8);
+
     // Footer
-    ctx.textAlign = 'right'; ctx.font = '16px sans-serif'; ctx.fillStyle = pal.muted;
-    ctx.fillText('iKON-BOT  ·  Pokédex #' + String(id).padStart(3, '0'), W - 34, H - 26);
+    ctx.textAlign = 'right'; ctx.font = '14px sans-serif'; ctx.fillStyle = pal.muted;
+    ctx.fillText('iKON-BOT  ·  Pokédex #' + String(id).padStart(4, '0'), textRight, H - 30);
 
     return await canvasKit.toBuffer(cv.canvas);
   } catch (err) {

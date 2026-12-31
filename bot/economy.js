@@ -271,8 +271,8 @@ function getWeeklyIncome(userDoc) {
 
 /** Reasonable daily income cap per player (prevents infinite loops).
  *  Set to null to disable. Admins can adjust via !economyctl. */
-const DAILY_INCOME_CAP = 50000000; // 50M K-Cash per day
-const WEEKLY_INCOME_CAP = 250000000; // 250M K-Cash per week
+const DAILY_INCOME_CAP = 5000000000; // 5B K-Cash per day
+const WEEKLY_INCOME_CAP = 25000000000; // 25B K-Cash per week
 
 /** Check whether a player has exceeded their daily income cap. */
 function isDailyCapped(userDoc) {

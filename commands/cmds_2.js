@@ -84,11 +84,7 @@ const HARD_MISSION = {
 
 /** Investment types — different risk/reward tiers for `!invest`.
  * min/max are raw coin amounts (current economy units), not k()-scaled. */
-const INVESTMENT_TYPES = {
-  safe: { name: 'Safe Bonds', min: 500000, max: 5000000, hours: 24, loss: 0.0, gainMin: 0.002, gainMax: 0.01, desc: 'Low-risk government bonds. Small but steady return.' },
-  balanced: { name: 'Balanced Fund', min: 1000000, max: 20000000, hours: 24, loss: 0.15, gainMin: 0.005, gainMax: 0.02, desc: 'Mix of stocks and bonds. Moderate risk, moderate reward.' },
-  aggressive: { name: 'Aggressive Growth', min: 5000000, max: 100000000, hours: 48, loss: 0.35, gainMin: 0.01, gainMax: 0.04, desc: 'High-risk venture plays. Big wins, big losses.' },
-};
+const { INVESTMENT_TYPES } = require('./bizdata');
 
 /** Passive-income cycle boost: businesses and properties pay ×1.5 on
  * top of the 10× scale. Base data lives in ./bizdata.js (shared with the GTA
@@ -412,7 +408,7 @@ async function bizIncomeOfAll(userDoc) {
   const b = initBiz(userDoc);
   return b.owned.reduce((sum, biz) => {
     const data = BUSINESSES[biz.id];
-    return sum + (data ? bizIncomeOf(biz, data.income) : 0);
+    return sum + (data ? netIncome(biz, data) : 0);
   }, 0);
 }
 
@@ -420,7 +416,7 @@ async function propIncomeOfAll(userDoc) {
   const p = initProp(userDoc);
   return p.owned.reduce((sum, prop) => {
     const data = PROPERTIES[prop.id];
-    return sum + (data ? bizIncomeOf(prop, data.income) : 0);
+    return sum + (data ? netIncome(prop, data) : 0);
   }, 0);
 }
 
@@ -584,11 +580,17 @@ const CRATES = {
 // `!business` command and these `!biz*` commands so one data store drives both.
 
 const {
-  BUSINESSES, BIZ_UPGRADES, PROPERTIES,
-  bizIncomeOf, currentIncome, initBiz, findBiz, initProp, findProp,
-  planUpgrade, applyUpgrade, collectOwned, humanDur, collectWaitLine,
+  BUSINESSES, PROPERTIES, MAX_LEVEL, MAX_PRESTIGE,
+  initBiz, initProp,
+  findBiz, findProp, resolveBiz, resolveProp,
   findCatalogBiz, findCatalogProp,
-  meetsRequirements, sameDay,
+  bizIncome, propIncome, netIncome, maintenanceCost,
+  upgradeCost, prestigeCost,
+  planUpgrade, applyUpgrade,
+  planPrestige, applyPrestige,
+  collectOwned, humanDur,
+  checkAssetRequirements,
+  assetSummaryLine, assetAggregate,
 } = require('./bizcommon');
 
 /** Collect income from all ready businesses. Returns total collected. */
@@ -2857,13 +2859,21 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizlist', async () => {
       await react('🏢');
-      const list = Object.entries(BUSINESSES).map(([id, b]) => {
+      const tierOrder = ['low', 'mid', 'high', 'premium', 'ultra'];
+      const grouped = {};
+      for (const [id, b] of Object.entries(BUSINESSES)) {
+        if (!grouped[b.tier]) grouped[b.tier] = [];
         const owned = findBiz(userDoc, id);
-        return `${b.emoji} **${b.name}** — ${kc(b.price)} · +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, b.income))}/${b.cycleHours}h${owned ? ` (L${owned.level} ✅)` : ''}`;
-      }).join('\n');
+        const l1 = bizIncome({ level: 1, prestige: 0 }, b);
+        grouped[b.tier].push(`${b.emoji} **${b.name}** — ${kc(b.price)} · L${b.level}+ · +${kc(l1)}/24h${owned ? ` (L${owned.level} ✅)` : ''}`);
+      }
+      const list = tierOrder
+        .filter((t) => grouped[t])
+        .map((t) => `\n${t.toUpperCase()} TIER\n${grouped[t].join('\n')}`)
+        .join('');
       await reply(
-        `🏢 **Businesses for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
-        + 'Buy with `!bizbuy <name>`. Collect with `!bizcollect`. Upgrade with `!bizupgrade <name>`.',
+        `🏢 **Businesses for sale**\n` + '· · · · · · ·\n'
+        + `Each earns daily. Upgrade with \`!bizupgrade <name>\`. Prestige at L${MAX_LEVEL} with \`!bizprestige <name>\`.${list}`,
         event.messageID,
       );
     }),
@@ -2893,21 +2903,22 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`❌ You need ${kc(price)} to buy the ${biz.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      const owned = initBiz(userDoc).owned.map((b) => b.id);
-      const req = meetsRequirements(userDoc, key, owned);
+      const req = await checkAssetRequirements(userDoc, { id: key }, biz, biz.level || 1, Math.max(0, Math.floor(Number(userDoc.prestige) || 0)));
       if (!req.ok) {
         await reply(`❌ ${req.reason}`, event.messageID);
         return;
       }
       await debit(userDoc, price, 'biz_buy', { biz: key, name: biz.name });
       initBiz(userDoc).owned.push({
-        id: key, level: 1, income: biz.income, lastCollect: new Date(), upgrades: [], employees: 0,
+        id: key, level: 1, prestige: 0, lastCollect: new Date(),
+        totalInvested: price, totalRevenue: 0, totalMaintenance: 0,
+        value: price, employees: 0, upgrades: [], history: [],
       });
       await save(userDoc);
       await reply(
         `🏢 **${biz.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(bizIncomeOf({ id: key, level: 1, upgrades: [] }, biz.income))} every ${biz.cycleHours} hours\n`
+        + `💰 Income: +${kc(netIncome({ level: 1, prestige: 0 }, biz))} every ${biz.cycleHours} hours\n`
         + `📖 Collect with !bizcollect`,
         event.messageID,
       );
@@ -2935,14 +2946,13 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
         const cycleMs = data.cycleHours * 60 * 60 * 1000;
         const ready = now - last >= cycleMs;
-        const levelMult = 1 + (biz.level - 1) * 0.2;
-        const upgradeMult = (biz.upgrades || []).reduce((m, u) => m * (BIZ_UPGRADES[u] ? BIZ_UPGRADES[u].incomeMult * UPGRADE_INCOME_MULT : 1), 1);
-        const income = bizIncomeOf(biz, data.income);
-        return `${data.emoji} **${data.name}** L${biz.level} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready' : '⏳ Collecting'}`;
+        const prestige = Math.max(0, Math.floor(Number(biz.prestige) || 0));
+        const income = netIncome(biz, data);
+        return `${data.emoji} **${data.name}** L${biz.level}/${MAX_LEVEL} · Prestige ${prestige || '—'} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready' : '⏳ Collecting'}`;
       }).filter(Boolean).join('\n');
       await reply(
         `🏢 **Your Businesses**\n` + '· · · · · · ·\n' + lines + '\n\n'
-        + 'Collect with `!bizcollect`. Upgrade with `!bizupgrade <name>`.',
+        + 'Collect with `!bizcollect`. Upgrade with `!bizupgrade <name>`. Prestige with `!bizprestige <name>`.',
         event.messageID,
       );
     }),
@@ -2977,7 +2987,15 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         ledgerAction: 'biz_income',
       });
       if (r.total <= 0) {
-        await reply(`💰 ${collectWaitLine(r.nextReadyAt, Date.now(), 'businesses', r.justClaimed)}`, event.messageID);
+        if (r.nextReadyAt) {
+          const lead = r.justClaimed ? 'Already collected' : 'Nothing ready yet';
+          await reply(
+            `💰 ${lead} — businesses can be claimed again at ${new Date(r.nextReadyAt).toLocaleString()} (in ${humanDur(Math.max(0, r.nextReadyAt - Date.now()))}).`,
+            event.messageID,
+          );
+        } else {
+          await reply('💰 Nothing is ready to collect yet — check back later.', event.messageID);
+        }
         return;
       }
       let tail = '';
@@ -2987,6 +3005,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       await reply(
         `💰 **Business income collected: ${kc(r.total)}**\n` + '· · · · · · ·\n'
         + `🏢 Businesses: ${num(r.collected)}\n`
+        + (r.gross !== undefined ? `📈 Gross: ${kc(r.gross)} · 💸 Maintenance: ${kc(r.gross - r.total)}\n` : '')
         + `👛 Wallet: ${kc(userDoc.coins)}\n` + tail + `\n📖 ${story()}`,
         event.messageID,
       );
@@ -2997,49 +3016,38 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     category: 'business',
     description: '🔧 Upgrade a business — more income per cycle',
     usage: '!bizupgrade <name>',
-    hint: 'Pick Security, Marketing or Equipment. Each raises income and costs more each time.',
+    hint: `Advances one level toward L${MAX_LEVEL}. Each level costs more and requires a higher hunter level. Prestige at L${MAX_LEVEL} with \`!bizprestige <name>\`.`,
     cooldown: 5,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizupgrade', async () => {
       await react('🔧');
       await collectBiz(userDoc);
-      // Last arg may be an upgrade type (security/marketing/equipment); everything
-      // before it is the (possibly multi-word) business name/id.
-      const upgradeTypes = Object.keys(BIZ_UPGRADES);
-      let requestedUpgrade = null;
-      let nameArgs = args;
-      if (args.length > 0 && upgradeTypes.includes(String(args[args.length - 1]).toLowerCase())) {
-        requestedUpgrade = String(args[args.length - 1]).toLowerCase();
-        nameArgs = args.slice(0, -1);
-      }
-      const id = nameArgs.slice(0).join(' ').toLowerCase();
-      const plan = planUpgrade('biz', userDoc, id, requestedUpgrade);
+      const id = args.slice(0).join(' ').toLowerCase();
+      const plan = await planUpgrade('biz', userDoc, id);
       if (!plan.ok) {
         if (plan.error === 'not_owned') {
           await reply(`❌ You don't own that business. \`!bizinfo\` to see what you own.`, event.messageID);
-        } else if (plan.error === 'fully_upgraded') {
-          await reply(`🏢 ${plan.name} is fully upgraded.`, event.messageID);
-        } else if (plan.error === 'already_has') {
-          await reply(`🏢 You already have ${BIZ_UPGRADES[plan.upgrade].name}.\n💡 Available upgrades: ${plan.available.map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
-        } else if (plan.error === 'level_too_low') {
-          await reply(`❌ You need to be level ${plan.requiredLevel} to upgrade this further. Your level: ${userDoc.level || 1}.`, event.messageID);
+        } else if (plan.error === 'max_level') {
+          await reply(`🏢 ${plan.name} is at max level (L${MAX_LEVEL}). Prestige it with \`!bizprestige ${id}\`.`, event.messageID);
+        } else if (plan.error === 'requirements') {
+          await reply(`❌ ${plan.missing}`, event.messageID);
         } else {
           await reply('❌ Unknown business. `!bizlist` shows what is for sale.', event.messageID);
         }
         return;
       }
       if ((userDoc.coins || 0) < plan.cost) {
-        await reply(`❌ Upgrading to ${plan.up.name} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        await reply(`❌ Upgrading ${plan.data.name} to L${plan.nextLevel} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
       const beforeBiz = plan.before;
-      const { after: afterIncome } = await applyUpgrade(userDoc, plan, { debit, save });
+      const { after: afterIncome } = await applyUpgrade('biz', userDoc, plan, { debit, save });
       await reply(
-        `🔧 **${plan.data.name}** upgraded — ${plan.up.emoji} ${plan.up.name}!\n` + '· · · · · · ·\n'
+        `🔧 **${plan.data.name}** upgraded to L${plan.nextLevel}!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(plan.cost)}\n`
-        + `📈 Now Level ${plan.owned.level}\n`
-        + `💰 Income: +${kc(afterIncome)} every ${plan.data.cycleHours} hours (was +${kc(beforeBiz)})\n`
-        + `🧾 Upgrade bonus: +${Math.floor((plan.up.incomeMult - 1) * 100)}% income${plan.up.desc ? ` — ${plan.up.desc}` : ''}`,
+        + `📈 Now Level ${plan.owned.level}/${MAX_LEVEL}\n`
+        + `💰 Net income: +${kc(afterIncome)} per cycle (was +${kc(beforeBiz)})\n`
+        + `💰 Invested: ${kc(plan.owned.totalInvested)}`,
         event.messageID,
       );
     }),
@@ -3058,13 +3066,21 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ userDoc, reply, react, event }) => guard(reply, event.messageID, 'proplist', async () => {
       await react('🏠');
-      const list = Object.entries(PROPERTIES).map(([id, p]) => {
+      const tierOrder = ['low', 'mid', 'high', 'premium', 'ultra'];
+      const grouped = {};
+      for (const [id, p] of Object.entries(PROPERTIES)) {
+        if (!grouped[p.tier]) grouped[p.tier] = [];
         const owned = findProp(userDoc, id);
-        return `${p.emoji} **${p.name}** — ${kc(p.price)} · +${kc(bizIncomeOf({ id, level: 1, upgrades: [] }, p.income))}/day${owned ? ` (L${owned.level} ✅)` : ''}`;
-      }).join('\n');
+        const l1 = bizIncome({ level: 1, prestige: 0 }, p);
+        grouped[p.tier].push(`${p.emoji} **${p.name}** — ${kc(p.price)} · L${p.level}+ · +${kc(l1)}/day${owned ? ` (L${owned.level} ✅)` : ''}`);
+      }
+      const list = tierOrder
+        .filter((t) => grouped[t])
+        .map((t) => `\n${t.toUpperCase()} TIER\n${grouped[t].join('\n')}`)
+        .join('');
       await reply(
         `🏠 **Properties for sale**\n` + '· · · · · · ·\n' + list + '\n\n'
-        + 'Buy with `!propbuy <name>`. Collect with `!propcollect`.',
+        + 'Buy with `!propbuy <name>`. Collect with `!propcollect`. Prestige with `!propprestige <name>`.',
         event.messageID,
       );
     }),
@@ -3094,22 +3110,22 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`❌ You need ${kc(price)} to buy the ${prop.name}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
-      const bizOwned = initBiz(userDoc).owned.map((b) => b.id);
-      const propOwned = initProp(userDoc).owned.map((p) => p.id);
-      const req = meetsRequirements(userDoc, key, [...bizOwned, ...propOwned]);
+      const req = await checkAssetRequirements(userDoc, { id: key }, prop, prop.level || 1, Math.max(0, Math.floor(Number(userDoc.prestige) || 0)));
       if (!req.ok) {
         await reply(`❌ ${req.reason}`, event.messageID);
         return;
       }
       await debit(userDoc, price, 'prop_buy', { prop: key, name: prop.name });
       initProp(userDoc).owned.push({
-        id: key, level: 1, income: prop.income, lastCollect: new Date(), upgrades: [], employees: 0,
+        id: key, level: 1, prestige: 0, lastCollect: new Date(),
+        totalInvested: price, totalRevenue: 0, totalMaintenance: 0,
+        value: price, upgrades: [], history: [],
       });
       await save(userDoc);
       await reply(
         `🏠 **${prop.name}** purchased!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(price)}\n`
-        + `💰 Income: +${kc(bizIncomeOf({ id: key, level: 1, upgrades: [] }, prop.income))} per day\n`
+        + `💰 Income: +${kc(netIncome({ level: 1, prestige: 0 }, prop))} per day\n`
         + `📖 Collect with !propcollect`,
         event.messageID,
       );
@@ -3144,7 +3160,15 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         ledgerAction: 'prop_income',
       });
       if (r.total <= 0) {
-        await reply(`💰 ${collectWaitLine(r.nextReadyAt, Date.now(), 'properties', r.justClaimed)}`, event.messageID);
+        if (r.nextReadyAt) {
+          const lead = r.justClaimed ? 'Already collected' : 'Nothing ready yet';
+          await reply(
+            `💰 ${lead} — properties can be claimed again at ${new Date(r.nextReadyAt).toLocaleString()} (in ${humanDur(Math.max(0, r.nextReadyAt - Date.now()))}).`,
+            event.messageID,
+          );
+        } else {
+          await reply('💰 Nothing is ready to collect yet — check back later.', event.messageID);
+        }
         return;
       }
       let tail = '';
@@ -3154,6 +3178,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       await reply(
         `💰 **Property income collected: ${kc(r.total)}**\n` + '· · · · · · ·\n'
         + `🏠 Properties: ${num(r.collected)}\n`
+        + (r.gross !== undefined ? `📈 Gross: ${kc(r.gross)} · 💸 Maintenance: ${kc(r.gross - r.total)}\n` : '')
         + `👛 Wallet: ${kc(userDoc.coins)}\n` + tail + `\n📖 ${story()}`,
         event.messageID,
       );
@@ -3169,41 +3194,32 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propupgrade', async () => {
       await react('🔧');
-      const upgradeTypes = Object.keys(BIZ_UPGRADES);
-      let requestedUpgrade = null;
-      let nameArgs = args;
-      if (args.length > 0 && upgradeTypes.includes(String(args[args.length - 1]).toLowerCase())) {
-        requestedUpgrade = String(args[args.length - 1]).toLowerCase();
-        nameArgs = args.slice(0, -1);
-      }
-      const id = nameArgs.slice(0).join(' ').toLowerCase();
-      const plan = planUpgrade('prop', userDoc, id, requestedUpgrade);
+      const id = args.slice(0).join(' ').toLowerCase();
+      const plan = await planUpgrade('prop', userDoc, id);
       if (!plan.ok) {
         if (plan.error === 'not_owned') {
           await reply(`❌ You don't own that property. \`!propinfo\` to see what you own.`, event.messageID);
-        } else if (plan.error === 'fully_upgraded') {
-          await reply(`🏠 ${plan.name} is fully upgraded.`, event.messageID);
-        } else if (plan.error === 'already_has') {
-          await reply(`🏠 You already have ${BIZ_UPGRADES[plan.upgrade].name}.\n💡 Available upgrades: ${plan.available.map((u) => BIZ_UPGRADES[u].name).join(', ')}`, event.messageID);
-        } else if (plan.error === 'level_too_low') {
-          await reply(`❌ You need to be level ${plan.requiredLevel} to upgrade this further. Your level: ${userDoc.level || 1}.`, event.messageID);
+        } else if (plan.error === 'max_level') {
+          await reply(`🏠 ${plan.name} is at max level (L${MAX_LEVEL}). Prestige it with \`!propprestige ${id}\`.`, event.messageID);
+        } else if (plan.error === 'requirements') {
+          await reply(`❌ ${plan.missing}`, event.messageID);
         } else {
           await reply('❌ Unknown property. `!proplist` shows what is for sale.', event.messageID);
         }
         return;
       }
       if ((userDoc.coins || 0) < plan.cost) {
-        await reply(`❌ Upgrading to ${plan.up.name} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        await reply(`❌ Upgrading ${plan.data.name} to L${plan.nextLevel} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
         return;
       }
       const beforeProp = plan.before;
-      const { after: afterIncome } = await applyUpgrade(userDoc, plan, { debit, save });
+      const { after: afterIncome } = await applyUpgrade('prop', userDoc, plan, { debit, save });
       await reply(
-        `🔧 **${plan.data.name}** upgraded — ${plan.up.emoji} ${plan.up.name}!\n` + '· · · · · · ·\n'
+        `🔧 **${plan.data.name}** upgraded to L${plan.nextLevel}!\n` + '· · · · · · ·\n'
         + `💸 Cost: ${kc(plan.cost)}\n`
-        + `📈 Now Level ${plan.owned.level}\n`
-        + `💰 Income: +${kc(afterIncome)} per day (was +${kc(beforeProp)})\n`
-        + `🧾 Upgrade bonus: +${Math.floor((plan.up.incomeMult - 1) * 100)}% income${plan.up.desc ? ` — ${plan.up.desc}` : ''}`,
+        + `📈 Now Level ${plan.owned.level}/${MAX_LEVEL}\n`
+        + `💰 Net income: +${kc(afterIncome)} per day (was +${kc(beforeProp)})\n`
+        + `💰 Invested: ${kc(plan.owned.totalInvested)}`,
         event.messageID,
       );
     }),
@@ -3230,8 +3246,9 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
         const cycleMs = 24 * 60 * 60 * 1000;
         const ready = now - last >= cycleMs;
-        const income = bizIncomeOf(prop, data.income);
-        return `${data.emoji} ${data.name} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready' : '⏳ Earning'}`;
+        const prestige = Math.max(0, Math.floor(Number(prop.prestige) || 0));
+        const income = netIncome(prop, data);
+        return `${data.emoji} ${data.name} L${prop.level}/${MAX_LEVEL} · Prestige ${prestige || '—'} · +${kc(income)}/day · ${ready ? '✅ Ready' : '⏳ Earning'}`;
       }).join('\n');
       await reply(
         `🏠 **Your Properties**\n` + '· · · · · · ·\n' + lines + '\n\n'
@@ -3262,8 +3279,8 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         if (!data) return `${prop.id} L${prop.level} · unknown catalogue entry`;
         const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
         const ready = now - last >= cycleMs;
-        const income = bizIncomeOf(prop, data.income);
-        return `${data.emoji} ${data.name} L${prop.level} · +${kc(income)}/day · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(cycleMs - (now - last))}`}`;
+        const income = netIncome(prop, data);
+        return `${data.emoji} ${data.name} L${prop.level}/${MAX_LEVEL} · +${kc(income)}/day · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(cycleMs - (now - last))}`}`;
       });
       const ready = p.owned.filter((prop) => {
         const last = prop.lastCollect ? new Date(prop.lastCollect).getTime() : 0;
@@ -3271,7 +3288,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       });
       const readyIncome = ready.reduce((s, prop) => {
         const data = PROPERTIES[prop.id];
-        return s + (data ? bizIncomeOf(prop, data.income) : 0);
+        return s + (data ? netIncome(prop, data) : 0);
       }, 0);
       await reply(
         `🏠 **PROPERTY INCOME**\n` + '· · · · · · ·\n' + lines.join('\n') + '\n\n'
@@ -3303,8 +3320,9 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         if (!data) return '';
         const last = biz.lastCollect ? new Date(biz.lastCollect).getTime() : 0;
         const ready = now - last >= data.cycleHours * 3600 * 1000;
-        const income = bizIncomeOf(biz, data.income);
-        return `${data.emoji} **${data.name}** L${biz.level} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(data.cycleHours * 3600 * 1000 - (now - last))}`}`;
+        const prestige = Math.max(0, Math.floor(Number(biz.prestige) || 0));
+        const income = netIncome(biz, data);
+        return `${data.emoji} **${data.name}** L${biz.level}/${MAX_LEVEL} · Prestige ${prestige || '—'} · +${kc(income)}/${data.cycleHours}h · ${ready ? '✅ Ready to collect' : `⏳ in ${fmt.dur(data.cycleHours * 3600 * 1000 - (now - last))}`}`;
       }).filter(Boolean);
       const ready = b.owned.filter((biz) => {
         const data = BUSINESSES[biz.id];
@@ -3315,8 +3333,91 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
       await reply(
         `🏢 **BUSINESS INCOME**\n` + '· · · · · · ·\n' + lines.join('\n') + '\n\n'
         + `✅ Ready now: ${num(ready.length)} of ${num(b.owned.length)}\n`
-        + `💰 Collect with \`!bizcollect\`${ready.length ? ` (up to ${kc(ready.reduce((s, biz) => s + bizIncomeOf(biz, BUSINESSES[biz.id].income), 0))})` : ''}\n`
+        + `💰 Collect with \`!bizcollect\`${ready.length ? ` (up to ${kc(ready.reduce((s, biz) => s + netIncome(biz, BUSINESSES[biz.id]), 0))})` : ''}\n`
         + `📖 ${story()}`,
+        event.messageID,
+      );
+    }),
+  },
+
+  {
+    name: 'bizprestige',    aliases: ['prestigebiz'],
+    category: 'business',
+    description: '🏆 Prestige a business — reset to L1 with a prestige rank',
+    usage: '!bizprestige <name>',
+    hint: `Requires L${MAX_LEVEL}. Resets the business to L1, keeps ownership and history, and grants a prestige rank (I-X).`,
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'bizprestige', async () => {
+      await react('🏆');
+      const id = args.slice(0).join(' ').toLowerCase();
+      const plan = await planPrestige('biz', userDoc, id);
+      if (!plan.ok) {
+        if (plan.error === 'not_owned') {
+          await reply(`❌ You don't own that business. \`!bizinfo\` to see what you own.`, event.messageID);
+        } else if (plan.error === 'not_max_level') {
+          await reply(`❌ ${plan.name} must be L${MAX_LEVEL} to prestige (currently L${plan.level}).`, event.messageID);
+        } else if (plan.error === 'max_prestige') {
+          await reply(`❌ ${plan.name} is already at max prestige (X).`, event.messageID);
+        } else if (plan.error === 'requirements') {
+          await reply(`❌ ${plan.missing}`, event.messageID);
+        } else {
+          await reply('❌ Unknown business. `!bizlist` shows what is for sale.', event.messageID);
+        }
+        return;
+      }
+      if ((userDoc.coins || 0) < plan.cost) {
+        await reply(`❌ Prestiging ${plan.data.name} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      await collectBiz(userDoc);
+      const { after: afterIncome } = await applyPrestige('biz', userDoc, plan, { debit, save });
+      await reply(
+        `🏆 **${plan.data.name}** prestiged to Prestige ${plan.nextPrestige}!\n` + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(plan.cost)}\n`
+        + `📈 Now Level 1/${MAX_LEVEL} · Prestige ${plan.nextPrestige}\n`
+        + `💰 Net income: +${kc(afterIncome)} per cycle`,
+        event.messageID,
+      );
+    }),
+  },
+  {
+    name: 'propprestige',    aliases: ['prestigeprop'],
+    category: 'business',
+    description: '🏆 Prestige a property — reset to L1 with a prestige rank',
+    usage: '!propprestige <name>',
+    hint: `Requires L${MAX_LEVEL}. Resets the property to L1, keeps ownership and history, and grants a prestige rank (I-X).`,
+    cooldown: 5,
+    permission: 'all',
+    execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'propprestige', async () => {
+      await react('🏆');
+      const id = args.slice(0).join(' ').toLowerCase();
+      const plan = await planPrestige('prop', userDoc, id);
+      if (!plan.ok) {
+        if (plan.error === 'not_owned') {
+          await reply(`❌ You don't own that property. \`!propinfo\` to see what you own.`, event.messageID);
+        } else if (plan.error === 'not_max_level') {
+          await reply(`❌ ${plan.name} must be L${MAX_LEVEL} to prestige (currently L${plan.level}).`, event.messageID);
+        } else if (plan.error === 'max_prestige') {
+          await reply(`❌ ${plan.name} is already at max prestige (X).`, event.messageID);
+        } else if (plan.error === 'requirements') {
+          await reply(`❌ ${plan.missing}`, event.messageID);
+        } else {
+          await reply('❌ Unknown property. `!proplist` shows what is for sale.', event.messageID);
+        }
+        return;
+      }
+      if ((userDoc.coins || 0) < plan.cost) {
+        await reply(`❌ Prestiging ${plan.data.name} costs ${kc(plan.cost)}. You have ${kc(userDoc.coins)}.`, event.messageID);
+        return;
+      }
+      await collectProp(userDoc);
+      const { after: afterIncome } = await applyPrestige('prop', userDoc, plan, { debit, save });
+      await reply(
+        `🏆 **${plan.data.name}** prestiged to Prestige ${plan.nextPrestige}!\n` + '· · · · · · ·\n'
+        + `💸 Cost: ${kc(plan.cost)}\n`
+        + `📈 Now Level 1/${MAX_LEVEL} · Prestige ${plan.nextPrestige}\n`
+        + `💰 Net income: +${kc(afterIncome)} per day`,
         event.messageID,
       );
     }),
@@ -4159,16 +4260,16 @@ Withdraw early = 20% penalty`, event.messageID);
     category: 'business',
     description: '📊 Invest in city projects — passive returns with risk',
     usage: '!invest <amount> [safe|balanced|aggressive]',
-    hint: 'Invest K-Cash in city projects. `!investlist` shows the tiers. Default is balanced (min 1,000,000). Claim a matured investment with `!investclaim`. Cancel early with `!investcancel` (25% fee).',
+    hint: 'Invest K-Cash in city projects. `!investlist` shows the tiers. Default is moderate. Claim a matured investment with `!investclaim`. Cancel early with `!investcancel` (25% fee).',
     cooldown: 86400,
     permission: 'all',
     execute: async ({ args, userDoc, reply, react, event }) => guard(reply, event.messageID, 'invest', async () => {
       await react('📊');
       const amount = parseAmount(args[0]);
-      const typeKey = String((args && args[1]) || 'balanced').toLowerCase();
+      const typeKey = String((args && args[1]) || 'moderate').toLowerCase();
       const type = INVESTMENT_TYPES[typeKey];
       if (!type) {
-        await reply(`❌ Unknown investment type \`${typeKey}\`. \`!investlist\` shows safe, balanced, aggressive.`, event.messageID);
+        await reply(`❌ Unknown investment type \`${typeKey}\`. \`!investlist\` shows safe, moderate, high, extreme.`, event.messageID);
         return;
       }
       if (!amount || amount < type.min) {
@@ -4217,7 +4318,7 @@ Withdraw early = 20% penalty`, event.messageID);
       const roll = Math.random();
       let mult = 1;
       let outcome = 'broke even';
-      if (roll < type.loss) mult = 1 - type.loss; // loss tier
+      if (roll < type.lossChance) mult = 1 - (Math.random() * type.lossMax); // loss tier
       else if (roll < 0.50) mult = 0.8; // 30% partial loss
       else if (roll < 0.80) mult = 1 + type.gainMin; // small gain
       else if (roll < 0.95) mult = 1 + ((type.gainMin + type.gainMax) / 2); // good gain
@@ -4289,7 +4390,7 @@ Withdraw early = 20% penalty`, event.messageID);
   {
     name: 'investlist',    aliases: ['investtypes', 'investments'],
     category: 'business',
-    description: '📊 List available investment types — safe, balanced, aggressive',
+    description: '📊 List available investment types — safe, moderate, high, extreme',
     usage: '!investlist',
     hint: 'See the investment tiers, minimums, lock periods and expected returns before placing money with !invest.',
     cooldown: 10,
@@ -4304,7 +4405,7 @@ Withdraw early = 20% penalty`, event.messageID);
         ? `⏳ Active: ${inv.amount} invested, matures in ${Math.ceil((inv.expiresAt - Date.now()) / 3600000)}h`
         : '✅ No active investment';
       await reply(
-        `📊 **INVESTMENT TYPES**\n· · · · · · ·\n${lines}\n\n${status}\n📖 Use \`!invest <amount> <type>\` (default: balanced). Claim with \`!investclaim\`. Cancel with \`!investcancel\` (25% fee).`,
+        `📊 **INVESTMENT TYPES**\n· · · · · · ·\n${lines}\n\n${status}\n📖 Use \`!invest <amount> <type>\` (default: moderate). Claim with \`!investclaim\`. Cancel with \`!investcancel\` (25% fee).`,
         event.messageID,
       );
     }),
