@@ -612,6 +612,57 @@ async function collectProp(userDoc) {
 }
 
 /** Accrue daily interest on an active loan. */
+/**
+ * Settle an auction: the high bidder pays the starter, who listed the lot.
+ * Bids are not held while the auction runs — the winner pays at the end. If
+ * the winner can no longer cover the bid, nothing moves and the room is told
+ * why, so a winning bid can never become free money or a silent debt.
+ */
+async function settleAuction(a, reply, event) {
+  if (!a.highBidder) {
+    await reply('🔨 **AUCTION ENDED** — no bids. Lot unsold.', event.messageID);
+    return;
+  }
+  const winnerUid = String(a.highBidder);
+  const sellerUid = String(a.startedBy);
+  if (winnerUid === sellerUid) {
+    await reply(
+      `🔨 **AUCTION ENDED**\n🏆 Winner: ${a.highBidderName}\n💰 Winning bid: ${kc(a.highBid)}\n📦 Lot: ${a.item}\n⚠️ You started and won this auction, so no payment moves.`,
+      event.messageID,
+    );
+    return;
+  }
+  const winner = await User.findOne({ uid: winnerUid });
+  const seller = await User.findOne({ uid: sellerUid });
+  if (!winner || !seller) {
+    await reply(
+      `🔨 **AUCTION ENDED**\n🏆 Winner: ${a.highBidderName}\n💰 Winning bid: ${kc(a.highBid)}\n`
+      + '⚠️ Could not settle: a participant account no longer exists.',
+      event.messageID,
+    );
+    return;
+  }
+  if (clamp(winner.coins) < a.highBid) {
+    await reply(
+      `🔨 **AUCTION ENDED**\n🏆 Winner: ${a.highBidderName}\n💰 Winning bid: ${kc(a.highBid)}\n`
+      + '⚠️ The winner could not cover the bid, so nothing was paid or charged.',
+      event.messageID,
+    );
+    return;
+  }
+  const res = await economy.transferMoney(winner, seller, a.highBid, 'auction:settle', { item: a.item });
+  if (!res.ok) {
+    await reply(`🔨 **AUCTION ENDED** — settlement failed: ${res.reason}`, event.messageID);
+    return;
+  }
+  await reply(
+    `🔨 **AUCTION ENDED**\n🏆 Winner: ${a.highBidderName}\n💰 Winning bid: ${kc(a.highBid)} — paid\n📦 Lot: ${a.item}\n`
+    + `👛 Winner wallet: ${kc(res.fromBalance)}\n👛 Seller wallet: ${kc(res.toBalance)}`,
+    event.messageID,
+  );
+}
+
+
 module.exports = [
   // ─────────────────────────────────────────────────────────
   // 1
@@ -3307,6 +3358,7 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
     }),
   },
 
+
   {
     name: 'auction',
     aliases: ['bid', 'auc'],
@@ -3344,20 +3396,13 @@ Wallet: ${kc(userDoc.coins)}`, event.messageID);
         await reply(`🔨 **AUCTION STARTED**
 · · · · · · ·
 Item: ${item}
-Starting bid: 10,000 K-Cash
+Starting bid: 1,000,000 K-Cash
 Ends in 60s. Bid with \`!auction bid <amount>\`.`, event.messageID);
         setTimeout(async () => {
           const a = global.auctions[thread];
           if (!a || a.endsAt > Date.now()) return;
           delete global.auctions[thread];
-          if (a.highBidder) {
-            await reply(`🔨 **AUCTION ENDED**
-🏆 Winner: ${a.highBidderName}
-💰 Winning bid: ${kc(a.highBid)}
-📦 Item: ${a.item}`, event.messageID);
-          } else {
-            await reply('🔨 **AUCTION ENDED** — no bids. Item unsold.', event.messageID);
-          }
+          await settleAuction(a, reply, event);
         }, 60000);
         return;
       }
@@ -3375,7 +3420,7 @@ Ends in: ${left}s`, event.messageID);
       await reply(`🔨 **AUCTION HOUSE**
 · · · · · · ·
 !auction start — start a 60s auction
-!auction bid <amount> — place a bid (min 10,000)
+!auction bid <amount> — place a bid (min 1,000,000)
 !auction status — current high bid`, event.messageID);
     }),
   },

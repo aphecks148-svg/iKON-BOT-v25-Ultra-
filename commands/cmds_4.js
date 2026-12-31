@@ -1827,7 +1827,7 @@ module.exports = [
       if (clamp(pet.hunger) < 10) {
         await reply(
           `🍖 ${pet.name} is too hungry to travel (${clamp(pet.hunger)}/100 hunger).\n`
-          + `🛒 Feed it: \`!market buy pet_food\``,
+          + `🛒 Feed it: \`!petshop feed\``,
           event.messageID,
         );
         skipCooldown();
@@ -2338,9 +2338,9 @@ module.exports = [
     name: 'petfeed',
     aliases: [],
     category: 'pets',
-     description: '🍖 Feed your pet — +25 hunger for 100 coins, or free scraps if desperate. Also refills 1 stamina.',
+     description: '🍖 Feed your pet — +25 hunger for 1000 coins, or free with Raw Feed from your inventory. Also refills 1 stamina.',
      usage: '!petfeed [name]',
-     hint: '+25 hunger for 100 coins, or free scraps when you are broke. It also refills one point of your stamina.',
+     hint: '+25 hunger for 1000 K-Cash, or free if you have Raw Feed (buy it with `!petshop feed`). It also refills one point of your stamina.',
      cooldown: 60,
      permission: 'all',
      execute: async ({ args, userDoc, reply, react, event, skipCooldown }) => guard(reply, event.messageID, 'petfeed', async () => {
@@ -2362,9 +2362,31 @@ module.exports = [
          return;
       }
 
-      const broke = (userDoc.coins || 0) < 100;
-      const cost = broke ? 0 : 100;
-      if (cost) await spend(userDoc, cost, 'pet:feed', { pet: pet.name });
+      const FEED_CASH = 1000;
+      const inv = await getInv(userDoc.uid);
+      const feedStack = (inv.items || []).find((i) => i.itemId === 'feed' && clamp(i.qty) > 0);
+      let paidLine;
+      if (feedStack) {
+        // Feed from inventory is free — the player already paid for it (500 at `!petshop`).
+        feedStack.qty = clamp(feedStack.qty) - 1;
+        if (feedStack.qty <= 0) inv.items = inv.items.filter((i) => i.itemId !== 'feed');
+        await inv.save();
+        paidLine = '🗑️ Used a Raw Feed from your inventory (bought with `!petshop feed`).';
+      } else {
+        if (clamp(userDoc.coins) < FEED_CASH) {
+          await reply(
+            `💸 NOT ENOUGH FOR FEED\n`
+            + '· · · · · · ·\n'
+            + `${pet.name} needs ${kc(FEED_CASH)} of food and you have ${kc(userDoc.coins)}.\n`
+            + `🛒 Buy Raw Feed with \`!petshop feed\` (500 each) or earn more K-Cash.\n📖 ${story()}`,
+            event.messageID,
+          );
+          skipCooldown();
+          return;
+        }
+        await spend(userDoc, FEED_CASH, 'pet:feed', { pet: pet.name });
+        paidLine = `🍖 You bought a slab of raw feed for ${kc(FEED_CASH)}.`;
+      }
 
       pet.hunger = Math.min(100, clamp(pet.hunger) + 25);
       pet.lastFeed = new Date();
@@ -2379,9 +2401,7 @@ module.exports = [
 
       await save(pet);
 
-      const line = cost
-        ? `🍖 You bought a slab of raw feed for ${kc(cost)}. ${pet.name} inhaled it.`
-        : `🗑️ You cannot afford feed. You scraped scraps off the alley floor for free.`;
+      const line = `${paidLine} ${pet.name} inhaled it.`;
 
       await reply(
         `${line} · CHAPTER 2: GRIND\n`
@@ -2475,7 +2495,7 @@ module.exports = [
       if (clamp(pet.hunger) < 20) {
         await reply(
           `🍖 ${pet.name} is too hungry to train (${clamp(pet.hunger)}/100).\n`
-          + `🛒 \`!market buy pet_food\` first.`,
+          + `🛒 \`!petshop feed\` first.`,
           event.messageID,
         );
         return;
@@ -3362,7 +3382,7 @@ module.exports = [
       }
       ensurePetState(pet);
       if (clamp(pet.hunger) < 15) {
-        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!market buy pet_food\``, event.messageID);
+        await reply(`🍖 ${pet.name} is too hungry to play. Feed it: \`!petshop feed\``, event.messageID);
         return;
       }
 
